@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { tick } from "svelte";
 
   import { strings } from "../i18n";
@@ -225,6 +226,7 @@
   function chooseTabWithArrows(event: KeyboardEvent) {
     if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Home" || event.key === "End") {
       event.preventDefault();
+      playInterfaceSound("navigate");
       tab = tab === "display" ? "permissions" : "display";
       document.getElementById(`${id}-tab-${tab}`)?.focus();
     }
@@ -397,7 +399,10 @@
                     ? "border-(--mw-component-tabs-indicator) text-(--mw-component-tabs-text-selected)"
                     : "border-transparent text-(--mw-component-tabs-text) hover:text-(--mw-component-tabs-text-hover)",
                 ]}
-                onclick={() => (tab = target)}
+                onclick={() => {
+                  if (target !== tab) playInterfaceSound("navigate");
+                  tab = target;
+                }}
                 onkeydown={chooseTabWithArrows}
               >
                 {strings.serverSettings.roles[target]}

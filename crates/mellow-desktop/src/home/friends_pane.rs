@@ -223,6 +223,12 @@ impl FriendsPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if tab != self.tab {
+            crate::interface_sounds::play_interface_sound(
+                mellow_client_core::interface_sounds::InterfaceSound::Navigate,
+                cx,
+            );
+        }
         self.tab = tab;
         self.action_error = None;
         // A row of the tab left behind must not pull focus back once it answers.
