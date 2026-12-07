@@ -1,6 +1,9 @@
-// Mellow's notification sound: two soft sine notes a fifth apart, made with Web Audio, so there is
-// no sound file to fetch or license. Browsers start audio only after a gesture on the page, so the
-// context is created on the first one and reused.
+// Mellow's notification sound: a short rising melody, design/sounds/notification.opus (DESIGN.md
+// 2.11), with two soft sine notes a fifth apart while the file loads or if the browser cannot read
+// it. Browsers start audio only after a gesture on the page, so the context is created on the first
+// one and reused.
+
+import notificationUrl from "../../../design/sounds/notification.opus?url";
 
 /** The two notes (A5, then E6) and their timing, in seconds: short, quiet, no attack click. */
 const NOTES: readonly { frequency: number; start: number }[] = [
@@ -51,6 +54,10 @@ export async function prepareChimeSound(): Promise<void> {
       console.warn("couldn't start audio", error);
     }
   }
+  // Ready before the first message arrives.
+  if (context.state === "running") {
+    decodeChime(context);
+  }
 }
 
 /**
@@ -61,9 +68,37 @@ export function runningAudioContext(): AudioContext | null {
   return context !== null && context.state === "running" ? context : null;
 }
 
+/** The chime's file, decoded once per context; `null` once the browser could not read it. */
+let decodedChime: { context: AudioContext; buffer: AudioBuffer | null } | null = null;
+
+function decodeChime(running: AudioContext): void {
+  if (decodedChime?.context === running) {
+    return;
+  }
+  decodedChime = { context: running, buffer: null };
+  const decoding = decodedChime;
+  fetch(notificationUrl)
+    .then((response) => response.arrayBuffer())
+    .then((bytes) => running.decodeAudioData(bytes))
+    .then((buffer) => (decoding.buffer = buffer))
+    .catch((error: unknown) => console.warn("couldn't decode the notification sound", error));
+}
+
 /** Plays the chime if audio was allowed by an earlier gesture; silent otherwise. */
 export function playChimeSound(): void {
-  playNotes(NOTES, NOTE_LENGTH_SECONDS, PEAK_GAIN);
+  if (context === null || context.state !== "running") {
+    return;
+  }
+  decodeChime(context);
+  const buffer = decodedChime?.buffer ?? null;
+  if (buffer === null) {
+    playNotes(NOTES, NOTE_LENGTH_SECONDS, PEAK_GAIN);
+    return;
+  }
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.connect(context.destination);
+  source.start();
 }
 
 /**

@@ -3,6 +3,7 @@
 // (from "Cute & Cozy UI SFX Pack" by Case Portman Audio, trimmed and levelled); Vite hashes and
 // caches them for good. Mirrors `mellow_client_core::interface_sounds`, so both clients sound the
 // same.
+import attachUrl from "../../../design/sounds/ui-attach.opus?url";
 import closeUrl from "../../../design/sounds/ui-close.opus?url";
 import errorUrl from "../../../design/sounds/ui-error.opus?url";
 import navigateUrl from "../../../design/sounds/ui-navigate.opus?url";
@@ -15,6 +16,9 @@ import shareStartUrl from "../../../design/sounds/ui-share-start.opus?url";
 import shareStopUrl from "../../../design/sounds/ui-share-stop.opus?url";
 import switchOffUrl from "../../../design/sounds/ui-switch-off.opus?url";
 import switchOnUrl from "../../../design/sounds/ui-switch-on.opus?url";
+import type1Url from "../../../design/sounds/ui-type-1.opus?url";
+import type2Url from "../../../design/sounds/ui-type-2.opus?url";
+import type3Url from "../../../design/sounds/ui-type-3.opus?url";
 
 export type InterfaceSound =
   | "press"
@@ -23,6 +27,8 @@ export type InterfaceSound =
   | "open"
   | "close"
   | "send"
+  | "attach"
+  | "type"
   | "react"
   | "navigate"
   | "error"
@@ -37,6 +43,8 @@ export const INTERFACE_SOUND_URLS: Readonly<Record<InterfaceSound, readonly stri
   open: [openUrl],
   close: [closeUrl],
   send: [sendUrl],
+  attach: [attachUrl],
+  type: [type1Url, type2Url, type3Url],
   react: [reactUrl],
   navigate: [navigateUrl],
   error: [errorUrl],
@@ -47,6 +55,9 @@ export const INTERFACE_SOUND_URLS: Readonly<Record<InterfaceSound, readonly stri
 /** The shortest time between two plays of a sound: a burst of presses stays one sound, not a buzz. */
 export function shortestRepeatMilliseconds(sound: InterfaceSound): number {
   switch (sound) {
+    case "type":
+      // Fast typing (about 12 keys a second) still ticks on most keys.
+      return 35;
     case "press":
     case "navigate":
     case "react":
@@ -76,3 +87,78 @@ export function variantOfPlay(sound: InterfaceSound, count: number): number {
 
 /** Where this browser remembers that interface sounds are off (on by default). */
 export const INTERFACE_SOUNDS_OFF_STORAGE_KEY = "mellow.interface-sounds-off";
+/** Where it remembers the groups turned off one by one, comma-separated (the desktop's format). */
+export const INTERFACE_SOUNDS_MUTED_STORAGE_KEY = "mellow.interface-sounds-muted";
+
+/** A row of Settings, Sounds: the sounds a person turns off together. Keys as the desktop stores them. */
+export type InterfaceSoundGroup =
+  | "clicks"
+  | "typing"
+  | "send"
+  | "attach"
+  | "reactions"
+  | "navigation"
+  | "menus"
+  | "switches"
+  | "errors"
+  | "screen-share";
+
+/** In the settings' order: the most frequent first. */
+export const INTERFACE_SOUND_GROUPS: readonly InterfaceSoundGroup[] = [
+  "clicks",
+  "typing",
+  "send",
+  "attach",
+  "reactions",
+  "navigation",
+  "menus",
+  "switches",
+  "errors",
+  "screen-share",
+];
+
+const GROUP_OF_SOUND: Readonly<Record<InterfaceSound, InterfaceSoundGroup>> = {
+  press: "clicks",
+  switchOn: "switches",
+  switchOff: "switches",
+  open: "menus",
+  close: "menus",
+  send: "send",
+  attach: "attach",
+  type: "typing",
+  react: "reactions",
+  navigate: "navigation",
+  error: "errors",
+  shareStart: "screen-share",
+  shareStop: "screen-share",
+};
+
+/** The group of `sound`. */
+export function groupOfSound(sound: InterfaceSound): InterfaceSoundGroup {
+  return GROUP_OF_SOUND[sound];
+}
+
+/** The sound the settings play to let you hear a group. */
+export const SAMPLE_OF_GROUP: Readonly<Record<InterfaceSoundGroup, InterfaceSound>> = {
+  clicks: "press",
+  typing: "type",
+  send: "send",
+  attach: "attach",
+  reactions: "react",
+  navigation: "navigate",
+  menus: "open",
+  switches: "switchOn",
+  errors: "error",
+  "screen-share": "shareStart",
+};
+
+/** Muted groups as stored: their keys, comma-separated, in the settings' order. */
+export function mutedGroupsAsText(muted: ReadonlySet<InterfaceSoundGroup>): string {
+  return INTERFACE_SOUND_GROUPS.filter((group) => muted.has(group)).join(",");
+}
+
+/** Muted groups read back; unknown names (a newer client's) are skipped. */
+export function mutedGroupsOfText(text: string | null): Set<InterfaceSoundGroup> {
+  const keys = new Set((text ?? "").split(",").map((key) => key.trim()));
+  return new Set(INTERFACE_SOUND_GROUPS.filter((group) => keys.has(group)));
+}

@@ -14,7 +14,7 @@ use super::parts::body_text;
 use crate::components::Switch;
 use crate::i18n::strings;
 use crate::notifier::{TURNED_ON_NOTIFICATION_TAG, notification_settings_of};
-use crate::preferences::{PreferencesStore, change_preferences, preferences};
+use crate::preferences::{PreferencesStore, change_preferences};
 use crate::settings::{SettingsPage, SettingsPageEvent};
 use crate::theme::length;
 use crate::theme::tokens::COMPONENT_SETTINGS_SECTION_GAP;
@@ -132,20 +132,6 @@ impl Render for NotificationsPage {
                     if is_on {
                         crate::voice::play_notification_chime(cx);
                     }
-                }),
-            )
-            .child(
-                Switch::new(
-                    "notifications-interface-sounds",
-                    !preferences(cx)
-                        .is_some_and(|preferences| preferences.are_interface_sounds_off),
-                    words.interface_sounds(),
-                )
-                .description(words.interface_sounds_description())
-                .on_change(move |is_on, _, cx| {
-                    change_preferences(cx, move |preferences| {
-                        preferences.are_interface_sounds_off = !is_on;
-                    });
                 }),
             );
         div()

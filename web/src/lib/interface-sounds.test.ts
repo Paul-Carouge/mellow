@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { INTERFACE_SOUND_URLS, PITCH_VARIATION, pitchOfPlay, shortestRepeatMilliseconds, variantOfPlay } from "./interface-sounds";
+import {
+  INTERFACE_SOUND_GROUPS,
+  INTERFACE_SOUND_URLS,
+  PITCH_VARIATION,
+  SAMPLE_OF_GROUP,
+  groupOfSound,
+  mutedGroupsAsText,
+  mutedGroupsOfText,
+  pitchOfPlay,
+  shortestRepeatMilliseconds,
+  variantOfPlay,
+} from "./interface-sounds";
 
 describe("interface sounds", () => {
   it("vary the pitch within the allowed range, never twice the same in a row", () => {
@@ -14,6 +25,15 @@ describe("interface sounds", () => {
     expect(INTERFACE_SOUND_URLS.press).toHaveLength(2);
     expect([0, 1, 2, 3].map((count) => variantOfPlay("press", count))).toEqual([0, 1, 0, 1]);
     expect(variantOfPlay("send", 5)).toBe(0);
+  });
+
+  it("give every group a sample of its own and store groups as the desktop does", () => {
+    for (const group of INTERFACE_SOUND_GROUPS) {
+      expect(groupOfSound(SAMPLE_OF_GROUP[group])).toBe(group);
+    }
+    expect(mutedGroupsAsText(new Set(["typing", "clicks"]))).toBe("clicks,typing");
+    expect([...mutedGroupsOfText("typing, future-sound,clicks")]).toEqual(["clicks", "typing"]);
+    expect(mutedGroupsOfText(null).size).toBe(0);
   });
 
   it("keep rare sounds further apart than presses", () => {

@@ -14,6 +14,7 @@ mod notifications;
 mod parts;
 mod profile;
 mod security;
+mod sounds;
 mod voice;
 
 use std::sync::Arc;
@@ -31,6 +32,7 @@ use self::appearance::AppearancePage;
 use self::notifications::NotificationsPage;
 use self::profile::ProfilePage;
 use self::security::SecurityPage;
+use self::sounds::SoundsPage;
 use self::voice::VoicePage;
 use super::{SettingsClosed, SettingsNavigation, ShownPage, is_wide, shown_page};
 use crate::components::{SettingsNavEntry, SettingsNavItem, SettingsSheet, SettingsSheetLabels};
@@ -55,6 +57,7 @@ fn section_label(section: UserSettingsSection, catalogue: Strings) -> &'static s
         UserSettingsSection::Appearance => catalogue.desktop().appearance(),
         UserSettingsSection::Voice => settings.voice(),
         UserSettingsSection::Notifications => settings.notifications(),
+        UserSettingsSection::Sounds => settings.sounds(),
         UserSettingsSection::About => settings.about(),
     }
 }
@@ -160,6 +163,10 @@ impl UserSettings {
             UserSettingsSection::Notifications => {
                 let user_id = session.read(cx).state().current_user()?.id;
                 let page = cx.new(|cx| NotificationsPage::new(user_id, cx));
+                shown_page(section, page, Self::navigation, cx)
+            }
+            UserSettingsSection::Sounds => {
+                let page = cx.new(SoundsPage::new);
                 shown_page(section, page, Self::navigation, cx)
             }
             UserSettingsSection::About => {

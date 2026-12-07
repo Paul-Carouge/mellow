@@ -250,7 +250,11 @@
     if (files.length > room) {
       actionError = TOO_MANY_ATTACHMENTS_SENTENCE;
     }
-    for (const file of files.slice(0, room)) {
+    const attached = files.slice(0, room);
+    if (attached.length > 0) {
+      playInterfaceSound("attach");
+    }
+    for (const file of attached) {
       void compressThenUpload(drafts.attach(file), compressVideo, upload);
     }
   }
@@ -734,6 +738,7 @@
           onblur={() => (suggestionQuery = null)}
           onpaste={handlePaste}
           oninput={() => {
+            playInterfaceSound("type");
             client.noteTyping();
             refreshSuggestions();
           }}

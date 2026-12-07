@@ -25,7 +25,7 @@ use gpui::{
     SystemNotificationAction, Task,
 };
 use mellow_client_core::ClientError;
-use mellow_client_core::ringtones::{Ringtone, ringtone_for_month};
+use mellow_client_core::ringtones::{RINGBACK_CYCLE_MILLISECONDS, Ringtone, ringtone_for_month};
 use mellow_client_core::state::{
     CallPhase, CallSound, call_sound, ringing_ends_at_unix_milliseconds,
 };
@@ -701,7 +701,8 @@ impl Calls {
                 .map(|decoded| sounds::looped_ringtone(&decoded, ringing_samples));
             (
                 ringtone_samples,
-                sounds::render_ringback(ringing_samples),
+                sounds::decode_ringback()
+                    .map(|melody| sounds::ringback_over(&melody, ringing_samples)),
                 sounds::render_call_waiting_cue(),
             )
         });
@@ -718,6 +719,14 @@ impl Calls {
                     )
                 });
                 calls.samples.ringtone = Some((ringtone, ringtone_samples));
+                // An unreadable melody waits with the call-waiting cue's notes instead.
+                let ringback = ringback.unwrap_or_else(|| {
+                    repeated(
+                        &call_waiting,
+                        ringing_samples,
+                        sounds::samples_in_milliseconds(RINGBACK_CYCLE_MILLISECONDS),
+                    )
+                });
                 calls.samples.ringback = Some(ringback);
                 calls.samples.call_waiting = Some(call_waiting);
                 calls.start_waiting_sounds(cx);

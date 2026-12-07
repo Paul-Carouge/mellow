@@ -3,6 +3,14 @@
 //! Opus files of `design/sounds/` (about 10 s, looped while the call rings), embedded here for
 //! the native clients; the web client imports the same files.
 
+/// The caller's waiting tone: a short, calm melody (from the "Cute & Cozy UI SFX Pack",
+/// `design/sounds/README.md`) the clients repeat every [`RINGBACK_CYCLE_MILLISECONDS`] while the
+/// others are rung.
+pub const RINGBACK_OGG_OPUS: &[u8] = include_bytes!("../../../design/sounds/ringback.opus");
+
+/// How often the waiting tone starts again: a phone's rhythm, with room to breathe between.
+pub const RINGBACK_CYCLE_MILLISECONDS: u64 = 4_000;
+
 /// Which ringtone plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ringtone {

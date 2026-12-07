@@ -791,6 +791,8 @@ impl Composer {
     ) {
         match event {
             InputEvent::Change => {
+                // Only the person's own edits change the text with an event (`set_text` sends none).
+                play_interface_sound(InterfaceSound::Type, cx);
                 self.schedule_kept_drafts_write(cx);
                 self.note_typing(cx);
                 self.suggestions_read_at = None;
@@ -1091,6 +1093,7 @@ impl Composer {
         let Some(key) = self.drafts.attach(path, file_name, size_bytes) else {
             return;
         };
+        play_interface_sound(InterfaceSound::Attach, cx);
         match compressor {
             Some(compressor) => self.start_compression(key, &compressor, cx),
             None => self.start_upload(key, cx),

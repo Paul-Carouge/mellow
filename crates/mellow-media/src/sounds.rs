@@ -1,9 +1,9 @@
-//! Sounds the app makes itself: the voice cues (`web/src/components/voice-sounds.ts`) and the
-//! message chime (`chime-sound.ts`), soft sine notes rendered here as the web renders them with
-//! Web Audio, so there is no sound file. Rendered sounds and soundboard sounds play through
+//! Sounds the app makes itself: the voice cues (`web/src/components/voice-sounds.ts`), soft sine
+//! notes rendered here as the web renders them with Web Audio, and the message chime
+//! (`chime-sound.ts`), the file `design/sounds/notification.opus`. Rendered sounds and soundboard sounds play through
 //! [`PlayingSounds`], mixed into the voice output or played by a [`crate::SoundPlayer`].
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use mellow_protocol::Snowflake;
 
@@ -118,10 +118,29 @@ impl VoiceCue {
     }
 }
 
-/// The notification chime's samples.
+/// The message chime's file (DESIGN.md 2.11): a short rising melody, levelled to be heard over
+/// music without startling.
+const NOTIFICATION_OGG_OPUS: &[u8] = include_bytes!("../../../design/sounds/notification.opus");
+
+/// The notification chime's samples, decoded once. Two soft notes if the embedded file cannot
+/// be read, which only a broken build does.
 #[must_use]
 pub fn render_notification_chime() -> LocalSound {
-    render_notes(CHIME_NOTES.iter(), CHIME_LENGTH_SECONDS, CHIME_GAIN)
+    static CHIME: OnceLock<LocalSound> = OnceLock::new();
+    CHIME
+        .get_or_init(
+            || match crate::decode_sound_source(Arc::from(NOTIFICATION_OGG_OPUS)) {
+                Ok(samples) if !samples.is_empty() => samples.into(),
+                result => {
+                    tracing::error!(
+                        error = ?result.err(),
+                        "cannot decode the notification sound"
+                    );
+                    render_notes(CHIME_NOTES.iter(), CHIME_LENGTH_SECONDS, CHIME_GAIN)
+                }
+            },
+        )
+        .clone()
 }
 
 #[allow(
@@ -361,11 +380,15 @@ mod tests {
     }
 
     #[test]
-    fn the_chime_is_two_notes_fading_out() {
+    fn the_chime_is_its_file_heard_but_not_harsh_and_fading_out() {
         let chime = render_notification_chime();
-        assert_eq!(chime.len(), seconds_to_samples(0.11 + 0.42));
-        assert!(peak(&chime) <= 0.14);
-        assert!(peak(&chime[chime.len() - 100..]) < 1e-3, "faded out");
+        assert!(
+            (seconds_to_samples(0.8)..seconds_to_samples(2.0)).contains(&chime.len()),
+            "{} samples",
+            chime.len()
+        );
+        assert!((0.2..0.6).contains(&peak(&chime)), "{}", peak(&chime));
+        assert!(peak(&chime[chime.len() - 100..]) < 0.02, "faded out");
     }
 
     #[test]
