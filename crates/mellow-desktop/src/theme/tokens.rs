@@ -600,7 +600,6 @@ pub struct ThemeTokens {
     pub component_profile_modal_close_on_picture_background: u32,
     pub component_profile_modal_close_on_picture_icon: u32,
     pub component_profile_modal_date_label_text: u32,
-    pub component_profile_modal_date_text: u32,
     pub component_profile_modal_details_background: u32,
     pub component_profile_modal_presence_text: u32,
     pub component_profile_modal_scrim: u32,
@@ -1411,7 +1410,6 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_profile_modal_close_on_picture_background: 0x110B_11B8,
     component_profile_modal_close_on_picture_icon: 0xFFFF_FFFF,
     component_profile_modal_date_label_text: 0xA99F_AAFF,
-    component_profile_modal_date_text: 0xD6D0_D7FF,
     component_profile_modal_details_background: 0x221B_23FF,
     component_profile_modal_presence_text: 0xC5BE_C6FF,
     component_profile_modal_scrim: 0x0804_09B8,
@@ -2222,7 +2220,6 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_profile_modal_close_on_picture_background: 0x110B_11B8,
     component_profile_modal_close_on_picture_icon: 0xFFFF_FFFF,
     component_profile_modal_date_label_text: 0x695F_6BFF,
-    component_profile_modal_date_text: 0x392F_3AFF,
     component_profile_modal_details_background: 0xF5F1_F6FF,
     component_profile_modal_presence_text: 0x594E_5BFF,
     component_profile_modal_scrim: 0x1B13_1C8C,
@@ -3010,14 +3007,15 @@ pub const COMPONENT_PROFILE_CARD_BUMP_FILLET_RADIUS: f32 = 14.0;
 pub const COMPONENT_PROFILE_CARD_BUMP_INSET: f32 = 20.0;
 pub const COMPONENT_PROFILE_CARD_BUMP_RADIUS: f32 = 56.0;
 pub const COMPONENT_PROFILE_CARD_BUMP_RISE: f32 = 40.0;
+pub const COMPONENT_PROFILE_CARD_CONTENT_GAP: f32 = 12.0;
 pub const COMPONENT_PROFILE_CARD_DOTS_END_SIZE: f32 = 4.0;
 pub const COMPONENT_PROFILE_CARD_DOTS_SIZE: f32 = 2.0;
 pub const COMPONENT_PROFILE_CARD_DOTS_SPACING: f32 = 8.0;
 pub const COMPONENT_PROFILE_CARD_ENTER_SCALE: f32 = 0.85;
-pub const COMPONENT_PROFILE_CARD_FRAME_INSET: f32 = 10.0;
-pub const COMPONENT_PROFILE_CARD_FRAME_RADIUS: f32 = 16.0;
-pub const COMPONENT_PROFILE_CARD_NAME_GAP: f32 = 8.0;
-pub const COMPONENT_PROFILE_CARD_PADDING: f32 = 16.0;
+pub const COMPONENT_PROFILE_CARD_FRAME_INSET: f32 = 12.0;
+pub const COMPONENT_PROFILE_CARD_FRAME_RADIUS: f32 = 12.0;
+pub const COMPONENT_PROFILE_CARD_NAME_GAP: f32 = 16.0;
+pub const COMPONENT_PROFILE_CARD_PADDING: f32 = 12.0;
 pub const COMPONENT_PROFILE_CARD_RADIUS: f32 = 24.0;
 pub const COMPONENT_PROFILE_CARD_STAR_BOTTOM_LARGE: f32 = 16.0;
 pub const COMPONENT_PROFILE_CARD_STAR_BOTTOM_SMALL: f32 = 38.0;
@@ -3049,14 +3047,13 @@ pub const COMPONENT_PROFILE_HOVER_CARD_RADIUS: f32 = 12.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_ROLE_LIMIT: f32 = 3.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_STATUS_SIZE: f32 = 12.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_WIDTH: f32 = 300.0;
-pub const COMPONENT_PROFILE_MODAL_ACTION_GAP: f32 = 8.0;
+pub const COMPONENT_PROFILE_MODAL_ACTION_GAP: f32 = 12.0;
 pub const COMPONENT_PROFILE_MODAL_BORDER_WIDTH: f32 = 1.0;
 pub const COMPONENT_PROFILE_MODAL_CLOSE_INSET: f32 = 12.0;
 pub const COMPONENT_PROFILE_MODAL_CLOSE_SIZE: f32 = 32.0;
-pub const COMPONENT_PROFILE_MODAL_DATES_GAP: f32 = 24.0;
 pub const COMPONENT_PROFILE_MODAL_DETAILS_PADDING: f32 = 24.0;
 pub const COMPONENT_PROFILE_MODAL_ENTER_SCALE: f32 = 0.96;
-pub const COMPONENT_PROFILE_MODAL_IDENTITY_PADDING: f32 = 16.0;
+pub const COMPONENT_PROFILE_MODAL_IDENTITY_PADDING: f32 = 24.0;
 pub const COMPONENT_PROFILE_MODAL_IDENTITY_WIDTH: f32 = 300.0;
 pub const COMPONENT_PROFILE_MODAL_MARGIN: f32 = 16.0;
 pub const COMPONENT_PROFILE_MODAL_MIN_HEIGHT: f32 = 440.0;

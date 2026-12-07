@@ -34,6 +34,7 @@ mod melli;
 mod menu;
 mod menu_opening;
 mod outside_click_dismissal;
+mod profile_card;
 mod progress;
 mod range_field;
 mod role_icon;
@@ -77,6 +78,10 @@ pub use menu_opening::{
     menu_origin_beside_remembered, remembered_bounds,
 };
 pub use outside_click_dismissal::OutsideClickDismissal;
+pub use profile_card::{
+    ProfileCardParts, bullet_heading, presence_pill, profile_banner_veil, profile_card,
+    profile_frame_height, profile_tile,
+};
 pub use progress::ProgressMeter;
 pub use range_field::{RangeBounds, RangeField};
 pub use role_icon::role_icon;
