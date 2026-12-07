@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { onDestroy, onMount, tick } from "svelte";
 
   import { formattingLocale, strings } from "../i18n";
@@ -493,7 +494,10 @@
               ? "border-(--mw-component-tabs-indicator) text-(--mw-component-tabs-text-selected)"
               : "border-transparent text-(--mw-component-tabs-text) hover:text-(--mw-component-tabs-text-hover)",
           ]}
-          onclick={() => showTab(option.value)}
+          onclick={() => {
+            if (option.value !== tab) playInterfaceSound("navigate");
+            showTab(option.value);
+          }}
         >
           {#if option.value === "favourites"}
             <Icon name="star" class="size-(--mw-component-gif-star-icon-size)" />

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { tick } from "svelte";
 
   import { strings } from "../i18n";
@@ -140,7 +141,10 @@
               ? "border-(--mw-component-reaction-border-me) bg-(--mw-component-reaction-background-me) text-(--mw-component-reaction-count-text-me)"
               : "border-(--mw-component-reaction-border) bg-(--mw-component-reaction-background) text-(--mw-component-reaction-count-text) hover:border-(--mw-component-reaction-border-hover)",
           ]}
-          onclick={() => (chosenEmoji = reaction.emoji)}
+          onclick={() => {
+            if (reaction.emoji !== selectedEmoji) playInterfaceSound("navigate");
+            chosenEmoji = reaction.emoji;
+          }}
         >
           <ReactionEmoji {appearance} />
           <span aria-hidden="true" class="type-body-sm font-semibold tabular-nums">{reaction.count}</span>

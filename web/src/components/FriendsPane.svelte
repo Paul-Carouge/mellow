@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { type Snippet, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
@@ -150,6 +151,7 @@
 
   /** `shouldFocusField`: a click or Enter on Add friend goes to its field; arrows stay on the tabs. */
   async function chooseTab(next: FriendsTab, shouldFocusField: boolean) {
+    if (next !== tab) playInterfaceSound("navigate");
     tab = next;
     actionError = "";
     if (next === "add" && shouldFocusField) {
