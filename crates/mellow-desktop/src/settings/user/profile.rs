@@ -1012,10 +1012,15 @@ impl ProfilePage {
         let person = Self::card_avatar_person(&user, window, cx);
         let tint = avatar_tint(tokens, person.tint_number);
         let surface = color(tokens.component_profile_popover_background);
+        // GPUI clips children to rectangles: the band rounds its own top corners inside the
+        // card's border, or its square corners cover the border (bug report, 2026-11-16).
+        let inner_radius =
+            length(COMPONENT_PROFILE_POPOVER_RADIUS - COMPONENT_PROFILE_POPOVER_BORDER_WIDTH);
         let banner = match user.banner {
             Some(banner) => div()
                 .w_full()
                 .h(length(COMPONENT_PROFILE_POPOVER_BANNER_IMAGE_HEIGHT))
+                .rounded_t(inner_radius)
                 .bg(color(tokens.component_profile_popover_banner))
                 .child(
                     img(picture_for_box(
@@ -1026,6 +1031,7 @@ impl ProfilePage {
                         window,
                     ))
                     .size_full()
+                    .rounded_t(inner_radius)
                     .object_fit(ObjectFit::Cover)
                     .with_fallback(move || div().size_full().bg(tint).into_any_element()),
                 ),
@@ -1033,6 +1039,7 @@ impl ProfilePage {
             None => div()
                 .w_full()
                 .h(length(COMPONENT_PROFILE_POPOVER_BANNER_HEIGHT))
+                .rounded_t(inner_radius)
                 .bg(tint),
         };
         // The ring is drawn outside the avatar, cut out of the card, as in the member sheet.

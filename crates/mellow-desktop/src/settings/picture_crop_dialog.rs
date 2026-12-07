@@ -467,6 +467,8 @@ impl CropStage {
         let tokens = theme(cx);
         let surface = color(tokens.component_profile_popover_background);
         let radius = length(COMPONENT_PROFILE_POPOVER_RADIUS);
+        let inner_radius =
+            length(COMPONENT_PROFILE_POPOVER_RADIUS - COMPONENT_PROFILE_POPOVER_BORDER_WIDTH);
         let ring = COMPONENT_PROFILE_POPOVER_AVATAR_RING_WIDTH;
         div()
             .w_full()
@@ -482,13 +484,14 @@ impl CropStage {
                 div()
                     .w_full()
                     .h(length(COMPONENT_PROFILE_POPOVER_BANNER_IMAGE_HEIGHT))
+                    .rounded_t(inner_radius)
                     .bg(color(tokens.component_profile_popover_banner))
                     .when_some(picture, |band, picture| {
                         // GPUI clips children to rectangles: the picture rounds its own corners.
                         band.child(
                             img(gpui::ImageSource::Render(Arc::clone(picture)))
                                 .size_full()
-                                .rounded_t(radius),
+                                .rounded_t(inner_radius),
                         )
                     }),
             )
