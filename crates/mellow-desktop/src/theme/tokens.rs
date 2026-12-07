@@ -263,14 +263,16 @@ pub struct ThemeTokens {
     pub component_checklist_meter_fill: u32,
     pub component_checklist_meter_track: u32,
     pub component_checklist_row_background_hover: u32,
+    pub component_choice_background: u32,
     pub component_choice_background_checked: u32,
     pub component_choice_background_hover: u32,
-    pub component_choice_border: u32,
-    pub component_choice_border_checked: u32,
     pub component_choice_description_text: u32,
     pub component_choice_description_text_checked: u32,
     pub component_choice_icon: u32,
-    pub component_choice_indicator: u32,
+    pub component_choice_knob_background: u32,
+    pub component_choice_knob_checked: u32,
+    pub component_choice_knob_dot: u32,
+    pub component_choice_knob_ring: u32,
     pub component_choice_name_text: u32,
     pub component_column_resize_line_active: u32,
     pub component_column_resize_line_focus: u32,
@@ -1061,14 +1063,16 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_checklist_meter_fill: 0xF2A4_6EFF,
     component_checklist_meter_track: 0x3C35_3EFF,
     component_checklist_row_background_hover: 0x221B_23FF,
-    component_choice_background_checked: 0x362E_37FF,
-    component_choice_background_hover: 0x221B_23FF,
-    component_choice_border: 0x3C35_3EFF,
-    component_choice_border_checked: 0x8C82_8DFF,
+    component_choice_background: 0x312A_32FF,
+    component_choice_background_checked: 0xF2A4_6E29,
+    component_choice_background_hover: 0x362E_37FF,
     component_choice_description_text: 0xA99F_AAFF,
     component_choice_description_text_checked: 0xC5BE_C6FF,
     component_choice_icon: 0xC5BE_C6FF,
-    component_choice_indicator: 0xF2A4_6EFF,
+    component_choice_knob_background: 0x1A14_1AFF,
+    component_choice_knob_checked: 0xF2A4_6EFF,
+    component_choice_knob_dot: 0x2B16_08FF,
+    component_choice_knob_ring: 0x8C82_8DFF,
     component_choice_name_text: 0xF8F4_F8FF,
     component_column_resize_line_active: 0xF2A4_6EFF,
     component_column_resize_line_focus: 0x33B8_FFFF,
@@ -1859,14 +1863,16 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_checklist_meter_fill: 0xA84F_1AFF,
     component_checklist_meter_track: 0xDFD8_DFFF,
     component_checklist_row_background_hover: 0xECE6_EDFF,
-    component_choice_background_checked: 0xDFD8_DFFF,
-    component_choice_background_hover: 0xECE6_EDFF,
-    component_choice_border: 0xE3DD_E4FF,
-    component_choice_border_checked: 0x8C82_8DFF,
+    component_choice_background: 0xF5F1_F6FF,
+    component_choice_background_checked: 0xE889_4B24,
+    component_choice_background_hover: 0xDFD8_DFFF,
     component_choice_description_text: 0x695F_6BFF,
     component_choice_description_text_checked: 0x594E_5BFF,
     component_choice_icon: 0x594E_5BFF,
-    component_choice_indicator: 0xA84F_1AFF,
+    component_choice_knob_background: 0xF8F4_F8FF,
+    component_choice_knob_checked: 0xA84F_1AFF,
+    component_choice_knob_dot: 0x2B16_08FF,
+    component_choice_knob_ring: 0x8C82_8DFF,
     component_choice_name_text: 0x221B_23FF,
     component_column_resize_line_active: 0xA84F_1AFF,
     component_column_resize_line_focus: 0x005F_CCFF,
@@ -2580,15 +2586,16 @@ pub const COMPONENT_CHECKLIST_ROW_PADDING_BLOCK: f32 = 10.0;
 pub const COMPONENT_CHECKLIST_ROW_PADDING_INLINE: f32 = 12.0;
 pub const COMPONENT_CHECKLIST_ROW_PADDING_INLINE_COMPACT: f32 = 8.0;
 pub const COMPONENT_CHECKLIST_ROW_RADIUS: f32 = 8.0;
-pub const COMPONENT_CHOICE_BORDER_WIDTH: f32 = 1.0;
 pub const COMPONENT_CHOICE_GAP: f32 = 12.0;
 pub const COMPONENT_CHOICE_ICON_SIZE: f32 = 20.0;
-pub const COMPONENT_CHOICE_INDICATOR_SIZE: f32 = 18.0;
-pub const COMPONENT_CHOICE_LIST_GAP: f32 = 4.0;
+pub const COMPONENT_CHOICE_KNOB_DOT_SIZE: f32 = 10.0;
+pub const COMPONENT_CHOICE_KNOB_RING_WIDTH: f32 = 2.0;
+pub const COMPONENT_CHOICE_KNOB_SIZE: f32 = 24.0;
+pub const COMPONENT_CHOICE_LIST_GAP: f32 = 8.0;
 pub const COMPONENT_CHOICE_MIN_HEIGHT: f32 = 44.0;
 pub const COMPONENT_CHOICE_PADDING_BLOCK: f32 = 8.0;
-pub const COMPONENT_CHOICE_PADDING_INLINE: f32 = 12.0;
-pub const COMPONENT_CHOICE_RADIUS: f32 = 8.0;
+pub const COMPONENT_CHOICE_PADDING_INLINE: f32 = 16.0;
+pub const COMPONENT_CHOICE_RADIUS: f32 = 24.0;
 pub const COMPONENT_COLUMN_RESIZE_HIT_WIDTH: f32 = 24.0;
 pub const COMPONENT_COLUMN_RESIZE_KEYBOARD_STEP: f32 = 16.0;
 pub const COMPONENT_COLUMN_RESIZE_LINE_INSET: f32 = 16.0;

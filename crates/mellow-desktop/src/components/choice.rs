@@ -1,7 +1,8 @@
 //! `ChoiceOption.svelte` in its `<fieldset>` (DESIGN.md §6.55): the legend above, then the radio
-//! rows of a choice (a theme, a channel type, a server template). The whole row is its label; a
-//! checked row is washed and edged, not only dotted. As native radios: one Tab stop on the checked
-//! row, arrows move and choose, wrapping.
+//! cards of a choice (a theme, a channel type, a server template). The whole card is its label: a
+//! pill on a well with a round knob at its end that fills apricot, its dot springing in, as the
+//! card takes the accent wash. As native radios: one Tab stop on the checked card, arrows move and
+//! choose, wrapping.
 
 use std::sync::Arc;
 
@@ -10,6 +11,7 @@ use gpui::{
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, Toggled, Window, div, prelude::FluentBuilder as _,
 };
+use gpui_base::motion::{Spring, spring};
 use mellow_client_core::interface_sounds::InterfaceSound;
 
 use super::{
@@ -18,13 +20,14 @@ use super::{
 use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_CHOICE_BORDER_WIDTH, COMPONENT_CHOICE_GAP, COMPONENT_CHOICE_ICON_SIZE,
-    COMPONENT_CHOICE_INDICATOR_SIZE, COMPONENT_CHOICE_LIST_GAP, COMPONENT_CHOICE_MIN_HEIGHT,
-    COMPONENT_CHOICE_PADDING_BLOCK, COMPONENT_CHOICE_PADDING_INLINE, COMPONENT_CHOICE_RADIUS,
-    COMPONENT_SETTINGS_SECTION_LABEL_GAP, COMPONENT_TEXT_FIELD_LABEL_GAP, SIZE_FOCUS_RING_WIDTH,
-    SPACE_XS, TYPE_BODY_SM, TYPE_CATEGORY, TYPE_CHANNEL_NAME,
+    COMPONENT_CHOICE_GAP, COMPONENT_CHOICE_ICON_SIZE, COMPONENT_CHOICE_KNOB_DOT_SIZE,
+    COMPONENT_CHOICE_KNOB_RING_WIDTH, COMPONENT_CHOICE_KNOB_SIZE, COMPONENT_CHOICE_LIST_GAP,
+    COMPONENT_CHOICE_MIN_HEIGHT, COMPONENT_CHOICE_PADDING_BLOCK, COMPONENT_CHOICE_PADDING_INLINE,
+    COMPONENT_CHOICE_RADIUS, COMPONENT_ICON_BUTTON_ICON_SPRING_DAMPING,
+    COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE, COMPONENT_SETTINGS_SECTION_LABEL_GAP,
+    COMPONENT_TEXT_FIELD_LABEL_GAP, TYPE_BODY_SM, TYPE_CATEGORY, TYPE_CHANNEL_NAME,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{animation_duration, color, length, theme};
 
 type SelectHandler = Arc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
 
@@ -147,31 +150,67 @@ impl ChoiceGroup {
     }
 }
 
-/// The browser's radio, drawn in the choice's colours: a ring, and the apricot dot when checked.
-fn radio_indicator(is_checked: bool, cx: &App) -> impl IntoElement {
+/// The knob at a card's end: a hole in the card, or apricot with a dark dot springing in.
+fn knob(
+    row_id: &ElementId,
+    is_checked: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement {
     let tokens = theme(cx);
-    let edge = if is_checked {
-        tokens.component_choice_indicator
+    let dot_size = spring(
+        child_id(row_id, "knob-dot"),
+        if is_checked {
+            COMPONENT_CHOICE_KNOB_DOT_SIZE
+        } else {
+            0.0
+        },
+        Spring::new(animation_duration(
+            COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE,
+            cx,
+        ))
+        .with_damping(COMPONENT_ICON_BUTTON_ICON_SPRING_DAMPING),
+        window,
+        cx,
+    )
+    .max(0.0);
+    let (ring, fill) = if is_checked {
+        (
+            tokens.component_choice_knob_checked,
+            tokens.component_choice_knob_checked,
+        )
     } else {
-        tokens.component_choice_border_checked
+        (
+            tokens.component_choice_knob_ring,
+            tokens.component_choice_knob_background,
+        )
     };
     div()
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
-        .size(length(COMPONENT_CHOICE_INDICATOR_SIZE))
+        .size(length(COMPONENT_CHOICE_KNOB_SIZE))
         .rounded_full()
-        .border(length(SIZE_FOCUS_RING_WIDTH))
-        .border_color(color(edge))
-        .when(is_checked, |indicator| {
-            indicator.child(
-                div()
-                    .size(length(SPACE_XS))
-                    .rounded_full()
-                    .bg(color(tokens.component_choice_indicator)),
-            )
-        })
+        .border(length(COMPONENT_CHOICE_KNOB_RING_WIDTH))
+        .border_color(colour_transition(
+            child_id(row_id, "knob-ring"),
+            color(ring),
+            window,
+            cx,
+        ))
+        .bg(colour_transition(
+            child_id(row_id, "knob-fill"),
+            color(fill),
+            window,
+            cx,
+        ))
+        .child(
+            div()
+                .size(length(dot_size))
+                .rounded_full()
+                .bg(color(tokens.component_choice_knob_dot)),
+        )
 }
 
 impl RenderOnce for ChoiceGroup {
@@ -216,19 +255,16 @@ impl RenderOnce for ChoiceGroup {
             .map(|(index, (option, (row_id, focus_handle)))| {
                 let is_checked = index == checked_index;
                 let hover = remembered_hover(&row_id, window, cx);
-                let target_fill = if is_checked {
-                    color(tokens.component_choice_background_checked)
+                let target_fill = color(if is_checked {
+                    tokens.component_choice_background_checked
                 } else if *hover.read(cx) {
-                    color(tokens.component_choice_background_hover)
+                    tokens.component_choice_background_hover
                 } else {
-                    let hover_fill = color(tokens.component_choice_background_hover);
-                    gpui::Hsla {
-                        a: 0.0,
-                        ..hover_fill
-                    }
-                };
+                    tokens.component_choice_background
+                });
                 let fill = colour_transition(child_id(&row_id, "fill"), target_fill, window, cx);
                 let is_ring_shown = is_focus_visible(&focus_handle, window);
+                let knob_id = row_id.clone();
                 let on_select = on_select.clone();
                 let description_colour = if is_checked {
                     tokens.component_choice_description_text_checked
@@ -258,12 +294,6 @@ impl RenderOnce for ChoiceGroup {
                     .px(length(COMPONENT_CHOICE_PADDING_INLINE))
                     .py(length(COMPONENT_CHOICE_PADDING_BLOCK))
                     .rounded(length(COMPONENT_CHOICE_RADIUS))
-                    .border(length(COMPONENT_CHOICE_BORDER_WIDTH))
-                    .border_color(color(if is_checked {
-                        tokens.component_choice_border_checked
-                    } else {
-                        tokens.component_choice_border
-                    }))
                     .bg(fill)
                     .cursor_pointer()
                     .on_hover(move |is_hovered, _, cx| {
@@ -278,7 +308,6 @@ impl RenderOnce for ChoiceGroup {
                             on_select(index, window, cx);
                         }
                     })
-                    .child(radio_indicator(is_checked, cx))
                     .when_some(option.icon, |row, choice_icon| {
                         row.child(icon(
                             choice_icon,
@@ -290,6 +319,7 @@ impl RenderOnce for ChoiceGroup {
                         div()
                             .flex()
                             .flex_col()
+                            .flex_1()
                             .min_w_0()
                             .child(
                                 with_type(div(), TYPE_CHANNEL_NAME)
@@ -304,6 +334,7 @@ impl RenderOnce for ChoiceGroup {
                                 )
                             }),
                     )
+                    .child(knob(&knob_id, is_checked, window, cx))
                     .when(is_ring_shown, |row| {
                         row.child(focus_ring(COMPONENT_CHOICE_RADIUS, cx))
                     })

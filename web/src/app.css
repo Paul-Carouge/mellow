@@ -463,6 +463,11 @@ body {
 
   /* Wide settings: the open section's item reaches across the navigation's trailing padding to the
      page and takes its colour, its corners hollowed where it meets it, like a tab on its sheet. */
+  /* A choice's knob dot springs in when its card is chosen. */
+  .mw-choice-dot {
+    transition: scale calc(2 * var(--mw-component-icon-button-icon-spring-response)) var(--mw-icon-spring);
+  }
+
   .mw-settings-label {
     transition: translate calc(2 * var(--mw-motion-duration-spring)) var(--mw-settle-spring);
   }
