@@ -10,30 +10,25 @@ use gpui::{
     IntoElement, ParentElement as _, Pixels, Point, Size, StatefulInteractiveElement as _,
     Styled as _, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder as _, px,
 };
-use mellow_client_core::DownloadableFile;
-use mellow_client_core::shared_logic::format::{display_name, format_medium_date};
+use mellow_client_core::shared_logic::format::display_name;
 use mellow_client_core::shared_logic::markdown::{BlockNode, InlineNode};
 use mellow_client_core::shared_logic::profiles::UserProfileLoad;
 
 use super::ProfileSurfaces;
 use super::facts::profile_facts;
+use super::modal::card_pictures;
 use crate::components::{
-    Avatar, AvatarPerson, Button, ButtonSize, ButtonVariant, easing, role_icon, shadow, with_type,
+    Button, ButtonVariant, ProfileCardParts, bullet_heading, easing, presence_pill, profile_card,
+    profile_tile, with_type,
 };
 use crate::home::{presence_name, shown_presence};
 use crate::i18n::strings;
-use crate::messages::{
-    MessageBody, MessageMarkdown, local_day_of, locale, picture_animation, picture_for_box,
-};
+use crate::messages::{MessageBody, MessageMarkdown, day_divider_label, local_day_of};
 use crate::theme::tokens::{
-    COMPONENT_PROFILE_HOVER_CARD_ABOUT_LINES, COMPONENT_PROFILE_HOVER_CARD_AVATAR_SIZE,
-    COMPONENT_PROFILE_HOVER_CARD_BORDER_WIDTH, COMPONENT_PROFILE_HOVER_CARD_ENTER_OFFSET,
-    COMPONENT_PROFILE_HOVER_CARD_GAP, COMPONENT_PROFILE_HOVER_CARD_MARGIN,
-    COMPONENT_PROFILE_HOVER_CARD_OFFSET, COMPONENT_PROFILE_HOVER_CARD_PADDING,
-    COMPONENT_PROFILE_HOVER_CARD_RADIUS, COMPONENT_PROFILE_HOVER_CARD_ROLE_LIMIT,
-    COMPONENT_PROFILE_HOVER_CARD_STATUS_SIZE, COMPONENT_PROFILE_HOVER_CARD_WIDTH,
-    COMPONENT_ROLE_ICON_GAP, COMPONENT_ROLE_ICON_MEMBER_SIZE, MOTION_DURATION_FAST,
-    MOTION_EASING_ENTER, SPACE_2XS, SPACE_XS, TYPE_BODY_SM, TYPE_HEADING_MD,
+    COMPONENT_PROFILE_HOVER_CARD_ENTER_OFFSET, COMPONENT_PROFILE_HOVER_CARD_MARGIN,
+    COMPONENT_PROFILE_HOVER_CARD_OFFSET, COMPONENT_PROFILE_HOVER_CARD_ROLE_LIMIT,
+    COMPONENT_PROFILE_HOVER_CARD_WIDTH, MOTION_DURATION_FAST, MOTION_EASING_ENTER, SPACE_2XS,
+    TYPE_BODY_SM,
 };
 use crate::theme::{animation_duration, color, length, theme};
 
@@ -192,25 +187,25 @@ impl ProfileSurfaces {
         let state = self.session.read(cx).state();
         let facts = profile_facts(&trigger.user, self.guild_id, state);
         let name = display_name(&facts.user).to_owned();
-        let picture = facts.user.avatar.map(|image| {
-            picture_for_box(
-                DownloadableFile::ProfileImage(image.id),
-                COMPONENT_PROFILE_HOVER_CARD_AVATAR_SIZE,
-                COMPONENT_PROFILE_HOVER_CARD_AVATAR_SIZE,
-                picture_animation(cx),
-                window,
-            )
-        });
         let surface = color(tokens.component_profile_hover_card_background);
+        let card_width = COMPONENT_PROFILE_HOVER_CARD_WIDTH;
+        let (banner, avatar) = card_pictures(&facts, surface, card_width, window, cx);
         let since = facts
             .server
             .as_ref()
             .map_or(facts.joined_mellow_at_unix_milliseconds, |server| {
                 server.joined_at_unix_milliseconds
             });
-        let since_label = catalogue
-            .profile_card()
-            .member_since_date(&format_medium_date(locale(catalogue), local_day_of(since)));
+        // Where they are a member since: this server when one is open, Mellow otherwise.
+        let since_label = catalogue.profile_card().member_since_on(
+            facts
+                .server
+                .as_ref()
+                .map_or(catalogue.profile_card().mellow(), |server| {
+                    server.name.as_str()
+                }),
+        );
+        let since_date = day_divider_label(local_day_of(since), catalogue);
         let about = match self.hover.details.current().clone() {
             UserProfileLoad::Loaded { user_id, profile } if user_id == facts.user.id => self
                 .about_body(&profile.about_me)
@@ -226,32 +221,85 @@ impl ProfileSurfaces {
                 catalogue,
             )
         });
-        let role_icon_element = facts
-            .role_icon
-            .as_ref()
-            .and_then(|role| role_icon(role, COMPONENT_ROLE_ICON_MEMBER_SIZE, window, cx));
         let entity = cx.entity();
         let view_entity = entity.clone();
         let user = trigger.user.clone();
         let opener = trigger.opener.clone();
         let measured_height = self.hover.measured_height.clone();
-        let line_height = TYPE_BODY_SM.font_size * TYPE_BODY_SM.line_height;
+
+        let mut body: Vec<AnyElement> = Vec::new();
+        body.extend(facts.custom_status.clone().map(|status| {
+            with_type(div(), TYPE_BODY_SM)
+                .text_color(color(tokens.component_profile_hover_card_status_text))
+                .child(status)
+                .into_any_element()
+        }));
+        body.extend(about.map(|about| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(length(SPACE_2XS))
+                .child(bullet_heading(catalogue.profile_details().about_me(), cx))
+                .child(
+                    with_type(div(), TYPE_BODY_SM)
+                        .text_color(color(tokens.component_profile_hover_card_about_text))
+                        .child(MessageMarkdown::new(
+                            ("profile-hover-card-about", trigger.user.id.raw()),
+                            about,
+                        )),
+                )
+                .into_any_element()
+        }));
+        body.extend(chips.map(|chips| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(length(SPACE_2XS))
+                .child(bullet_heading(catalogue.profile_card().roles(), cx))
+                .child(chips)
+                .into_any_element()
+        }));
+        body.push(profile_tile(since_label, since_date, cx).into_any_element());
+        body.push(
+            Button::new(
+                "profile-hover-card-view",
+                catalogue.profile_card().view_profile(),
+            )
+            .variant(ButtonVariant::Primary)
+            .full_width()
+            .on_click(move |window, cx| {
+                let user = user.clone();
+                let opener = opener.clone();
+                view_entity.update(cx, |surfaces, cx| {
+                    surfaces.open_modal(user, opener, window, cx);
+                });
+            })
+            .into_any_element(),
+        );
+        let profile = profile_card(
+            ProfileCardParts {
+                surface,
+                width: card_width,
+                banner,
+                avatar,
+                name: Self::card_name_heading(&facts, window, cx),
+                presence_pill: Some(presence_pill(
+                    shown_presence(facts.presence),
+                    presence_name(catalogue, facts.presence),
+                    cx,
+                )),
+                body,
+                is_raised: true,
+            },
+            cx,
+        );
 
         let card = div()
             .id("profile-hover-card")
             .debug_selector(|| "profile-hover-card".to_owned())
             .occlude()
             .relative()
-            .w(length(COMPONENT_PROFILE_HOVER_CARD_WIDTH))
-            .p(length(COMPONENT_PROFILE_HOVER_CARD_PADDING))
-            .flex()
-            .flex_col()
-            .gap(length(COMPONENT_PROFILE_HOVER_CARD_GAP))
-            .rounded(length(COMPONENT_PROFILE_HOVER_CARD_RADIUS))
-            .border(length(COMPONENT_PROFILE_HOVER_CARD_BORDER_WIDTH))
-            .border_color(color(tokens.component_profile_hover_card_border))
-            .bg(surface)
-            .shadow(shadow(tokens.component_profile_hover_card_shadow))
+            .w(length(card_width))
             // Not until it is measured: placed above its name, it must not flash below first.
             .when(measured.is_none(), |card| card.opacity(0.0))
             .on_hover(move |is_hovered, _, cx| {
@@ -280,100 +328,7 @@ impl ProfileSurfaces {
                 .left_0()
                 .size_full(),
             )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(length(COMPONENT_PROFILE_HOVER_CARD_GAP))
-                    .child(
-                        Avatar::new(
-                            AvatarPerson::from_user(&facts.user, picture),
-                            COMPONENT_PROFILE_HOVER_CARD_AVATAR_SIZE,
-                        )
-                        .presence(shown_presence(facts.presence), surface)
-                        .status_size(COMPONENT_PROFILE_HOVER_CARD_STATUS_SIZE),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                with_type(div(), TYPE_HEADING_MD)
-                                    .min_w_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap(length(COMPONENT_ROLE_ICON_GAP))
-                                    .text_color(color(
-                                        tokens.component_profile_hover_card_name_text,
-                                    ))
-                                    .child(div().min_w_0().truncate().child(name))
-                                    .children(role_icon_element),
-                            )
-                            .child(
-                                with_type(div(), TYPE_BODY_SM)
-                                    .text_color(color(
-                                        tokens.component_profile_hover_card_presence_text,
-                                    ))
-                                    .child(presence_name(catalogue, facts.presence)),
-                            )
-                            .children(facts.custom_status.clone().map(|status| {
-                                with_type(div(), TYPE_BODY_SM)
-                                    .truncate()
-                                    .text_color(color(
-                                        tokens.component_profile_hover_card_status_text,
-                                    ))
-                                    .child(status)
-                            })),
-                    ),
-            )
-            .children(about.map(|body| {
-                // Cut after its lines: GPUI clamps each text, the height clamps the whole.
-                with_type(div(), TYPE_BODY_SM)
-                    .max_h(length(
-                        line_height * COMPONENT_PROFILE_HOVER_CARD_ABOUT_LINES,
-                    ))
-                    .overflow_hidden()
-                    .text_color(color(tokens.component_profile_hover_card_about_text))
-                    .child(MessageMarkdown::new(
-                        ("profile-hover-card-about", trigger.user.id.raw()),
-                        body,
-                    ))
-            }))
-            .children(chips)
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap_x(length(SPACE_XS))
-                    .gap_y(length(SPACE_2XS))
-                    .pt(length(COMPONENT_PROFILE_HOVER_CARD_PADDING))
-                    .border_t(length(COMPONENT_PROFILE_HOVER_CARD_BORDER_WIDTH))
-                    .border_color(color(tokens.component_profile_hover_card_divider))
-                    .child(
-                        with_type(div(), TYPE_BODY_SM)
-                            .text_color(color(tokens.component_profile_hover_card_footer_text))
-                            .child(since_label),
-                    )
-                    .child(
-                        Button::new(
-                            "profile-hover-card-view",
-                            catalogue.profile_card().view_profile(),
-                        )
-                        .variant(ButtonVariant::Primary)
-                        .size(ButtonSize::Small)
-                        .on_click(move |window, cx| {
-                            let user = user.clone();
-                            let opener = opener.clone();
-                            view_entity.update(cx, |surfaces, cx| {
-                                surfaces.open_modal(user, opener, window, cx);
-                            });
-                        }),
-                    ),
-            );
+            .child(profile);
 
         // Slides from the trigger's side as it fades in; at once under reduced motion.
         let enter_offset = COMPONENT_PROFILE_HOVER_CARD_ENTER_OFFSET;

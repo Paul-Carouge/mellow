@@ -4,12 +4,13 @@
 //! content above a soft wave with two stars. The profile window, the hover card and the settings
 //! preview draw it. The bump's geometry is `profile-card-shape.ts`'s.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, Bounds, Hsla, IntoElement, ParentElement as _, PathBuilder, Pixels, Point,
     Styled as _, canvas, div, fill, linear_color_stop, linear_gradient, point, px, size,
 };
 
-use super::{ShownStatus, StatusIndicator, icon, with_type};
+use super::{ShownStatus, StatusIndicator, icon, shadow, with_type};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_PROFILE_CARD_AVATAR_RING_WIDTH, COMPONENT_PROFILE_CARD_AVATAR_SIZE,
@@ -315,6 +316,8 @@ pub struct ProfileCardParts {
     pub presence_pill: Option<AnyElement>,
     /// Under the dotted rule: actions, sections.
     pub body: Vec<AnyElement>,
+    /// Floats over the page (the hover card): the card casts the hover card's shadow.
+    pub is_raised: bool,
 }
 
 impl std::fmt::Debug for ProfileCardParts {
@@ -418,6 +421,9 @@ pub fn profile_card(parts: ProfileCardParts, cx: &App) -> AnyElement {
                 .flex_col()
                 .rounded(length(COMPONENT_PROFILE_CARD_RADIUS))
                 .bg(surface)
+                .when(parts.is_raised, |card| {
+                    card.shadow(shadow(tokens.component_profile_hover_card_shadow))
+                })
                 .pb(length(COMPONENT_PROFILE_CARD_WAVE_HEIGHT))
                 // Painted first, so the content draws over the wave and the stars.
                 .child(foot)
