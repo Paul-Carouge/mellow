@@ -73,6 +73,7 @@
     <Button
       id="{id}-upload"
       variant="primary"
+      icon="file-arrow-up"
       isDisabled={isFull}
       aria-describedby={isFull ? `${id}-full` : `${id}-rules`}
       onclick={() => {

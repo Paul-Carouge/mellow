@@ -18,8 +18,7 @@ use mellow_protocol::Snowflake;
 use super::ConversationView;
 use super::rules::typing_segments;
 use crate::components::{
-    LiveRegion as _, child_id, colour_transition, focus_ring, icon, is_focus_visible,
-    polite_live_region, remembered_focus_handle, remembered_hover, with_type,
+    Button, ButtonSize, ButtonVariant, LiveRegion as _, icon, polite_live_region, with_type,
 };
 use crate::i18n::strings;
 use crate::local_widgets::error_line;
@@ -33,8 +32,7 @@ use crate::theme::tokens::{
     COMPONENT_DROP_OVERLAY_GAP, COMPONENT_DROP_OVERLAY_ICON_SIZE, COMPONENT_DROP_OVERLAY_MAX_WIDTH,
     COMPONENT_DROP_OVERLAY_PADDING, COMPONENT_DROP_OVERLAY_RADIUS, COMPONENT_JUMP_BAR_HEIGHT,
     COMPONENT_JUMP_BAR_ICON_SIZE, COMPONENT_JUMP_BAR_RADIUS, COMPONENT_NOTICE_BAR_ICON_SIZE,
-    RADIUS_SM, SPACE_2XS, SPACE_3XS, SPACE_MD, SPACE_SM, SPACE_XS, TYPE_BODY, TYPE_BUTTON,
-    TYPE_HEADING_XL, TYPE_TYPING,
+    SPACE_2XS, SPACE_MD, SPACE_SM, SPACE_XS, TYPE_BODY, TYPE_HEADING_XL, TYPE_TYPING,
 };
 use crate::theme::{color, length, theme};
 
@@ -77,58 +75,29 @@ impl ConversationView {
         ))
     }
 
-    /// A word that acts inside a bar ("Mark as read", the jump bar's action).
+    /// A word that acts inside a bar ("Mark as read", the jump bar's action): a cream pill
+    /// standing on the accent bar.
     fn bar_button(
         id: &'static str,
         label: impl Into<SharedString>,
-        window: &mut Window,
         cx: &mut Context<Self>,
         on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> impl IntoElement {
-        let tokens = theme(cx);
-        let id = gpui::ElementId::from(id);
-        let focus_handle = remembered_focus_handle(&id, window, cx);
-        let hover = remembered_hover(&id, window, cx);
-        let is_hovered = *hover.read(cx);
-        let wash = color(tokens.component_jump_bar_background_hover);
-        let fill = colour_transition(
-            child_id(&id, "background"),
-            if is_hovered {
-                wash
-            } else {
-                gpui::Hsla { a: 0.0, ..wash }
-            },
-            window,
-            cx,
-        );
-        let is_ring_shown = is_focus_visible(&focus_handle, window);
-        with_type(div(), TYPE_BUTTON)
-            .id(id)
-            .role(Role::Button)
-            .track_focus(&focus_handle)
-            .relative()
-            .flex()
-            .flex_none()
-            .items_center()
-            .h(length(COMPONENT_JUMP_BAR_HEIGHT - 2.0 * SPACE_3XS))
-            .px(length(SPACE_XS))
-            .rounded(length(RADIUS_SM))
-            .bg(fill)
-            .cursor_pointer()
-            .on_hover(move |is_hovered, _, cx| {
-                hover.update(cx, |remembered, cx| {
-                    *remembered = *is_hovered;
-                    cx.notify();
-                });
-            })
-            .on_click(cx.listener(move |view, _, window, cx| on_click(view, window, cx)))
-            .child(label.into())
-            .when(is_ring_shown, |button| {
-                button.child(focus_ring(RADIUS_SM, cx))
+        let view = cx.entity().downgrade();
+        Button::new(id, label)
+            .variant(ButtonVariant::OnAccent)
+            .size(ButtonSize::Small)
+            .on_click(move |window, cx| {
+                // Gone with the conversation: nothing left to act on.
+                let _ = view.update(cx, |view, cx| on_click(view, window, cx));
             })
     }
 
-    fn render_unread_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_unread_bar(
+        &self,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let sentence = self.unread_bar_sentence(cx)?;
         let tokens = theme(cx);
         let mark_as_read = strings(cx).chat().mark_as_read();
@@ -160,7 +129,6 @@ impl ConversationView {
                 .child(Self::bar_button(
                     "mark-as-read",
                     mark_as_read,
-                    window,
                     cx,
                     |view, window, cx| {
                         view.mark_as_read(cx);
@@ -175,7 +143,7 @@ impl ConversationView {
     /// the web (`MessageList.svelte`), it rests on the composer like a tab of the same card: it
     /// covers the typing row and runs a composer radius under the composer's top edge, which
     /// draws over it.
-    fn render_jump_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_jump_bar(&self, _window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.is_at_latest() || self.entries.len() <= 1 {
             return None;
         }
@@ -244,7 +212,6 @@ impl ConversationView {
                         .child(Self::bar_button(
                             "jump-to-present",
                             action,
-                            window,
                             cx,
                             |view, window, cx| {
                                 view.visit.has_reader_scrolled = true;

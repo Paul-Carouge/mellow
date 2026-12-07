@@ -39,6 +39,7 @@ use crate::settings::{
     SettingsPage, SettingsPageEvent, error_alert, is_wide, saved_notice, unsaved_changes_labels,
 };
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_DIALOG_WIDTH, COMPONENT_PERMISSION_BADGE_GAP, COMPONENT_PERMISSION_BADGE_HEIGHT,
     COMPONENT_PERMISSION_BADGE_ICON_SIZE, COMPONENT_PERMISSION_BADGE_PADDING_INLINE,
@@ -1137,6 +1138,7 @@ impl RolesPage {
                 div()
                     .child(
                         Button::new("role-delete", words.delete_role())
+                            .leading_icon(IconName::Trash, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                             .variant(ButtonVariant::Danger)
                             .disabled(self.busy.is_some())
                             .on_click(move |window, cx| {
@@ -1266,6 +1268,7 @@ impl RolesPage {
             header = header
                 .child(
                     Button::new("role-move-up", words.move_up())
+                        .leading_icon(IconName::CaretUp, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                         .variant(ButtonVariant::Ghost)
                         .disabled(!can_move_up || self.busy.is_some())
                         .on_click(move |_, cx| {
@@ -1276,6 +1279,7 @@ impl RolesPage {
                 )
                 .child(
                     Button::new("role-move-down", words.move_down())
+                        .leading_icon(IconName::CaretDown, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                         .variant(ButtonVariant::Ghost)
                         .disabled(!can_move_down || self.busy.is_some())
                         .on_click(move |_, cx| {
@@ -1428,6 +1432,7 @@ impl Render for RolesPage {
                     .gap(length(COMPONENT_SETTINGS_ACTION_GAP))
                     .child(
                         Button::new("role-create", create_label)
+                            .leading_icon(IconName::Plus, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                             .disabled(self.busy.is_some())
                             .on_click(move |window, cx| {
                                 let _ =

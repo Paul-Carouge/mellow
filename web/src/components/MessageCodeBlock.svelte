@@ -8,6 +8,7 @@
     firstCodeBlockLines,
     isCodeBlockFoldable,
   } from "./code-blocks";
+  import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
   import { durationTokenInMilliseconds } from "./tokens";
 
@@ -86,27 +87,28 @@
 
 <div bind:this={block} class="code-block group/code">
   <pre id="{id}-code" class={["code-scroll type-code", isFolded && "is-folded"]}><code>{shownText}</code></pre>
-  <button
-    type="button"
-    title={strings.messages.copyCode}
+  <!-- Shown on hover and focus with a mouse, always under a coarse pointer; kept in the Tab order. -->
+  <div
     class={[
-      "copy-button focus-visible:focus-ring",
-      "opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+      "copy-button opacity-0 group-hover/code:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
       copyState !== "idle" && "opacity-100",
     ]}
-    onclick={() => void copyCode()}
   >
-    {#if copyState === "copied"}
-      <Icon name="check" class="size-(--mw-component-message-code-copy-icon-size)" />
-      <span class="type-body-sm font-semibold">{strings.messages.codeCopied}</span>
-    {:else if copyState === "failed"}
-      <Icon name="warning-circle" class="size-(--mw-component-message-code-copy-icon-size)" />
-      <span class="type-body-sm font-semibold">{strings.messages.copyCodeFailedShort}</span>
-    {:else}
-      <Icon name="copy" class="size-(--mw-component-message-code-copy-icon-size)" />
-      <span class="sr-only">{strings.messages.copyCode}</span>
-    {/if}
-  </button>
+    <Button
+      size="small"
+      icon={copyState === "copied" ? "check" : copyState === "failed" ? "warning-circle" : "copy"}
+      title={strings.messages.copyCode}
+      onclick={() => void copyCode()}
+    >
+      {#if copyState === "copied"}
+        {strings.messages.codeCopied}
+      {:else if copyState === "failed"}
+        {strings.messages.copyCodeFailedShort}
+      {:else}
+        <span class="sr-only">{strings.messages.copyCode}</span>
+      {/if}
+    </Button>
+  </div>
   {#if isFoldable}
     <button
       type="button"
@@ -160,24 +162,6 @@
     position: absolute;
     inset-block-start: var(--mw-component-message-code-copy-button-inset);
     inset-inline-end: var(--mw-component-message-code-copy-button-inset);
-    display: inline-flex;
-    gap: var(--mw-space-3xs);
-    justify-content: center;
-    align-items: center;
-    border: 1px solid var(--mw-component-message-code-copy-button-border);
-    border-radius: var(--mw-radius-xs);
-    background: var(--mw-component-message-code-copy-button-background);
-    min-width: var(--mw-component-message-code-copy-button-size);
-    height: var(--mw-component-message-code-copy-button-size);
-    padding-inline: var(--mw-space-3xs);
-    color: var(--mw-component-message-code-control-text);
-    transition:
-      opacity var(--mw-motion-duration-fast) var(--mw-motion-easing-standard),
-      color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
-  }
-
-  .copy-button:hover {
-    color: var(--mw-component-message-code-control-text-hover);
   }
 
   /* The strip across the block's foot: the whole width is the target. */
@@ -206,11 +190,6 @@
     .code-scroll {
       min-height: calc(var(--mw-size-hit-web-min) + 2 * var(--mw-component-message-code-copy-button-inset));
       padding-inline-end: calc(var(--mw-size-hit-web-min) + 2 * var(--mw-component-message-code-copy-button-inset));
-    }
-
-    .copy-button {
-      min-width: var(--mw-size-hit-web-min);
-      height: var(--mw-size-hit-web-min);
     }
 
     .fold-button {

@@ -30,6 +30,7 @@ use crate::messages::{file_size_label, picture_animation, picture_for_box};
 use crate::pictures::Animation;
 use crate::session::Session;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_DIALOG_WIDTH, COMPONENT_ICON_PICKER_PREVIEW_RADIUS_CHANNEL,
     COMPONENT_ICON_PICKER_PREVIEW_SIZE, COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP,
@@ -465,6 +466,10 @@ impl Render for IconEditor {
                             .gap(length(COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP))
                             .child(
                                 Button::new("icon-editor-upload", upload_label)
+                                    .leading_icon(
+                                        IconName::FileArrowUp,
+                                        COMPONENT_BUTTON_ICON_SIZE_SMALL,
+                                    )
                                     .variant(ButtonVariant::Secondary)
                                     .disabled(is_busy)
                                     .track_focus(&self.upload_focus)
@@ -477,6 +482,10 @@ impl Render for IconEditor {
                             .when(has_icon, |buttons| {
                                 buttons.child(
                                     Button::new("icon-editor-remove", remove_label)
+                                        .leading_icon(
+                                            IconName::Trash,
+                                            COMPONENT_BUTTON_ICON_SIZE_SMALL,
+                                        )
                                         .variant(ButtonVariant::Secondary)
                                         .disabled(is_busy)
                                         .on_click(move |window, cx| {

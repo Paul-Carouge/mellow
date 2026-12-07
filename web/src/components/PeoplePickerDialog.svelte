@@ -182,7 +182,7 @@
     <!-- Nobody to pick yet: the way to get someone. -->
     <div class="flex flex-col items-start gap-sm">
       <p class="type-body-lg text-text-secondary">{strings.groups.noFriends}</p>
-      <Button variant="primary" data-initial-focus="" onclick={onaddfriend}>{strings.groups.addFriend}</Button>
+      <Button variant="primary" icon="user-plus" data-initial-focus="" onclick={onaddfriend}>{strings.groups.addFriend}</Button>
     </div>
   {:else if candidates.length === 0}
     <p class="type-body-lg text-text-secondary">{strings.groups.everyoneIsIn}</p>

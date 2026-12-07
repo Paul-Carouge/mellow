@@ -22,22 +22,20 @@ use mellow_protocol::{ChosenStatus, Snowflake};
 use super::{DuskShell, profile_picture};
 use crate::calls::words::{call_person_of, incoming_call_sentence, other_people};
 use crate::components::{
-    Avatar, AvatarPerson, Button, ButtonVariant, GroupAvatar, Melli, MelliState, child_id,
-    colour_transition, easing, focus_ring, icon, is_focus_visible, remembered_hover, shadow,
-    with_type,
+    Avatar, AvatarPerson, Button, ButtonSize, ButtonVariant, GroupAvatar, Melli, MelliState,
+    easing, icon, shadow, with_type,
 };
 use crate::home::conversation_display_name;
 use crate::i18n::strings;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_BUTTON_HEIGHT_LARGE, COMPONENT_BUTTON_PADDING_INLINE, COMPONENT_BUTTON_RADIUS,
     COMPONENT_INCOMING_CALL_ACTION_GAP, COMPONENT_INCOMING_CALL_AVATAR_SIZE,
     COMPONENT_INCOMING_CALL_BORDER_WIDTH, COMPONENT_INCOMING_CALL_ENTER_DURATION,
     COMPONENT_INCOMING_CALL_ENTER_OFFSET, COMPONENT_INCOMING_CALL_GAP,
     COMPONENT_INCOMING_CALL_HINT_ICON_SIZE, COMPONENT_INCOMING_CALL_MARGIN,
     COMPONENT_INCOMING_CALL_MELLI_SIZE, COMPONENT_INCOMING_CALL_PADDING,
     COMPONENT_INCOMING_CALL_RADIUS, COMPONENT_INCOMING_CALL_WIDTH, MOTION_EASING_SETTLE, SPACE_2XS,
-    SPACE_SM, TYPE_BODY, TYPE_BODY_SM, TYPE_BUTTON, TYPE_HEADING_MD,
+    SPACE_SM, TYPE_BODY, TYPE_BODY_SM, TYPE_HEADING_MD,
 };
 use crate::theme::{animation_duration, color, length, theme};
 
@@ -261,7 +259,7 @@ impl DuskShell {
                     let _ = shell.update(cx, |shell, cx| shell.answer_call(channel_id, window, cx));
                 }
             });
-        let decline = self.render_decline_key(channel_id, window, cx);
+        let decline = self.render_decline_key(channel_id, cx);
         let hint = if is_do_not_disturb {
             Some((
                 IconName::BellSlash,
@@ -384,69 +382,19 @@ impl DuskShell {
     }
 
     /// Refuser: quiet dusk at rest, warming to red under the pointer (declining ends nothing).
-    fn render_decline_key(
-        &self,
-        channel_id: Snowflake,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let tokens = theme(cx);
-        let id = gpui::ElementId::from("incoming-call-decline");
-        let hover = remembered_hover(&id, window, cx);
-        let is_hovered = *hover.read(cx);
-        let fill = colour_transition(
-            child_id(&id, "background"),
-            color(if is_hovered {
-                tokens.component_incoming_call_decline_background_hover
-            } else {
-                tokens.component_incoming_call_decline_background
-            }),
-            window,
-            cx,
-        );
-        let ink = color(if is_hovered {
-            tokens.component_incoming_call_decline_text_hover
-        } else {
-            tokens.component_incoming_call_decline_text
-        });
-        let focus = self.incoming_call_focus.decline.clone();
-        let is_ring_shown = is_focus_visible(&focus, window);
-        with_type(div(), TYPE_BUTTON)
-            .id(id)
-            .role(Role::Button)
-            .aria_label(strings(cx).calls().decline())
-            .aria_keyshortcuts("Escape")
-            .track_focus(&focus)
-            .relative()
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(length(SPACE_2XS))
-            .w_full()
-            .h(length(COMPONENT_BUTTON_HEIGHT_LARGE))
-            .px(length(COMPONENT_BUTTON_PADDING_INLINE))
-            .rounded(length(COMPONENT_BUTTON_RADIUS))
-            .bg(fill)
-            .text_color(ink)
-            .cursor_pointer()
-            .on_hover(move |is_hovered, _, cx| {
-                hover.update(cx, |remembered, cx| {
-                    *remembered = *is_hovered;
-                    cx.notify();
-                });
-            })
-            .on_click(move |_, _, cx| {
-                DuskShell::decline_ringing_call(channel_id, cx);
-            })
-            .child(icon(
+    fn render_decline_key(&self, channel_id: Snowflake, cx: &mut Context<Self>) -> Button {
+        let decline = strings(cx).calls().decline();
+        Button::new("incoming-call-decline", decline)
+            .variant(ButtonVariant::Danger)
+            .size(ButtonSize::Large)
+            .full_width()
+            .leading_icon(
                 IconName::PhoneDisconnect,
                 COMPONENT_INCOMING_CALL_HINT_ICON_SIZE,
-                ink,
-            ))
-            .child(strings(cx).calls().decline())
-            .when(is_ring_shown, |key| {
-                key.child(focus_ring(COMPONENT_BUTTON_RADIUS, cx))
-            })
+            )
+            .key_shortcuts("Escape")
+            .track_focus(&self.incoming_call_focus.decline)
+            .on_click(move |_, cx| DuskShell::decline_ringing_call(channel_id, cx))
     }
 }
 

@@ -160,7 +160,7 @@
               <span class="min-w-0 flex-1 truncate type-member-name text-text-normal">{displayName(user)}</span>
               {#if canRemoveOthers && selectedEmoji}
                 {@const emoji = selectedEmoji}
-                <Button variant="ghost" data-remove-reaction aria-label={strings.reactions.remove(displayName(user))} onclick={() => void remove(emoji, user)}
+                <Button variant="ghost" icon="x" data-remove-reaction aria-label={strings.reactions.remove(displayName(user))} onclick={() => void remove(emoji, user)}
                   >{strings.reactions.removeShort}</Button
                 >
               {/if}

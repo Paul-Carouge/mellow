@@ -29,6 +29,7 @@
     withFavouriteSet,
   } from "./gif-picker";
   import Button from "./Button.svelte";
+  import IconButton from "./IconButton.svelte";
   import Icon from "./Icon.svelte";
   import { anchorEdgesOf, popoverPositionBesideAnchor } from "./popover-placement";
   import { lengthTokenInPixels } from "./tokens";
@@ -562,21 +563,19 @@
               >
                 {@render tileMedia(item)}
               </button>
-              <button
-                type="button"
-                aria-label={isStarred ? strings.gifs.removeFavourite(title) : strings.gifs.addFavourite(title)}
-                title={isStarred ? strings.gifs.removeFavourite(title) : strings.gifs.addFavourite(title)}
+              <IconButton
+                icon={isStarred ? "star" : "star-outline"}
+                label={isStarred ? strings.gifs.removeFavourite(title) : strings.gifs.addFavourite(title)}
                 tabindex={tileIndex === activeIndex ? 0 : -1}
                 class={[
-                  "absolute end-(--mw-component-gif-star-inset) top-(--mw-component-gif-star-inset) grid size-(--mw-component-gif-star-button-size) place-items-center rounded-full bg-(--mw-component-gif-star-background) transition-opacity duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) [--mw-color-focus:var(--mw-component-gif-tile-focus-ring)] focus-visible:focus-ring pointer-coarse:size-(--mw-size-hit-web-min)",
+                  "absolute end-(--mw-component-gif-star-inset) top-(--mw-component-gif-star-inset) size-(--mw-component-gif-star-button-size) bg-(--mw-component-gif-star-background) hover:bg-(--mw-component-gif-star-background) hover:text-(--mw-component-gif-star-icon-on) [--mw-color-focus:var(--mw-component-gif-tile-focus-ring)] focus-visible:focus-ring pointer-coarse:size-(--mw-size-hit-web-min)",
                   isStarred
                     ? "text-(--mw-component-gif-star-icon-on)"
                     : "text-(--mw-component-gif-star-icon) opacity-0 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 pointer-coarse:opacity-100",
-                ]}
+                ].join(" ")}
+                iconClass="size-(--mw-component-gif-star-icon-size)"
                 onclick={() => void toggleFavourite(item)}
-              >
-                <Icon name={isStarred ? "star" : "star-outline"} class="size-(--mw-component-gif-star-icon-size)" />
-              </button>
+              />
             </div>
           {:else}
             <!-- Klipy's ads are HTML for a web view, never rendered here: the tile keeps its place. -->
@@ -604,12 +603,14 @@
           {/if}
         </div>
       {:else if hasNext}
-        <button
-          type="button"
-          class="mt-(--mw-component-gif-tile-gap) flex min-h-(--mw-size-hit-desktop-min) w-full items-center justify-center rounded-sm type-body text-(--mw-component-gif-status-text) hover:bg-state-hover focus-visible:focus-ring pointer-coarse:min-h-(--mw-size-hit-web-min)"
-          disabled={isLoadingMore}
+        <Button
+          variant="ghost"
+          size="small"
+          isFullWidth
+          isDisabled={isLoadingMore}
+          class="mt-(--mw-component-gif-tile-gap)"
           onclick={() => void loadMore()}
-          {@attach loadWhenSeen}>{isLoadingMore ? strings.gifs.loading : strings.gifs.loadMore}</button
+          {@attach loadWhenSeen}>{isLoadingMore ? strings.gifs.loading : strings.gifs.loadMore}</Button
         >
       {/if}
       <p class="sr-only" aria-live="polite">{strings.gifs.count(gifCount)}</p>

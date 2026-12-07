@@ -39,6 +39,7 @@ use crate::settings::permission_words::{channel_permission_words, permission_gro
 use crate::settings::{SettingsPage, SettingsPageEvent, unsaved_changes_labels};
 use crate::shell::profile_picture;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_CHANNEL_SETTINGS_OVERRIDE_BORDER_WIDTH, COMPONENT_CHANNEL_SETTINGS_OVERRIDE_HEIGHT,
     COMPONENT_CHANNEL_SETTINGS_OVERRIDE_ICON_GAP, COMPONENT_CHANNEL_SETTINGS_OVERRIDE_ICON_SIZE,
@@ -1174,6 +1175,7 @@ impl Render for ChannelPermissionsPage {
             .child(
                 div().mt(length(COMPONENT_SETTINGS_ACTION_GAP)).child(
                     Button::new("overwrite-add", words.add())
+                        .leading_icon(IconName::Plus, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                         .disabled(self.busy.is_some())
                         .track_focus(&self.add_button_focus)
                         .on_click(move |window, cx| {

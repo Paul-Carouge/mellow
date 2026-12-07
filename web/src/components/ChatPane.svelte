@@ -39,6 +39,7 @@
     participantNamesOf,
   } from "./group-conversations";
   import { unreadBarLabel, unreadSummary } from "./message-rows";
+  import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import { playInterfaceSound } from "./interface-sounds.svelte";
@@ -902,12 +903,7 @@
       {:else}
         <span class="min-w-0">{unreadBar.sentence}</span>
       {/if}
-      <button
-        type="button"
-        aria-keyshortcuts="Escape"
-        class="h-[calc(var(--mw-component-jump-bar-height)_-_2*var(--mw-space-3xs))] shrink-0 rounded-sm px-xs font-semibold whitespace-nowrap transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-jump-bar-background-hover) focus-visible:[outline-color:var(--mw-component-jump-bar-text)] pointer-coarse:h-(--mw-size-hit-web-min)"
-        onclick={markAsRead}>{strings.chat.markAsRead}</button
-      >
+      <Button variant="on-accent" size="small" aria-keyshortcuts="Escape" onclick={markAsRead}>{strings.chat.markAsRead}</Button>
     </div>
   {/if}
 

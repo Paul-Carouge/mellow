@@ -32,6 +32,8 @@ use crate::messages::locale;
 use crate::session::{Session, now_unix_milliseconds};
 use crate::settings::{SettingsPage, SettingsPageEvent};
 use crate::sign_in_form::describe_error;
+use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_INVITE_FIELD_BASIS, COMPONENT_SERVER_SETTINGS_TOOLBAR_GAP,
     COMPONENT_TEXT_FIELD_FIELD_GAP, TYPE_CODE,
@@ -490,6 +492,7 @@ impl ServerInvitesPage {
                 )
                 .child(
                     Button::new(("invite-revoke", index), words.revoke())
+                        .leading_icon(IconName::Prohibit, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                         .accessible_label(words.revoke_label(&invite.code))
                         .on_click(move |window, cx| {
                             let code = code.clone();
@@ -522,6 +525,7 @@ impl Render for ServerInvitesPage {
             .child(
                 div().child(
                     Button::new("invites-create", words.create_invite())
+                        .leading_icon(IconName::LinkSimple, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                         .variant(ButtonVariant::Primary)
                         .track_focus(&self.create_focus)
                         .on_click(move |window, cx| {

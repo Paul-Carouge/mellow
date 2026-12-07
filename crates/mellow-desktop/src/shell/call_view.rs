@@ -34,8 +34,8 @@ use mellow_protocol::{PublicUser, Snowflake, VideoTileSize, VoiceState};
 
 use super::profile_picture;
 use crate::components::{
-    Avatar, AvatarPerson, GroupAvatar, IconButton, LiveRegion as _, RangeBounds, RangeField,
-    focus_ring, icon, inset_focus_ring, is_focus_visible, is_picture_row_pointed_at,
+    Avatar, AvatarPerson, GroupAvatar, IconButton, IconButtonColours, LiveRegion as _, RangeBounds,
+    RangeField, icon, inset_focus_ring, is_focus_visible, is_picture_row_pointed_at,
     polite_live_region, remembered_focus_handle, track_picture_row_pointer, with_type,
 };
 use crate::i18n::strings;
@@ -44,22 +44,21 @@ use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_CALL_VIEW_AVATAR_SIZE_LARGE, COMPONENT_CALL_VIEW_AVATAR_SIZE_SMALL,
     COMPONENT_CALL_VIEW_CONTROL_BAR_HEIGHT, COMPONENT_CALL_VIEW_CONTROL_GAP,
-    COMPONENT_CALL_VIEW_CONTROL_RADIUS, COMPONENT_CALL_VIEW_CONTROL_SIZE,
-    COMPONENT_CALL_VIEW_LABEL_HEIGHT, COMPONENT_CALL_VIEW_LABEL_ICON_SIZE,
-    COMPONENT_CALL_VIEW_LABEL_PADDING_INLINE, COMPONENT_CALL_VIEW_LABEL_RADIUS,
-    COMPONENT_CALL_VIEW_OVERFLOW_AVATAR_SIZE, COMPONENT_CALL_VIEW_SPEAKING_RING_WIDTH,
-    COMPONENT_CALL_VIEW_STAGE_INSET, COMPONENT_CALL_VIEW_STAGE_PADDING,
-    COMPONENT_CALL_VIEW_STAGE_RADIUS, COMPONENT_CALL_VIEW_STRIP_TILE_HEIGHT,
-    COMPONENT_CALL_VIEW_TILE_GAP, COMPONENT_CALL_VIEW_TILE_RADIUS,
-    COMPONENT_CHAT_HEADER_BUTTON_SIZE, COMPONENT_CHAT_HEADER_HEIGHT,
-    COMPONENT_CHAT_HEADER_ICON_SIZE, COMPONENT_CHAT_HEADER_PADDING_INLINE,
-    COMPONENT_LIVE_BADGE_HEIGHT, COMPONENT_LIVE_BADGE_PADDING_INLINE, COMPONENT_LIVE_BADGE_RADIUS,
-    COMPONENT_SHEET_RADIUS, COMPONENT_STREAM_VIEW_AVATAR_SIZE,
-    COMPONENT_STREAM_VIEW_ENDED_CLOSE_DELAY, COMPONENT_STREAM_VIEW_SLOW_CONNECT_DELAY,
-    COMPONENT_STREAM_VIEW_SOUND_BAR_GAP, COMPONENT_STREAM_VIEW_SOUND_BAR_HEIGHT,
-    COMPONENT_STREAM_VIEW_STAGE_INSET, COMPONENT_STREAM_VIEW_STAGE_RADIUS,
-    COMPONENT_STREAM_VIEW_VOLUME_WIDTH, SPACE_2XS, SPACE_MD, SPACE_SM, SPACE_XS, TYPE_BADGE,
-    TYPE_BODY, TYPE_BODY_SM, TYPE_HEADING_MD,
+    COMPONENT_CALL_VIEW_CONTROL_SIZE, COMPONENT_CALL_VIEW_LABEL_HEIGHT,
+    COMPONENT_CALL_VIEW_LABEL_ICON_SIZE, COMPONENT_CALL_VIEW_LABEL_PADDING_INLINE,
+    COMPONENT_CALL_VIEW_LABEL_RADIUS, COMPONENT_CALL_VIEW_OVERFLOW_AVATAR_SIZE,
+    COMPONENT_CALL_VIEW_SPEAKING_RING_WIDTH, COMPONENT_CALL_VIEW_STAGE_INSET,
+    COMPONENT_CALL_VIEW_STAGE_PADDING, COMPONENT_CALL_VIEW_STAGE_RADIUS,
+    COMPONENT_CALL_VIEW_STRIP_TILE_HEIGHT, COMPONENT_CALL_VIEW_TILE_GAP,
+    COMPONENT_CALL_VIEW_TILE_RADIUS, COMPONENT_CHAT_HEADER_BUTTON_SIZE,
+    COMPONENT_CHAT_HEADER_HEIGHT, COMPONENT_CHAT_HEADER_ICON_SIZE,
+    COMPONENT_CHAT_HEADER_PADDING_INLINE, COMPONENT_LIVE_BADGE_HEIGHT,
+    COMPONENT_LIVE_BADGE_PADDING_INLINE, COMPONENT_LIVE_BADGE_RADIUS, COMPONENT_SHEET_RADIUS,
+    COMPONENT_STREAM_VIEW_AVATAR_SIZE, COMPONENT_STREAM_VIEW_ENDED_CLOSE_DELAY,
+    COMPONENT_STREAM_VIEW_SLOW_CONNECT_DELAY, COMPONENT_STREAM_VIEW_SOUND_BAR_GAP,
+    COMPONENT_STREAM_VIEW_SOUND_BAR_HEIGHT, COMPONENT_STREAM_VIEW_STAGE_INSET,
+    COMPONENT_STREAM_VIEW_STAGE_RADIUS, COMPONENT_STREAM_VIEW_VOLUME_WIDTH, SPACE_2XS, SPACE_MD,
+    SPACE_SM, SPACE_XS, TYPE_BADGE, TYPE_BODY, TYPE_BODY_SM, TYPE_HEADING_MD,
 };
 use crate::theme::{color, length, theme};
 use crate::voice::video_view::{VideoFit, VideoPictures, video_view};
@@ -820,7 +819,7 @@ impl CallView {
             .child(header)
             .child(stage_box)
             .when(!is_fullscreen, |view| {
-                view.child(self.render_controls(toggles.is_muted(), window, cx))
+                view.child(self.render_controls(toggles.is_muted(), cx))
             })
             .into_any_element()
     }
@@ -997,12 +996,7 @@ impl CallView {
 
     /// The call's own controls: the microphone and hanging up.
     #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
-    fn render_controls(
-        &self,
-        is_muted: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn render_controls(&self, is_muted: bool, cx: &mut Context<Self>) -> AnyElement {
         let strings = strings(cx);
         let microphone_voice = self.voice.downgrade();
         let leave_voice = self.voice.downgrade();
@@ -1042,7 +1036,6 @@ impl CallView {
                 move |_, cx| {
                     let _ = microphone_voice.update(cx, Voice::toggle_microphone);
                 },
-                window,
                 cx,
             ))
             // As on the web: shown while the camera can be turned on, or to turn it off.
@@ -1066,7 +1059,6 @@ impl CallView {
                         move |_, cx| {
                             let _ = camera_voice.update(cx, Voice::toggle_camera);
                         },
-                        window,
                         cx,
                     ))
                 },
@@ -1086,7 +1078,6 @@ impl CallView {
                     move |_, cx| {
                         let _ = view.update(cx, |_, cx| cx.emit(CallViewEvent::PressScreenShare));
                     },
-                    window,
                     cx,
                 ))
             })
@@ -1103,7 +1094,6 @@ impl CallView {
                 move |_, cx| {
                     let _ = leave_voice.update(cx, Voice::leave);
                 },
-                window,
                 cx,
             ))
             .into_any_element()
@@ -1658,8 +1648,7 @@ pub(crate) fn live_chip(label: &'static str, cx: &App) -> impl IntoElement + use
         .child(label)
 }
 
-/// A round call control on the call view's band, with the call view's own colours.
-#[allow(clippy::too_many_arguments)] // One control's look and action, read at the call site.
+/// A call control on the call view's band: a filled pebble in the call view's own colours.
 fn call_control(
     id: &'static str,
     icon_name: IconName,
@@ -1667,69 +1656,37 @@ fn call_control(
     is_pressed: Option<bool>,
     is_hang_up: bool,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
-    window: &mut Window,
-    cx: &mut App,
-) -> gpui::Stateful<gpui::Div> {
+    cx: &App,
+) -> IconButton {
     let tokens = theme(cx);
-    let selector = id;
-    let id = gpui::ElementId::from(id);
-    let focus_handle = remembered_focus_handle(&id, window, cx);
-    let is_ring_shown = is_focus_visible(&focus_handle, window);
-    let is_active = is_pressed == Some(true);
-    let (background, hover_background, ink, hover_ink) = if is_active {
-        (
-            tokens.component_call_view_control_background_active,
-            tokens.component_call_view_control_background_active_hover,
-            tokens.component_call_view_control_text_active,
-            tokens.component_call_view_control_text_active_hover,
-        )
+    let colours = if is_pressed == Some(true) {
+        IconButtonColours {
+            fill: color(tokens.component_call_view_control_background_active),
+            fill_hover: color(tokens.component_call_view_control_background_active_hover),
+            icon: color(tokens.component_call_view_control_text_active),
+            icon_hover: color(tokens.component_call_view_control_text_active_hover),
+        }
     } else {
-        (
-            tokens.component_call_view_control_background,
-            tokens.component_call_view_control_background_hover,
-            tokens.component_call_view_control_text,
-            if is_hang_up {
+        IconButtonColours {
+            fill: color(tokens.component_call_view_control_background),
+            fill_hover: color(tokens.component_call_view_control_background_hover),
+            icon: color(tokens.component_call_view_control_text),
+            icon_hover: color(if is_hang_up {
                 tokens.component_call_view_hang_up_text_hover
             } else {
                 tokens.component_call_view_control_text_hover
-            },
-        )
+            }),
+        }
     };
-    let tooltip: SharedString = label.into();
-    div()
-        .id(id)
-        .role(Role::Button)
-        .debug_selector(move || selector.to_owned())
-        .aria_label(label)
-        .when_some(is_pressed, |button, is_pressed| {
-            button.aria_toggled(if is_pressed {
-                Toggled::True
-            } else {
-                Toggled::False
-            })
-        })
-        .track_focus(&focus_handle)
-        .cursor_pointer()
-        .relative()
-        .size(length(COMPONENT_CALL_VIEW_CONTROL_SIZE))
-        .rounded(length(COMPONENT_CALL_VIEW_CONTROL_RADIUS))
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(color(background))
-        .text_color(color(ink))
-        .hover(move |style| {
-            style
-                .bg(color(hover_background))
-                .text_color(color(hover_ink))
-        })
-        .tooltip(move |_, cx| crate::components::Tooltip::view(tooltip.clone(), cx))
-        .tooltip_show_delay(crate::components::Tooltip::show_delay())
-        .on_click(move |_, window, cx| on_click(window, cx))
-        .child(icon(icon_name, COMPONENT_CHAT_HEADER_ICON_SIZE, color(ink)))
-        .when(is_ring_shown, |button| {
-            button.child(focus_ring(COMPONENT_CALL_VIEW_CONTROL_RADIUS, cx))
-        })
+    IconButton::new(id, icon_name, label)
+        .debug_selector(id)
+        .sizes(
+            COMPONENT_CALL_VIEW_CONTROL_SIZE,
+            COMPONENT_CHAT_HEADER_ICON_SIZE,
+        )
+        .colours(colours)
+        .when_some(is_pressed, IconButton::toggled)
+        .on_click(on_click)
 }
 
 impl super::DuskShell {

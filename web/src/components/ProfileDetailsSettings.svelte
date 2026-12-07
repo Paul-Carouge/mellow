@@ -203,8 +203,8 @@
       {/each}
       {#if draft.links.length < MAXIMUM_PROFILE_LINKS}
         <div>
-          <Button id="{id}-add-link" variant="ghost" onclick={() => void addLink()}>
-            <Icon name="plus" class="me-2xs size-(--mw-component-text-field-icon-size)" />{strings.profileDetails.addLink}
+          <Button id="{id}-add-link" variant="ghost" icon="link-simple" onclick={() => void addLink()}>
+            {strings.profileDetails.addLink}
           </Button>
         </div>
       {/if}

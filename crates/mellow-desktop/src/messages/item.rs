@@ -35,9 +35,9 @@ use super::time::{
     full_timestamp_label, local_date_time, message_timestamp_label, time_of_day_label,
 };
 use crate::components::{
-    ActivationHandler, Avatar, AvatarPerson, Tooltip, bounds_recorder, child_id, colour_transition,
-    focus_ring, icon, is_focus_visible, remembered_bounds, remembered_focus_handle,
-    remembered_hover, role_icon, with_type,
+    ActivationHandler, Avatar, AvatarPerson, Button, ButtonSize, ButtonVariant, Tooltip,
+    bounds_recorder, child_id, colour_transition, icon, remembered_bounds, remembered_hover,
+    role_icon, with_type,
 };
 use crate::i18n::{self, Strings};
 use crate::theme::icons::IconName;
@@ -46,9 +46,8 @@ use crate::theme::tokens::{
     COMPONENT_MESSAGE_GROUP_GAP, COMPONENT_MESSAGE_GUTTER, COMPONENT_MESSAGE_PADDING_BLOCK,
     COMPONENT_MESSAGE_PADDING_TRAILING, COMPONENT_MESSAGE_REPLY_HEIGHT,
     COMPONENT_MESSAGE_STATUS_ICON_SIZE, COMPONENT_REACTION_PINNED_ICON_SIZE,
-    COMPONENT_ROLE_ICON_MESSAGE_SIZE, MOTION_DELAY_PENDING_LABEL, RADIUS_XS, SIZE_HIT_DESKTOP_MIN,
-    SPACE_2XS, SPACE_3XS, SPACE_XS, TYPE_MESSAGE, TYPE_MESSAGE_AUTHOR, TYPE_MESSAGE_SUBTEXT,
-    TYPE_MESSAGE_TIMESTAMP,
+    COMPONENT_ROLE_ICON_MESSAGE_SIZE, MOTION_DELAY_PENDING_LABEL, SPACE_2XS, SPACE_3XS, SPACE_XS,
+    TYPE_MESSAGE, TYPE_MESSAGE_AUTHOR, TYPE_MESSAGE_SUBTEXT, TYPE_MESSAGE_TIMESTAMP,
 };
 use crate::theme::{color, delay, length, theme};
 
@@ -289,46 +288,19 @@ impl MessageItem {
     }
 }
 
-/// A word that acts, as the web's inline text buttons ("Retry", "Delete").
+/// "Retry" or "Delete" under a message that failed to send.
 fn text_button(
     id: ElementId,
     label: &'static str,
     accessible_label: &'static str,
     on_click: Option<ActivationHandler>,
-    window: &mut Window,
-    cx: &mut App,
 ) -> AnyElement {
-    let tokens = theme(cx);
-    let focus_handle = remembered_focus_handle(&id, window, cx);
-    let hover = remembered_hover(&id, window, cx);
-    let is_hovered = *hover.read(cx);
-    div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(accessible_label)
-        .track_focus(&focus_handle)
-        .relative()
-        .flex()
-        .items_center()
-        .min_h(length(SIZE_HIT_DESKTOP_MIN))
-        .rounded(length(RADIUS_XS))
-        .cursor_pointer()
-        .text_color(color(tokens.component_message_editor_hint_link))
-        .when(is_hovered, gpui::Styled::underline)
-        .on_hover(move |is_hovered, _, cx| {
-            hover.update(cx, |remembered, cx| {
-                *remembered = *is_hovered;
-                cx.notify();
-            });
-        })
-        .on_click(move |_, window, cx| {
-            if let Some(on_click) = &on_click {
-                on_click(window, cx);
-            }
-        })
-        .child(label)
-        .when(is_focus_visible(&focus_handle, window), |button| {
-            button.child(focus_ring(RADIUS_XS, cx))
+    Button::new(id, label)
+        .variant(ButtonVariant::Ghost)
+        .size(ButtonSize::Small)
+        .accessible_label(accessible_label)
+        .when_some(on_click, |button, on_click| {
+            button.on_click(move |window, cx| on_click(window, cx))
         })
         .into_any_element()
 }
@@ -635,16 +607,12 @@ impl RenderOnce for MessageItem {
                     strings.messages().retry(),
                     strings.messages().retry_label(),
                     self.on_retry,
-                    window,
-                    cx,
                 ))
                 .child(text_button(
                     child_id(&id, "discard"),
                     strings.common().delete(),
                     strings.messages().delete_unsent_label(),
                     self.on_discard,
-                    window,
-                    cx,
                 ))
         });
         let mention_bar = content.is_mentioning_reader.then(|| {

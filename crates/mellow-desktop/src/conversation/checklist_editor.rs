@@ -16,6 +16,7 @@ use crate::components::{Button, ButtonVariant, IconButton, IconButtonTone, TextF
 use crate::i18n::strings;
 use crate::session::{ChecklistItemChange, Session};
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_CHECKLIST_MARK_GLYPH_SIZE, COMPONENT_CHECKLIST_ROW_GAP,
     COMPONENT_CHECKLIST_ROW_PADDING_INLINE, SIZE_HIT_WEB_MIN, SPACE_2XS, TYPE_BODY_SM,
@@ -306,6 +307,7 @@ impl Render for ChecklistEditor {
                     )
                     .child(
                         Button::new("checklist-edit-add", words.add_item())
+                            .leading_icon(IconName::Plus, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                             .variant(ButtonVariant::Secondary)
                             .disabled(is_full)
                             .on_click(move |window, cx| {

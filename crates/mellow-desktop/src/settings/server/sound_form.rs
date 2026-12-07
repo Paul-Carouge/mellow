@@ -52,6 +52,8 @@ use crate::messages::file_size_label;
 use crate::session::Session;
 use crate::sign_in_form::describe_error;
 use crate::soundboard::sound_emoji;
+use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_EMOJI_PICKER_EMOJI_SIZE, COMPONENT_TEXT_FIELD_BORDER_WIDTH,
     COMPONENT_TEXT_FIELD_HEIGHT, COMPONENT_TEXT_FIELD_LABEL_GAP,
@@ -896,11 +898,13 @@ impl SoundForm {
                                 }),
                             ),
                         )
-                        .child(Button::new("sound-preview", words_preview).on_click(
-                            move |_, cx| {
-                                let _ = preview_form.update(cx, Self::toggle_preview);
-                            },
-                        )),
+                        .child(
+                            Button::new("sound-preview", words_preview)
+                                .leading_icon(IconName::Play, COMPONENT_BUTTON_ICON_SIZE_SMALL)
+                                .on_click(move |_, cx| {
+                                    let _ = preview_form.update(cx, Self::toggle_preview);
+                                }),
+                        ),
                 )
                 .child(crate::components::polite_live_region(
                     "sound-kept",
@@ -1018,6 +1022,7 @@ impl SoundForm {
                             .when(self.emoji_key.is_some(), |row| {
                                 row.child(
                                     Button::new("sound-emoji-remove", words.remove_emoji())
+                                        .leading_icon(IconName::X, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                                         .variant(ButtonVariant::Ghost)
                                         .disabled(is_busy)
                                         .on_click(move |window, cx| {

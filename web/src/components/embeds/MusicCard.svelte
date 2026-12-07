@@ -3,6 +3,7 @@
 
   import { strings } from "../../i18n";
   import type { LinkPreview, Snowflake } from "../../lib/protocol";
+  import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
   import { EMBED_PLAYER_SANDBOX, MUSIC_PLAYER_PERMISSIONS, type YouTubeEmbed, youTubeEmbedUrl } from "../link-previews";
   import EmbedCard from "./EmbedCard.svelte";
@@ -76,19 +77,19 @@
     <div class="flex min-w-0 flex-1 basis-(--mw-component-link-preview-text-min-width) flex-col items-start gap-(--mw-component-link-preview-text-gap)">
       <EmbedTitleLink href={preview.url} {title} />
       <p class="type-body break-words text-(--mw-component-link-preview-description-text)">{artist}</p>
-      <button
-        type="button"
+      <Button
+        size="small"
+        icon={isPlaying ? "caret-up" : "play"}
         aria-label={isPlaying ? undefined : strings.linkPreviews.listenOn(title, artist, service)}
         aria-describedby={isPlaying ? undefined : loadsPlayerId}
         aria-expanded={isPlaying}
         aria-controls={isPlaying ? playerId : undefined}
         title={isPlaying ? undefined : strings.linkPreviews.loadsPlayer(service)}
-        class="mt-(--mw-component-link-preview-text-gap) inline-flex h-(--mw-component-button-height-small) items-center gap-2xs rounded-(--mw-component-button-radius) bg-(--mw-component-button-secondary-background) px-sm type-button text-(--mw-component-button-secondary-text) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-button-secondary-background-hover) focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min)"
+        class="mt-(--mw-component-link-preview-text-gap)"
         onclick={togglePlayer}
       >
-        <Icon name={isPlaying ? "caret-up" : "play"} class="size-(--mw-component-link-preview-action-icon-size)" />
         {isPlaying ? strings.linkPreviews.hidePlayer : strings.linkPreviews.listen}
-      </button>
+      </Button>
       <span id={loadsPlayerId} hidden>{strings.linkPreviews.loadsPlayer(service)}</span>
     </div>
   </div>

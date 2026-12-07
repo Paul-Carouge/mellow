@@ -19,6 +19,7 @@ use crate::i18n::strings;
 use crate::session::Session;
 use crate::settings::error_alert;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_DIALOG_BUTTON_GAP, COMPONENT_DIALOG_SECTION_GAP, COMPONENT_ROLES_ROW_DOT_SIZE,
     COMPONENT_ROLES_ROW_ICON_GAP, COMPONENT_ROLES_ROW_LOCK_ICON_SIZE,
@@ -290,6 +291,10 @@ impl Render for ManageMemberBody {
                         .when(actions.can_kick, |buttons| {
                             buttons.child(
                                 Button::new("manage-member-kick", words.kick_label(&name))
+                                    .leading_icon(
+                                        IconName::UserMinus,
+                                        COMPONENT_BUTTON_ICON_SIZE_SMALL,
+                                    )
                                     .variant(ButtonVariant::Danger)
                                     .on_click(move |_, cx| {
                                         let _ = kick_body.update(cx, |_, cx| {
@@ -301,6 +306,10 @@ impl Render for ManageMemberBody {
                         .when(actions.can_ban, |buttons| {
                             buttons.child(
                                 Button::new("manage-member-ban", words.ban_label(&name))
+                                    .leading_icon(
+                                        IconName::Prohibit,
+                                        COMPONENT_BUTTON_ICON_SIZE_SMALL,
+                                    )
                                     .variant(ButtonVariant::Danger)
                                     .on_click(move |_, cx| {
                                         let _ = ban_body.update(cx, |_, cx| {

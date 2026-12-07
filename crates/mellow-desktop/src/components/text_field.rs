@@ -4,17 +4,15 @@
 
 use gpui::{
     App, ElementId, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Toggled, Window, div, prelude::FluentBuilder as _,
+    ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div,
+    prelude::FluentBuilder as _,
 };
 use gpui_component::input::{Input, InputState};
 
-use super::{
-    child_id, focus_ring, icon, inset_focus_ring, is_focus_visible, remembered_hover, with_type,
-};
+use super::{IconButton, child_id, focus_ring, icon, with_type};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_TEXT_FIELD_BORDER_WIDTH, COMPONENT_TEXT_FIELD_HEIGHT,
+    COMPONENT_BUTTON_HEIGHT_SMALL, COMPONENT_TEXT_FIELD_BORDER_WIDTH, COMPONENT_TEXT_FIELD_HEIGHT,
     COMPONENT_TEXT_FIELD_HELPER_GAP, COMPONENT_TEXT_FIELD_ICON_SIZE,
     COMPONENT_TEXT_FIELD_LABEL_GAP, COMPONENT_TEXT_FIELD_PADDING_INLINE,
     COMPONENT_TEXT_FIELD_RADIUS, SPACE_2XS, SPACE_XS, TYPE_BODY, TYPE_BODY_LG, TYPE_CATEGORY,
@@ -191,57 +189,34 @@ impl RenderOnce for TextField {
                     .read(cx)
                     .clone()
                     .tab_stop(true);
-                let is_ring_shown = is_focus_visible(&toggle_focus, window);
-                let toggle_hover = remembered_hover(&toggle_id, window, cx);
-                let toggle_icon = color(if *toggle_hover.read(cx) {
-                    tokens.component_text_field_icon_hover
-                } else {
-                    tokens.component_text_field_icon
-                });
                 field.child(
+                    // Flush with the field's trailing edge, half its padding in.
                     div()
-                        .id(toggle_id)
-                        .role(Role::Button)
-                        .aria_label(toggle.label)
-                        .aria_toggled(if is_masked {
-                            Toggled::False
-                        } else {
-                            Toggled::True
-                        })
-                        .track_focus(&toggle_focus)
-                        .relative()
-                        .flex()
                         .flex_none()
-                        .items_center()
-                        .justify_center()
-                        // As tall as the field, flush with its trailing edge.
-                        .size(length(COMPONENT_TEXT_FIELD_HEIGHT))
-                        .mr(-length(COMPONENT_TEXT_FIELD_PADDING_INLINE))
-                        .cursor_pointer()
-                        .on_hover(move |is_hovered, _, cx| {
-                            toggle_hover.update(cx, |remembered, cx| {
-                                *remembered = *is_hovered;
-                                cx.notify();
-                            });
-                        })
-                        .on_click(move |_, window, cx| {
-                            toggle_state.update(cx, |state, cx| {
-                                let is_masked = state.presentation().is_masked();
-                                state.set_masked(!is_masked, window, cx);
-                            });
-                        })
-                        .child(icon(
-                            if is_masked {
-                                IconName::Eye
-                            } else {
-                                IconName::EyeSlash
-                            },
-                            COMPONENT_TEXT_FIELD_ICON_SIZE,
-                            toggle_icon,
-                        ))
-                        .when(is_ring_shown, |toggle| {
-                            toggle.child(inset_focus_ring(0.0, cx))
-                        }),
+                        .mr(-length(COMPONENT_TEXT_FIELD_PADDING_INLINE / 2.0))
+                        .child(
+                            IconButton::new(
+                                toggle_id,
+                                if is_masked {
+                                    IconName::Eye
+                                } else {
+                                    IconName::EyeSlash
+                                },
+                                toggle.label,
+                            )
+                            .sizes(
+                                COMPONENT_BUTTON_HEIGHT_SMALL,
+                                COMPONENT_TEXT_FIELD_ICON_SIZE,
+                            )
+                            .toggled(!is_masked)
+                            .track_focus(&toggle_focus)
+                            .on_click(move |window, cx| {
+                                toggle_state.update(cx, |state, cx| {
+                                    let is_masked = state.presentation().is_masked();
+                                    state.set_masked(!is_masked, window, cx);
+                                });
+                            }),
+                        ),
                 )
             })
             .when(is_field_focused, |field| {

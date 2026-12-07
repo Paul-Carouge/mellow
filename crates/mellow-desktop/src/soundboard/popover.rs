@@ -27,10 +27,10 @@ use mellow_protocol::{
 
 use super::sound_emoji;
 use crate::components::{
-    Button, ButtonVariant, ContextMenu, FocusNextControl, FocusPreviousControl, MenuAlignment,
-    MenuEntry, MenuItem, MenuOrigin, bounds_recorder, focus_next_inside, focus_previous_inside,
-    inset_focus_ring, is_context_menu_keystroke, menu_origin_at_pointer, menu_origin_beside,
-    polite_live_region, remembered_bounds, shadow, with_type,
+    Button, ButtonVariant, ContextMenu, FocusNextControl, FocusPreviousControl, IconButton,
+    MenuAlignment, MenuEntry, MenuItem, MenuOrigin, bounds_recorder, focus_next_inside,
+    focus_previous_inside, inset_focus_ring, is_context_menu_keystroke, menu_origin_at_pointer,
+    menu_origin_beside, polite_live_region, remembered_bounds, shadow, with_type,
 };
 use crate::i18n::{Strings, strings};
 use crate::session::{Session, now_unix_milliseconds};
@@ -459,30 +459,29 @@ impl SoundboardPopover {
             )
             // Pointer shortcut to the menu's first item; keyboards reach it through the menu.
             .when(is_hovered, |cell| {
+                let popover = cx.entity().downgrade();
                 cell.child(
                     div()
-                        .id(ElementId::named_usize("sound-preview", index))
-                        .role(Role::Button)
-                        .aria_label(preview_name)
                         .absolute()
                         .top_0()
                         .bottom_0()
                         .right_0()
-                        .w(length(SIZE_HIT_WEB_MIN))
                         .flex()
                         .items_center()
-                        .justify_center()
-                        .rounded(length(COMPONENT_EMOJI_PICKER_CELL_RADIUS))
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |popover, _, _, cx| {
-                            cx.stop_propagation();
-                            popover.preview(sound_id, cx);
-                        }))
-                        .child(crate::components::icon(
-                            IconName::SpeakerHigh,
-                            COMPONENT_EMOJI_PICKER_CATEGORY_ICON_SIZE,
-                            color(tokens.component_emoji_picker_category_icon_hover),
-                        )),
+                        .child(
+                            IconButton::new(
+                                ElementId::named_usize("sound-preview", index),
+                                IconName::SpeakerHigh,
+                                preview_name,
+                            )
+                            .sizes(SIZE_HIT_WEB_MIN, COMPONENT_EMOJI_PICKER_CATEGORY_ICON_SIZE)
+                            .pointer_only()
+                            .on_click(move |_, cx| {
+                                cx.stop_propagation();
+                                let _ =
+                                    popover.update(cx, |popover, cx| popover.preview(sound_id, cx));
+                            }),
+                        ),
                 )
             })
             .child(bounds_recorder(bounds))

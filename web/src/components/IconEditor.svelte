@@ -157,11 +157,11 @@
       onchange={(event) => choose(event.currentTarget)}
     />
     <div class="mt-(--mw-component-settings-section-label-gap) flex flex-wrap gap-(--mw-component-settings-account-button-gap)">
-      <Button id="{id}-upload" aria-describedby="{id}-note" isDisabled={busy !== null} onclick={() => fileInput?.click()}>
+      <Button id="{id}-upload" icon="file-arrow-up" aria-describedby="{id}-note" isDisabled={busy !== null} onclick={() => fileInput?.click()}>
         {busy === "upload" ? strings.iconEditor.uploading : strings.iconEditor.upload}
       </Button>
       {#if icon}
-        <Button isDisabled={busy !== null} onclick={() => void remove()}>
+        <Button icon="trash" isDisabled={busy !== null} onclick={() => void remove()}>
           {busy === "remove" ? strings.iconEditor.removing : strings.iconEditor.remove}
         </Button>
       {/if}

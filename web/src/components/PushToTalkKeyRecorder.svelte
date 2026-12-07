@@ -91,7 +91,7 @@
       </Button>
     </span>
     {#if pushToTalkKey}
-      <Button variant="ghost" onclick={clear}>{strings.voiceSettings.clearKey}</Button>
+      <Button variant="ghost" icon="x" onclick={clear}>{strings.voiceSettings.clearKey}</Button>
     {/if}
   </div>
   {#if !pushToTalkKey}

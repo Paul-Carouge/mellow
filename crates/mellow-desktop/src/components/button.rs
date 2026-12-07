@@ -5,23 +5,35 @@ use std::sync::Arc;
 use mellow_client_core::interface_sounds::InterfaceSound;
 
 use gpui::{
-    App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Toggled, Window,
-    div, prelude::FluentBuilder as _,
+    App, BoxShadow, Corners, Div, ElementId, Entity, FocusHandle, Hsla, InteractiveElement as _,
+    IntoElement, MouseButton, ParentElement as _, RenderOnce, Role, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Toggled, Transformation, Window, div,
+    linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px, radians, relative,
+    size,
 };
+use gpui_base::motion::{Spring, Transition, spring, transition};
 
 use super::{
-    ActivationHandler, Tooltip, child_id, colour_transition, focus_ring, focus_ring_in, icon,
-    is_focus_visible, remembered_focus_handle, remembered_hover, with_type,
+    ActivationHandler, Tooltip, child_id, colour_transition, easing, focus_ring, focus_ring_around,
+    icon, is_focus_visible, remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_BUTTON_DISABLED_OPACITY, COMPONENT_BUTTON_HEIGHT, COMPONENT_BUTTON_HEIGHT_LARGE,
-    COMPONENT_BUTTON_HEIGHT_SMALL, COMPONENT_BUTTON_PADDING_INLINE, COMPONENT_BUTTON_RADIUS,
-    DARK_THEME, MOTION_PRESS_OFFSET, RADIUS_SM, SPACE_2XS, TYPE_BUTTON, ThemeTokens,
+    COMPONENT_BUTTON_DISABLED_OPACITY, COMPONENT_BUTTON_GLEAM_DURATION,
+    COMPONENT_BUTTON_GLEAM_WIDTH, COMPONENT_BUTTON_HEIGHT, COMPONENT_BUTTON_HEIGHT_LARGE,
+    COMPONENT_BUTTON_HEIGHT_SMALL, COMPONENT_BUTTON_LIFT_SPRING_DAMPING,
+    COMPONENT_BUTTON_LIFT_SPRING_RESPONSE, COMPONENT_BUTTON_LIP_HEIGHT,
+    COMPONENT_BUTTON_LIP_HEIGHT_HOVER, COMPONENT_BUTTON_LIP_HEIGHT_PRESSED,
+    COMPONENT_BUTTON_PADDING_INLINE, COMPONENT_BUTTON_RADIUS,
+    COMPONENT_ICON_BUTTON_ICON_HOVER_ROTATION, COMPONENT_ICON_BUTTON_ICON_HOVER_SCALE,
+    COMPONENT_ICON_BUTTON_ICON_PRESSED_SCALE, COMPONENT_ICON_BUTTON_ICON_SPRING_DAMPING,
+    COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE, COMPONENT_ICON_BUTTON_RADIUS_BOTTOM_LEFT,
+    COMPONENT_ICON_BUTTON_RADIUS_BOTTOM_RIGHT, COMPONENT_ICON_BUTTON_RADIUS_TOP_LEFT,
+    COMPONENT_ICON_BUTTON_RADIUS_TOP_RIGHT, DARK_THEME, MOTION_EASING_ENTER, MOTION_PRESS_OFFSET,
+    SPACE_2XS, TYPE_BUTTON, ThemeTokens,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{animation_duration, color, length, theme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonVariant {
@@ -30,6 +42,8 @@ pub enum ButtonVariant {
     Danger,
     /// Cancel and other quiet actions beside a primary one.
     Ghost,
+    /// Standing on an accent bar (the jump bar): a cream pill on its own lip.
+    OnAccent,
 }
 
 /// 40 px is the desktop default; 44 px is the web's touch size; 32 px fits dense rows (§6.1).
@@ -50,13 +64,17 @@ impl ButtonSize {
     }
 }
 
-/// Fill, fill under the pointer, fill while pressed and label colour of a button.
+/// Fill, fill under the pointer, fill while pressed and label colour of a button, and the solid
+/// lip under a filled one (its pressable depth).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ButtonColours {
     pub rest: Hsla,
     pub hover: Hsla,
     pub pressed: Hsla,
     pub label: Hsla,
+    /// The label under the pointer: a quiet button takes the accent there.
+    pub label_hover: Hsla,
+    pub lip: Option<Hsla>,
 }
 
 /// `buttonVariantClasses`: a disabled or busy filled button takes the disabled wash instead of a
@@ -74,39 +92,60 @@ pub(crate) fn button_colours(
             hover: wash,
             pressed: wash,
             label: color(tokens.component_button_disabled_text),
+            label_hover: color(tokens.component_button_disabled_text),
+            // Flat: nothing to press.
+            lip: None,
         };
     }
-    let (rest, hover, pressed, label) = match variant {
+    let (rest, hover, pressed, label, lip) = match variant {
         ButtonVariant::Primary => (
             tokens.component_button_primary_background,
             tokens.component_button_primary_background_hover,
             tokens.component_button_primary_background_pressed,
             tokens.component_button_primary_text,
+            tokens.component_button_primary_lip,
         ),
         ButtonVariant::Secondary => (
             tokens.component_button_secondary_background,
             tokens.component_button_secondary_background_hover,
             tokens.component_button_secondary_background_hover,
             tokens.component_button_secondary_text,
+            tokens.component_button_secondary_lip,
         ),
         ButtonVariant::Danger => (
             tokens.component_button_danger_background,
             tokens.component_button_danger_background_hover,
             tokens.component_button_danger_background_hover,
             tokens.component_button_danger_text,
+            tokens.component_button_danger_lip,
+        ),
+        ButtonVariant::OnAccent => (
+            tokens.component_button_on_accent_background,
+            tokens.component_button_on_accent_background_hover,
+            tokens.component_button_on_accent_background,
+            tokens.component_button_on_accent_text,
+            tokens.component_button_on_accent_lip,
         ),
         ButtonVariant::Ghost => {
+            // Under the pointer, the accent's soft wash and ink, as an icon button's.
             let hover = if is_disabled {
                 transparent
             } else {
-                color(tokens.color_state_hover)
+                color(tokens.component_icon_button_background_hover)
             };
+            let label = color(tokens.color_text_normal);
             return ButtonColours {
                 // The hover colour at no opacity, so the fade does not pass through black.
                 rest: Hsla { a: 0.0, ..hover },
                 hover,
                 pressed: hover,
-                label: color(tokens.color_text_normal),
+                label,
+                label_hover: if is_disabled {
+                    label
+                } else {
+                    color(tokens.component_icon_button_icon_hover)
+                },
+                lip: None,
             };
         }
     };
@@ -115,6 +154,8 @@ pub(crate) fn button_colours(
         hover: color(hover),
         pressed: color(pressed),
         label: color(label),
+        label_hover: color(label),
+        lip: Some(color(lip)),
     }
 }
 
@@ -125,6 +166,12 @@ pub struct Button {
     id: ElementId,
     label: SharedString,
     accessible_label: Option<SharedString>,
+    /// Its own shortcut, for screen readers ("Escape").
+    key_shortcuts: Option<SharedString>,
+    /// Whether what it discloses is open, for a disclosure button.
+    expanded: Option<bool>,
+    /// A name tests find it by.
+    debug_selector: Option<&'static str>,
     variant: ButtonVariant,
     size: ButtonSize,
     is_disabled: bool,
@@ -144,6 +191,9 @@ impl Button {
             id: id.into(),
             label: label.into(),
             accessible_label: None,
+            key_shortcuts: None,
+            expanded: None,
+            debug_selector: None,
             variant: ButtonVariant::Secondary,
             size: ButtonSize::Default,
             is_disabled: false,
@@ -197,6 +247,25 @@ impl Button {
     /// The name read out instead of the visible text, when that text alone does not say whom
     /// the button acts on ("Unblock" on a row).
     #[must_use]
+    pub fn key_shortcuts(mut self, key_shortcuts: impl Into<SharedString>) -> Self {
+        self.key_shortcuts = Some(key_shortcuts.into());
+        self
+    }
+
+    #[must_use]
+    pub fn debug_selector(mut self, selector: &'static str) -> Self {
+        self.debug_selector = Some(selector);
+        self
+    }
+
+    /// Makes it a disclosure button, telling screen readers whether its panel is open.
+    #[must_use]
+    pub fn expanded(mut self, is_open: bool) -> Self {
+        self.expanded = Some(is_open);
+        self
+    }
+
+    #[must_use]
     pub fn accessible_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessible_label = Some(label.into());
         self
@@ -224,29 +293,42 @@ impl RenderOnce for Button {
             Some(focus_handle) => focus_handle.tab_stop(true),
             None => remembered_focus_handle(&self.id, window, cx),
         };
-        let hover = remembered_hover(&self.id, window, cx);
-        let is_hovered = *hover.read(cx);
-        let background = colour_transition(
-            child_id(&self.id, "background"),
-            if is_hovered {
-                colours.hover
-            } else {
-                colours.rest
-            },
+        let pointer = PointerState::remembered(&self.id, window, cx);
+        let (is_hovered, is_pressed) = pointer.read(self.is_disabled, cx);
+        let lip = colours.lip;
+        let gleam_progress = lip
+            .filter(|_| !cx.reduce_motion())
+            .and_then(|_| gleam_progress(&self.id, window, cx));
+        let gleam_colour = color(tokens.component_button_gleam);
+        let (background, label_colour) =
+            eased_colours(&self.id, colours, is_hovered, is_pressed, window, cx);
+        let lift = lift(
+            &self.id,
+            is_hovered && lip.is_some(),
+            is_pressed,
             window,
             cx,
         );
+        let icon_wake = icon_wake(&self.id, is_hovered, is_pressed, window, cx);
         let is_ring_shown = is_focus_visible(&focus_handle, window);
         let is_disabled = self.is_disabled;
         let on_click = self.on_click;
-        let press_offset = press_offset(cx);
         let height = self.size.height();
         let label = self.label.clone();
 
-        with_type(div(), TYPE_BUTTON)
+        let button = with_type(div(), TYPE_BUTTON)
             .id(self.id)
             .role(Role::Button)
             .aria_label(self.accessible_label.unwrap_or_else(|| self.label.clone()))
+            .when_some(self.key_shortcuts, |button, shortcuts| {
+                button.aria_keyshortcuts(shortcuts)
+            })
+            .when_some(self.expanded, |button, is_open| {
+                button.aria_expanded(is_open)
+            })
+            .when_some(self.debug_selector, |button, selector| {
+                button.debug_selector(move || selector.to_owned())
+            })
             .track_focus(&focus_handle)
             .relative()
             .flex()
@@ -259,28 +341,33 @@ impl RenderOnce for Button {
             .px(length(COMPONENT_BUTTON_PADDING_INLINE))
             .rounded(length(COMPONENT_BUTTON_RADIUS))
             .bg(background)
-            .text_color(colours.label)
+            .text_color(label_colour)
             .when(self.is_full_width, gpui::Styled::w_full)
             .when(
                 is_disabled && self.variant == ButtonVariant::Ghost,
                 |button| button.opacity(COMPONENT_BUTTON_DISABLED_OPACITY),
             )
-            .when(!is_disabled, |button| {
-                button
-                    .cursor_pointer()
-                    .active(move |style| style.bg(colours.pressed).top(press_offset))
+            .map(|button| match lip {
+                // A filled button stands on its lip: it rises onto a taller one under the pointer
+                // and sinks onto a thinner one when pressed, its lower edge staying put.
+                Some(lip) => {
+                    let lip_height = lip_height(lift);
+                    button
+                        .top(px(COMPONENT_BUTTON_LIP_HEIGHT - lip_height))
+                        .shadow(lip_shadow(lip, lip_height))
+                }
+                None => button.top(px(MOTION_PRESS_OFFSET * (-lift).max(0.0))),
             })
-            .on_hover(move |is_hovered, _, cx| {
-                hover.update(cx, |remembered, cx| {
-                    *remembered = *is_hovered;
-                    cx.notify();
-                });
-            })
+            .when(!is_disabled, gpui::Styled::cursor_pointer)
             .on_click(move |_, window, cx| {
                 if let Some(on_click) = on_click.as_ref().filter(|_| !is_disabled) {
                     play_interface_sound(InterfaceSound::Press, cx);
                     on_click(window, cx);
                 }
+            })
+            .when_some(gleam_progress, |button, progress| {
+                // Before the label, so the light passes under the words.
+                button.child(gleam(progress, height, gleam_colour))
             })
             .map(|button| match self.icon {
                 Some((glyph, icon_size)) => button
@@ -288,30 +375,239 @@ impl RenderOnce for Button {
                     .px_0()
                     .tooltip(move |_, cx| Tooltip::view(label.clone(), cx))
                     .tooltip_show_delay(Tooltip::show_delay())
-                    .child(icon(glyph, icon_size, colours.label)),
+                    .child(icon(glyph, icon_size, label_colour).with_transformation(icon_wake)),
                 None => button
                     .when_some(self.leading_icon, |button, (glyph, icon_size)| {
-                        button
-                            .gap(length(SPACE_2XS))
-                            .child(icon(glyph, icon_size, colours.label))
+                        button.gap(length(SPACE_2XS)).child(
+                            icon(glyph, icon_size, label_colour).with_transformation(icon_wake),
+                        )
                     })
                     .child(self.label),
             })
             .when(is_ring_shown, |button| {
                 button.child(focus_ring(COMPONENT_BUTTON_RADIUS, cx))
+            });
+        pointer.track(button, true)
+    }
+}
+
+/// The fill and label a button eases towards from where the pointer is.
+fn eased_colours(
+    id: &ElementId,
+    colours: ButtonColours,
+    is_hovered: bool,
+    is_pressed: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (Hsla, Hsla) {
+    let background = colour_transition(
+        child_id(id, "background"),
+        if is_pressed {
+            colours.pressed
+        } else if is_hovered {
+            colours.hover
+        } else {
+            colours.rest
+        },
+        window,
+        cx,
+    );
+    let label = colour_transition(
+        child_id(id, "label"),
+        if is_hovered {
+            colours.label_hover
+        } else {
+            colours.label
+        },
+        window,
+        cx,
+    );
+    (background, label)
+}
+
+/// Whether the pointer is over a button and holding it down, remembered across frames so the
+/// springs know where to go.
+struct PointerState {
+    hover: Entity<bool>,
+    press: Entity<bool>,
+    arrivals: Entity<f32>,
+}
+
+impl PointerState {
+    fn remembered(id: &ElementId, window: &mut Window, cx: &mut App) -> Self {
+        Self {
+            hover: remembered_hover(id, window, cx),
+            press: window.use_keyed_state(child_id(id, "press"), cx, |_, _| false),
+            arrivals: remembered_hover_arrivals(id, window, cx),
+        }
+    }
+
+    /// Hovered and pressed; a disabled button is neither.
+    fn read(&self, is_disabled: bool, cx: &App) -> (bool, bool) {
+        let is_hovered = *self.hover.read(cx) && !is_disabled;
+        (is_hovered, is_hovered && *self.press.read(cx))
+    }
+
+    /// Follows the pointer on `element`; `counts_arrivals` feeds the gleam.
+    fn track(self, element: Stateful<Div>, counts_arrivals: bool) -> Stateful<Div> {
+        let Self {
+            hover,
+            press,
+            arrivals,
+        } = self;
+        let (press_down, press_up, press_up_out) = (press.clone(), press.clone(), press.clone());
+        element
+            .on_hover(move |is_hovered, _, cx| {
+                set_remembered(&hover, *is_hovered, cx);
+                if !*is_hovered {
+                    set_remembered(&press, false, cx);
+                } else if counts_arrivals {
+                    arrivals.update(cx, |count, cx| {
+                        *count += 1.0;
+                        cx.notify();
+                    });
+                }
+            })
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                set_remembered(&press_down, true, cx);
+            })
+            .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+                set_remembered(&press_up, false, cx);
+            })
+            .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+                set_remembered(&press_up_out, false, cx);
             })
     }
 }
 
-/// How far a pressed button sinks (`motion.press.offset`): GPUI cannot scale an element, so the
-/// web's press shrink becomes a one-pixel push; none under reduced motion.
-fn press_offset(cx: &App) -> gpui::Length {
-    length(if cx.reduce_motion() {
-        0.0
+fn set_remembered(state: &Entity<bool>, value: bool, cx: &mut App) {
+    state.update(cx, |remembered, cx| {
+        if *remembered != value {
+            *remembered = value;
+            cx.notify();
+        }
+    });
+}
+
+/// Where a button stands, on a spring: 1 risen under the pointer, -1 pressed down, 0 at rest.
+/// Reduced motion keeps the press but drops the rise.
+fn lift(
+    id: &ElementId,
+    can_rise: bool,
+    is_pressed: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    let target = if is_pressed {
+        -1.0_f32
+    } else if can_rise && !cx.reduce_motion() {
+        1.0
     } else {
-        MOTION_PRESS_OFFSET
-    })
-    .into()
+        0.0
+    };
+    spring(
+        child_id(id, "lift"),
+        target,
+        Spring::new(animation_duration(
+            COMPONENT_BUTTON_LIFT_SPRING_RESPONSE,
+            cx,
+        ))
+        .with_damping(COMPONENT_BUTTON_LIFT_SPRING_DAMPING),
+        window,
+        cx,
+    )
+}
+
+/// How much lip shows under a filled button standing at `lift`.
+fn lip_height(lift: f32) -> f32 {
+    let travel = if lift >= 0.0 {
+        COMPONENT_BUTTON_LIP_HEIGHT_HOVER - COMPONENT_BUTTON_LIP_HEIGHT
+    } else {
+        COMPONENT_BUTTON_LIP_HEIGHT - COMPONENT_BUTTON_LIP_HEIGHT_PRESSED
+    };
+    (COMPONENT_BUTTON_LIP_HEIGHT + travel * lift).max(0.0)
+}
+
+/// The solid lip under a filled button: a shadow without blur, `height` below it.
+fn lip_shadow(colour: Hsla, height: f32) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: colour,
+        offset: point(px(0.0), px(height)),
+        blur_radius: px(0.0),
+        spread_radius: px(0.0),
+        inset: false,
+    }]
+}
+
+/// How many times the pointer arrived on the button, as a number the gleam eases towards.
+fn remembered_hover_arrivals(
+    id: &ElementId,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::Entity<f32> {
+    window.use_keyed_state(child_id(id, "hover-arrivals"), cx, |_, _| 0.0)
+}
+
+/// How far the gleam has swept since the pointer last arrived, from 0 to 1, or `None` once it
+/// has passed: each arrival eases a counter one step further, and the step's progress is the sweep.
+fn gleam_progress(id: &ElementId, window: &mut Window, cx: &mut App) -> Option<f32> {
+    let arrivals = *remembered_hover_arrivals(id, window, cx).read(cx);
+    let policy = Transition::new(animation_duration(COMPONENT_BUTTON_GLEAM_DURATION, cx))
+        .easing(easing(MOTION_EASING_ENTER));
+    let swept = transition(child_id(id, "gleam"), arrivals, policy, window, cx);
+    let progress = swept - (arrivals - 1.0);
+    (arrivals >= 1.0 && progress < 1.0).then_some(progress)
+}
+
+/// The light sweeping across a filled button, end to end: a soft band as tall as the button and
+/// no wider, rounded like it, whose centre runs between the centres of the pill's round ends, so
+/// it always fits inside them (GPUI clips to rectangles only). It fades in and out at the ends.
+fn gleam(progress: f32, height: f32, colour: Hsla) -> impl IntoElement {
+    let band_width = COMPONENT_BUTTON_GLEAM_WIDTH.min(height);
+    let half_width = length(band_width / 2.0);
+    let inset = length((height - band_width) / 2.0);
+    let light = Hsla {
+        a: colour.a * (progress * std::f32::consts::PI).sin(),
+        ..colour
+    };
+    let clear = Hsla { a: 0.0, ..colour };
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(inset)
+        .right(inset)
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(relative(progress))
+                .ml(-length(band_width * progress))
+                .flex()
+                .child(
+                    div()
+                        .h_full()
+                        .w(half_width)
+                        .rounded_l_full()
+                        .bg(linear_gradient(
+                            90.0,
+                            linear_color_stop(clear, 0.0),
+                            linear_color_stop(light, 1.0),
+                        )),
+                )
+                .child(
+                    div()
+                        .h_full()
+                        .w(half_width)
+                        .rounded_r_full()
+                        .bg(linear_gradient(
+                            90.0,
+                            linear_color_stop(light, 0.0),
+                            linear_color_stop(clear, 1.0),
+                        )),
+                ),
+        )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -343,7 +639,26 @@ pub struct IconButton {
     /// The icon's colour at rest and under the pointer, for a key that says a state by its ink
     /// (a call going on, in `call-banner.icon`).
     icon_tint: Option<Hsla>,
+    /// A filled pebble's own colours (a call control, a friend row's action).
+    colours: Option<IconButtonColours>,
+    /// Drawn over the icon (the strike across a muted microphone).
+    overlay: Option<gpui::AnyElement>,
+    /// A name tests find it by.
+    debug_selector: Option<&'static str>,
+    /// The tooltip, when it says more than the accessible name (a toggle's next action).
+    tooltip: Option<SharedString>,
+    /// For the pointer only: no Tab stop, as it repeats a control beside it.
+    is_pointer_only: bool,
     on_click: Option<ActivationHandler>,
+}
+
+/// A filled icon button's fill and icon, at rest and under the pointer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IconButtonColours {
+    pub fill: Hsla,
+    pub fill_hover: Hsla,
+    pub icon: Hsla,
+    pub icon_hover: Hsla,
 }
 
 /// Header, hover bar and user card buttons are 32 px with 20 px icons (DESIGN.md §6.2).
@@ -367,8 +682,47 @@ impl IconButton {
             is_on_media_stage: false,
             focus_handle: None,
             icon_tint: None,
+            colours: None,
+            overlay: None,
+            debug_selector: None,
+            tooltip: None,
+            is_pointer_only: false,
             on_click: None,
         }
+    }
+
+    /// A filled pebble in the host's own colours instead of the quiet wash.
+    #[must_use]
+    pub fn colours(mut self, colours: IconButtonColours) -> Self {
+        self.colours = Some(colours);
+        self
+    }
+
+    /// Something drawn over the icon, inside the button.
+    #[must_use]
+    pub fn overlay(mut self, overlay: impl IntoElement) -> Self {
+        self.overlay = Some(overlay.into_any_element());
+        self
+    }
+
+    /// Leaves it out of the Tab order: it repeats a control beside it for the pointer.
+    #[must_use]
+    pub fn pointer_only(mut self) -> Self {
+        self.is_pointer_only = true;
+        self
+    }
+
+    /// A tooltip other than the accessible name.
+    #[must_use]
+    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    #[must_use]
+    pub fn debug_selector(mut self, selector: &'static str) -> Self {
+        self.debug_selector = Some(selector);
+        self
     }
 
     /// The icon in `tint` instead of the text colours.
@@ -440,6 +794,47 @@ impl IconButton {
     }
 }
 
+impl IconButton {
+    /// The fill and icon colours the button eases towards.
+    fn target_colours(&self, tokens: &ThemeTokens, is_hovered: bool) -> (Hsla, Hsla) {
+        let is_on = self.toggled == Some(true);
+        let hover_fill = color(tokens.component_icon_button_background_hover);
+        let fill = if let Some(colours) = self.colours {
+            if is_hovered {
+                colours.fill_hover
+            } else {
+                colours.fill
+            }
+        } else if is_on {
+            color(tokens.color_state_selected)
+        } else if is_hovered {
+            hover_fill
+        } else {
+            Hsla {
+                a: 0.0,
+                ..hover_fill
+            }
+        };
+        let icon = self
+            .icon_tint
+            .or_else(|| {
+                self.colours.map(|colours| {
+                    if is_hovered {
+                        colours.icon_hover
+                    } else {
+                        colours.icon
+                    }
+                })
+            })
+            .unwrap_or_else(|| match (self.tone, is_hovered || is_on) {
+                (IconButtonTone::Danger, true) => color(tokens.color_text_danger),
+                (IconButtonTone::Standard, true) => color(tokens.component_icon_button_icon_hover),
+                (_, false) => color(tokens.color_text_secondary),
+            });
+        (fill, icon)
+    }
+}
+
 impl RenderOnce for IconButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = if self.is_on_media_stage {
@@ -451,36 +846,20 @@ impl RenderOnce for IconButton {
             .focus_handle
             .clone()
             .unwrap_or_else(|| remembered_focus_handle(&self.id, window, cx));
-        let hover = remembered_hover(&self.id, window, cx);
-        let is_hovered = *hover.read(cx) && !self.is_disabled;
-        let is_on = self.toggled == Some(true);
-        let hover_fill = color(tokens.color_state_hover);
-        let target_fill = if is_on {
-            color(tokens.color_state_selected)
-        } else if is_hovered {
-            hover_fill
-        } else {
-            Hsla {
-                a: 0.0,
-                ..hover_fill
-            }
-        };
-        let target_icon =
-            self.icon_tint
-                .unwrap_or_else(|| match (self.tone, is_hovered || is_on) {
-                    (IconButtonTone::Danger, true) => color(tokens.color_text_danger),
-                    (IconButtonTone::Standard, true) => color(tokens.color_text_normal),
-                    (_, false) => color(tokens.color_text_secondary),
-                });
+        let pointer = PointerState::remembered(&self.id, window, cx);
+        let (is_hovered, is_pressed) = pointer.read(self.is_disabled, cx);
+        let (target_fill, target_icon) = self.target_colours(tokens, is_hovered);
         let fill = colour_transition(child_id(&self.id, "background"), target_fill, window, cx);
         let icon_tint = colour_transition(child_id(&self.id, "icon"), target_icon, window, cx);
-        let is_ring_shown = is_focus_visible(&focus_handle, window);
-        let label = self.label.clone();
+        let is_ring_shown = !self.is_pointer_only && is_focus_visible(&focus_handle, window);
+        let label = self.tooltip.clone().unwrap_or_else(|| self.label.clone());
         let is_disabled = self.is_disabled;
         let on_click = self.on_click;
-        let press_offset = press_offset(cx);
+        let lift = lift(&self.id, false, is_pressed, window, cx);
+        let icon_wake = icon_wake(&self.id, is_hovered, is_pressed, window, cx);
+        let corners = pebble_corners(self.size);
 
-        div()
+        let button = div()
             .id(self.id)
             .role(Role::Button)
             .aria_label(self.label)
@@ -493,41 +872,88 @@ impl RenderOnce for IconButton {
             .when_some(self.key_shortcuts, |button, shortcuts| {
                 button.aria_keyshortcuts(shortcuts)
             })
-            .track_focus(&focus_handle)
+            .when(!self.is_pointer_only, |button| {
+                button.track_focus(&focus_handle)
+            })
             .relative()
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
             .size(length(self.size))
-            .rounded(length(RADIUS_SM))
+            .rounded_tl(length(corners.top_left))
+            .rounded_tr(length(corners.top_right))
+            .rounded_br(length(corners.bottom_right))
+            .rounded_bl(length(corners.bottom_left))
             .bg(fill)
             .when(is_disabled, |button| {
                 button.opacity(COMPONENT_BUTTON_DISABLED_OPACITY)
             })
-            .when(!is_disabled, |button| {
-                button
-                    .cursor_pointer()
-                    .active(move |style| style.top(press_offset))
-            })
+            .top(px(MOTION_PRESS_OFFSET * (-lift).max(0.0)))
+            .when(!is_disabled, gpui::Styled::cursor_pointer)
             .tooltip(move |_, cx| Tooltip::view(label.clone(), cx))
             .tooltip_show_delay(Tooltip::show_delay())
-            .on_hover(move |is_hovered, _, cx| {
-                hover.update(cx, |remembered, cx| {
-                    *remembered = *is_hovered;
-                    cx.notify();
-                });
-            })
             .on_click(move |_, window, cx| {
                 if let Some(on_click) = on_click.as_ref().filter(|_| !is_disabled) {
                     play_interface_sound(InterfaceSound::Press, cx);
                     on_click(window, cx);
                 }
             })
-            .child(icon(self.icon, self.icon_size, icon_tint))
-            .when(is_ring_shown, |button| {
-                button.child(focus_ring_in(RADIUS_SM, color(tokens.color_focus)))
+            .child(icon(self.icon, self.icon_size, icon_tint).with_transformation(icon_wake))
+            .when_some(self.overlay, gpui::ParentElement::child)
+            .when_some(self.debug_selector, |button, selector| {
+                button.debug_selector(move || selector.to_owned())
             })
+            .when(is_ring_shown, |button| {
+                button.child(focus_ring_around(corners, color(tokens.color_focus)))
+            });
+        pointer.track(button, false)
+    }
+}
+
+/// The icon waking up under the pointer: it grows and turns on a spring that passes its mark
+/// once, then settles back; held down, it squeezes and springs back on release. Still under
+/// reduced motion.
+fn icon_wake(
+    id: &ElementId,
+    is_hovered: bool,
+    is_pressed: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Transformation {
+    let target = match (cx.reduce_motion(), is_pressed, is_hovered) {
+        (true, _, _) | (false, false, false) => 0.0_f32,
+        (false, true, _) => -1.0,
+        (false, false, true) => 1.0,
+    };
+    let awake = spring(
+        child_id(id, "icon-awake"),
+        target,
+        Spring::new(animation_duration(
+            COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE,
+            cx,
+        ))
+        .with_damping(COMPONENT_ICON_BUTTON_ICON_SPRING_DAMPING),
+        window,
+        cx,
+    );
+    let grown = awake.max(0.0);
+    let squeezed = (-awake).max(0.0);
+    let scale = 1.0 + (COMPONENT_ICON_BUTTON_ICON_HOVER_SCALE - 1.0) * grown
+        - (1.0 - COMPONENT_ICON_BUTTON_ICON_PRESSED_SCALE) * squeezed;
+    Transformation::rotate(radians(
+        COMPONENT_ICON_BUTTON_ICON_HOVER_ROTATION.to_radians() * grown,
+    ))
+    .with_scaling(size(scale, scale))
+}
+
+/// An icon button's corners: a slightly uneven pebble rather than a circle.
+fn pebble_corners(button_size: f32) -> Corners<f32> {
+    Corners {
+        top_left: button_size * COMPONENT_ICON_BUTTON_RADIUS_TOP_LEFT,
+        top_right: button_size * COMPONENT_ICON_BUTTON_RADIUS_TOP_RIGHT,
+        bottom_right: button_size * COMPONENT_ICON_BUTTON_RADIUS_BOTTOM_RIGHT,
+        bottom_left: button_size * COMPONENT_ICON_BUTTON_RADIUS_BOTTOM_LEFT,
     }
 }
 
@@ -579,7 +1005,15 @@ mod tests {
     fn a_ghost_button_fills_only_under_the_pointer() {
         let colours = button_colours(ButtonVariant::Ghost, false, &LIGHT_THEME);
         assert!(colours.rest.a.abs() < f32::EPSILON);
-        assert_eq!(colours.hover, color(LIGHT_THEME.color_state_hover));
+        assert_eq!(
+            colours.hover,
+            color(LIGHT_THEME.component_icon_button_background_hover)
+        );
         assert_eq!(colours.label, color(LIGHT_THEME.color_text_normal));
+        assert_eq!(
+            colours.label_hover,
+            color(LIGHT_THEME.component_icon_button_icon_hover),
+            "the accent under the pointer"
+        );
     }
 }

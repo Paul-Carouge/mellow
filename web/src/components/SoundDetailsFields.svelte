@@ -96,7 +96,7 @@
       <span>{emojiKey ? strings.serverSettings.sounds.change : strings.serverSettings.sounds.chooseEmoji}</span>
     </button>
     {#if emojiKey}
-      <Button variant="ghost" isDisabled={isDisabled} onclick={() => void removeEmoji()}>{strings.serverSettings.sounds.removeEmoji}</Button>
+      <Button variant="ghost" icon="x" isDisabled={isDisabled} onclick={() => void removeEmoji()}>{strings.serverSettings.sounds.removeEmoji}</Button>
     {/if}
   </div>
   <p id="{id}-emoji-helper" class="type-body text-(--mw-component-text-field-helper-text)">{strings.serverSettings.sounds.emojiHelper}</p>

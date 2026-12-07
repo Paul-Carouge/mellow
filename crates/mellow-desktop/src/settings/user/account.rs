@@ -31,6 +31,8 @@ use crate::i18n::strings;
 use crate::session::Session;
 use crate::settings::{SettingsPage, SettingsPageEvent, saved_notice};
 use crate::sign_in_form::{MAXIMUM_ACCOUNT_NAME_LENGTH, MINIMUM_PASSWORD_LENGTH};
+use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP, COMPONENT_SETTINGS_ACCOUNT_ROW_GAP,
     COMPONENT_SETTINGS_ACCOUNT_VALUE_GAP, COMPONENT_SETTINGS_SECTION_GAP,
@@ -525,6 +527,7 @@ impl AccountPage {
                 .items_start()
                 .child(
                     Button::new("account-change-password", words.change_password())
+                        .leading_icon(IconName::Lock, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                         .disabled(self.is_busy)
                         .track_focus(&self.change_password_focus)
                         .on_click(move |window, cx| {
@@ -615,6 +618,10 @@ impl Render for AccountPage {
                         ))
                         .child(
                             Button::new("account-edit-name", catalogue.common().edit())
+                                .leading_icon(
+                                    IconName::PencilSimple,
+                                    COMPONENT_BUTTON_ICON_SIZE_SMALL,
+                                )
                                 .accessible_label(words.edit_display_name())
                                 .disabled(self.is_busy)
                                 .track_focus(&self.edit_name_focus)

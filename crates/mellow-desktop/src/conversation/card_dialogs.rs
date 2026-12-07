@@ -41,6 +41,7 @@ use crate::components::{
 };
 use crate::i18n::{Strings, strings};
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_BUTTON_PADDING_INLINE, COMPONENT_DIALOG_SECTION_GAP, COMPONENT_TEXT_FIELD_HELPER_GAP,
     COMPONENT_TEXT_FIELD_ICON_SIZE, COMPONENT_TEXT_FIELD_LABEL_GAP, SIZE_HIT_WEB_MIN, SPACE_2XS,
@@ -660,6 +661,7 @@ impl CardForm {
                         footer.child(
                             div().ml(-length(COMPONENT_BUTTON_PADDING_INLINE)).child(
                                 Button::new("card-dialog-add", add_label)
+                                    .leading_icon(IconName::Plus, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                                     .variant(ButtonVariant::Ghost)
                                     .on_click(move |window, cx| {
                                         add_entity.update(cx, |form, cx| form.add_row(window, cx));

@@ -339,9 +339,9 @@
     <p class="max-w-(--mw-component-auth-card-max-width) type-body-lg text-text-secondary">{sentence}</p>
     {#if withAddFriend}
       <div class="flex flex-wrap justify-center gap-xs">
-        <Button variant="primary" onclick={() => void chooseTab("add", true)}>{strings.friends.addFriend}</Button>
+        <Button variant="primary" icon="user-plus" onclick={() => void chooseTab("add", true)}>{strings.friends.addFriend}</Button>
         {#if client.guilds.length === 0}
-          <Button onclick={onaddserver}>{strings.friends.addServer}</Button>
+          <Button icon="plus" onclick={onaddserver}>{strings.friends.addServer}</Button>
         {/if}
       </div>
     {/if}

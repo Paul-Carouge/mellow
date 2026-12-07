@@ -8,17 +8,15 @@ use gpui::{
     Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _,
     Subscription, Task, Window, div, prelude::FluentBuilder as _, svg,
 };
-use gpui_base::Button;
 
-use crate::components::LiveRegion as _;
+use crate::components::{Button, ButtonSize, ButtonVariant, LiveRegion as _};
 use crate::local_widgets::text_style;
 use crate::session::{ConnectionStatus, Session};
 use crate::strings_pending_i18n::strings;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_BUTTON_HEIGHT_SMALL, COMPONENT_BUTTON_RADIUS, COMPONENT_NOTICE_BAR_ICON_GAP,
-    COMPONENT_NOTICE_BAR_ICON_SIZE, COMPONENT_NOTICE_BAR_MIN_HEIGHT,
-    COMPONENT_NOTICE_BAR_PADDING_BLOCK, COMPONENT_NOTICE_BAR_PADDING_INLINE, SPACE_2XS, SPACE_SM,
+    COMPONENT_NOTICE_BAR_ICON_GAP, COMPONENT_NOTICE_BAR_ICON_SIZE, COMPONENT_NOTICE_BAR_MIN_HEIGHT,
+    COMPONENT_NOTICE_BAR_PADDING_BLOCK, COMPONENT_NOTICE_BAR_PADDING_INLINE, SPACE_2XS,
     TYPE_BUTTON,
 };
 use crate::theme::{color, length, theme};
@@ -194,24 +192,12 @@ impl Render for ConnectionBanner {
                     bar.bg(color(tokens.component_notice_bar_warning_background))
                         .child(icon_and_text(IconName::WifiSlash, text, ink))
                         .when(trouble == ConnectionTrouble::StillReconnecting, |bar| {
-                            // The bar's own ink as the fill: a second colour on the amber would
-                            // compete with it.
+                            // The cream pill of a button standing on a coloured bar.
                             bar.child(
-                                text_style(Button::new("retry-now"), TYPE_BUTTON)
-                                    .flex_none()
-                                    .h(length(COMPONENT_BUTTON_HEIGHT_SMALL))
-                                    .px(length(SPACE_SM))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(length(COMPONENT_BUTTON_RADIUS))
-                                    .bg(color(ink))
-                                    .text_color(color(
-                                        tokens.component_notice_bar_warning_background,
-                                    ))
-                                    .child(strings.connection_retry_now)
-                                    .on_click(move |_, _, cx| {
-                                        session.read(cx).reconnect_now();
-                                    }),
+                                Button::new("retry-now", strings.connection_retry_now)
+                                    .variant(ButtonVariant::OnAccent)
+                                    .size(ButtonSize::Small)
+                                    .on_click(move |_, cx| session.read(cx).reconnect_now()),
                             )
                         }),
                 )

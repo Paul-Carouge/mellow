@@ -168,15 +168,23 @@ pub struct ThemeTokens {
     pub component_badge_text: u32,
     pub component_button_danger_background: u32,
     pub component_button_danger_background_hover: u32,
+    pub component_button_danger_lip: u32,
     pub component_button_danger_text: u32,
     pub component_button_disabled_background: u32,
     pub component_button_disabled_text: u32,
+    pub component_button_gleam: u32,
+    pub component_button_on_accent_background: u32,
+    pub component_button_on_accent_background_hover: u32,
+    pub component_button_on_accent_lip: u32,
+    pub component_button_on_accent_text: u32,
     pub component_button_primary_background: u32,
     pub component_button_primary_background_hover: u32,
     pub component_button_primary_background_pressed: u32,
+    pub component_button_primary_lip: u32,
     pub component_button_primary_text: u32,
     pub component_button_secondary_background: u32,
     pub component_button_secondary_background_hover: u32,
+    pub component_button_secondary_lip: u32,
     pub component_button_secondary_text: u32,
     pub component_call_banner_background: u32,
     pub component_call_banner_icon: u32,
@@ -368,6 +376,8 @@ pub struct ThemeTokens {
     pub component_group_avatar_empty_background: u32,
     pub component_group_avatar_empty_icon: u32,
     pub component_group_avatar_member_count_text: u32,
+    pub component_icon_button_background_hover: u32,
+    pub component_icon_button_icon_hover: u32,
     pub component_icon_picker_frame_border: u32,
     pub component_icon_picker_outside_scrim: u32,
     pub component_icon_picker_preview_background: u32,
@@ -952,15 +962,23 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_badge_text: 0xFFFF_FFFF,
     component_button_danger_background: 0xDA37_3CFF,
     component_button_danger_background_hover: 0xA128_29FF,
+    component_button_danger_lip: 0x7E1D_20FF,
     component_button_danger_text: 0xFFFF_FFFF,
     component_button_disabled_background: 0x362E_37FF,
     component_button_disabled_text: 0xA99F_AAFF,
+    component_button_gleam: 0xFFFF_FF47,
+    component_button_on_accent_background: 0xFFE4_D1FF,
+    component_button_on_accent_background_hover: 0xFFFF_FFFF,
+    component_button_on_accent_lip: 0xCC6A_2CFF,
+    component_button_on_accent_text: 0x2B16_08FF,
     component_button_primary_background: 0xF2A4_6EFF,
     component_button_primary_background_hover: 0xE892_5AFF,
     component_button_primary_background_pressed: 0xD47F_47FF,
+    component_button_primary_lip: 0xCC6A_2CFF,
     component_button_primary_text: 0x2B16_08FF,
     component_button_secondary_background: 0x554C_56FF,
     component_button_secondary_background_hover: 0x635A_64FF,
+    component_button_secondary_lip: 0x392F_3AFF,
     component_button_secondary_text: 0xFFFF_FFFF,
     component_call_banner_background: 0x3729_2AFF,
     component_call_banner_icon: 0xF2A4_6EFF,
@@ -1152,6 +1170,8 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_group_avatar_empty_background: 0x554C_56FF,
     component_group_avatar_empty_icon: 0xFFFF_FFFF,
     component_group_avatar_member_count_text: 0xA99F_AAFF,
+    component_icon_button_background_hover: 0xF2A4_6E29,
+    component_icon_button_icon_hover: 0xF2A4_6EFF,
     component_icon_picker_frame_border: 0xFFFF_FFFF,
     component_icon_picker_outside_scrim: 0x0804_09B8,
     component_icon_picker_preview_background: 0x312A_32FF,
@@ -1736,15 +1756,23 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_badge_text: 0xFFFF_FFFF,
     component_button_danger_background: 0xDA37_3CFF,
     component_button_danger_background_hover: 0xA128_29FF,
+    component_button_danger_lip: 0x7E1D_20FF,
     component_button_danger_text: 0xFFFF_FFFF,
     component_button_disabled_background: 0xDFD8_DFFF,
     component_button_disabled_text: 0x695F_6BFF,
+    component_button_gleam: 0xFFFF_FF73,
+    component_button_on_accent_background: 0xFFE4_D1FF,
+    component_button_on_accent_background_hover: 0xFFFF_FFFF,
+    component_button_on_accent_lip: 0xA84F_1AFF,
+    component_button_on_accent_text: 0x2B16_08FF,
     component_button_primary_background: 0xE889_4BFF,
     component_button_primary_background_hover: 0xE07B_39FF,
     component_button_primary_background_pressed: 0xCC6A_2CFF,
+    component_button_primary_lip: 0xA84F_1AFF,
     component_button_primary_text: 0x2B16_08FF,
     component_button_secondary_background: 0x695F_6BFF,
     component_button_secondary_background_hover: 0x594E_5BFF,
+    component_button_secondary_lip: 0x554C_56FF,
     component_button_secondary_text: 0xFFFF_FFFF,
     component_call_banner_background: 0xFDF4_EFFF,
     component_call_banner_icon: 0xA84F_1AFF,
@@ -1936,6 +1964,8 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_group_avatar_empty_background: 0x695F_6BFF,
     component_group_avatar_empty_icon: 0xFFFF_FFFF,
     component_group_avatar_member_count_text: 0x695F_6BFF,
+    component_icon_button_background_hover: 0xE889_4B24,
+    component_icon_button_icon_hover: 0xA84F_1AFF,
     component_icon_picker_frame_border: 0xFFFF_FFFF,
     component_icon_picker_outside_scrim: 0x1B13_1C8C,
     component_icon_picker_preview_background: 0xF5F1_F6FF,
@@ -2436,11 +2466,20 @@ pub const COMPONENT_BADGE_PADDING_INLINE: f32 = 4.0;
 pub const COMPONENT_BADGE_RADIUS: f32 = 9999.0;
 pub const COMPONENT_BADGE_RING_WIDTH: f32 = 3.0;
 pub const COMPONENT_BUTTON_DISABLED_OPACITY: f32 = 0.5;
+pub const COMPONENT_BUTTON_GLEAM_DURATION: AnimationDuration = AnimationDuration(520);
+pub const COMPONENT_BUTTON_GLEAM_WIDTH: f32 = 40.0;
 pub const COMPONENT_BUTTON_HEIGHT: f32 = 40.0;
 pub const COMPONENT_BUTTON_HEIGHT_LARGE: f32 = 44.0;
 pub const COMPONENT_BUTTON_HEIGHT_SMALL: f32 = 32.0;
+pub const COMPONENT_BUTTON_ICON_SIZE: f32 = 20.0;
+pub const COMPONENT_BUTTON_ICON_SIZE_SMALL: f32 = 16.0;
+pub const COMPONENT_BUTTON_LIFT_SPRING_DAMPING: f32 = 0.6;
+pub const COMPONENT_BUTTON_LIFT_SPRING_RESPONSE: AnimationDuration = AnimationDuration(260);
+pub const COMPONENT_BUTTON_LIP_HEIGHT: f32 = 4.0;
+pub const COMPONENT_BUTTON_LIP_HEIGHT_HOVER: f32 = 6.0;
+pub const COMPONENT_BUTTON_LIP_HEIGHT_PRESSED: f32 = 1.0;
 pub const COMPONENT_BUTTON_PADDING_INLINE: f32 = 16.0;
-pub const COMPONENT_BUTTON_RADIUS: f32 = 8.0;
+pub const COMPONENT_BUTTON_RADIUS: f32 = 9999.0;
 pub const COMPONENT_CALL_BANNER_HEIGHT: f32 = 44.0;
 pub const COMPONENT_CALL_BANNER_ICON_SIZE: f32 = 20.0;
 pub const COMPONENT_CALL_BANNER_MARGIN: f32 = 8.0;
@@ -2684,6 +2723,15 @@ pub const COMPONENT_GIF_TILE_GAP: f32 = 4.0;
 pub const COMPONENT_GIF_TILE_RADIUS: f32 = 4.0;
 pub const COMPONENT_GROUP_AVATAR_FACE_SCALE: f32 = 0.62;
 pub const COMPONENT_GROUP_AVATAR_RING_WIDTH: f32 = 2.0;
+pub const COMPONENT_ICON_BUTTON_ICON_HOVER_ROTATION: f32 = -8.0;
+pub const COMPONENT_ICON_BUTTON_ICON_HOVER_SCALE: f32 = 1.14;
+pub const COMPONENT_ICON_BUTTON_ICON_PRESSED_SCALE: f32 = 0.86;
+pub const COMPONENT_ICON_BUTTON_ICON_SPRING_DAMPING: f32 = 0.55;
+pub const COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE: AnimationDuration = AnimationDuration(260);
+pub const COMPONENT_ICON_BUTTON_RADIUS_BOTTOM_LEFT: f32 = 0.4;
+pub const COMPONENT_ICON_BUTTON_RADIUS_BOTTOM_RIGHT: f32 = 0.48;
+pub const COMPONENT_ICON_BUTTON_RADIUS_TOP_LEFT: f32 = 0.46;
+pub const COMPONENT_ICON_BUTTON_RADIUS_TOP_RIGHT: f32 = 0.36;
 pub const COMPONENT_ICON_PICKER_FRAME_BORDER_WIDTH: f32 = 2.0;
 pub const COMPONENT_ICON_PICKER_FRAME_INSET: f32 = 24.0;
 pub const COMPONENT_ICON_PICKER_PREVIEW_RADIUS_CHANNEL: f32 = 16.0;
@@ -2709,7 +2757,7 @@ pub const COMPONENT_INVITE_CODE_RADIUS: f32 = 12.0;
 pub const COMPONENT_INVITE_CODE_WIDTH_IN_EM: f32 = 10.0;
 pub const COMPONENT_INVITE_FIELD_BASIS: f32 = 160.0;
 pub const COMPONENT_INVITE_STACK_GAP: f32 = 8.0;
-pub const COMPONENT_JUMP_BAR_HEIGHT: f32 = 32.0;
+pub const COMPONENT_JUMP_BAR_HEIGHT: f32 = 40.0;
 pub const COMPONENT_JUMP_BAR_ICON_SIZE: f32 = 16.0;
 pub const COMPONENT_JUMP_BAR_RADIUS: f32 = 12.0;
 pub const COMPONENT_KEY_CHIP_HEIGHT: f32 = 32.0;
@@ -3245,10 +3293,12 @@ pub const MOTION_DELAY_TOOLTIP: Delay = Delay(500);
 pub const MOTION_DELAY_TOOLTIP_RAIL: Delay = Delay(0);
 pub const MOTION_DURATION_BASE: AnimationDuration = AnimationDuration(200);
 pub const MOTION_DURATION_FAST: AnimationDuration = AnimationDuration(120);
+pub const MOTION_DURATION_GLEAM: AnimationDuration = AnimationDuration(520);
 pub const MOTION_DURATION_HIGHLIGHT: AnimationDuration = AnimationDuration(2000);
 pub const MOTION_DURATION_INSTANT: AnimationDuration = AnimationDuration(0);
 pub const MOTION_DURATION_SETTLE: AnimationDuration = AnimationDuration(340);
 pub const MOTION_DURATION_SLOW: AnimationDuration = AnimationDuration(280);
+pub const MOTION_DURATION_SPRING: AnimationDuration = AnimationDuration(260);
 pub const MOTION_EASING_ENTER: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 pub const MOTION_EASING_EXIT: [f32; 4] = [0.3, 0.0, 1.0, 1.0];
 pub const MOTION_EASING_SETTLE: [f32; 4] = [0.34, 1.3, 0.64, 1.0];

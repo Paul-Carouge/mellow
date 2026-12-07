@@ -3,6 +3,7 @@
 
   import { strings } from "../i18n";
   import Icon, { type IconName } from "./Icon.svelte";
+  import IconButton from "./IconButton.svelte";
 
   // DESIGN.md §6.3: uppercase label above (rendered by the type token, the source stays sentence
   // case for screen readers), field with a 3:1 outline, optional helper below.

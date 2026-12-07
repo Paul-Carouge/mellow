@@ -17,7 +17,9 @@ use mellow_client_core::shared_logic::profiles::UserProfileLoad;
 
 use super::ProfileSurfaces;
 use super::facts::profile_facts;
-use crate::components::{Avatar, AvatarPerson, easing, role_icon, shadow, with_type};
+use crate::components::{
+    Avatar, AvatarPerson, Button, ButtonSize, ButtonVariant, easing, role_icon, shadow, with_type,
+};
 use crate::home::{presence_name, shown_presence};
 use crate::i18n::strings;
 use crate::messages::{
@@ -30,8 +32,8 @@ use crate::theme::tokens::{
     COMPONENT_PROFILE_HOVER_CARD_OFFSET, COMPONENT_PROFILE_HOVER_CARD_PADDING,
     COMPONENT_PROFILE_HOVER_CARD_RADIUS, COMPONENT_PROFILE_HOVER_CARD_ROLE_LIMIT,
     COMPONENT_PROFILE_HOVER_CARD_STATUS_SIZE, COMPONENT_PROFILE_HOVER_CARD_WIDTH,
-    COMPONENT_ROLE_ICON_GAP, COMPONENT_ROLE_ICON_MEMBER_SIZE, FONT_WEIGHT_SEMIBOLD,
-    MOTION_DURATION_FAST, MOTION_EASING_ENTER, SPACE_2XS, SPACE_XS, TYPE_BODY_SM, TYPE_HEADING_MD,
+    COMPONENT_ROLE_ICON_GAP, COMPONENT_ROLE_ICON_MEMBER_SIZE, MOTION_DURATION_FAST,
+    MOTION_EASING_ENTER, SPACE_2XS, SPACE_XS, TYPE_BODY_SM, TYPE_HEADING_MD,
 };
 use crate::theme::{animation_duration, color, length, theme};
 
@@ -357,21 +359,19 @@ impl ProfileSurfaces {
                             .child(since_label),
                     )
                     .child(
-                        with_type(div(), TYPE_BODY_SM)
-                            .id("profile-hover-card-view")
-                            .debug_selector(|| "profile-hover-card-view".to_owned())
-                            .font_weight(gpui::FontWeight(f32::from(FONT_WEIGHT_SEMIBOLD)))
-                            .cursor_pointer()
-                            .text_color(color(tokens.component_profile_hover_card_action_text))
-                            .hover(gpui::Styled::underline)
-                            .on_click(move |_, window, cx| {
-                                let user = user.clone();
-                                let opener = opener.clone();
-                                view_entity.update(cx, |surfaces, cx| {
-                                    surfaces.open_modal(user, opener, window, cx);
-                                });
-                            })
-                            .child(catalogue.profile_card().view_profile()),
+                        Button::new(
+                            "profile-hover-card-view",
+                            catalogue.profile_card().view_profile(),
+                        )
+                        .variant(ButtonVariant::Primary)
+                        .size(ButtonSize::Small)
+                        .on_click(move |window, cx| {
+                            let user = user.clone();
+                            let opener = opener.clone();
+                            view_entity.update(cx, |surfaces, cx| {
+                                surfaces.open_modal(user, opener, window, cx);
+                            });
+                        }),
                     ),
             );
 

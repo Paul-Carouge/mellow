@@ -29,31 +29,32 @@ use mellow_protocol::{
 use super::{PersonMenuRequest, presence_name, shown_presence};
 use crate::components::{
     Avatar, AvatarPerson, Button, ButtonVariant, ContextMenu, FriendCode, FriendCodeCopyState,
-    LiveRegion as _, Melli, MelliState, MentionBadge, MenuAlignment, MenuAnchor, MenuEntry,
-    MenuItem, MenuItemTone, MenuOrigin, ModalDialog, ModalDialogEvent, Tooltip, bounds_recorder,
-    focus_ring, icon, is_context_menu_keystroke, is_focus_visible, menu_origin_at_pointer,
-    menu_origin_beside_remembered, next_tab_index, remembered_bounds, remembered_focus_handle,
-    remembered_hover, with_type,
+    IconButton, IconButtonColours, LiveRegion as _, Melli, MelliState, MentionBadge, MenuAlignment,
+    MenuAnchor, MenuEntry, MenuItem, MenuItemTone, MenuOrigin, ModalDialog, ModalDialogEvent,
+    bounds_recorder, focus_ring, icon, is_context_menu_keystroke, is_focus_visible,
+    menu_origin_at_pointer, menu_origin_beside_remembered, next_tab_index, remembered_bounds,
+    remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::i18n::{Strings, strings};
 use crate::session::Session;
 use crate::shell::profile_picture;
 use crate::sign_in_form::describe_error;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
-    COMPONENT_BUTTON_DISABLED_OPACITY, COMPONENT_FRIENDS_ACTION_GAP,
-    COMPONENT_FRIENDS_ACTION_ICON_SIZE, COMPONENT_FRIENDS_ACTION_SIZE,
-    COMPONENT_FRIENDS_AVATAR_SIZE, COMPONENT_FRIENDS_CONTENT_MAX_WIDTH,
-    COMPONENT_FRIENDS_EMPTY_GAP, COMPONENT_FRIENDS_EMPTY_MELLI_SIZE,
-    COMPONENT_FRIENDS_EMPTY_TEXT_MAX_WIDTH, COMPONENT_FRIENDS_GROUP_HEIGHT,
-    COMPONENT_FRIENDS_LIST_PADDING_INLINE, COMPONENT_FRIENDS_RESULT_ICON_SIZE,
-    COMPONENT_FRIENDS_ROW_GAP, COMPONENT_FRIENDS_ROW_HEIGHT, COMPONENT_FRIENDS_ROW_PADDING_INLINE,
-    COMPONENT_FRIENDS_ROW_RADIUS, COMPONENT_FRIENDS_TAB_GAP, COMPONENT_FRIENDS_TAB_HEIGHT,
-    COMPONENT_FRIENDS_TAB_PADDING_INLINE, COMPONENT_FRIENDS_TAB_RADIUS,
-    COMPONENT_FRIENDS_USERNAME_MIN_WIDTH, COMPONENT_TEXT_FIELD_BORDER_WIDTH,
-    COMPONENT_TEXT_FIELD_PADDING_INLINE, COMPONENT_TEXT_FIELD_RADIUS, SPACE_2XS, SPACE_LG,
-    SPACE_MD, SPACE_SM, SPACE_XL, SPACE_XS, TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM, TYPE_BUTTON,
-    TYPE_CATEGORY, TYPE_HEADING_LG, TYPE_MEMBER_NAME,
+    COMPONENT_FRIENDS_ACTION_GAP, COMPONENT_FRIENDS_ACTION_ICON_SIZE,
+    COMPONENT_FRIENDS_ACTION_SIZE, COMPONENT_FRIENDS_AVATAR_SIZE,
+    COMPONENT_FRIENDS_CONTENT_MAX_WIDTH, COMPONENT_FRIENDS_EMPTY_GAP,
+    COMPONENT_FRIENDS_EMPTY_MELLI_SIZE, COMPONENT_FRIENDS_EMPTY_TEXT_MAX_WIDTH,
+    COMPONENT_FRIENDS_GROUP_HEIGHT, COMPONENT_FRIENDS_LIST_PADDING_INLINE,
+    COMPONENT_FRIENDS_RESULT_ICON_SIZE, COMPONENT_FRIENDS_ROW_GAP, COMPONENT_FRIENDS_ROW_HEIGHT,
+    COMPONENT_FRIENDS_ROW_PADDING_INLINE, COMPONENT_FRIENDS_ROW_RADIUS, COMPONENT_FRIENDS_TAB_GAP,
+    COMPONENT_FRIENDS_TAB_HEIGHT, COMPONENT_FRIENDS_TAB_PADDING_INLINE,
+    COMPONENT_FRIENDS_TAB_RADIUS, COMPONENT_FRIENDS_USERNAME_MIN_WIDTH,
+    COMPONENT_TEXT_FIELD_BORDER_WIDTH, COMPONENT_TEXT_FIELD_PADDING_INLINE,
+    COMPONENT_TEXT_FIELD_RADIUS, SPACE_2XS, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XL, SPACE_XS,
+    TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM, TYPE_BUTTON, TYPE_CATEGORY, TYPE_HEADING_LG,
+    TYPE_MEMBER_NAME,
 };
 use crate::theme::{color, length, theme};
 
@@ -1187,6 +1188,7 @@ impl FriendsPane {
                         .gap(length(SPACE_XS))
                         .child(
                             Button::new("friends-empty-add-friend", words.add_friend())
+                                .leading_icon(IconName::UserPlus, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                                 .variant(ButtonVariant::Primary)
                                 .on_click(move |window, cx| {
                                     add_friend_pane.update(cx, |pane, cx| {
@@ -1197,6 +1199,7 @@ impl FriendsPane {
                         .when(has_no_servers, |buttons| {
                             buttons.child(
                                 Button::new("friends-empty-add-server", words.add_server())
+                                    .leading_icon(IconName::Plus, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                                     .variant(ButtonVariant::Secondary)
                                     .on_click(move |_, cx| {
                                         add_server_pane.update(cx, |_, cx| {
@@ -1371,57 +1374,26 @@ fn round_action(
 ) -> (AnyElement, FocusHandle) {
     let tokens = theme(cx);
     let focus_handle = remembered_focus_handle(&id, window, cx);
-    let hover = remembered_hover(&id, window, cx);
-    let is_hovered = *hover.read(cx) && !is_busy;
-    let ink = if is_hovered {
-        match tone {
-            ActionTone::Neutral => tokens.component_friends_action_icon_hover,
-            ActionTone::Positive => tokens.component_friends_action_icon_positive_hover,
-            ActionTone::Danger => tokens.component_friends_action_icon_danger_hover,
-        }
-    } else {
-        tokens.component_friends_action_icon
+    let icon_hover = match tone {
+        ActionTone::Neutral => tokens.component_friends_action_icon_hover,
+        ActionTone::Positive => tokens.component_friends_action_icon_positive_hover,
+        ActionTone::Danger => tokens.component_friends_action_icon_danger_hover,
     };
-    let is_ring_shown = is_focus_visible(&focus_handle, window);
-    let tooltip = SharedString::from(label.clone());
-    let element = div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label)
-        .track_focus(&focus_handle)
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(length(COMPONENT_FRIENDS_ACTION_SIZE))
-        .rounded_full()
-        .bg(color(tokens.component_friends_action_background))
-        .when(is_busy, |button| {
-            button.opacity(COMPONENT_BUTTON_DISABLED_OPACITY)
-        })
-        .when(!is_busy, gpui::Styled::cursor_pointer)
-        .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
-        .tooltip_show_delay(Tooltip::show_delay())
-        .on_hover(move |is_hovered, _, cx| {
-            hover.update(cx, |remembered, cx| {
-                *remembered = *is_hovered;
-                cx.notify();
-            });
-        })
-        .on_click(move |_, window, cx| {
-            if !is_busy {
-                on_press(window, cx);
-            }
-        })
-        .child(icon(
-            icon_name,
+    let fill = color(tokens.component_friends_action_background);
+    let element = IconButton::new(id, icon_name, label)
+        .sizes(
+            COMPONENT_FRIENDS_ACTION_SIZE,
             COMPONENT_FRIENDS_ACTION_ICON_SIZE,
-            color(ink),
-        ))
-        .when(is_ring_shown, |button| {
-            button.child(focus_ring(COMPONENT_FRIENDS_ACTION_SIZE / 2.0, cx))
+        )
+        .colours(IconButtonColours {
+            fill,
+            fill_hover: fill,
+            icon: color(tokens.component_friends_action_icon),
+            icon_hover: color(icon_hover),
         })
+        .disabled(is_busy)
+        .track_focus(&focus_handle)
+        .on_click(on_press)
         .into_any_element();
     (element, focus_handle)
 }

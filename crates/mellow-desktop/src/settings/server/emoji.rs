@@ -39,6 +39,7 @@ use crate::session::Session;
 use crate::settings::{SettingsPage, SettingsPageEvent};
 use crate::sign_in_form::{describe_error, error_reason};
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_COMPOSER_TRAY_ITEM_UPLOADING_OPACITY, COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE,
     COMPONENT_CUSTOM_EMOJI_SETTINGS_NAME_MAX_WIDTH,
@@ -964,6 +965,7 @@ impl Render for ServerEmojiPage {
                     .gap(length(COMPONENT_SERVER_SETTINGS_TEXT_GAP))
                     .child(
                         Button::new("emoji-upload", words.upload())
+                            .leading_icon(IconName::FileArrowUp, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                             .variant(ButtonVariant::Primary)
                             .disabled(is_both_full)
                             .track_focus(&self.upload_focus)

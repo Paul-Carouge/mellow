@@ -151,23 +151,17 @@
         <Melli state="incoming-call" sizeToken="--mw-component-incoming-call-melli-size" isStill={isDoNotDisturb} />
       </div>
       <div class="flex gap-(--mw-component-incoming-call-action-gap) *:flex-1">
-        <button
-          type="button"
-          aria-keyshortcuts="Escape"
-          class="decline inline-flex h-(--mw-component-button-height-large) items-center justify-center gap-2xs rounded-(--mw-component-button-radius) px-(--mw-component-button-padding-inline) type-button"
-          onclick={() => decline(ringing.channel_id)}
-        >
-          <Icon name="phone-disconnect" class="size-(--mw-component-incoming-call-hint-icon-size) shrink-0" />
+        <Button variant="danger" icon="phone-disconnect" aria-keyshortcuts="Escape" onclick={() => decline(ringing.channel_id)}>
           {strings.calls.decline}
-        </button>
+        </Button>
         <Button
           data-answer
           variant="primary"
           aria-keyshortcuts="Control+Enter"
           isDisabled={isAnswering}
+          icon="phone"
           onclick={() => void answer(ringing.channel_id)}
         >
-          <Icon name="phone" class="me-2xs size-(--mw-component-incoming-call-hint-icon-size) shrink-0" />
           {strings.calls.answer}
         </Button>
       </div>
@@ -197,17 +191,6 @@
     from {
       opacity: 0;
       transform: translateY(var(--mw-component-incoming-call-enter-offset)) scale(var(--mw-component-dialog-enter-scale));
-    }
-  }
-  .decline {
-    background: var(--mw-component-incoming-call-decline-background);
-    color: var(--mw-component-incoming-call-decline-text);
-    transition:
-      background-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard),
-      color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
-    &:hover {
-      background: var(--mw-component-incoming-call-decline-background-hover);
-      color: var(--mw-component-incoming-call-decline-text-hover);
     }
   }
 </style>

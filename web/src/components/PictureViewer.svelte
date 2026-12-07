@@ -6,6 +6,7 @@
   import { type Attachment, attachmentPreviewUrl, attachmentUrl } from "../lib/protocol";
   import { forgetMediaWhenItStops, pauseOtherMediaWhenOneStarts } from "./attachment-preview";
   import { fileNameStartAndEnd, humanFileSize, messageTimestampLabel } from "./format";
+  import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import {
@@ -400,11 +401,7 @@
             </span>
             <!-- A video that cannot play here would fail again: download is the way out. -->
             {#if isFullFailed && !isVideo}
-              <button
-                type="button"
-                class="min-h-(--mw-component-picture-viewer-control-size) rounded-(--mw-component-picture-viewer-control-radius) border-(length:--mw-component-picture-viewer-retry-border-width) border-(--mw-component-picture-viewer-retry-border) px-(--mw-component-picture-viewer-status-padding) font-semibold hover:bg-(--mw-component-picture-viewer-control-background-hover) focus-visible:focus-ring"
-                onclick={retry}>{strings.common.tryAgain}</button
-              >
+              <Button size="small" onclick={retry}>{strings.common.tryAgain}</Button>
             {/if}
           </p>
         {:else if shownMedia && !isFullLoaded && isLoadingNoticeDue && (!isVideo || shouldAutoplayVideo)}
@@ -448,14 +445,14 @@
 
         <div class="ms-auto flex items-center gap-(--mw-component-picture-viewer-control-gap)">
           {#snippet linkIcon(icon: "download-simple" | "arrow-square-out")}
-            <Icon name={icon} class="size-(--mw-component-picture-viewer-control-icon-size)" />
+            <Icon name={icon} class="mw-button-icon size-(--mw-component-picture-viewer-control-icon-size)" />
           {/snippet}
           <a
             href={attachmentUrl(shownMedia)}
             download={shownMedia.file_name}
             aria-label={strings.messages.download(shownMedia.file_name)}
             title={strings.pictureViewer.downloadTooltip}
-            class="control">{@render linkIcon("download-simple")}</a
+            class="control mw-icon-button">{@render linkIcon("download-simple")}</a
           >
           <IconButton
             icon={isCopied ? "check" : "copy"}
@@ -470,7 +467,7 @@
             rel="noopener noreferrer"
             aria-label={strings.pictureViewer.openOriginal}
             title={strings.pictureViewer.openOriginalTooltip}
-            class="control">{@render linkIcon("arrow-square-out")}</a
+            class="control mw-icon-button">{@render linkIcon("arrow-square-out")}</a
           >
           <IconButton
             bind:element={closeButton}
@@ -493,14 +490,13 @@
   .picture-viewer {
     --mw-color-focus: var(--mw-component-picture-viewer-focus-ring);
   }
+  /* The links beside the icon buttons, in the same pebble (`.mw-icon-button`). */
   .control {
     display: inline-grid;
     place-items: center;
     width: var(--mw-component-picture-viewer-control-size);
     height: var(--mw-component-picture-viewer-control-size);
-    border-radius: var(--mw-component-picture-viewer-control-radius);
     color: var(--mw-component-picture-viewer-control-icon);
-    transition: background-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
   }
   .control:hover {
     background-color: var(--mw-component-picture-viewer-control-background-hover);

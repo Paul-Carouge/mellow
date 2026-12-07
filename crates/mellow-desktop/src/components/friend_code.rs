@@ -10,6 +10,8 @@ use gpui::{
 
 use super::{Button, LiveRegion as _, with_type};
 use crate::i18n::strings;
+use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_DIALOG_COPIED_LABEL_DURATION, COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP,
     COMPONENT_SETTINGS_ACCOUNT_VALUE_GAP, COMPONENT_SETTINGS_SECTION_LABEL_GAP, TYPE_BODY_SM,
@@ -74,10 +76,10 @@ impl RenderOnce for FriendCode {
         let tokens = theme(cx);
         let words = strings(cx).friend_code();
         let copy_state = self.state.read(cx);
-        let button_label = if copy_state.is_copied {
-            words.copied_short()
+        let (button_label, button_icon) = if copy_state.is_copied {
+            (words.copied_short(), IconName::Check)
         } else {
-            words.copy()
+            (words.copy(), IconName::Copy)
         };
         let announcement = copy_state.announcement.clone();
         let code = self.code.clone();
@@ -118,9 +120,11 @@ impl RenderOnce for FriendCode {
                             ),
                     )
                     .child(
-                        Button::new("friend-code-copy", button_label).on_click(move |_, cx| {
-                            state.update(cx, |state, cx| state.copy(&code, cx));
-                        }),
+                        Button::new("friend-code-copy", button_label)
+                            .leading_icon(button_icon, COMPONENT_BUTTON_ICON_SIZE_SMALL)
+                            .on_click(move |_, cx| {
+                                state.update(cx, |state, cx| state.copy(&code, cx));
+                            }),
                     ),
             )
             .child(

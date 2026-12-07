@@ -219,7 +219,7 @@
         autocomplete="off"
         class="h-(--mw-component-text-field-height) min-w-0 flex-1 rounded-(--mw-component-checklist-row-radius) border-(length:--mw-component-text-field-border-width) border-(--mw-component-text-field-border) bg-(--mw-component-text-field-background) px-(--card-inset) type-message text-(--mw-component-checklist-item-text) outline-none placeholder:text-(--mw-component-text-field-placeholder) focus-visible:focus-ring disabled:opacity-(--mw-component-button-disabled-opacity)"
       />
-      <Button type="submit" isDisabled={checklist.items.length >= MAXIMUM_CHECKLIST_ITEMS}>{strings.checklists.addItem}</Button>
+      <Button type="submit" icon="plus" isDisabled={checklist.items.length >= MAXIMUM_CHECKLIST_ITEMS}>{strings.checklists.addItem}</Button>
     </form>
     <p class="px-(--card-inset) type-body-sm text-(--mw-component-checklist-footer-text)" aria-live="polite">
       {checklist.items.length > 1
@@ -236,14 +236,14 @@
         </p>
       {/if}
       {#if canEdit}
-        <button
-          type="button"
-          class="inline-flex h-(--mw-component-button-height-small) items-center gap-2xs rounded-(--mw-component-checklist-row-radius) px-(--card-inset) type-body font-medium text-text-secondary transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-checklist-row-background-hover) hover:text-text-heading focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min)"
+        <Button
+          variant="ghost"
+          size="small"
+          icon={isEditing ? "check" : "pencil-simple"}
           onclick={() => (isEditing ? (isEditing = false) : void startEditing())}
         >
-          <Icon name={isEditing ? "check" : "pencil-simple"} class="size-(--mw-component-checklist-mark-glyph-size)" />
           {isEditing ? strings.checklists.doneEditing : strings.checklists.edit}
-        </button>
+        </Button>
       {/if}
     </div>
   {/if}

@@ -28,8 +28,8 @@ use crate::attachment_audio::{
 };
 use crate::components::{Button, IconButton};
 use crate::components::{
-    Tooltip, child_id, colour_transition, easing, focus_ring, icon, is_focus_visible,
-    remembered_focus_handle, remembered_hover, with_type,
+    Tooltip, child_id, colour_transition, colour_transition_with, easing, focus_ring, icon,
+    is_focus_visible, remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::i18n::Strings;
 use crate::media_viewer::{ViewerSet, open_media_viewer};
@@ -522,7 +522,7 @@ fn play_disc(
     } else {
         tokens.component_link_preview_play_button_background_hover
     };
-    let fill = gpui_base::motion::transition(
+    let fill = colour_transition_with(
         child_id(id, "fill"),
         color(if is_lit {
             tokens.component_link_preview_play_button_background_lit
@@ -533,7 +533,7 @@ fn play_disc(
         window,
         cx,
     );
-    let glyph = gpui_base::motion::transition(
+    let glyph = colour_transition_with(
         child_id(id, "glyph"),
         color(if is_lit {
             tokens.component_link_preview_play_button_icon_lit

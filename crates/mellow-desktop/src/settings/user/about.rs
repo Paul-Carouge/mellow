@@ -16,6 +16,8 @@ use crate::self_update::{
     SelfUpdate, UpdateProblem, UpdateStatus, can_restart_to_update, is_in_call, self_update,
 };
 use crate::settings::{SettingsPage, SettingsPageEvent};
+use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_SETTINGS_ACTION_GAP, COMPONENT_SETTINGS_SECTION_GAP,
     COMPONENT_SETTINGS_SECTION_LABEL_GAP, SPACE_SM, TYPE_HEADING_MD,
@@ -112,6 +114,7 @@ fn updates_section(cx: &App) -> gpui::Div {
         preferences(cx).is_none_or(|preferences| !preferences.is_automatic_update_off);
     let action = if is_ready {
         Button::new("about-restart-to-update", words.restart_to_update())
+            .leading_icon(IconName::DownloadSimple, COMPONENT_BUTTON_ICON_SIZE_SMALL)
             .variant(ButtonVariant::Primary)
             .disabled(!can_restart_to_update(&status, is_in_call))
             .on_click(|_, cx| {
@@ -201,6 +204,7 @@ impl Render for AboutPage {
             .child(
                 div().mt(length(COMPONENT_SETTINGS_ACTION_GAP)).child(
                     Button::new("about-source-code-link", words.source_code_on_git_hub())
+                        .leading_icon(IconName::ArrowSquareOut, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                         .variant(ButtonVariant::Ghost)
                         .on_click(|_, cx| cx.open_url(SOURCE_CODE_URL)),
                 ),

@@ -276,7 +276,7 @@
 
 <div class="flex flex-1 flex-col">
   <div class="flex flex-wrap items-center gap-(--mw-component-settings-action-gap)">
-    <Button isDisabled={busy !== null} onclick={() => void createRole()}>
+    <Button icon="plus" isDisabled={busy !== null} onclick={() => void createRole()}>
       {busy === "create" ? strings.serverSettings.roles.creating : strings.serverSettings.roles.createRole}
     </Button>
     {#if roles.length === 1}
@@ -362,11 +362,11 @@
           {#if !isEveryone}
             {@const canMoveUp = roleIdsAfterMove(guild, manager, selectedRole.id, "up") !== null}
             {@const canMoveDown = roleIdsAfterMove(guild, manager, selectedRole.id, "down") !== null}
-            <Button variant="ghost" isDisabled={!canMoveUp || busy !== null} aria-keyshortcuts="Control+Shift+ArrowUp" onclick={() => void move(selectedRole, "up")}>
-              <Icon name="caret-up" class="me-2xs size-(--mw-component-roles-row-lock-icon-size)" />{strings.serverSettings.roles.moveUp}
+            <Button variant="ghost" isDisabled={!canMoveUp || busy !== null} icon="caret-up" aria-keyshortcuts="Control+Shift+ArrowUp" onclick={() => void move(selectedRole, "up")}>
+              {strings.serverSettings.roles.moveUp}
             </Button>
-            <Button variant="ghost" isDisabled={!canMoveDown || busy !== null} aria-keyshortcuts="Control+Shift+ArrowDown" onclick={() => void move(selectedRole, "down")}>
-              <Icon name="caret-down" class="me-2xs size-(--mw-component-roles-row-lock-icon-size)" />{strings.serverSettings.roles.moveDown}
+            <Button variant="ghost" isDisabled={!canMoveDown || busy !== null} icon="caret-down" aria-keyshortcuts="Control+Shift+ArrowDown" onclick={() => void move(selectedRole, "down")}>
+              {strings.serverSettings.roles.moveDown}
             </Button>
           {/if}
         </div>
@@ -485,7 +485,7 @@
 
             {#if isEditable}
               <div>
-                <Button variant="danger" isDisabled={busy !== null} onclick={() => (isDeleteDialogOpen = true)}>
+                <Button variant="danger" icon="trash" isDisabled={busy !== null} onclick={() => (isDeleteDialogOpen = true)}>
                   {strings.serverSettings.roles.deleteRole}
                 </Button>
               </div>

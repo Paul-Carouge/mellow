@@ -15,6 +15,7 @@
   import AudioPlayer from "./AudioPlayer.svelte";
   import { attachmentCountLabel, fileNameStartAndEnd, humanFileSize } from "./format";
   import Icon from "./Icon.svelte";
+  import IconButton from "./IconButton.svelte";
   import { retryImageOnceThenMarkFailed } from "./image-retry";
   import { isPlainPrimaryClick, viewableMedia } from "./picture-viewer";
   import { openPictureViewer } from "./picture-viewer-request.svelte";
@@ -197,24 +198,23 @@
             <span class={["shrink-0 type-body-sm text-(--mw-component-attachment-video-size-text)", isVideoBandCompact(attachment) && "sr-only"]}
               >{size}</span
             >
-            <button
-              type="button"
-              aria-label={strings.messages.enlargeVideo(attachment.file_name)}
+            <IconButton
+              icon="corners-out"
+              label={strings.messages.enlargeVideo(attachment.file_name)}
               title={strings.messages.enlargeVideoTooltip}
-              class="grid size-(--mw-component-attachment-download-button-size) shrink-0 place-items-center rounded-sm text-(--mw-component-attachment-video-download-icon) transition-colors duration-(--mw-motion-duration-fast) hover:bg-(--mw-component-attachment-video-download-background-hover) hover:text-(--mw-component-attachment-video-download-icon-hover) focus-visible:focus-ring-inset pointer-coarse:size-(--mw-size-hit-web-min)"
+              class="size-(--mw-component-attachment-download-button-size) text-(--mw-component-attachment-video-download-icon) hover:bg-(--mw-component-attachment-video-download-background-hover) hover:text-(--mw-component-attachment-video-download-icon-hover) focus-visible:focus-ring-inset"
+              iconClass="size-(--mw-component-attachment-download-icon-size)"
               onclick={(event) => openViewerOnVideo(event.currentTarget, attachment)}
-            >
-              <Icon name="corners-out" class="size-(--mw-component-attachment-download-icon-size)" />
-            </button>
+            />
             <a
               href={attachmentUrl(attachment)}
               download={attachment.file_name}
               tabindex="-1"
               aria-hidden="true"
               title={strings.messages.download(attachment.file_name)}
-              class="grid size-(--mw-component-attachment-download-button-size) shrink-0 place-items-center rounded-sm text-(--mw-component-attachment-video-download-icon) transition-colors duration-(--mw-motion-duration-fast) hover:bg-(--mw-component-attachment-video-download-background-hover) hover:text-(--mw-component-attachment-video-download-icon-hover) pointer-coarse:size-(--mw-size-hit-web-min)"
+              class="mw-icon-button grid size-(--mw-component-attachment-download-button-size) shrink-0 place-items-center text-(--mw-component-attachment-video-download-icon) hover:bg-(--mw-component-attachment-video-download-background-hover) hover:text-(--mw-component-attachment-video-download-icon-hover) pointer-coarse:size-(--mw-size-hit-web-min)"
             >
-              <Icon name="download-simple" class="size-(--mw-component-attachment-download-icon-size)" />
+              <Icon name="download-simple" class="mw-button-icon size-(--mw-component-attachment-download-icon-size)" />
             </a>
           </figcaption>
         </figure>
@@ -243,9 +243,9 @@
                 tabindex="-1"
                 aria-hidden="true"
                 title={strings.messages.download(attachment.file_name)}
-                class="-me-2xs grid size-(--mw-component-attachment-download-button-size) shrink-0 place-items-center rounded-sm text-(--mw-component-attachment-download-icon) transition-colors duration-(--mw-motion-duration-fast) hover:bg-(--mw-component-audio-player-control-background-hover) hover:text-(--mw-component-attachment-download-icon-hover) pointer-coarse:size-(--mw-size-hit-web-min)"
+                class="mw-icon-button -me-2xs grid size-(--mw-component-attachment-download-button-size) shrink-0 place-items-center text-(--mw-component-attachment-download-icon) hover:bg-(--mw-component-audio-player-control-background-hover) hover:text-(--mw-component-attachment-download-icon-hover) pointer-coarse:size-(--mw-size-hit-web-min)"
               >
-                <Icon name="download-simple" class="size-(--mw-component-attachment-download-icon-size)" />
+                <Icon name="download-simple" class="mw-button-icon size-(--mw-component-attachment-download-icon-size)" />
               </a>
             </div>
           {/snippet}
@@ -296,9 +296,9 @@
               tabindex="-1"
               aria-hidden="true"
               title={strings.messages.download(attachment.file_name)}
-              class="grid size-(--mw-component-attachment-download-button-size) shrink-0 place-items-center rounded-sm text-(--mw-component-attachment-download-icon) transition-colors duration-(--mw-motion-duration-fast) hover:text-(--mw-component-attachment-download-icon-hover) pointer-coarse:size-(--mw-size-hit-web-min)"
+              class="mw-icon-button grid size-(--mw-component-attachment-download-button-size) shrink-0 place-items-center text-(--mw-component-attachment-download-icon) hover:text-(--mw-component-attachment-download-icon-hover) pointer-coarse:size-(--mw-size-hit-web-min)"
             >
-              <Icon name="download-simple" class="size-(--mw-component-attachment-download-icon-size)" />
+              <Icon name="download-simple" class="mw-button-icon size-(--mw-component-attachment-download-icon-size)" />
             </a>
           {/if}
         </div>

@@ -31,6 +31,7 @@ use crate::session::Session;
 use crate::shell::profile_picture;
 use crate::sign_in_form::describe_error;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_BUTTON_DISABLED_OPACITY, COMPONENT_PEOPLE_PICKER_AVATAR_SIZE,
     COMPONENT_PEOPLE_PICKER_CHECKBOX_SIZE, COMPONENT_PEOPLE_PICKER_CHIP_AVATAR_SIZE,
@@ -792,6 +793,7 @@ impl Render for PeoplePicker {
                 )
                 .child(
                     Button::new("picker-add-friend", words.add_friend())
+                        .leading_icon(IconName::UserPlus, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                         .variant(ButtonVariant::Primary)
                         .on_click(move |_, cx| {
                             entity.update(cx, |_, cx| cx.emit(PeoplePickerEvent::AddFriend));

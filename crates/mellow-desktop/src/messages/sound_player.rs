@@ -7,9 +7,9 @@
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, Bounds, ElementId, FontWeight, InteractiveElement as _, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
-    Pixels, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
+    AnyElement, App, Bounds, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
     prelude::FluentBuilder as _,
 };
 use gpui_base::motion::{Transition, transition};
@@ -30,8 +30,9 @@ use crate::attachment_audio::{
 };
 use crate::attachment_download::{download_control, save_attachment};
 use crate::components::{
-    IconButton, RangeBounds, RangeField, Tooltip, child_id, colour_transition, easing, focus_ring,
-    icon, is_focus_visible, remembered_focus_handle, remembered_hover, with_type,
+    Button, ButtonSize, ButtonVariant, IconButton, IconButtonColours, RangeBounds, RangeField,
+    Tooltip, child_id, easing, focus_ring, icon, is_focus_visible, remembered_focus_handle,
+    remembered_hover, with_type,
 };
 use crate::i18n::{self, Strings};
 use crate::theme::icons::IconName;
@@ -43,8 +44,8 @@ use crate::theme::tokens::{
     COMPONENT_AUDIO_PLAYER_VOLUME_WIDTH, COMPONENT_AUDIO_PLAYER_WAVE_BAR_COUNT,
     COMPONENT_AUDIO_PLAYER_WAVE_BAR_GAP, COMPONENT_AUDIO_PLAYER_WAVE_BAR_MIN_HEIGHT,
     COMPONENT_AUDIO_PLAYER_WAVE_HEIGHT, COMPONENT_AUDIO_PLAYER_WAVE_PLACEHOLDER_LEVEL,
-    FONT_WEIGHT_SEMIBOLD, MOTION_DELAY_LOADING_NOTICE, MOTION_DURATION_BASE, MOTION_EASING_ENTER,
-    RADIUS_FULL, RADIUS_SM, RADIUS_XS, SPACE_2XS, TYPE_BODY_LG, TYPE_BODY_SM,
+    MOTION_DELAY_LOADING_NOTICE, MOTION_DURATION_BASE, MOTION_EASING_ENTER, RADIUS_FULL, RADIUS_XS,
+    SPACE_2XS, TYPE_BODY_LG, TYPE_BODY_SM,
 };
 use crate::theme::{animation_duration, color, delay, length, theme};
 
@@ -161,7 +162,7 @@ pub(super) fn sound_player(
                 .flex()
                 .items_center()
                 .gap(length(COMPONENT_ATTACHMENT_FILE_GAP))
-                .child(play_key(id, attachment, view.playback, window, cx))
+                .child(play_key(id, attachment, view.playback, cx))
                 .child(waveform(
                     id,
                     attachment,
@@ -218,12 +219,9 @@ fn name_row(
     let hover = remembered_hover(&link_id, window, cx);
     let is_hovered = *hover.read(cx);
     let key_id = child_id(id, "download");
-    let key_hover = remembered_hover(&key_id, window, cx);
-    let is_key_hovered = *key_hover.read(cx);
     let name = SharedString::from(attachment.file_name.clone());
     let label = SharedString::from(strings.messages().download(&attachment.file_name));
     let (saved_by_link, saved_by_key) = (attachment.clone(), attachment.clone());
-    let key_tooltip = label.clone();
     let name_tooltip = name.clone();
     div()
         .flex()
@@ -233,7 +231,7 @@ fn name_row(
             with_type(div(), TYPE_BODY_LG)
                 .id(link_id)
                 .role(Role::Link)
-                .aria_label(label)
+                .aria_label(label.clone())
                 .track_focus(&focus)
                 .relative()
                 .flex_1()
@@ -258,36 +256,13 @@ fn name_row(
                 }),
         )
         .child(
-            div()
-                .id(key_id)
-                .flex_none()
-                .size(length(COMPONENT_ATTACHMENT_DOWNLOAD_BUTTON_SIZE))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(length(RADIUS_SM))
-                .cursor_pointer()
-                .when(is_key_hovered, |key| {
-                    key.bg(color(tokens.color_state_hover))
-                })
-                .tooltip(move |_, cx| Tooltip::view(key_tooltip.clone(), cx))
-                .tooltip_show_delay(Tooltip::show_delay())
-                .on_hover(move |is_hovered, _, cx| {
-                    key_hover.update(cx, |remembered, cx| {
-                        *remembered = *is_hovered;
-                        cx.notify();
-                    });
-                })
-                .on_click(move |_, _, cx| save_attachment(&saved_by_key, cx))
-                .child(icon(
-                    IconName::DownloadSimple,
+            IconButton::new(key_id, IconName::DownloadSimple, label)
+                .sizes(
+                    COMPONENT_ATTACHMENT_DOWNLOAD_BUTTON_SIZE,
                     COMPONENT_ATTACHMENT_DOWNLOAD_ICON_SIZE,
-                    color(if is_key_hovered {
-                        tokens.component_attachment_download_icon_hover
-                    } else {
-                        tokens.component_attachment_download_icon
-                    }),
-                )),
+                )
+                .pointer_only()
+                .on_click(move |_, cx| save_attachment(&saved_by_key, cx)),
         )
         .into_any_element()
 }
@@ -297,77 +272,50 @@ fn play_key(
     id: &ElementId,
     attachment: &Attachment,
     playback: AudioPlayback,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+    cx: &App,
+) -> IconButton {
     let tokens = theme(cx);
     let messages = i18n::strings(cx).messages();
-    let key_id = child_id(id, "toggle");
-    let focus = remembered_focus_handle(&key_id, window, cx);
-    let hover = remembered_hover(&key_id, window, cx);
-    let is_hovered = *hover.read(cx);
     let is_lit = matches!(playback, AudioPlayback::Playing | AudioPlayback::Loading);
-    let fill = colour_transition(
-        child_id(&key_id, "fill"),
-        color(match (is_lit, is_hovered) {
-            (true, true) => tokens.component_audio_player_play_button_background_playing_hover,
-            (true, false) => tokens.component_audio_player_play_button_background_playing,
-            (false, true) => tokens.component_audio_player_play_button_background_hover,
-            (false, false) => tokens.component_audio_player_play_button_background,
-        }),
-        window,
-        cx,
-    );
-    let glyph = colour_transition(
-        child_id(&key_id, "glyph"),
-        color(if is_lit {
-            tokens.component_audio_player_play_button_icon_playing
-        } else {
-            tokens.component_audio_player_play_button_icon
-        }),
-        window,
-        cx,
-    );
+    let (fill, fill_hover, glyph) = if is_lit {
+        (
+            tokens.component_audio_player_play_button_background_playing,
+            tokens.component_audio_player_play_button_background_playing_hover,
+            tokens.component_audio_player_play_button_icon_playing,
+        )
+    } else {
+        (
+            tokens.component_audio_player_play_button_background,
+            tokens.component_audio_player_play_button_background_hover,
+            tokens.component_audio_player_play_button_icon,
+        )
+    };
     let label = if is_lit {
         messages.pause_sound(&attachment.file_name)
     } else {
         messages.play_sound(&attachment.file_name)
     };
     let toggled = attachment.clone();
-    div()
-        .id(key_id)
-        .role(Role::Button)
-        .aria_label(label)
-        .track_focus(&focus)
-        .relative()
-        .flex_none()
-        .size(length(COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_SIZE))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(length(RADIUS_FULL))
-        .bg(fill)
-        .cursor_pointer()
-        .on_hover(move |is_hovered, _, cx| {
-            hover.update(cx, |remembered, cx| {
-                *remembered = *is_hovered;
-                cx.notify();
-            });
-        })
-        .on_click(move |_, _, cx| toggle_attachment_audio(&toggled, cx))
-        .child(icon(
-            if is_lit {
-                IconName::Pause
-            } else {
-                IconName::Play
-            },
-            COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_ICON_SIZE,
-            glyph,
-        ))
-        .when(is_focus_visible(&focus, window), |key| {
-            key.child(focus_ring(RADIUS_FULL, cx))
-        })
-        .into_any_element()
+    IconButton::new(
+        child_id(id, "toggle"),
+        if is_lit {
+            IconName::Pause
+        } else {
+            IconName::Play
+        },
+        label,
+    )
+    .sizes(
+        COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_SIZE,
+        COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_ICON_SIZE,
+    )
+    .colours(IconButtonColours {
+        fill: color(fill),
+        fill_hover: color(fill_hover),
+        icon: color(glyph),
+        icon_hover: color(glyph),
+    })
+    .on_click(move |_, cx| toggle_attachment_audio(&toggled, cx))
 }
 
 /// The waveform, a slider over the whole sound: a press or a drag puts the playhead there; arrows
@@ -538,71 +486,25 @@ fn waveform(
 }
 
 /// The speed key: each press goes to the next speed and back to 1×.
-fn speed_key(
-    id: &ElementId,
-    attachment: &Attachment,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let tokens = theme(cx);
+fn speed_key(id: &ElementId, attachment: &Attachment, cx: &App) -> Button {
     let strings = i18n::strings(cx);
     let speed = attachment_speed(attachment.id, cx);
     let speed_number = playback_speed_number(speed, locale(strings));
-    let speed_label = SharedString::from(strings.messages().playback_speed(&speed_number));
-    let speed_id = child_id(id, "speed");
-    let speed_focus = remembered_focus_handle(&speed_id, window, cx);
-    let speed_hover = remembered_hover(&speed_id, window, cx);
-    let is_speed_hovered = *speed_hover.read(cx);
     let attachment_id = attachment.id;
-    let speed_tooltip = speed_label.clone();
-    with_type(div(), TYPE_BODY_SM)
-        .id(speed_id)
-        .role(Role::Button)
-        .aria_label(speed_label)
-        .track_focus(&speed_focus)
-        .relative()
-        .flex()
-        .items_center()
-        .justify_center()
-        .h(length(COMPONENT_AUDIO_PLAYER_CONTROL_SIZE))
-        .min_w(length(COMPONENT_AUDIO_PLAYER_CONTROL_SIZE))
-        .px(length(SPACE_2XS))
-        .rounded(length(RADIUS_SM))
-        .font_weight(FontWeight(f32::from(FONT_WEIGHT_SEMIBOLD)))
-        .cursor_pointer()
-        .text_color(color(if is_speed_hovered {
-            tokens.component_audio_player_control_text_hover
-        } else {
-            tokens.component_audio_player_control_text
-        }))
-        .when(is_speed_hovered, |key| {
-            key.bg(color(
-                tokens.component_audio_player_control_background_hover,
-            ))
-        })
-        .tooltip(move |_, cx| Tooltip::view(speed_tooltip.clone(), cx))
-        .tooltip_show_delay(Tooltip::show_delay())
-        .on_hover(move |is_hovered, _, cx| {
-            speed_hover.update(cx, |remembered, cx| {
-                *remembered = *is_hovered;
-                cx.notify();
-            });
-        })
-        .on_click(move |_, _, cx| {
+    Button::new(child_id(id, "speed"), format!("{speed_number}×"))
+        .variant(ButtonVariant::Ghost)
+        .size(ButtonSize::Small)
+        .accessible_label(strings.messages().playback_speed(&speed_number))
+        .on_click(move |_, cx| {
             set_attachment_speed(attachment_id, next_playback_speed(speed), cx);
         })
-        .child(format!("{speed_number}×"))
-        .when(is_focus_visible(&speed_focus, window), |key| {
-            key.child(focus_ring(RADIUS_SM, cx))
-        })
-        .into_any_element()
 }
 
 /// Speed, mute and volume, at the trailing end of the time row.
 fn controls(
     id: &ElementId,
     attachment: &Attachment,
-    window: &mut Window,
+    _window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let strings = i18n::strings(cx);
@@ -613,7 +515,7 @@ fn controls(
         .flex()
         .items_center()
         .gap(length(SPACE_2XS))
-        .child(speed_key(id, attachment, window, cx))
+        .child(speed_key(id, attachment, cx))
         .child(
             IconButton::new(
                 child_id(id, "mute"),

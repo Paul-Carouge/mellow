@@ -13,8 +13,8 @@ use mellow_client_core::shared_logic::code_blocks::{
 };
 
 use crate::components::{
-    Tooltip, child_id, colour_transition, focus_ring, icon, inset_focus_ring, is_focus_visible,
-    remembered_focus_handle, remembered_hover, with_type,
+    Button, ButtonSize, ButtonVariant, child_id, colour_transition, icon, inset_focus_ring,
+    is_focus_visible, remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::i18n;
 use crate::theme::icons::IconName;
@@ -22,7 +22,7 @@ use crate::theme::tokens::{
     COMPONENT_MESSAGE_CODE_COPIED_LABEL_DURATION, COMPONENT_MESSAGE_CODE_COPY_BUTTON_INSET,
     COMPONENT_MESSAGE_CODE_COPY_BUTTON_SIZE, COMPONENT_MESSAGE_CODE_COPY_ICON_SIZE,
     COMPONENT_MESSAGE_CODE_FADE_HEIGHT, COMPONENT_MESSAGE_CODE_FOLD_HEIGHT, FONT_WEIGHT_SEMIBOLD,
-    RADIUS_SM, RADIUS_XS, SPACE_2XS, SPACE_3XS, SPACE_XS, TYPE_BODY_SM, TYPE_CODE,
+    RADIUS_SM, SPACE_2XS, SPACE_XS, TYPE_BODY_SM, TYPE_CODE,
 };
 use crate::theme::{color, delay, length, theme};
 
@@ -101,82 +101,40 @@ impl RenderOnce for MessageCodeBlock {
         let block_hover = remembered_hover(&self.id, window, cx);
         let copy_id = child_id(&self.id, "copy");
         let copy_focus = remembered_focus_handle(&copy_id, window, cx);
-        let copy_hover = remembered_hover(&copy_id, window, cx);
         let is_copy_focused = is_focus_visible(&copy_focus, window);
         let is_copy_shown = *block_hover.read(cx) || is_copy_focused || is_copied;
-        let control_text = colour_transition(
-            child_id(&copy_id, "text"),
-            color(if *copy_hover.read(cx) {
-                tokens.component_message_code_control_text_hover
-            } else {
-                tokens.component_message_code_control_text
-            }),
-            window,
-            cx,
-        );
         let copy_label = if is_copied {
             strings.code_copied()
         } else {
             strings.copy_code()
         };
         let copy_button = div()
-            .id(copy_id.clone())
-            .role(Role::Button)
-            .aria_label(copy_label)
-            .track_focus(&copy_focus)
             .absolute()
             .top(length(COMPONENT_MESSAGE_CODE_COPY_BUTTON_INSET))
             .right(length(COMPONENT_MESSAGE_CODE_COPY_BUTTON_INSET))
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(length(SPACE_3XS))
-            .min_w(length(COMPONENT_MESSAGE_CODE_COPY_BUTTON_SIZE))
-            .h(length(COMPONENT_MESSAGE_CODE_COPY_BUTTON_SIZE))
-            .px(length(SPACE_3XS))
-            .rounded(length(RADIUS_XS))
-            .border_1()
-            .border_color(color(tokens.component_message_code_copy_button_border))
-            .bg(color(tokens.component_message_code_copy_button_background))
-            .text_color(control_text)
-            .cursor_pointer()
             // Hidden until the block is hovered or the key focused; kept in the Tab order.
             .when(!is_copy_shown, |button| button.opacity(0.0))
-            .tooltip({
-                let label = SharedString::from(strings.copy_code());
-                move |_, cx| Tooltip::view(label.clone(), cx)
-            })
-            .tooltip_show_delay(Tooltip::show_delay())
-            .on_hover(move |is_hovered, _, cx| {
-                copy_hover.update(cx, |remembered, cx| {
-                    *remembered = *is_hovered;
-                    cx.notify();
-                });
-            })
-            .on_click({
-                let state = state.clone();
-                let text = self.text.clone();
-                move |_, _, cx| state.update(cx, |state, cx| state.copy(&text, cx))
-            })
-            .child(icon(
-                if is_copied {
-                    IconName::Check
-                } else {
-                    IconName::Copy
-                },
-                COMPONENT_MESSAGE_CODE_COPY_ICON_SIZE,
-                control_text,
-            ))
-            .when(is_copied, |button| {
-                button.child(
-                    with_type(div(), TYPE_BODY_SM)
-                        .font_weight(gpui::FontWeight(f32::from(FONT_WEIGHT_SEMIBOLD)))
-                        .child(strings.code_copied()),
-                )
-            })
-            .when(is_copy_focused, |button| {
-                button.child(focus_ring(RADIUS_XS, cx))
-            });
+            .child(
+                Button::new(copy_id, copy_label)
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Small)
+                    .track_focus(&copy_focus)
+                    .map(|button| {
+                        if is_copied {
+                            button.leading_icon(
+                                IconName::Check,
+                                COMPONENT_MESSAGE_CODE_COPY_ICON_SIZE,
+                            )
+                        } else {
+                            button.icon_only(IconName::Copy, COMPONENT_MESSAGE_CODE_COPY_ICON_SIZE)
+                        }
+                    })
+                    .on_click({
+                        let state = state.clone();
+                        let text = self.text.clone();
+                        move |_, cx| state.update(cx, |state, cx| state.copy(&text, cx))
+                    }),
+            );
 
         let well = color(tokens.component_message_code_background);
         let fade = div()

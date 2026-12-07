@@ -38,6 +38,7 @@ use crate::components::{
 };
 use crate::i18n;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_ATTACHMENT_GAP, COMPONENT_ATTACHMENT_IMAGE_RADIUS,
     COMPONENT_LINK_PREVIEW_BORDER_WIDTH, COMPONENT_LINK_PREVIEW_COVER_RADIUS,
@@ -271,6 +272,7 @@ fn music_card(shown: &Shown<'_>, artist: &str, window: &mut Window, cx: &mut App
     };
     let url = preview.url.clone();
     let listen = Button::new(child_id(&shown.id, "listen"), words.listen())
+        .leading_icon(IconName::Play, COMPONENT_BUTTON_ICON_SIZE_SMALL)
         .variant(ButtonVariant::Secondary)
         .size(ButtonSize::Small)
         .accessible_label(words.listen_on(&shown.title, artist, &service))

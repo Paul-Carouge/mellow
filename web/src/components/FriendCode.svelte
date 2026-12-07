@@ -51,7 +51,7 @@
       <!-- Selectable whole, for copying by hand. -->
       <dd class="type-code select-all text-(--mw-component-settings-account-value-text)">{code}</dd>
     </dl>
-    <Button aria-describedby="{id}-hint" onclick={() => void copy()}>
+    <Button icon={isCopied ? "check" : "copy"} aria-describedby="{id}-hint" onclick={() => void copy()}>
       {isCopied ? strings.friendCode.copiedShort : strings.friendCode.copy}
     </Button>
   </div>

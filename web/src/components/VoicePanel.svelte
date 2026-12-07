@@ -208,8 +208,6 @@
     "group flex min-h-(--mw-component-context-menu-item-height) w-full items-center gap-xs rounded-(--mw-component-context-menu-item-radius) px-(--mw-component-context-menu-item-padding-inline) py-2xs text-start text-(--mw-component-context-menu-item-text) hover:bg-(--mw-component-context-menu-item-background-focus) hover:text-(--mw-component-context-menu-item-text-focus) pointer-coarse:min-h-(--mw-size-hit-web-min)";
   const menuHintClass =
     "truncate type-body-sm text-(--mw-component-context-menu-item-hint-text) group-hover:text-(--mw-component-context-menu-item-hint-text-focus)";
-  const shareHalfClass =
-    "flex h-(--mw-component-voice-panel-share-height) min-w-0 items-center gap-2xs rounded-(--mw-component-voice-panel-share-radius) type-button transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) pointer-coarse:h-(--mw-size-hit-web-min)";
   const menuGroupLabelClass =
     "px-(--mw-component-context-menu-item-padding-inline) pt-2xs pb-3xs type-category text-(--mw-component-context-menu-item-hint-text)";
   const menuSeparatorClass =
@@ -301,81 +299,62 @@
       {#if voice.canShareScreen || voice.isSharingScreen || voice.isCameraOn}
         <div bind:this={shareRow} class="mt-xs flex gap-(--mw-component-voice-panel-share-split-gap)">
           <!-- The camera: an icon (its name says the action, the apricot wash says it is on), then its choice. -->
-          <button
-            type="button"
-            aria-label={cameraLabel}
+          <IconButton
+            icon="video-camera"
+            label={cameraLabel}
             aria-busy={voice.isCameraStarting}
-            title={cameraLabel}
             class={[
-              shareHalfClass,
-              "shrink-0 justify-center px-xs pointer-coarse:min-w-(--mw-size-hit-web-min)",
+              "size-(--mw-component-voice-panel-share-height)",
               voice.isCameraOn || voice.isCameraStarting
                 ? "bg-(--mw-component-voice-panel-share-background-active) text-(--mw-component-voice-panel-share-text-active) hover:bg-(--mw-component-voice-panel-share-background-active-hover) hover:text-(--mw-component-voice-panel-share-text-active-hover)"
-                : "bg-(--mw-component-voice-panel-share-background) text-(--mw-component-voice-panel-share-text) hover:bg-(--mw-component-voice-panel-share-background-hover) hover:text-(--mw-component-voice-panel-share-text-hover)",
-            ]}
+                : "bg-(--mw-component-voice-panel-share-background) text-(--mw-component-voice-panel-share-text)",
+            ].join(" ")}
+            iconClass="size-(--mw-component-voice-panel-signal-icon-size)"
             onclick={toggleCamera}
-          >
-            <Icon name="video-camera" class="size-(--mw-component-voice-panel-signal-icon-size) shrink-0" />
-          </button>
-          <button
-            bind:this={cameraButton}
-            type="button"
+          />
+          <IconButton
+            bind:element={cameraButton}
+            icon="caret-up"
+            label={strings.camera.optionsButton(chosenCameraLabel)}
+            title={strings.camera.optionsMenu}
             aria-haspopup="menu"
             aria-expanded={isCameraMenuOpen}
             aria-controls="camera-options-menu"
-            aria-label={strings.camera.optionsButton(chosenCameraLabel)}
-            title={strings.camera.optionsMenu}
             class={[
-              shareHalfClass,
-              "me-2xs shrink-0 px-3xs pointer-coarse:min-w-(--mw-size-hit-web-min) hover:bg-(--mw-component-voice-panel-share-background-hover) hover:text-(--mw-component-voice-panel-share-text-hover)",
+              "me-2xs size-(--mw-component-voice-panel-share-height)",
               isCameraMenuOpen
                 ? "bg-(--mw-component-voice-panel-share-background-hover) text-(--mw-component-voice-panel-share-text-hover)"
                 : "bg-(--mw-component-voice-panel-share-background) text-(--mw-component-voice-panel-share-text)",
-            ]}
+            ].join(" ")}
+            iconClass="size-(--mw-component-voice-panel-signal-icon-size)"
             onpointerdown={cameraToggle.notePress}
             onclick={() => (cameraToggle.shouldOpenOnClick() ? openCameraMenu() : cameraMenu?.close())}
-          >
-            <Icon name="caret-up" class="size-(--mw-component-voice-panel-signal-icon-size) shrink-0" />
-          </button>
-          <!-- The label says the action; the apricot wash and the live line below say the state. -->
-          <button
-            type="button"
-            class={[
-              shareHalfClass,
-              "flex-1 px-xs",
-              voice.isSharingScreen
-                ? "bg-(--mw-component-voice-panel-share-background-active) text-(--mw-component-voice-panel-share-text-active) hover:bg-(--mw-component-voice-panel-share-background-active-hover) hover:text-(--mw-component-voice-panel-share-text-active-hover)"
-                : "bg-(--mw-component-voice-panel-share-background) text-(--mw-component-voice-panel-share-text) hover:bg-(--mw-component-voice-panel-share-background-hover) hover:text-(--mw-component-voice-panel-share-text-hover)",
-            ]}
+          />
+          <!-- The label says the action; the apricot fill and the live line below say the state. -->
+          <Button
+            variant={voice.isSharingScreen ? "primary" : "secondary"}
+            size="small"
+            icon={voice.isSharingScreen ? undefined : "monitor-arrow-up"}
+            class="min-w-0 flex-1"
             onclick={() => (voice.isSharingScreen ? voice.stopScreenShare() : void voice.startScreenShare())}
           >
-            <!-- While sharing, the wash and the live line say it: the label gets the icon's room, beside the camera. -->
-            {#if !voice.isSharingScreen}
-              <Icon name="monitor-arrow-up" class="size-(--mw-component-voice-panel-signal-icon-size) shrink-0" />
-            {/if}
             <span class="truncate">{voice.isSharingScreen ? strings.screenShare.stop : strings.screenShare.share}</span>
-          </button>
-          <button
-            bind:this={qualityButton}
-            type="button"
+          </Button>
+          <Button
+            bind:element={qualityButton}
+            size="small"
+            icon="caret-up"
             aria-haspopup="menu"
             aria-expanded={isQualityMenuOpen}
             aria-controls="screen-share-options-menu"
             aria-label={strings.screenShare.optionsButton(voice.screenShareQuality)}
             title={strings.screenShare.optionsMenu}
-            class={[
-              shareHalfClass,
-              "shrink-0 px-2xs tabular-nums pointer-coarse:min-w-(--mw-size-hit-web-min) hover:bg-(--mw-component-voice-panel-share-background-hover) hover:text-(--mw-component-voice-panel-share-text-hover)",
-              isQualityMenuOpen
-                ? "bg-(--mw-component-voice-panel-share-background-hover) text-(--mw-component-voice-panel-share-text-hover)"
-                : "bg-(--mw-component-voice-panel-share-background) text-(--mw-component-voice-panel-share-text)",
-            ]}
+            class="tabular-nums"
             onpointerdown={qualityToggle.notePress}
             onclick={() => (qualityToggle.shouldOpenOnClick() ? openQualityMenu() : qualityMenu?.close())}
           >
-            <span>{voice.screenShareQuality}</span>
-            <Icon name="caret-up" class="size-(--mw-component-voice-panel-signal-icon-size) shrink-0" />
-          </button>
+            {voice.screenShareQuality}
+          </Button>
         </div>
         {#if voice.isSharingScreen}
           <p class="mt-2xs flex min-w-0 items-center gap-2xs type-body-sm text-(--mw-component-voice-panel-hint-text)">

@@ -49,7 +49,7 @@ use crate::attachment_download::{
     save_attachment, save_outcome,
 };
 use crate::components::{
-    FocusNextControl, FocusPreviousControl, IconButton, Tooltip, easing, focus_next_inside,
+    Button, FocusNextControl, FocusPreviousControl, IconButton, Tooltip, easing, focus_next_inside,
     focus_previous_inside, focus_ring_in, icon, is_focus_visible, polite_live_region, with_type,
 };
 use crate::i18n;
@@ -67,13 +67,12 @@ use crate::theme::tokens::{
     COMPONENT_PICTURE_VIEWER_BAND_PADDING_BLOCK, COMPONENT_PICTURE_VIEWER_BAND_PADDING_INLINE,
     COMPONENT_PICTURE_VIEWER_BAND_ROW_GAP, COMPONENT_PICTURE_VIEWER_CAPTION_MIN_WIDTH,
     COMPONENT_PICTURE_VIEWER_CONTROL_GAP, COMPONENT_PICTURE_VIEWER_CONTROL_ICON_SIZE,
-    COMPONENT_PICTURE_VIEWER_CONTROL_RADIUS, COMPONENT_PICTURE_VIEWER_CONTROL_SIZE,
-    COMPONENT_PICTURE_VIEWER_COPIED_LABEL_DURATION, COMPONENT_PICTURE_VIEWER_ENTER_SCALE,
-    COMPONENT_PICTURE_VIEWER_PICTURE_RADIUS, COMPONENT_PICTURE_VIEWER_RETRY_BORDER_WIDTH,
+    COMPONENT_PICTURE_VIEWER_CONTROL_SIZE, COMPONENT_PICTURE_VIEWER_COPIED_LABEL_DURATION,
+    COMPONENT_PICTURE_VIEWER_ENTER_SCALE, COMPONENT_PICTURE_VIEWER_PICTURE_RADIUS,
     COMPONENT_PICTURE_VIEWER_STAGE_PADDING, COMPONENT_PICTURE_VIEWER_STATUS_DELAY,
     COMPONENT_PICTURE_VIEWER_STATUS_GAP, COMPONENT_PICTURE_VIEWER_STATUS_ICON_SIZE,
     COMPONENT_PICTURE_VIEWER_STATUS_PADDING, COMPONENT_PICTURE_VIEWER_STATUS_RADIUS,
-    MOTION_DURATION_BASE, MOTION_EASING_ENTER, TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM, TYPE_BUTTON,
+    MOTION_DURATION_BASE, MOTION_EASING_ENTER, TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM,
 };
 use crate::youtube_video::{is_youtube_attachment, youtube_video_of};
 
@@ -1006,7 +1005,7 @@ impl Render for MediaViewer {
             )
             .then(|| {
                 let (full, preview) = (full_request.clone(), preview_request.clone());
-                retry_button(full, preview, &entity, &self.retry_focus, window, cx)
+                retry_button(full, preview, &entity, &self.retry_focus, cx)
             });
             div()
                 .absolute()
@@ -1371,34 +1370,12 @@ fn retry_button(
     preview: PictureRequest,
     entity: &Entity<MediaViewer>,
     focus_handle: &FocusHandle,
-    window: &Window,
     cx: &App,
-) -> impl IntoElement {
-    let is_ring_shown = is_focus_visible(focus_handle, window);
-    let tokens = theme(cx);
-    let label = i18n::strings(cx).common().try_again();
+) -> Button {
     let entity = entity.clone();
-    let border = color(tokens.component_picture_viewer_retry_border);
-    with_type(div(), TYPE_BUTTON)
-        .id("media-viewer-retry")
-        .role(Role::Button)
-        .aria_label(label)
+    Button::new("media-viewer-retry", i18n::strings(cx).common().try_again())
         .track_focus(focus_handle)
-        .relative()
-        .flex()
-        .items_center()
-        .min_h(length(COMPONENT_PICTURE_VIEWER_CONTROL_SIZE))
-        .px(length(COMPONENT_PICTURE_VIEWER_STATUS_PADDING))
-        .rounded(length(COMPONENT_PICTURE_VIEWER_CONTROL_RADIUS))
-        .border(length(COMPONENT_PICTURE_VIEWER_RETRY_BORDER_WIDTH))
-        .border_color(border)
-        .cursor_pointer()
-        .hover(|button| {
-            button.bg(color(
-                tokens.component_picture_viewer_control_background_hover,
-            ))
-        })
-        .on_click(move |_, window, cx| {
+        .on_click(move |window, cx| {
             cx.stop_propagation();
             retry_picture(full.clone(), cx);
             retry_picture(preview.clone(), cx);
@@ -1408,13 +1385,6 @@ fn retry_button(
                 window.focus(&viewer.close_focus, cx);
                 cx.notify();
             });
-        })
-        .child(label)
-        .when(is_ring_shown, |button| {
-            button.child(focus_ring_in(
-                COMPONENT_PICTURE_VIEWER_CONTROL_RADIUS,
-                color(tokens.component_picture_viewer_focus_ring),
-            ))
         })
 }
 

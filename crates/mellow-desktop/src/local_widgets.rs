@@ -1,4 +1,4 @@
-//! The few controls the sign-in screens and the connection banner need, drawn from the tokens.
+//! The few pieces the sign-in screens and the connection banner need, drawn from the tokens.
 //! shortcut: kept small and local until the primitives track lands Mellow's shared components;
 //! swap these for those then.
 
@@ -6,10 +6,7 @@ use gpui::{FontWeight, IntoElement, ParentElement as _, SharedString, Styled, di
 use gpui_base::Button;
 
 use crate::theme::icons::IconName;
-use crate::theme::tokens::{
-    COMPONENT_BUTTON_HEIGHT_LARGE, COMPONENT_BUTTON_PADDING_INLINE, COMPONENT_BUTTON_RADIUS,
-    SIZE_HIT_DESKTOP_MIN, SPACE_2XS, TYPE_BODY, TYPE_BUTTON, ThemeTokens, TypeToken,
-};
+use crate::theme::tokens::{SIZE_HIT_DESKTOP_MIN, SPACE_2XS, TYPE_BODY, ThemeTokens, TypeToken};
 use crate::theme::{color, length};
 
 /// A type token's size, weight and line height on any element.
@@ -34,38 +31,6 @@ pub fn error_line(text: impl Into<SharedString>, ink: u32, icon_size: f32) -> im
                 .text_color(color(ink)),
         )
         .child(div().flex_1().min_w_0().child(text.into()))
-}
-
-/// The primary, full-width button of a form; busy or disabled it takes the disabled wash.
-pub fn primary_button(
-    id: &'static str,
-    label: impl Into<SharedString>,
-    is_disabled: bool,
-    tokens: &ThemeTokens,
-) -> Button {
-    let (background, text) = if is_disabled {
-        (
-            tokens.component_button_disabled_background,
-            tokens.component_button_disabled_text,
-        )
-    } else {
-        (
-            tokens.component_button_primary_background,
-            tokens.component_button_primary_text,
-        )
-    };
-    text_style(Button::new(id), TYPE_BUTTON)
-        .disabled(is_disabled)
-        .w_full()
-        .h(length(COMPONENT_BUTTON_HEIGHT_LARGE))
-        .px(length(COMPONENT_BUTTON_PADDING_INLINE))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(length(COMPONENT_BUTTON_RADIUS))
-        .bg(color(background))
-        .text_color(color(text))
-        .child(label.into())
 }
 
 /// A text button in the link colour, as the card's "Create an account".

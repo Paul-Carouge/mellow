@@ -28,6 +28,7 @@ use crate::session::Session;
 use crate::settings::{error_alert, saved_notice};
 use crate::sign_in_form::describe_error;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_ROLE_ICON_EDITOR_GAP, COMPONENT_ROLE_ICON_EDITOR_PREVIEW_SIZE,
     COMPONENT_ROLE_ICON_EDITOR_TILE_RADIUS, COMPONENT_ROLE_ICON_EDITOR_TILE_SIZE,
@@ -443,6 +444,7 @@ impl Render for RoleIconEditor {
             .gap(length(COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP))
             .child(
                 Button::new("role-icon-upload", upload_label)
+                    .leading_icon(IconName::FileArrowUp, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                     .accessible_label(format!("{upload_label}, {formats}"))
                     .disabled(!is_editable || !is_idle)
                     .on_click(move |window, cx| {
@@ -454,6 +456,7 @@ impl Render for RoleIconEditor {
                     .relative()
                     .child(
                         Button::new("role-icon-emoji", emoji_label)
+                            .leading_icon(IconName::Smiley, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                             .track_focus(&self.emoji_button_focus)
                             .disabled(!is_editable || !is_idle)
                             .on_click(move |window, cx| {
@@ -472,6 +475,7 @@ impl Render for RoleIconEditor {
             };
             buttons = buttons.child(
                 Button::new("role-icon-remove", remove_label)
+                    .leading_icon(IconName::Trash, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                     .variant(ButtonVariant::Ghost)
                     .disabled(!is_editable || !is_idle)
                     .on_click(move |_, cx| {

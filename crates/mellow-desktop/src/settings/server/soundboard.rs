@@ -26,6 +26,7 @@ use crate::settings::{SettingsPage, SettingsPageEvent};
 use crate::sign_in_form::describe_error;
 use crate::soundboard::sound_emoji;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE, COMPONENT_CUSTOM_EMOJI_SETTINGS_PICTURE_RADIUS,
     COMPONENT_CUSTOM_EMOJI_SETTINGS_PICTURE_SIZE, COMPONENT_EMOJI_PICKER_EMOJI_SIZE,
@@ -490,6 +491,7 @@ impl Render for ServerSoundboardPage {
                     .gap(length(COMPONENT_SERVER_SETTINGS_TEXT_GAP))
                     .child(
                         Button::new("sound-upload", words.upload())
+                            .leading_icon(IconName::FileArrowUp, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                             .variant(ButtonVariant::Primary)
                             .accessible_label(format!(
                                 "{}, {}",

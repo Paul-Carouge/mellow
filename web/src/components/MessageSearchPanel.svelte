@@ -407,15 +407,13 @@
       {@const label = filterChipLabel(part.filter)}
       <li class="{chipClass} bg-(--mw-component-search-filter-background) text-(--mw-component-search-filter-text)">
         <span class="min-w-0 truncate">{label}</span>
-        <button
-          type="button"
-          aria-label={strings.search.removeFilter(label)}
-          title={strings.search.removeFilter(label)}
-          class="grid size-(--mw-component-search-facet-height) shrink-0 place-items-center rounded-full hover:bg-state-hover pointer-coarse:size-(--mw-size-hit-web-min)"
+        <IconButton
+          icon="x"
+          label={strings.search.removeFilter(label)}
+          class="size-(--mw-component-search-facet-height)"
+          iconClass="size-(--mw-component-search-field-icon-size)"
           onclick={() => removeFilter(part)}
-        >
-          <Icon name="x" class="size-(--mw-component-search-field-icon-size)" />
-        </button>
+        />
       </li>
     {/each}
   </ul>
@@ -483,19 +481,15 @@
           </p>
           <!-- The keyboard's way in; the slip itself answers a click. Shown on hover and focus with a
                mouse, always under a coarse pointer. -->
-          <button
-            type="button"
+          <Button
+            size="small"
             aria-label={isOpening ? strings.search.opening : strings.search.jumpTo(displayName(message.author))}
-            aria-disabled={isOpening || undefined}
+            isDisabled={isOpening}
             class={[
-              "-my-2xs flex h-(--mw-component-search-sort-height) shrink-0 items-center rounded-sm bg-(--mw-component-button-secondary-background) px-xs type-body-sm font-semibold text-(--mw-component-button-secondary-text) transition-[opacity,background-color] duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-button-secondary-background-hover) focus-visible:opacity-100 pointer-coarse:h-(--mw-size-hit-web-min) pointer-coarse:opacity-100",
+              "-my-2xs focus-visible:opacity-100 pointer-coarse:opacity-100",
               isOpening ? "opacity-100" : "opacity-0 group-hover/slip:opacity-100",
-            ]}
-            onclick={() => {
-              if (!isOpening) {
-                onopenresult(hit);
-              }
-            }}>{isOpening ? strings.search.opening : strings.search.jump}</button
+            ].join(" ")}
+            onclick={() => onopenresult(hit)}>{isOpening ? strings.search.opening : strings.search.jump}</Button
           >
         </div>
         {#if message.forwarded_from}

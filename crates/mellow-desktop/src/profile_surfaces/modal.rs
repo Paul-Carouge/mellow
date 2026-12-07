@@ -36,6 +36,7 @@ use crate::messages::{
 use crate::pictures::Animation as PictureAnimation;
 use crate::sign_in_form::describe_error;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_CHAT_HEADER_ICON_SIZE, COMPONENT_DIALOG_ENTER_DURATION,
     COMPONENT_PROFILE_MODAL_ACTION_GAP, COMPONENT_PROFILE_MODAL_BORDER_WIDTH,
@@ -420,14 +421,14 @@ impl ProfileSurfaces {
         let is_blocked = facts.relationship == Some(RelationshipKind::Blocked);
         let primary = if facts.is_self {
             let entity = entity.clone();
-            Button::new("profile-edit", catalogue.profile_card().edit_profile()).on_click(
-                move |window, cx| {
+            Button::new("profile-edit", catalogue.profile_card().edit_profile())
+                .leading_icon(IconName::PencilSimple, COMPONENT_BUTTON_ICON_SIZE_SMALL)
+                .on_click(move |window, cx| {
                     entity.update(cx, |surfaces, cx| {
                         surfaces.close_modal(window, cx);
                         cx.emit(ProfileSurfacesEvent::EditProfile);
                     });
-                },
-            )
+                })
         } else if is_blocked {
             // No conversation while blocked: unblocking comes first.
             change_button(
@@ -447,6 +448,7 @@ impl ProfileSurfaces {
                 },
             )
             .variant(ButtonVariant::Primary)
+            .leading_icon(IconName::ChatCircle, COMPONENT_BUTTON_ICON_SIZE_SMALL)
             .disabled(is_opening)
             .on_click(move |window, cx| {
                 entity.update(cx, |surfaces, cx| surfaces.send_message(window, cx));
@@ -469,6 +471,7 @@ impl ProfileSurfaces {
         let call = can_call.then(|| {
             let entity = entity.clone();
             Button::new("profile-call", catalogue.calls().call_person(&person))
+                .leading_icon(IconName::Phone, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                 .icon_only(IconName::Phone, COMPONENT_CHAT_HEADER_ICON_SIZE)
                 .disabled(modal.is_opening_conversation)
                 .on_click(move |window, cx| {
@@ -489,16 +492,22 @@ impl ProfileSurfaces {
             .into_any_element();
         let friend = match facts.relationship {
             _ if facts.is_self => None,
-            None => Some(change_button(
-                "profile-add-friend",
-                catalogue.members().add_friend(),
-                RelationshipChange::AddFriend,
-            )),
-            Some(RelationshipKind::IncomingRequest) => Some(change_button(
-                "profile-accept",
-                catalogue.members().accept_request(),
-                RelationshipChange::Accept,
-            )),
+            None => Some(
+                change_button(
+                    "profile-add-friend",
+                    catalogue.members().add_friend(),
+                    RelationshipChange::AddFriend,
+                )
+                .leading_icon(IconName::UserPlus, COMPONENT_BUTTON_ICON_SIZE_SMALL),
+            ),
+            Some(RelationshipKind::IncomingRequest) => Some(
+                change_button(
+                    "profile-accept",
+                    catalogue.members().accept_request(),
+                    RelationshipChange::Accept,
+                )
+                .leading_icon(IconName::Check, COMPONENT_BUTTON_ICON_SIZE_SMALL),
+            ),
             // The reason is its label.
             Some(RelationshipKind::OutgoingRequest) => Some(
                 Button::new("profile-request-sent", catalogue.members().request_sent())

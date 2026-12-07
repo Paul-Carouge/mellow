@@ -31,6 +31,7 @@
     seekFractionAfterKey,
   } from "./audio-player";
   import { readSoundShape, rememberSoundDuration, soundShapeOf } from "./audio-waveforms.svelte";
+  import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import { clockDurationLabel, durationParts } from "./link-previews";
@@ -178,19 +179,15 @@
 >
   {@render nameRow()}
   <div class="flex items-center gap-(--mw-component-attachment-file-gap)">
-    <button
-      type="button"
-      aria-label={isPaused ? strings.messages.playSound(attachment.file_name) : strings.messages.pauseSound(attachment.file_name)}
-      class={[
-        "grid size-(--mw-component-audio-player-play-button-size) shrink-0 cursor-pointer place-items-center rounded-full transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) focus-visible:focus-ring",
-        isPaused
-          ? "bg-(--mw-component-audio-player-play-button-background) text-(--mw-component-audio-player-play-button-icon) hover:bg-(--mw-component-audio-player-play-button-background-hover)"
-          : "bg-(--mw-component-audio-player-play-button-background-playing) text-(--mw-component-audio-player-play-button-icon-playing) hover:bg-(--mw-component-audio-player-play-button-background-playing-hover)",
-      ]}
+    <IconButton
+      icon={isPaused ? "play" : "pause"}
+      label={isPaused ? strings.messages.playSound(attachment.file_name) : strings.messages.pauseSound(attachment.file_name)}
+      class={isPaused
+        ? "size-(--mw-component-audio-player-play-button-size) bg-(--mw-component-audio-player-play-button-background) text-(--mw-component-audio-player-play-button-icon) hover:bg-(--mw-component-audio-player-play-button-background-hover) hover:text-(--mw-component-audio-player-play-button-icon)"
+        : "size-(--mw-component-audio-player-play-button-size) bg-(--mw-component-audio-player-play-button-background-playing) text-(--mw-component-audio-player-play-button-icon-playing) hover:bg-(--mw-component-audio-player-play-button-background-playing-hover) hover:text-(--mw-component-audio-player-play-button-icon-playing)"}
+      iconClass="size-(--mw-component-audio-player-play-button-icon-size)"
       onclick={togglePlayback}
-    >
-      <Icon name={isPaused ? "play" : "pause"} class="size-(--mw-component-audio-player-play-button-icon-size)" />
-    </button>
+    />
     <!-- The waveform is the seek bar: a native slider laid over the bars, so pointers, touch and
          screen readers get the browser's own; Space plays and pauses from it. -->
     <div
@@ -239,15 +236,16 @@
       <span>{sizeLabel}</span>
     </p>
     <div class="flex items-center gap-2xs">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="small"
         aria-label={strings.messages.playbackSpeed(playbackSpeedNumber(speed, formattingLocale))}
         title={strings.messages.playbackSpeed(playbackSpeedNumber(speed, formattingLocale))}
-        class="grid h-(--mw-component-audio-player-control-size) min-w-(--mw-component-audio-player-control-size) cursor-pointer place-items-center rounded-sm px-2xs type-body-sm font-semibold tabular-nums text-(--mw-component-audio-player-control-text) transition-colors duration-(--mw-motion-duration-fast) hover:bg-(--mw-component-audio-player-control-background-hover) hover:text-(--mw-component-audio-player-control-text-hover) focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min) pointer-coarse:min-w-(--mw-size-hit-web-min)"
+        class="tabular-nums"
         onclick={() => (speed = nextPlaybackSpeed(speed))}
       >
         <span aria-hidden="true">{playbackSpeedNumber(speed, formattingLocale)}×</span>
-      </button>
+      </Button>
       <IconButton
         icon={isMuted ? "speaker-x" : "speaker-high"}
         label={isMuted ? strings.messages.unmuteSound : strings.messages.muteSound}
