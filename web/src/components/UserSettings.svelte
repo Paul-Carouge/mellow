@@ -8,6 +8,7 @@
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import NotificationSettings from "./NotificationSettings.svelte";
+  import InterfaceSoundSettings from "./InterfaceSoundSettings.svelte";
   import ProfileSettings from "./ProfileSettings.svelte";
   import SecuritySettings from "./SecuritySettings.svelte";
   import VoiceSettings from "./VoiceSettings.svelte";
@@ -27,7 +28,7 @@
 
   let { client, isWide, initialSection, onclose }: Props = $props();
 
-  type Section = "account" | "profile" | "security" | "accessibility" | "voice" | "notifications" | "about";
+  type Section = "account" | "profile" | "security" | "accessibility" | "voice" | "notifications" | "sounds" | "about";
   const SECTION_TITLES: Record<Section, string> = {
     account: strings.settings.myAccount,
     profile: strings.settings.profile,
@@ -35,6 +36,7 @@
     accessibility: strings.settings.accessibility,
     voice: strings.settings.voice,
     notifications: strings.settings.notifications,
+    sounds: strings.settings.sounds,
     about: strings.settings.about,
   };
   const SOURCE_CODE_URL = "https://github.com/Paul-Carouge/mellow";
@@ -195,7 +197,7 @@
         >
           {@render navGroup(strings.settings.userSettings, ["account", "profile", "security"])}
           {@render separator()}
-          {@render navGroup(strings.settings.appSettings, ["accessibility", "voice", "notifications", "about"])}
+          {@render navGroup(strings.settings.appSettings, ["accessibility", "voice", "notifications", "sounds", "about"])}
           {@render separator()}
           <button
             type="button"
@@ -263,6 +265,8 @@
               <VoiceSettings voice={client.voice} />
             {:else if section === "notifications"}
               <NotificationSettings />
+            {:else if section === "sounds"}
+              <InterfaceSoundSettings />
             {:else}
               <h2 class="type-heading-lg text-(--mw-component-settings-page-title-text)">{strings.settings.about}</h2>
               <p class="mt-(--mw-component-settings-page-title-gap) type-heading-md text-(--mw-component-settings-app-name-text)">

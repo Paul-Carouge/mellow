@@ -1,12 +1,17 @@
 // Plays the interface's sounds (lib/interface-sounds.ts) through the shared audio context, where
 // the chime and the voices play: decoded once on first use, varied in pitch, kept from buzzing.
 // Silent until a gesture allowed audio (the shell prepares the context on the first one). On by
-// default; User settings, Notifications, "Interface sounds" turns them off in this browser.
+// default; User settings, Sounds turns them all off, or one group at a time, in this browser.
 
 import {
+  INTERFACE_SOUNDS_MUTED_STORAGE_KEY,
   INTERFACE_SOUNDS_OFF_STORAGE_KEY,
   INTERFACE_SOUND_URLS,
   type InterfaceSound,
+  type InterfaceSoundGroup,
+  groupOfSound,
+  mutedGroupsAsText,
+  mutedGroupsOfText,
   pitchOfPlay,
   shortestRepeatMilliseconds,
   variantOfPlay,
@@ -14,7 +19,7 @@ import {
 import { browserStorage } from "../lib/reactions";
 import { runningAudioContext } from "./chime-sound";
 
-const choice = $state({ isOff: readIsOff() });
+const choice = $state({ isOff: readIsOff(), muted: readMutedGroups() });
 const decodedByUrl = new Map<string, Promise<AudioBuffer | null>>();
 const lastPlays = new Map<InterfaceSound, { count: number; at: number }>();
 
@@ -23,6 +28,38 @@ function readIsOff(): boolean {
     return browserStorage()?.getItem(INTERFACE_SOUNDS_OFF_STORAGE_KEY) === "true";
   } catch {
     return false;
+  }
+}
+
+function readMutedGroups(): Set<InterfaceSoundGroup> {
+  try {
+    return mutedGroupsOfText(browserStorage()?.getItem(INTERFACE_SOUNDS_MUTED_STORAGE_KEY) ?? null);
+  } catch {
+    return new Set();
+  }
+}
+
+export function isInterfaceSoundGroupOn(group: InterfaceSoundGroup): boolean {
+  return !choice.muted.has(group);
+}
+
+export function setInterfaceSoundGroupOn(group: InterfaceSoundGroup, isOn: boolean): void {
+  const muted = new Set(choice.muted);
+  if (isOn) {
+    muted.delete(group);
+  } else {
+    muted.add(group);
+  }
+  choice.muted = muted;
+  try {
+    const storage = browserStorage();
+    if (muted.size === 0) {
+      storage?.removeItem(INTERFACE_SOUNDS_MUTED_STORAGE_KEY);
+    } else {
+      storage?.setItem(INTERFACE_SOUNDS_MUTED_STORAGE_KEY, mutedGroupsAsText(muted));
+    }
+  } catch (error) {
+    console.warn("couldn't remember the interface sounds choice", error);
   }
 }
 
@@ -59,10 +96,32 @@ function decoded(context: AudioContext, url: string): Promise<AudioBuffer | null
   return buffer;
 }
 
-/** Plays `sound` unless interface sounds are off, audio is not allowed yet, or it just played. */
+function playBuffer(context: AudioContext, url: string, rate: number): void {
+  void decoded(context, url).then((buffer) => {
+    if (buffer === null) {
+      return;
+    }
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    source.connect(context.destination);
+    source.start();
+  });
+}
+
+/** Plays `sound` whatever the settings say: Settings, Sounds lets you hear a group before choosing. */
+export function previewInterfaceSound(sound: InterfaceSound): void {
+  const context = runningAudioContext();
+  const url = INTERFACE_SOUND_URLS[sound][0];
+  if (context !== null && url !== undefined) {
+    playBuffer(context, url, 1);
+  }
+}
+
+/** Plays `sound` unless interface sounds or its group are off, audio is not allowed yet, or it just played. */
 export function playInterfaceSound(sound: InterfaceSound): void {
   const context = runningAudioContext();
-  if (choice.isOff || context === null) {
+  if (choice.isOff || choice.muted.has(groupOfSound(sound)) || context === null) {
     return;
   }
   const now = performance.now();
@@ -76,14 +135,5 @@ export function playInterfaceSound(sound: InterfaceSound): void {
   if (url === undefined) {
     return;
   }
-  void decoded(context, url).then((buffer) => {
-    if (buffer === null) {
-      return;
-    }
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.playbackRate.value = pitchOfPlay(count);
-    source.connect(context.destination);
-    source.start();
-  });
+  playBuffer(context, url, pitchOfPlay(count));
 }

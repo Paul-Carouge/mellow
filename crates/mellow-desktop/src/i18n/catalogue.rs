@@ -253,6 +253,10 @@ impl Strings {
         NotificationsStrings { language: self.language }
     }
 
+    pub fn sounds(self) -> SoundsStrings {
+        SoundsStrings { language: self.language }
+    }
+
     pub fn account(self) -> AccountStrings {
         AccountStrings { language: self.language }
     }
@@ -12559,6 +12563,13 @@ impl SettingsStrings {
         "Notifications"
     }
 
+    pub fn sounds(self) -> &'static str {
+        match self.language {
+            Language::English => "Sounds",
+            Language::French => "Sons",
+        }
+    }
+
     pub fn voice(self) -> &'static str {
         match self.language {
             Language::English => "Voice",
@@ -13667,20 +13678,6 @@ impl NotificationsStrings {
         }
     }
 
-    pub fn interface_sounds(self) -> &'static str {
-        match self.language {
-            Language::English => "Interface sounds",
-            Language::French => "Sons de l’interface",
-        }
-    }
-
-    pub fn interface_sounds_description(self) -> &'static str {
-        match self.language {
-            Language::English => "Soft clicks and pops when you press, switch, open, send or react.",
-            Language::French => "De petits clics et des bulles quand tu appuies, bascules, ouvres, envoies ou réagis.",
-        }
-    }
-
     pub fn mute_menu(self) -> &'static str {
         match self.language {
             Language::English => "Mute…",
@@ -13915,6 +13912,178 @@ impl NotificationsLevelsNothingStrings {
         match self.language {
             Language::English => "No notifications. Mentions still show their red badge.",
             Language::French => "Aucune notification. Les mentions gardent leur pastille rouge.",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SoundsStrings {
+    language: Language,
+}
+
+impl SoundsStrings {
+    pub fn intro(self) -> &'static str {
+        match self.language {
+            Language::English => "Mellow answers what you do with soft, short sounds. Keep only the ones you like. These settings stay on this device.",
+            Language::French => "Mellow répond à ce que tu fais par de petits sons doux. Garde seulement ceux que tu aimes. Ces réglages restent sur cet appareil.",
+        }
+    }
+
+    pub fn all(self) -> &'static str {
+        match self.language {
+            Language::English => "Interface sounds",
+            Language::French => "Sons de l’interface",
+        }
+    }
+
+    pub fn all_description(self) -> &'static str {
+        match self.language {
+            Language::English => "Turn every sound below on or off at once.",
+            Language::French => "Active ou coupe d’un coup tous les sons ci-dessous.",
+        }
+    }
+
+    pub fn listen(self, name: &str) -> String {
+        match self.language {
+            Language::English => format!("Listen: {name}"),
+            Language::French => format!("Écouter\u{a0}: {name}"),
+        }
+    }
+
+    pub fn clicks(self) -> &'static str {
+        match self.language {
+            Language::English => "Clicks",
+            Language::French => "Clics",
+        }
+    }
+
+    pub fn clicks_description(self) -> &'static str {
+        match self.language {
+            Language::English => "Buttons and choices.",
+            Language::French => "Boutons et choix.",
+        }
+    }
+
+    pub fn typing(self) -> &'static str {
+        match self.language {
+            Language::English => "Typing",
+            Language::French => "Frappe",
+        }
+    }
+
+    pub fn typing_description(self) -> &'static str {
+        match self.language {
+            Language::English => "A light tick for each key in the message field.",
+            Language::French => "Un léger tic à chaque touche dans le champ de message.",
+        }
+    }
+
+    pub fn send(self) -> &'static str {
+        match self.language {
+            Language::English => "Sending",
+            Language::French => "Envoi",
+        }
+    }
+
+    pub fn send_description(self) -> &'static str {
+        match self.language {
+            Language::English => "Your message leaves.",
+            Language::French => "Ton message part.",
+        }
+    }
+
+    pub fn attach(self) -> &'static str {
+        match self.language {
+            Language::English => "Files",
+            Language::French => "Fichiers",
+        }
+    }
+
+    pub fn attach_description(self) -> &'static str {
+        match self.language {
+            Language::English => "A file joins the message you are writing.",
+            Language::French => "Un fichier rejoint le message que tu écris.",
+        }
+    }
+
+    pub fn reactions(self) -> &'static str {
+        match self.language {
+            Language::English => "Reactions",
+            Language::French => "Réactions",
+        }
+    }
+
+    pub fn reactions_description(self) -> &'static str {
+        match self.language {
+            Language::English => "You add or remove a reaction.",
+            Language::French => "Tu ajoutes ou retires une réaction.",
+        }
+    }
+
+    pub fn navigation(self) -> &'static str {
+        "Navigation"
+    }
+
+    pub fn navigation_description(self) -> &'static str {
+        match self.language {
+            Language::English => "You open another channel, conversation, server or tab.",
+            Language::French => "Tu ouvres un autre salon, une conversation, un serveur ou un onglet.",
+        }
+    }
+
+    pub fn menus(self) -> &'static str {
+        match self.language {
+            Language::English => "Menus and dialogs",
+            Language::French => "Menus et fenêtres",
+        }
+    }
+
+    pub fn menus_description(self) -> &'static str {
+        match self.language {
+            Language::English => "A menu or a dialog opens or closes.",
+            Language::French => "Un menu ou une fenêtre s’ouvre ou se ferme.",
+        }
+    }
+
+    pub fn switches(self) -> &'static str {
+        match self.language {
+            Language::English => "Switches",
+            Language::French => "Interrupteurs",
+        }
+    }
+
+    pub fn switches_description(self) -> &'static str {
+        match self.language {
+            Language::English => "A switch turns on or off.",
+            Language::French => "Un interrupteur s’active ou se coupe.",
+        }
+    }
+
+    pub fn errors(self) -> &'static str {
+        match self.language {
+            Language::English => "Errors",
+            Language::French => "Erreurs",
+        }
+    }
+
+    pub fn errors_description(self) -> &'static str {
+        match self.language {
+            Language::English => "Something you asked for failed.",
+            Language::French => "Une action n’a pas abouti.",
+        }
+    }
+
+    pub fn screen_share(self) -> &'static str {
+        match self.language {
+            Language::English => "Screen share",
+            Language::French => "Partage d’écran",
+        }
+    }
+
+    pub fn screen_share_description(self) -> &'static str {
+        match self.language {
+            Language::English => "Your screen share starts or stops.",
+            Language::French => "Ton partage d’écran commence ou s’arrête.",
         }
     }
 }

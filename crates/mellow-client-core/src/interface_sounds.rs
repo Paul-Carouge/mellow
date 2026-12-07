@@ -2,7 +2,7 @@
 //! when a message leaves, a rise when a menu or dialog opens, and so on. They are Ogg Opus files
 //! of `design/sounds/` (from "Cute & Cozy UI SFX Pack" by Case Portman Audio, trimmed and
 //! levelled), embedded here for the native clients; the web client imports the same files.
-//! On by default; Settings, Notifications, "Interface sounds" turns them off.
+//! On by default; Settings, Sounds turns them all off, or one [`InterfaceSoundGroup`] at a time.
 
 /// What the interface answers with a sound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -19,6 +19,10 @@ pub enum InterfaceSound {
     Close,
     /// Your message leaves.
     Send,
+    /// A file joins the message you are writing.
+    Attach,
+    /// A key typed in the message field.
+    Type,
     /// You add a reaction.
     React,
     /// A channel, conversation or server opened.
@@ -32,13 +36,15 @@ pub enum InterfaceSound {
 }
 
 impl InterfaceSound {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Press,
         Self::SwitchOn,
         Self::SwitchOff,
         Self::Open,
         Self::Close,
         Self::Send,
+        Self::Attach,
+        Self::Type,
         Self::React,
         Self::Navigate,
         Self::Error,
@@ -65,6 +71,12 @@ impl InterfaceSound {
             Self::Open => &[sound!("ui-open.opus")],
             Self::Close => &[sound!("ui-close.opus")],
             Self::Send => &[sound!("ui-send.opus")],
+            Self::Attach => &[sound!("ui-attach.opus")],
+            Self::Type => &[
+                sound!("ui-type-1.opus"),
+                sound!("ui-type-2.opus"),
+                sound!("ui-type-3.opus"),
+            ],
             Self::React => &[sound!("ui-react.opus")],
             Self::Navigate => &[sound!("ui-navigate.opus")],
             Self::Error => &[sound!("ui-error.opus")],
@@ -78,11 +90,126 @@ impl InterfaceSound {
     #[must_use]
     pub const fn shortest_repeat_milliseconds(self) -> u64 {
         match self {
+            // Fast typing (about 12 keys a second) still ticks on most keys.
+            Self::Type => 35,
             Self::Press | Self::Navigate | Self::React => 60,
-            Self::SwitchOn | Self::SwitchOff | Self::Open | Self::Close | Self::Send => 90,
+            Self::SwitchOn
+            | Self::SwitchOff
+            | Self::Open
+            | Self::Close
+            | Self::Send
+            | Self::Attach => 90,
             Self::Error | Self::ShareStart | Self::ShareStop => 250,
         }
     }
+}
+
+/// A row of Settings, Sounds: the sounds a person turns off together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InterfaceSoundGroup {
+    Clicks,
+    Switches,
+    Menus,
+    Send,
+    Attach,
+    Typing,
+    Reactions,
+    Navigation,
+    Errors,
+    ScreenShare,
+}
+
+impl InterfaceSoundGroup {
+    /// In the settings' order: the most frequent first.
+    pub const ALL: [Self; 10] = [
+        Self::Clicks,
+        Self::Typing,
+        Self::Send,
+        Self::Attach,
+        Self::Reactions,
+        Self::Navigation,
+        Self::Menus,
+        Self::Switches,
+        Self::Errors,
+        Self::ScreenShare,
+    ];
+
+    /// The group of `sound`.
+    #[must_use]
+    pub const fn of(sound: InterfaceSound) -> Self {
+        match sound {
+            InterfaceSound::Press => Self::Clicks,
+            InterfaceSound::SwitchOn | InterfaceSound::SwitchOff => Self::Switches,
+            InterfaceSound::Open | InterfaceSound::Close => Self::Menus,
+            InterfaceSound::Send => Self::Send,
+            InterfaceSound::Attach => Self::Attach,
+            InterfaceSound::Type => Self::Typing,
+            InterfaceSound::React => Self::Reactions,
+            InterfaceSound::Navigate => Self::Navigation,
+            InterfaceSound::Error => Self::Errors,
+            InterfaceSound::ShareStart | InterfaceSound::ShareStop => Self::ScreenShare,
+        }
+    }
+
+    /// The sound the settings play to let you hear the group.
+    #[must_use]
+    pub const fn sample(self) -> InterfaceSound {
+        match self {
+            Self::Clicks => InterfaceSound::Press,
+            Self::Switches => InterfaceSound::SwitchOn,
+            Self::Menus => InterfaceSound::Open,
+            Self::Send => InterfaceSound::Send,
+            Self::Attach => InterfaceSound::Attach,
+            Self::Typing => InterfaceSound::Type,
+            Self::Reactions => InterfaceSound::React,
+            Self::Navigation => InterfaceSound::Navigate,
+            Self::Errors => InterfaceSound::Error,
+            Self::ScreenShare => InterfaceSound::ShareStart,
+        }
+    }
+
+    /// Its stored name, the same on both clients.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Clicks => "clicks",
+            Self::Switches => "switches",
+            Self::Menus => "menus",
+            Self::Send => "send",
+            Self::Attach => "attach",
+            Self::Typing => "typing",
+            Self::Reactions => "reactions",
+            Self::Navigation => "navigation",
+            Self::Errors => "errors",
+            Self::ScreenShare => "screen-share",
+        }
+    }
+
+    /// The group stored as `key`, if it is one.
+    #[must_use]
+    pub fn of_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|group| group.key() == key)
+    }
+}
+
+/// Muted groups as stored: their keys, comma-separated, in the settings' order.
+#[must_use]
+pub fn muted_groups_as_text(muted: &[InterfaceSoundGroup]) -> String {
+    InterfaceSoundGroup::ALL
+        .into_iter()
+        .filter(|group| muted.contains(group))
+        .map(InterfaceSoundGroup::key)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Muted groups read back; unknown names (a newer client's) are skipped.
+#[must_use]
+pub fn muted_groups_of_text(text: &str) -> Vec<InterfaceSoundGroup> {
+    InterfaceSoundGroup::ALL
+        .into_iter()
+        .filter(|group| text.split(',').any(|key| key.trim() == group.key()))
+        .collect()
 }
 
 /// How far each play's pitch moves at most, as a fraction: the same click twice never sounds
@@ -110,6 +237,29 @@ pub fn variant_of_play(sound: InterfaceSound, count: u32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_sound_has_a_group_and_every_group_a_sample_of_its_own() {
+        for sound in InterfaceSound::ALL {
+            let _ = InterfaceSoundGroup::of(sound);
+        }
+        for group in InterfaceSoundGroup::ALL {
+            assert_eq!(InterfaceSoundGroup::of(group.sample()), group);
+            assert_eq!(InterfaceSoundGroup::of_key(group.key()), Some(group));
+        }
+    }
+
+    #[test]
+    fn muted_groups_round_trip_and_skip_unknown_names() {
+        let muted = [InterfaceSoundGroup::Typing, InterfaceSoundGroup::Clicks];
+        let text = muted_groups_as_text(&muted);
+        assert_eq!(text, "clicks,typing");
+        assert_eq!(
+            muted_groups_of_text("typing, future-sound,clicks"),
+            [InterfaceSoundGroup::Clicks, InterfaceSoundGroup::Typing]
+        );
+        assert_eq!(muted_groups_of_text(""), Vec::new());
+    }
 
     #[test]
     fn every_interface_sound_is_an_embedded_ogg_file() {

@@ -1,25 +1,22 @@
 //! The sounds of private calls (`call-audio.ts`, ADR-0062, DESIGN.md §5.6.3), rendered as samples
 //! the voice's sound player plays: the owner's ringtone repeated over the time a call may still
-//! ring, the caller's generated waiting tone (425 Hz, 1 s on and 4 s off, the European ringback)
-//! over the same time, and a short cue for a call ringing someone already in a call. A sound is
+//! ring, the caller's waiting tone (a short melody every 4 s, `design/sounds/ringback.opus`) over
+//! the same time, and a short cue for a call ringing someone already in a call. A sound is
 //! as long as the ringing may last, so it ends on time even if no event stops it.
 
 use std::sync::Arc;
 
-use mellow_client_core::ringtones::Ringtone;
+use mellow_client_core::ringtones::{RINGBACK_CYCLE_MILLISECONDS, RINGBACK_OGG_OPUS, Ringtone};
 use mellow_media::{LocalSound, decode_sound_source};
 
 /// Mono samples per second: the sound player's rate.
 pub(crate) const SAMPLE_RATE: u32 = 48_000;
-const RINGBACK_FREQUENCY_HERTZ: f32 = 425.0;
-const RINGBACK_ON_SECONDS: f32 = 1.0;
-const RINGBACK_CYCLE_SECONDS: f32 = 5.0;
-/// Soft, under the chime's 0.07, so "I am calling" never covers the call's first words.
-const RINGBACK_PEAK_GAIN: f32 = 0.05;
-/// Edges without a click.
-const RINGBACK_EDGE_SECONDS: f32 = 0.03;
-/// The ringtone's level before the output volume: the files are mastered loud.
-const RINGTONE_GAIN: f32 = 0.5;
+/// The waiting tone's level before the output volume: clearly heard (owner, 2026-12-07), under the
+/// ringtone, and it stops as soon as someone answers.
+const RINGBACK_GAIN: f32 = 0.8;
+/// The ringtone's level before the output volume: loud enough to be heard from the next room
+/// (owner, 2026-12-07), just under clipping, since the files peak about 1.7 dB over full scale.
+const RINGTONE_GAIN: f32 = 0.8;
 /// Two soft notes a third apart, lower than the chime: "another call" without a ring.
 const CALL_WAITING_NOTES: [(f32, f32); 2] = [(659.25, 0.0), (523.25, 0.16)];
 const CALL_WAITING_NOTE_SECONDS: f32 = 0.3;
@@ -55,34 +52,29 @@ fn exponential_ramp(from: f32, to: f32, progress: f32) -> f32 {
     from * (to / from).powf(progress.clamp(0.0, 1.0))
 }
 
-/// The waiting tone for `length` samples: a second of 425 Hz every five, from the start.
+/// The waiting tone's melody as mono 48 kHz samples, decoded off the interface thread. `None`
+/// when the embedded file cannot be read (only a broken build).
 #[must_use]
-pub(crate) fn render_ringback(length: usize) -> LocalSound {
-    let cycle = samples_of(RINGBACK_CYCLE_SECONDS);
-    let on = samples_of(RINGBACK_ON_SECONDS);
-    let edge = samples_of(RINGBACK_EDGE_SECONDS);
+pub(crate) fn decode_ringback() -> Option<LocalSound> {
+    match decode_sound_source(Arc::from(RINGBACK_OGG_OPUS)) {
+        Ok(samples) if !samples.is_empty() => Some(samples.into()),
+        Ok(_) => None,
+        Err(error) => {
+            tracing::warn!(%error, "cannot decode the waiting tone");
+            None
+        }
+    }
+}
+
+/// The waiting tone for `length` samples: `melody` at the start of every cycle, from the start.
+#[must_use]
+pub(crate) fn ringback_over(melody: &[f32], length: usize) -> LocalSound {
+    let cycle = samples_in_milliseconds(RINGBACK_CYCLE_MILLISECONDS).max(melody.len() + 1);
     (0..length)
         .map(|index| {
-            let within = index % cycle;
-            if within >= on {
-                return 0.0;
-            }
-            let envelope = if within < edge {
-                exponential_ramp(
-                    SILENT_GAIN,
-                    RINGBACK_PEAK_GAIN,
-                    seconds_at(within) / RINGBACK_EDGE_SECONDS,
-                )
-            } else if within >= on - edge {
-                exponential_ramp(
-                    RINGBACK_PEAK_GAIN,
-                    SILENT_GAIN,
-                    seconds_at(within - (on - edge)) / RINGBACK_EDGE_SECONDS,
-                )
-            } else {
-                RINGBACK_PEAK_GAIN
-            };
-            envelope * (std::f32::consts::TAU * RINGBACK_FREQUENCY_HERTZ * seconds_at(index)).sin()
+            melody
+                .get(index % cycle)
+                .map_or(0.0, |sample| sample * RINGBACK_GAIN)
         })
         .collect::<Vec<_>>()
         .into()
@@ -151,20 +143,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_ringback_sounds_one_second_in_five() {
-        let five_seconds = samples_of(5.0);
-        let tone = render_ringback(2 * five_seconds);
-        assert_eq!(tone.len(), 2 * five_seconds);
+    fn the_ringback_repeats_its_melody_every_cycle() {
+        let melody = decode_ringback().expect("the embedded melody decodes");
+        let cycle = samples_in_milliseconds(RINGBACK_CYCLE_MILLISECONDS);
+        assert!(melody.len() < cycle, "a pause between two melodies");
+        let tone = ringback_over(&melody, 2 * cycle + 10);
+        assert_eq!(tone.len(), 2 * cycle + 10);
         let loudness = |range: std::ops::Range<usize>| {
             tone[range]
                 .iter()
                 .map(|sample| sample.abs())
                 .fold(0.0, f32::max)
         };
-        assert!(loudness(samples_of(0.4)..samples_of(0.6)) > 0.04);
-        assert!(loudness(samples_of(1.01)..samples_of(4.99)) <= f32::EPSILON);
-        assert!(loudness(samples_of(5.4)..samples_of(5.6)) > 0.04);
-        assert!(tone.iter().all(|sample| sample.abs() <= RINGBACK_PEAK_GAIN));
+        assert!(loudness(0..melody.len()) > 0.3, "heard");
+        assert!(loudness(melody.len()..cycle) <= f32::EPSILON);
+        assert!((tone[cycle + 1000] - tone[1000]).abs() <= f32::EPSILON);
+        assert!(tone.iter().all(|sample| sample.abs() <= 1.0));
     }
 
     #[test]
@@ -180,7 +174,8 @@ mod tests {
     #[test]
     fn the_ringtone_loops_over_the_time_left_and_decodes_from_its_file() {
         let looped = looped_ringtone(&[0.2, 0.4], 5);
-        assert_eq!(&*looped, &[0.1, 0.2, 0.1, 0.2, 0.1]);
+        let (low, high) = (0.2 * RINGTONE_GAIN, 0.4 * RINGTONE_GAIN);
+        assert_eq!(&*looped, &[low, high, low, high, low]);
         assert!(looped_ringtone(&[], 5).is_empty());
         let decoded = decode_ringtone(Ringtone::Standard).unwrap();
         // About 10 s at 48 kHz.

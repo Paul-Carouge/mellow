@@ -1,13 +1,12 @@
 <script lang="ts">
   import { strings } from "../i18n";
   import { playChimeSound, prepareChimeSound } from "./chime-sound";
-  import { areInterfaceSoundsOff, setInterfaceSoundsOff } from "./interface-sounds.svelte";
   import { notificationSettings, updateNotificationSettings } from "./notification-preferences.svelte";
   import { askNotificationPermission, notificationSupport } from "./notifier.svelte";
   import Switch from "./Switch.svelte";
 
   // User settings → Notifications (docs/design/web-notifications.md): desktop notifications with
-  // the browser's permission said in words, previews, the chime and the interface sounds. Per-place choices are in the
+  // the browser's permission said in words, previews and the sound. Per-place choices are in the
   // menus; all of them stay in this browser.
 
   const id = $props.id();
@@ -82,13 +81,5 @@
     settings.isSoundEnabled,
     false,
     (isOn) => void changeSound(isOn),
-  )}
-  {@render switchRow(
-    "interface-sounds",
-    strings.notifications.interfaceSounds,
-    strings.notifications.interfaceSoundsDescription,
-    !areInterfaceSoundsOff(),
-    false,
-    (isOn) => setInterfaceSoundsOff(!isOn),
   )}
 </ul>

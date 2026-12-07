@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{App, Global};
-use mellow_client_core::interface_sounds::{InterfaceSound, pitch_of_play, variant_of_play};
+use mellow_client_core::interface_sounds::{
+    InterfaceSound, InterfaceSoundGroup, pitch_of_play, variant_of_play,
+};
 use mellow_media::{LocalSound, decode_sound_source};
 
 use crate::preferences::preferences;
@@ -31,7 +33,7 @@ struct Played {
 /// Plays `sound` unless the person turned interface sounds off or it just played. Safe to call
 /// from inside any entity's update, the voice's included: the voice is reached after it.
 pub fn play_interface_sound(sound: InterfaceSound, cx: &mut App) {
-    if preferences(cx).is_none_or(|preferences| preferences.are_interface_sounds_off) {
+    if !is_interface_sound_on(sound, cx) {
         return;
     }
     // No app voice: a test of another view, which plays nothing.
@@ -60,6 +62,33 @@ pub fn play_interface_sound(sound: InterfaceSound, cx: &mut App) {
     // Deferred: a click handled inside the voice's own update would otherwise update it twice,
     // which GPUI refuses with a panic.
     cx.defer(move |cx| voice.update(cx, |voice, cx| voice.play_interface_sound(pitched, cx)));
+}
+
+/// Whether `sound` may play: interface sounds on, and its group not turned off.
+fn is_interface_sound_on(sound: InterfaceSound, cx: &App) -> bool {
+    preferences(cx).is_some_and(|preferences| {
+        !preferences.are_interface_sounds_off
+            && !preferences
+                .muted_interface_sound_groups
+                .contains(&InterfaceSoundGroup::of(sound))
+    })
+}
+
+/// Plays `sound` whatever the settings say: Settings, Sounds lets you hear a group before
+/// choosing.
+pub fn preview_interface_sound(sound: InterfaceSound, cx: &mut App) {
+    let Some(voice) = voice(cx) else {
+        return;
+    };
+    let sounds = cx.default_global::<InterfaceSounds>();
+    let samples = sounds
+        .decoded
+        .entry((sound, 0))
+        .or_insert_with(|| decoded(sound, 0))
+        .clone();
+    if let Some(samples) = samples {
+        cx.defer(move |cx| voice.update(cx, |voice, cx| voice.play_interface_sound(samples, cx)));
+    }
 }
 
 fn is_past_the_shortest_repeat(sound: InterfaceSound, last: Option<Instant>, now: Instant) -> bool {

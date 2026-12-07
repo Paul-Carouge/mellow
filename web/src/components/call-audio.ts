@@ -1,25 +1,21 @@
 // The sounds of private calls (ADR-0062, DESIGN.md §5.6.3), through the chime's shared Web Audio
 // context, so they reach the output chosen for voices and stay silent until a gesture on the page
-// allowed audio: the owner's ringtone looped while a call rings, the caller's generated waiting
-// tone (425 Hz, 1 s on and 4 s off, the European ringback), and a short cue for a call that rings
-// someone already in a call.
+// allowed audio: the owner's ringtone looped while a call rings, the caller's waiting tone (a short
+// melody every 4 s, design/sounds/ringback.opus), and a short cue for a call that rings someone
+// already in a call. Mirrors `mellow-desktop`'s `calls/sounds.rs`.
 
+import ringbackUrl from "../../../design/sounds/ringback.opus?url";
 import { playNotes, runningAudioContext } from "./chime-sound";
 
 /** Stops a sound that loops; calling it twice is harmless. */
 export type StopSound = () => void;
 
-const RINGBACK_FREQUENCY_HERTZ = 425;
-const RINGBACK_ON_SECONDS = 1;
-const RINGBACK_CYCLE_SECONDS = 5;
-/** Soft, under the chime's 0.07, so "I am calling" never covers the call's first words. */
-const RINGBACK_PEAK_GAIN = 0.05;
-/** Edges without a click. */
-const RINGBACK_EDGE_SECONDS = 0.03;
-/** Cycles scheduled ahead, so a throttled background timer never leaves a gap. */
-const RINGBACK_CYCLES_AHEAD = 2;
-/** The ringtone's level before the output volume: the files are mastered loud. */
-const RINGTONE_GAIN = 0.5;
+/** How often the waiting melody starts again (`RINGBACK_CYCLE_MILLISECONDS` in the client core). */
+const RINGBACK_CYCLE_SECONDS = 4;
+/** The waiting tone's level before the output volume: clearly heard, under the ringtone. */
+const RINGBACK_GAIN = 0.8;
+/** The ringtone's level before the output volume: heard from the next room, just under clipping. */
+const RINGTONE_GAIN = 0.8;
 /** Two soft notes a third apart, lower than the chime: "another call" without a ring. */
 const CALL_WAITING_NOTES: readonly { frequency: number; start: number }[] = [
   { frequency: 659.25, start: 0 },
@@ -29,8 +25,6 @@ const CALL_WAITING_NOTE_SECONDS = 0.3;
 const CALL_WAITING_GAIN = 0.05;
 /** A ringtone the browser cannot read rings with those notes, this often. */
 const FALLBACK_RING_INTERVAL_MILLISECONDS = 2_000;
-/** Silent gain an exponential ramp can reach (it cannot reach zero). */
-const SILENT_GAIN = 0.0001;
 
 /** Decoded once per file and context: the ringtone may ring many times in a session. */
 const decodedRingtones = new WeakMap<AudioContext, Map<string, Promise<AudioBuffer>>>();
@@ -107,45 +101,58 @@ export function startRingtone(url: string, volume: number): StopSound | null {
   };
 }
 
-/** The caller's waiting tone until stopped; `null` while audio is not allowed yet. */
+/**
+ * The caller's waiting tone until stopped: the melody, then silence, every `RINGBACK_CYCLE_SECONDS`,
+ * as one looping buffer so a throttled background tab never leaves a gap. `null` while audio is
+ * not allowed yet. A melody the browser cannot read waits with the call-waiting notes instead.
+ */
 export function startRingback(volume: number): StopSound | null {
   const context = runningAudioContext();
   if (context === null) {
     return null;
   }
-  const oscillator = context.createOscillator();
-  const envelope = context.createGain();
-  oscillator.type = "sine";
-  oscillator.frequency.value = RINGBACK_FREQUENCY_HERTZ;
-  envelope.gain.value = SILENT_GAIN;
-  oscillator.connect(envelope).connect(context.destination);
-  const peak = Math.max(SILENT_GAIN, RINGBACK_PEAK_GAIN * volume);
-  let nextCycleAt = context.currentTime + RINGBACK_EDGE_SECONDS;
-  const scheduleCycles = () => {
-    while (nextCycleAt < context.currentTime + RINGBACK_CYCLES_AHEAD * RINGBACK_CYCLE_SECONDS) {
-      const start = nextCycleAt;
-      envelope.gain.setValueAtTime(SILENT_GAIN, start);
-      envelope.gain.exponentialRampToValueAtTime(peak, start + RINGBACK_EDGE_SECONDS);
-      envelope.gain.setValueAtTime(peak, start + RINGBACK_ON_SECONDS - RINGBACK_EDGE_SECONDS);
-      envelope.gain.exponentialRampToValueAtTime(SILENT_GAIN, start + RINGBACK_ON_SECONDS);
-      nextCycleAt += RINGBACK_CYCLE_SECONDS;
-    }
-  };
-  scheduleCycles();
-  oscillator.start();
-  const timer = setInterval(scheduleCycles, RINGBACK_CYCLE_SECONDS * 1000);
   let isStopped = false;
+  let source: AudioBufferSourceNode | null = null;
+  let fallbackTimer: ReturnType<typeof setInterval> | null = null;
+  const output = context.createGain();
+  output.gain.value = RINGBACK_GAIN * volume;
+  output.connect(context.destination);
+  decodeRingtone(context, ringbackUrl)
+    .then((melody) => {
+      if (isStopped) {
+        return;
+      }
+      const cycle = context.createBuffer(
+        1,
+        Math.max(melody.length + 1, Math.round(RINGBACK_CYCLE_SECONDS * melody.sampleRate)),
+        melody.sampleRate,
+      );
+      cycle.copyToChannel(melody.getChannelData(0), 0);
+      source = context.createBufferSource();
+      source.buffer = cycle;
+      source.loop = true;
+      source.connect(output);
+      source.start();
+    })
+    .catch((error: unknown) => {
+      console.warn("couldn't play the waiting tone; waiting with notes instead", error);
+      if (isStopped) {
+        return;
+      }
+      playCallWaitingCue();
+      fallbackTimer = setInterval(playCallWaitingCue, RINGBACK_CYCLE_SECONDS * 1000);
+    });
   return () => {
     if (isStopped) {
       return;
     }
     isStopped = true;
-    clearInterval(timer);
-    envelope.gain.cancelScheduledValues(context.currentTime);
-    envelope.gain.setValueAtTime(SILENT_GAIN, context.currentTime);
-    oscillator.stop();
-    oscillator.disconnect();
-    envelope.disconnect();
+    source?.stop();
+    source?.disconnect();
+    output.disconnect();
+    if (fallbackTimer !== null) {
+      clearInterval(fallbackTimer);
+    }
   };
 }
 

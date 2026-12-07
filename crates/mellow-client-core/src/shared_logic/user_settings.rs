@@ -20,16 +20,19 @@ pub enum UserSettingsSection {
     Appearance,
     Voice,
     Notifications,
+    /// The interface sounds, all or one group at a time (DESIGN.md 2.11).
+    Sounds,
     About,
 }
 
 impl UserSettingsSection {
     pub const ACCOUNT_GROUP: [Self; 3] = [Self::MyAccount, Self::Profile, Self::Security];
-    pub const APP_GROUP: [Self; 5] = [
+    pub const APP_GROUP: [Self; 6] = [
         Self::Accessibility,
         Self::Appearance,
         Self::Voice,
         Self::Notifications,
+        Self::Sounds,
         Self::About,
     ];
 }

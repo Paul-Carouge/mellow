@@ -11,6 +11,9 @@ use std::sync::{Mutex, PoisonError};
 
 use gpui::{App, AppContext as _, BorrowAppContext as _, Global};
 use mellow_client_core::InstanceAddress;
+use mellow_client_core::interface_sounds::{
+    InterfaceSoundGroup, muted_groups_as_text, muted_groups_of_text,
+};
 use mellow_client_core::shared_logic::emoji_picker::{recent_emoji_from, remember_emoji};
 use mellow_client_core::shared_logic::notification_settings::{
     NotificationSettings, notification_settings_to_json, parse_notification_settings,
@@ -50,6 +53,7 @@ const STREAM_PEOPLE_KEY: &str = "stream-people";
 const SCREEN_SHARE_QUALITY_KEY: &str = "screen-share-quality";
 const SCREEN_SHARE_SOUND_OFF_KEY: &str = "screen-share-sound-off";
 const INTERFACE_SOUNDS_OFF_KEY: &str = "interface-sounds-off";
+const INTERFACE_SOUNDS_MUTED_KEY: &str = "interface-sounds-muted";
 const AUTOMATIC_UPDATES_OFF_KEY: &str = "automatic-updates-off";
 const CLOSE_QUITS_KEY: &str = "close-quits";
 const HOME_PLACE: &str = "home";
@@ -218,6 +222,8 @@ pub struct Preferences {
     /// The interface plays no sound of its own (clicks, menus, sending; DESIGN.md 2.11): on
     /// by default.
     pub are_interface_sounds_off: bool,
+    /// The interface sounds turned off one group at a time (Settings, Sounds).
+    pub muted_interface_sound_groups: Vec<InterfaceSoundGroup>,
     /// The app does not look for updates by itself (Settings, About; ADR-0057).
     pub is_automatic_update_off: bool,
     /// The window's close button quits Mellow instead of leaving it running in the background
@@ -467,6 +473,9 @@ impl Preferences {
                     preferences.is_screen_share_sound_off = value == "true";
                 }
                 INTERFACE_SOUNDS_OFF_KEY => preferences.are_interface_sounds_off = value == "true",
+                INTERFACE_SOUNDS_MUTED_KEY => {
+                    preferences.muted_interface_sound_groups = muted_groups_of_text(value);
+                }
                 AUTOMATIC_UPDATES_OFF_KEY => preferences.is_automatic_update_off = value == "true",
                 CLOSE_QUITS_KEY => preferences.does_closing_the_window_quit = value == "true",
                 THEME_KEY => preferences.theme = ThemeChoice::parse(value),
@@ -571,6 +580,10 @@ impl Preferences {
         }
         if self.are_interface_sounds_off {
             let _ = writeln!(text, "{INTERFACE_SOUNDS_OFF_KEY}=true");
+        }
+        if !self.muted_interface_sound_groups.is_empty() {
+            let muted = muted_groups_as_text(&self.muted_interface_sound_groups);
+            let _ = writeln!(text, "{INTERFACE_SOUNDS_MUTED_KEY}={muted}");
         }
         if self.is_automatic_update_off {
             let _ = writeln!(text, "{AUTOMATIC_UPDATES_OFF_KEY}=true");
@@ -735,6 +748,7 @@ static DEFAULT_PREFERENCES: Preferences = Preferences {
     screen_share_quality: ScreenShareQuality::High,
     is_screen_share_sound_off: false,
     are_interface_sounds_off: false,
+    muted_interface_sound_groups: Vec::new(),
     is_automatic_update_off: false,
     does_closing_the_window_quit: false,
 };
@@ -844,6 +858,8 @@ mod tests {
         preferences.screen_share_quality = ScreenShareQuality::Highest;
         preferences.is_screen_share_sound_off = true;
         preferences.are_interface_sounds_off = true;
+        preferences.muted_interface_sound_groups =
+            vec![InterfaceSoundGroup::Clicks, InterfaceSoundGroup::Typing];
         preferences.is_automatic_update_off = true;
         preferences.does_closing_the_window_quit = true;
         preferences.theme = ThemeChoice::Light;
