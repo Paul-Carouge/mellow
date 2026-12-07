@@ -218,6 +218,8 @@ struct EditSession {
 #[allow(clippy::struct_excessive_bools)] // Independent flags of one view, each read on its own.
 pub struct Composer {
     input: Entity<TextareaState>,
+    /// The field's length after the last change, so a shorter text sounds as a deletion.
+    text_length: usize,
     drafts: ComposerDrafts,
     editor: MessageEditor,
     edit_session: Option<EditSession>,
@@ -271,6 +273,15 @@ const FIELD_PADDING_BLOCK: f32 =
 
 impl EventEmitter<ComposerEvent> for Composer {}
 
+/// The sound of an edit that took the field from `previous_length` to `length` bytes.
+fn typing_sound(previous_length: usize, length: usize) -> InterfaceSound {
+    if length < previous_length {
+        InterfaceSound::Delete
+    } else {
+        InterfaceSound::Type
+    }
+}
+
 impl Composer {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 1));
@@ -302,6 +313,7 @@ impl Composer {
         ];
         Self {
             input,
+            text_length: 0,
             drafts: ComposerDrafts::default(),
             editor: MessageEditor::default(),
             edit_session: None,
@@ -774,6 +786,7 @@ impl Composer {
     /// Writes `text` without an input event: no typing notice, suggestions closed.
     fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let end = text.len();
+        self.text_length = end;
         self.input.update(cx, |input, cx| {
             input.set_value(text, window, cx);
             input.set_selected_range(end..end, cx);
@@ -793,7 +806,9 @@ impl Composer {
         match event {
             InputEvent::Change => {
                 // Only the person's own edits change the text with an event (`set_text` sends none).
-                play_interface_sound(InterfaceSound::Type, cx);
+                let text_length = self.input.read(cx).value().len();
+                play_interface_sound(typing_sound(self.text_length, text_length), cx);
+                self.text_length = text_length;
                 self.schedule_kept_drafts_write(cx);
                 self.note_typing(cx);
                 self.suggestions_read_at = None;

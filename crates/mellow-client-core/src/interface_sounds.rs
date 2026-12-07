@@ -1,7 +1,7 @@
 //! The interface's own sounds (DESIGN.md 2.11): a soft click when a button is pressed, a pop
 //! when a message leaves, a rise when a menu or dialog opens, and so on. They are Ogg Opus files
-//! of `design/sounds/` (from "Cute & Cozy UI SFX Pack" by Case Portman Audio, trimmed and
-//! levelled), embedded here for the native clients; the web client imports the same files.
+//! of `design/sounds/` (from "Cute & Cozy UI SFX Pack" by Case Portman Audio and, for the keys,
+//! "400 Sounds Pack", trimmed and levelled), embedded here for the native clients; the web client imports the same files.
 //! On by default; Settings, Sounds turns them all off, or one [`InterfaceSoundGroup`] at a time.
 
 /// What the interface answers with a sound.
@@ -23,6 +23,8 @@ pub enum InterfaceSound {
     Attach,
     /// A key typed in the message field.
     Type,
+    /// Text deleted in the message field (Backspace, Delete, cut).
+    Delete,
     /// You add a reaction.
     React,
     /// A channel, conversation or server opened.
@@ -36,7 +38,7 @@ pub enum InterfaceSound {
 }
 
 impl InterfaceSound {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Press,
         Self::SwitchOn,
         Self::SwitchOff,
@@ -45,6 +47,7 @@ impl InterfaceSound {
         Self::Send,
         Self::Attach,
         Self::Type,
+        Self::Delete,
         Self::React,
         Self::Navigate,
         Self::Error,
@@ -77,6 +80,7 @@ impl InterfaceSound {
                 sound!("ui-type-2.opus"),
                 sound!("ui-type-3.opus"),
             ],
+            Self::Delete => &[sound!("ui-delete.opus")],
             Self::React => &[sound!("ui-react.opus")],
             Self::Navigate => &[sound!("ui-navigate.opus")],
             Self::Error => &[sound!("ui-error.opus")],
@@ -91,7 +95,7 @@ impl InterfaceSound {
     pub const fn shortest_repeat_milliseconds(self) -> u64 {
         match self {
             // Fast typing (about 12 keys a second) still ticks on most keys.
-            Self::Type => 35,
+            Self::Type | Self::Delete => 35,
             Self::Press | Self::Navigate | Self::React => 60,
             Self::SwitchOn
             | Self::SwitchOff
@@ -143,7 +147,7 @@ impl InterfaceSoundGroup {
             InterfaceSound::Open | InterfaceSound::Close => Self::Menus,
             InterfaceSound::Send => Self::Send,
             InterfaceSound::Attach => Self::Attach,
-            InterfaceSound::Type => Self::Typing,
+            InterfaceSound::Type | InterfaceSound::Delete => Self::Typing,
             InterfaceSound::React => Self::Reactions,
             InterfaceSound::Navigate => Self::Navigation,
             InterfaceSound::Error => Self::Errors,

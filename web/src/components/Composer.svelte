@@ -33,6 +33,7 @@
   import { displayName, humanFileSize } from "./format";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
+  import { typingSound } from "../lib/interface-sounds";
   import { playInterfaceSound } from "./interface-sounds.svelte";
   import { EVERYONE_MENTION_WORD, type MentionSuggestionQuery, mentionSuggestionQuery, suggestMentions } from "./mentions";
   import { type RoleMentionSuggestion, suggestRoleMentions, withRoleNamesAsMarkup } from "./role-mentions";
@@ -737,8 +738,8 @@
           onclick={refreshSuggestions}
           onblur={() => (suggestionQuery = null)}
           onpaste={handlePaste}
-          oninput={() => {
-            playInterfaceSound("type");
+          oninput={(event) => {
+            playInterfaceSound(typingSound(event instanceof InputEvent ? event.inputType : ""));
             client.noteTyping();
             refreshSuggestions();
           }}
