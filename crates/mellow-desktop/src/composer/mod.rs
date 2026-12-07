@@ -9,6 +9,7 @@ mod drafts;
 mod editor;
 mod emoji_button;
 mod gif_button;
+mod pasted_picture;
 mod saved_drafts;
 mod slash_menu;
 mod suggestions;
@@ -1240,13 +1241,17 @@ impl Composer {
         cx.notify();
     }
 
-    /// Copied files pasted into the field attach; anything else is pasted as text.
+    /// Copied files or a copied picture (a screenshot) pasted into the field attach, as the web
+    /// client's pasted files; anything else is pasted as text.
     fn paste_files(
         &mut self,
         item: &gpui::ClipboardItem,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if !self.can_attach_files {
+            return false;
+        }
         let paths: Vec<PathBuf> = item
             .entries()
             .iter()
@@ -1256,10 +1261,34 @@ impl Composer {
             })
             .flatten()
             .collect();
-        if paths.is_empty() || !self.can_attach_files {
-            return false;
+        if !paths.is_empty() {
+            self.attach_files(paths, window, cx);
+            return true;
         }
-        self.attach_files(paths, window, cx);
+        let Some(image) = item.entries().iter().find_map(|entry| match entry {
+            ClipboardEntry::Image(image) => Some(image.clone()),
+            ClipboardEntry::String(_) | ClipboardEntry::ExternalPaths(_) => None,
+        }) else {
+            return false;
+        };
+        let channel_id = self.drafts.open_channel_id();
+        // Encoding a large screenshot and writing it stays off the UI thread.
+        let written = cx.background_spawn(async move { pasted_picture::write_to_file(&image) });
+        cx.spawn_in(window, async move |composer, cx| {
+            let path = match written.await {
+                Ok(path) => path,
+                Err(problem) => {
+                    tracing::warn!("a pasted picture could not be attached: {problem}");
+                    return;
+                }
+            };
+            composer
+                .update_in(cx, |composer, window, cx| {
+                    composer.attach_files_to(channel_id, vec![path], window, cx);
+                })
+                .ok();
+        })
+        .detach();
         true
     }
 
