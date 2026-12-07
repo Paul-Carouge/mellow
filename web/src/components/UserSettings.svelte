@@ -10,6 +10,7 @@
   import InterfaceSoundSettings from "./InterfaceSoundSettings.svelte";
   import ProfileSettings from "./ProfileSettings.svelte";
   import SecuritySettings from "./SecuritySettings.svelte";
+  import SettingsNavItem from "./SettingsNavItem.svelte";
   import VoiceSettings from "./VoiceSettings.svelte";
 
   // User settings (DESIGN.md §5.8 layout, §5.9 sections), over the whole window as on desktop: a
@@ -92,20 +93,13 @@
 
 {#snippet navItem(target: Section)}
   {@const isSelected = section === target}
-  <button
+  <SettingsNavItem
     id={navItemId(target)}
-    type="button"
-    aria-current={isSelected ? "page" : undefined}
-    class={[
-      "flex h-(--mw-component-settings-nav-item-height) w-full items-center rounded-(--mw-component-settings-nav-item-radius) px-(--mw-component-settings-nav-item-padding-inline) text-start type-channel-name pointer-coarse:h-(--mw-size-hit-web-min)",
-      isSelected
-        ? "bg-(--mw-component-settings-nav-item-background-selected) text-(--mw-component-settings-nav-item-text-selected)"
-        : "text-(--mw-component-settings-nav-item-text) hover:bg-(--mw-component-settings-nav-item-background-hover) hover:text-(--mw-component-settings-nav-item-text-hover)",
-    ]}
+    label={SECTION_TITLES[target]}
+    {isSelected}
+    joinsPage={isWide}
     onclick={() => void choose(target)}
-  >
-    <span class="truncate">{SECTION_TITLES[target]}</span>
-  </button>
+  />
 {/snippet}
 
 {#snippet navGroup(label: string, targets: Section[])}
@@ -166,7 +160,8 @@
     onclose();
   }}
 >
-  <div class={["flex h-full", isWide && "gap-(--mw-size-sheet-inset)"]}>
+  <!-- No gap when wide: the open item joins the page, so the gap lives in the navigation's padding. -->
+  <div class="flex h-full">
     {#if isNavigationShown}
       <div
         class={[
@@ -185,7 +180,7 @@
           class={[
             "flex flex-col gap-(--mw-component-settings-nav-item-gap)",
             isWide
-              ? "w-(--mw-component-settings-nav-width) pt-(--mw-component-settings-nav-padding-top) pr-(--mw-component-settings-nav-padding-trailing) pl-(--mw-component-settings-nav-padding-leading)"
+              ? "w-(--mw-component-settings-nav-width) pt-(--mw-component-settings-nav-padding-top) mw-settings-nav pl-(--mw-component-settings-nav-padding-leading)"
               : "px-(--mw-component-settings-content-padding-inline-narrow) py-xs",
           ]}
         >
@@ -195,7 +190,7 @@
           {@render separator()}
           <button
             type="button"
-            class="flex h-(--mw-component-settings-nav-item-height) w-full items-center rounded-(--mw-component-settings-nav-item-radius) px-(--mw-component-settings-nav-item-padding-inline) text-start type-channel-name text-(--mw-component-settings-nav-danger-text) hover:bg-(--mw-component-settings-nav-danger-background-hover) hover:text-(--mw-component-settings-nav-danger-text-hover) pointer-coarse:h-(--mw-size-hit-web-min)"
+            class="flex h-(--mw-component-settings-nav-item-height) w-full items-center rounded-(--mw-component-settings-nav-item-radius) px-(--mw-component-settings-nav-item-padding-inline) text-start type-channel-name text-(--mw-component-settings-nav-danger-text) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-settings-nav-danger-background-hover) hover:text-(--mw-component-settings-nav-danger-text-hover) pointer-coarse:h-(--mw-size-hit-web-min)"
             onclick={() => void client.signOut()}
           >
             {strings.settings.signOut}

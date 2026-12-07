@@ -121,6 +121,7 @@
           id={navItemId(target)}
           label={strings.channelSettings.sections[target]}
           isSelected={section === target}
+          joinsPage={isWide}
           onclick={() => choose(target)}
         />
       {/each}

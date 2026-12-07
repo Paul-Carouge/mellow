@@ -714,6 +714,8 @@ pub struct ThemeTokens {
     pub component_settings_nav_item_text_selected: u32,
     pub component_settings_nav_section_text: u32,
     pub component_settings_nav_separator: u32,
+    pub component_settings_nav_tab_background: u32,
+    pub component_settings_nav_tab_strip_color: u32,
     pub component_settings_notice_text: u32,
     pub component_settings_page_title_text: u32,
     pub component_settings_section_label_text: u32,
@@ -1510,6 +1512,8 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_settings_nav_item_text_selected: 0xF8F4_F8FF,
     component_settings_nav_section_text: 0xA99F_AAFF,
     component_settings_nav_separator: 0x3C35_3EFF,
+    component_settings_nav_tab_background: 0x221B_23FF,
+    component_settings_nav_tab_strip_color: 0xF2A4_6EFF,
     component_settings_notice_text: 0x2DC7_70FF,
     component_settings_page_title_text: 0xF8F4_F8FF,
     component_settings_section_label_text: 0xA99F_AAFF,
@@ -2306,6 +2310,8 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_settings_nav_item_text_selected: 0x221B_23FF,
     component_settings_nav_section_text: 0x695F_6BFF,
     component_settings_nav_separator: 0xE3DD_E4FF,
+    component_settings_nav_tab_background: 0xFFFF_FFFF,
+    component_settings_nav_tab_strip_color: 0xA84F_1AFF,
     component_settings_notice_text: 0x1A7F_45FF,
     component_settings_page_title_text: 0x221B_23FF,
     component_settings_section_label_text: 0x695F_6BFF,
@@ -3149,6 +3155,11 @@ pub const COMPONENT_SETTINGS_NAV_SECTION_PADDING_BLOCK: f32 = 6.0;
 pub const COMPONENT_SETTINGS_NAV_SECTION_PADDING_INLINE: f32 = 10.0;
 pub const COMPONENT_SETTINGS_NAV_SEPARATOR_MARGIN_BLOCK: f32 = 8.0;
 pub const COMPONENT_SETTINGS_NAV_SEPARATOR_MARGIN_INLINE: f32 = 10.0;
+pub const COMPONENT_SETTINGS_NAV_TAB_CORNER_RADIUS: f32 = 12.0;
+pub const COMPONENT_SETTINGS_NAV_TAB_LABEL_SHIFT: f32 = 8.0;
+pub const COMPONENT_SETTINGS_NAV_TAB_STRIP_HEIGHT: f32 = 16.0;
+pub const COMPONENT_SETTINGS_NAV_TAB_STRIP_INSET: f32 = 6.0;
+pub const COMPONENT_SETTINGS_NAV_TAB_STRIP_WIDTH: f32 = 4.0;
 pub const COMPONENT_SETTINGS_NAV_WIDTH: f32 = 218.0;
 pub const COMPONENT_SETTINGS_PAGE_TITLE_GAP: f32 = 20.0;
 pub const COMPONENT_SETTINGS_SECTION_GAP: f32 = 32.0;

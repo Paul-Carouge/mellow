@@ -339,6 +339,54 @@ body {
   }
 }
 
+/* The wide settings navigation's column scrolls, so it clips sideways: its items keep the gap to
+   the page in their own margin, which the open tab drops to reach the page. Outside the layers, so
+   it outweighs the items' `w-full` and the separator's `mx-` utilities. */
+.mw-settings-nav > * {
+  width: auto;
+  margin-inline-end: calc(var(--mw-component-settings-nav-padding-trailing) + var(--mw-size-sheet-inset));
+}
+.mw-settings-nav > .mw-settings-tab {
+  margin-inline-end: 0;
+}
+/* The open tab: square where it meets the page, with hollowed corners above and below it. */
+.mw-settings-tab {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  background-color: var(--mw-component-settings-nav-tab-background);
+}
+.mw-settings-tab::before,
+.mw-settings-tab::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0;
+  width: var(--mw-component-settings-nav-tab-corner-radius);
+  height: var(--mw-component-settings-nav-tab-corner-radius);
+  pointer-events: none;
+}
+.mw-settings-tab::before {
+  bottom: 100%;
+  background: radial-gradient(
+    circle at 0 0,
+    transparent calc(var(--mw-component-settings-nav-tab-corner-radius) - 0.5px),
+    var(--mw-component-settings-nav-tab-background) var(--mw-component-settings-nav-tab-corner-radius)
+  );
+}
+.mw-settings-tab::after {
+  top: 100%;
+  background: radial-gradient(
+    circle at 0 100%,
+    transparent calc(var(--mw-component-settings-nav-tab-corner-radius) - 0.5px),
+    var(--mw-component-settings-nav-tab-background) var(--mw-component-settings-nav-tab-corner-radius)
+  );
+}
+.mw-settings-nav > hr {
+  margin-inline-end: calc(
+    var(--mw-component-settings-nav-padding-trailing) + var(--mw-size-sheet-inset) +
+      var(--mw-component-settings-nav-separator-margin-inline)
+  );
+}
+
 /* Juicy buttons (DESIGN.md §6.1, §6.2, owner 2026-12-07), in the components layer so a caller's
    utilities still win. A filled button stands on a solid lip: it rises onto a taller one under the
    pointer and sinks onto a thinner one when pressed, its lower edge staying put, and a gleam sweeps
@@ -411,6 +459,12 @@ body {
   }
   .mw-icon-button:not(:disabled):not([aria-disabled="true"]):active {
     transform: translateY(var(--mw-motion-press-offset));
+  }
+
+  /* Wide settings: the open section's item reaches across the navigation's trailing padding to the
+     page and takes its colour, its corners hollowed where it meets it, like a tab on its sheet. */
+  .mw-settings-label {
+    transition: translate calc(2 * var(--mw-motion-duration-spring)) var(--mw-settle-spring);
   }
 
   /* A navigator row's notch springs between nothing, the unread dot and the selected notch. */

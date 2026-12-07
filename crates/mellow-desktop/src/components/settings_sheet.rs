@@ -10,16 +10,20 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, ElementId, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, prelude::FluentBuilder as _,
+    AnyElement, App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
 };
+
+use gpui_base::motion::{Spring, spring};
+use mellow_client_core::interface_sounds::InterfaceSound;
 
 use super::{
     ActivationHandler, FocusNextControl, FocusPreviousControl, IconButton, child_id,
     colour_transition, focus_next_inside, focus_previous_inside, inset_focus_ring,
     is_focus_visible, next_menu_item_index, remembered_hover, with_type,
 };
+use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_SETTINGS_CLOSE_BORDER_WIDTH, COMPONENT_SETTINGS_CLOSE_BUTTON_SIZE,
@@ -32,12 +36,19 @@ use crate::theme::tokens::{
     COMPONENT_SETTINGS_NAV_PADDING_LEADING, COMPONENT_SETTINGS_NAV_PADDING_TOP,
     COMPONENT_SETTINGS_NAV_PADDING_TRAILING, COMPONENT_SETTINGS_NAV_SECTION_PADDING_BLOCK,
     COMPONENT_SETTINGS_NAV_SECTION_PADDING_INLINE, COMPONENT_SETTINGS_NAV_SEPARATOR_MARGIN_BLOCK,
-    COMPONENT_SETTINGS_NAV_SEPARATOR_MARGIN_INLINE, COMPONENT_SETTINGS_NAV_WIDTH,
-    COMPONENT_SETTINGS_PAGE_TITLE_GAP, COMPONENT_SHEET_RADIUS, SIZE_HIT_WEB_MIN, SIZE_SHEET_INSET,
+    COMPONENT_SETTINGS_NAV_SEPARATOR_MARGIN_INLINE, COMPONENT_SETTINGS_NAV_TAB_CORNER_RADIUS,
+    COMPONENT_SETTINGS_NAV_TAB_LABEL_SHIFT, COMPONENT_SETTINGS_NAV_TAB_STRIP_HEIGHT,
+    COMPONENT_SETTINGS_NAV_TAB_STRIP_INSET, COMPONENT_SETTINGS_NAV_TAB_STRIP_WIDTH,
+    COMPONENT_SETTINGS_NAV_WIDTH, COMPONENT_SETTINGS_PAGE_TITLE_GAP, COMPONENT_SHEET_RADIUS,
+    MOTION_DURATION_SPRING, MOTION_SPRING_SETTLE_DAMPING_RATIO, SIZE_HIT_WEB_MIN, SIZE_SHEET_INSET,
     SPACE_LG, SPACE_XS, TYPE_CATEGORY, TYPE_CHANNEL_NAME, TYPE_HEADING_LG, TYPE_HEADING_MD,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{animation_duration, color, length, theme};
 use crate::window_chrome::TITLE_BAR_BAND_HEIGHT;
+
+/// Wide, the gap between the navigation and the page: its column scrolls, so it clips sideways,
+/// and each line keeps the gap in its own margin, which the open tab drops to reach the page.
+const NAV_GAP_TO_PAGE: f32 = COMPONENT_SETTINGS_NAV_PADDING_TRAILING + SIZE_SHEET_INSET;
 
 /// What a nav item reports when chosen: its index among the items.
 type ChooseHandler = Arc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
@@ -223,11 +234,13 @@ fn nav_item(
     item_id: ElementId,
     item: SettingsNavItem,
     index: usize,
+    joins_page: bool,
     on_choose: ChooseHandler,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
     let tokens = theme(cx);
+    let is_tab = joins_page && item.is_selected && !item.is_danger;
     let hover = remembered_hover(&item_id, window, cx);
     let is_hovered = *hover.read(cx);
     let (text, background) = if item.is_danger {
@@ -242,7 +255,11 @@ fn nav_item(
     } else if item.is_selected {
         (
             tokens.component_settings_nav_item_text_selected,
-            Some(tokens.component_settings_nav_item_background_selected),
+            Some(if is_tab {
+                tokens.component_settings_nav_tab_background
+            } else {
+                tokens.component_settings_nav_item_background_selected
+            }),
         )
     } else if is_hovered {
         (
@@ -253,6 +270,28 @@ fn nav_item(
         (tokens.component_settings_nav_item_text, None)
     };
     let text = colour_transition(child_id(&item_id, "text"), color(text), window, cx);
+    // The fill fades in and out from its own colour, never from black.
+    let fill_target = background.map_or_else(
+        || color(tokens.component_settings_nav_item_background_hover).opacity(0.0),
+        color,
+    );
+    let fill = colour_transition(child_id(&item_id, "fill"), fill_target, window, cx);
+    let (is_selected, is_danger) = (item.is_selected, item.is_danger);
+    let has_strip = is_selected && !is_danger;
+    let label_shift = spring(
+        child_id(&item_id, "label-shift"),
+        if has_strip {
+            COMPONENT_SETTINGS_NAV_TAB_LABEL_SHIFT
+        } else {
+            0.0
+        },
+        Spring::new(animation_duration(MOTION_DURATION_SPRING, cx))
+            .with_damping(MOTION_SPRING_SETTLE_DAMPING_RATIO),
+        window,
+        cx,
+    );
+    let sidebar = color(tokens.component_settings_sidebar_background);
+    let strip = color(tokens.component_settings_nav_tab_strip_color);
     let is_ring_shown = is_focus_visible(&item.focus_handle, window);
     with_type(div(), TYPE_CHANNEL_NAME)
         .id(item_id)
@@ -263,12 +302,20 @@ fn nav_item(
         .relative()
         .flex()
         .items_center()
-        .w_full()
+        // Stretched by the navigation's column: a full width would push its margin past the page.
         // The pointer size (DESIGN.md §7.4); the web grows it to 44 px only under a coarse pointer.
         .h(length(COMPONENT_SETTINGS_NAV_ITEM_HEIGHT))
         .px(length(COMPONENT_SETTINGS_NAV_ITEM_PADDING_INLINE))
-        .rounded(length(COMPONENT_SETTINGS_NAV_ITEM_RADIUS))
-        .when_some(background, |row, background| row.bg(color(background)))
+        .when(joins_page && !is_tab, |row| row.mr(length(NAV_GAP_TO_PAGE)))
+        .when(is_tab, |row| {
+            row.rounded_l(length(COMPONENT_SETTINGS_NAV_ITEM_RADIUS))
+                .child(hollow_corner(true, fill, sidebar))
+                .child(hollow_corner(false, fill, sidebar))
+        })
+        .when(!is_tab, |row| {
+            row.rounded(length(COMPONENT_SETTINGS_NAV_ITEM_RADIUS))
+        })
+        .bg(fill)
         .text_color(text)
         .cursor_pointer()
         .on_hover(move |is_hovered, _, cx| {
@@ -277,10 +324,56 @@ fn nav_item(
                 cx.notify();
             });
         })
-        .on_click(move |_, window, cx| on_choose(index, window, cx))
-        .child(div().min_w_0().truncate().child(item.label))
+        .on_click(move |_, window, cx| {
+            // A new page, as a tab would; the danger item opens a dialog, which has its own sound.
+            if !is_selected && !is_danger {
+                play_interface_sound(InterfaceSound::Navigate, cx);
+            }
+            on_choose(index, window, cx);
+        })
+        .when(has_strip, |row| row.child(tab_strip(strip)))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .ml(length(label_shift))
+                .child(item.label),
+        )
         .when(is_ring_shown, |row| {
             row.child(inset_focus_ring(COMPONENT_SETTINGS_NAV_ITEM_RADIUS, cx))
+        })
+}
+
+/// The accent strip inside the open item's rounded start, as on the channel rows.
+fn tab_strip(strip: Hsla) -> impl IntoElement {
+    div()
+        .absolute()
+        .left(length(COMPONENT_SETTINGS_NAV_TAB_STRIP_INSET))
+        .top(length(
+            (COMPONENT_SETTINGS_NAV_ITEM_HEIGHT - COMPONENT_SETTINGS_NAV_TAB_STRIP_HEIGHT) / 2.0,
+        ))
+        .w(length(COMPONENT_SETTINGS_NAV_TAB_STRIP_WIDTH))
+        .h(length(COMPONENT_SETTINGS_NAV_TAB_STRIP_HEIGHT))
+        .rounded_full()
+        .bg(strip)
+}
+
+/// A hollowed corner where the open tab meets the page, above or below it: a square of the tab's
+/// fill showing only outside a quarter circle of the sidebar's colour.
+fn hollow_corner(is_above: bool, fill: Hsla, sidebar: Hsla) -> impl IntoElement {
+    let radius = length(COMPONENT_SETTINGS_NAV_TAB_CORNER_RADIUS);
+    let ground = div().size_full().bg(sidebar);
+    div()
+        .absolute()
+        .right_0()
+        .when(is_above, gpui::Styled::bottom_full)
+        .when(!is_above, gpui::Styled::top_full)
+        .size(radius)
+        .bg(fill)
+        .child(if is_above {
+            ground.rounded_br(radius)
+        } else {
+            ground.rounded_tr(radius)
         })
 }
 
@@ -317,6 +410,7 @@ impl RenderOnce for SettingsSheet {
                         ))
                         .role(Role::Heading)
                         .truncate()
+                        .when(is_wide, |heading| heading.mr(length(NAV_GAP_TO_PAGE)))
                         .px(length(COMPONENT_SETTINGS_NAV_SECTION_PADDING_INLINE))
                         .py(length(COMPONENT_SETTINGS_NAV_SECTION_PADDING_BLOCK))
                         .text_color(color(tokens.component_settings_nav_section_text))
@@ -325,7 +419,11 @@ impl RenderOnce for SettingsSheet {
                 ),
                 SettingsNavEntry::Separator => rows.push(
                     div()
-                        .mx(length(COMPONENT_SETTINGS_NAV_SEPARATOR_MARGIN_INLINE))
+                        .ml(length(COMPONENT_SETTINGS_NAV_SEPARATOR_MARGIN_INLINE))
+                        .mr(length(
+                            COMPONENT_SETTINGS_NAV_SEPARATOR_MARGIN_INLINE
+                                + if is_wide { NAV_GAP_TO_PAGE } else { 0.0 },
+                        ))
                         .my(length(COMPONENT_SETTINGS_NAV_SEPARATOR_MARGIN_BLOCK))
                         .h(gpui::px(1.0))
                         .bg(color(tokens.component_settings_nav_separator))
@@ -341,6 +439,7 @@ impl RenderOnce for SettingsSheet {
                             item_id,
                             item,
                             item_index,
+                            is_wide,
                             self.on_choose.clone(),
                             window,
                             cx,
@@ -395,7 +494,6 @@ impl RenderOnce for SettingsSheet {
                         .when(is_wide, |nav| {
                             nav.w(length(COMPONENT_SETTINGS_NAV_WIDTH))
                                 .pt(length(COMPONENT_SETTINGS_NAV_PADDING_TOP))
-                                .pr(length(COMPONENT_SETTINGS_NAV_PADDING_TRAILING))
                                 .pl(length(COMPONENT_SETTINGS_NAV_PADDING_LEADING))
                         })
                         .when(!is_wide, |nav| nav.px(narrow_inline).py(length(SPACE_XS)))
@@ -559,12 +657,12 @@ impl RenderOnce for SettingsSheet {
             }))
             // The web's `sheet-inset-padding`: the card 8 px from every window edge, the
             // navigation column included, so both columns split the same width as on the web.
+            // No gap: the open item joins the page, so the gap lives in the navigation's lines.
             .when(is_wide, |sheet| {
                 sheet
                     .pb(length(SIZE_SHEET_INSET))
                     .pl(length(SIZE_SHEET_INSET))
                     .pr(length(SIZE_SHEET_INSET))
-                    .gap(length(SIZE_SHEET_INSET))
             })
             .children(navigation)
             .children(page)
