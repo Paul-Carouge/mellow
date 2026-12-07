@@ -10,10 +10,12 @@ use gpui::{
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, Toggled, Window, div, prelude::FluentBuilder as _,
 };
+use mellow_client_core::interface_sounds::InterfaceSound;
 
 use super::{
     child_id, colour_transition, focus_ring, icon, is_focus_visible, remembered_hover, with_type,
 };
+use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_CHOICE_BORDER_WIDTH, COMPONENT_CHOICE_GAP, COMPONENT_CHOICE_ICON_SIZE,
@@ -272,6 +274,7 @@ impl RenderOnce for ChoiceGroup {
                     })
                     .on_click(move |_, window, cx| {
                         if let Some(on_select) = on_select.as_ref() {
+                            play_interface_sound(InterfaceSound::Press, cx);
                             on_select(index, window, cx);
                         }
                     })

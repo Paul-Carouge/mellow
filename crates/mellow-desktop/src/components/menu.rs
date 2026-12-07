@@ -13,12 +13,14 @@ use gpui::{
     ParentElement as _, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, Toggled, Window, anchored, deferred, div, point, prelude::FluentBuilder as _, px,
 };
+use mellow_client_core::interface_sounds::InterfaceSound;
 use mellow_client_core::shared_logic::search_text::fold_for_search;
 
 use super::{
     ActivationHandler, FocusNextControl, FocusPreviousControl, ShownStatus, StatusIndicator,
     easing, icon, inset_focus_ring, shadow, with_type,
 };
+use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_ACTION_BAR_BUTTON_SIZE, COMPONENT_ACTION_BAR_ICON_SIZE,
@@ -541,6 +543,7 @@ impl ContextMenu {
         );
         // A menu (right-click, Shift+F10) takes a profile hover card's place at once.
         crate::profile_surfaces::close_profile_hover_card(cx);
+        play_interface_sound(InterfaceSound::Open, cx);
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
         let highlighted_index = match origin {
@@ -583,6 +586,7 @@ impl ContextMenu {
 
     /// Closes, giving focus back to the opener first.
     pub fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        play_interface_sound(InterfaceSound::Close, cx);
         if let Some(opener) = self.opener.as_ref() {
             window.focus(opener, cx);
         }

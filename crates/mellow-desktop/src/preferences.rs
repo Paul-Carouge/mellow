@@ -49,6 +49,7 @@ const VOICE_PEOPLE_KEY: &str = "voice-people";
 const STREAM_PEOPLE_KEY: &str = "stream-people";
 const SCREEN_SHARE_QUALITY_KEY: &str = "screen-share-quality";
 const SCREEN_SHARE_SOUND_OFF_KEY: &str = "screen-share-sound-off";
+const INTERFACE_SOUNDS_OFF_KEY: &str = "interface-sounds-off";
 const AUTOMATIC_UPDATES_OFF_KEY: &str = "automatic-updates-off";
 const CLOSE_QUITS_KEY: &str = "close-quits";
 const HOME_PLACE: &str = "home";
@@ -214,6 +215,9 @@ pub struct Preferences {
     pub screen_share_quality: ScreenShareQuality,
     /// Screens are shared without their sound.
     pub is_screen_share_sound_off: bool,
+    /// The interface plays no sound of its own (clicks, menus, sending; DESIGN.md 2.11): on
+    /// by default.
+    pub are_interface_sounds_off: bool,
     /// The app does not look for updates by itself (Settings, About; ADR-0057).
     pub is_automatic_update_off: bool,
     /// The window's close button quits Mellow instead of leaving it running in the background
@@ -462,6 +466,7 @@ impl Preferences {
                 SCREEN_SHARE_SOUND_OFF_KEY => {
                     preferences.is_screen_share_sound_off = value == "true";
                 }
+                INTERFACE_SOUNDS_OFF_KEY => preferences.are_interface_sounds_off = value == "true",
                 AUTOMATIC_UPDATES_OFF_KEY => preferences.is_automatic_update_off = value == "true",
                 CLOSE_QUITS_KEY => preferences.does_closing_the_window_quit = value == "true",
                 THEME_KEY => preferences.theme = ThemeChoice::parse(value),
@@ -563,6 +568,9 @@ impl Preferences {
         }
         if self.is_screen_share_sound_off {
             let _ = writeln!(text, "{SCREEN_SHARE_SOUND_OFF_KEY}=true");
+        }
+        if self.are_interface_sounds_off {
+            let _ = writeln!(text, "{INTERFACE_SOUNDS_OFF_KEY}=true");
         }
         if self.is_automatic_update_off {
             let _ = writeln!(text, "{AUTOMATIC_UPDATES_OFF_KEY}=true");
@@ -726,6 +734,7 @@ static DEFAULT_PREFERENCES: Preferences = Preferences {
     stream_people: Vec::new(),
     screen_share_quality: ScreenShareQuality::High,
     is_screen_share_sound_off: false,
+    are_interface_sounds_off: false,
     is_automatic_update_off: false,
     does_closing_the_window_quit: false,
 };
@@ -834,6 +843,7 @@ mod tests {
         preferences.is_media_muted = true;
         preferences.screen_share_quality = ScreenShareQuality::Highest;
         preferences.is_screen_share_sound_off = true;
+        preferences.are_interface_sounds_off = true;
         preferences.is_automatic_update_off = true;
         preferences.does_closing_the_window_quit = true;
         preferences.theme = ThemeChoice::Light;

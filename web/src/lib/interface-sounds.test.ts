@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { INTERFACE_SOUND_URLS, PITCH_VARIATION, pitchOfPlay, shortestRepeatMilliseconds, variantOfPlay } from "./interface-sounds";
+
+describe("interface sounds", () => {
+  it("vary the pitch within the allowed range, never twice the same in a row", () => {
+    for (let count = 0; count < 200; count += 1) {
+      const pitch = pitchOfPlay(count);
+      expect(Math.abs(pitch - 1)).toBeLessThanOrEqual(PITCH_VARIATION + 1e-9);
+      expect(pitch).not.toBe(pitchOfPlay(count + 1));
+    }
+  });
+
+  it("take turns between a sound's files", () => {
+    expect(INTERFACE_SOUND_URLS.press).toHaveLength(2);
+    expect([0, 1, 2, 3].map((count) => variantOfPlay("press", count))).toEqual([0, 1, 0, 1]);
+    expect(variantOfPlay("send", 5)).toBe(0);
+  });
+
+  it("keep rare sounds further apart than presses", () => {
+    expect(shortestRepeatMilliseconds("press")).toBeLessThan(shortestRepeatMilliseconds("open"));
+    expect(shortestRepeatMilliseconds("open")).toBeLessThan(shortestRepeatMilliseconds("error"));
+  });
+});

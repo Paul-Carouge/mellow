@@ -1699,6 +1699,18 @@ impl Voice {
         }
     }
 
+    /// An interface sound (`crate::interface_sounds`): through the call when there is one, else
+    /// on the chosen output, at full level like the chime (the files are levelled quietly).
+    pub fn play_interface_sound(&mut self, sound: LocalSound, cx: &App) {
+        if let Some(engine) = self.engine() {
+            engine.play_interface_sound(sound);
+            return;
+        }
+        if let Some(player) = self.sound_player(cx) {
+            player.play(sound, 1.0);
+        }
+    }
+
     /// A call's ringtone or waiting tone (ADR-0062), as long as the call may still ring, at the
     /// voice output volume, on the sound player's call channel: outside the call's engine, so
     /// others never hear it, and stopped only by `stop_call_sounds`.

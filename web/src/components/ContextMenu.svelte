@@ -28,6 +28,7 @@
   import { flushSync, type Snippet } from "svelte";
 
   import Icon from "./Icon.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { menuItemsIn, moveFocusWithinMenu } from "./menu-keyboard";
   import { type MenuOrigin, placeMenu } from "./menu-placement";
   import { lengthTokenInPixels, minimumWidthQueryForPanes } from "./tokens";
@@ -228,6 +229,7 @@
   }}
   ontoggle={(event) => {
     isOpen = event.newState === "open";
+    playInterfaceSound(isOpen ? "open" : "close");
     if (isOpen) {
       return;
     }

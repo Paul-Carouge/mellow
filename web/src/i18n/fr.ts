@@ -2165,6 +2165,8 @@ export const fr: Catalogue = {
     previewsDescription: "Montre le début du message. Sinon, la notification dit seulement qui a écrit.",
     sound: "Son",
     soundDescription: "Jouer un petit carillon quand une mention ou un message privé arrive.",
+    interfaceSounds: "Sons de l’interface",
+    interfaceSoundsDescription: "De petits clics et des bulles quand tu appuies, bascules, ouvres, envoies ou réagis.",
     muteMenu: "Rendre muet…",
     unmute: "Réactiver",
     settingsMenu: "Paramètres de notification…",

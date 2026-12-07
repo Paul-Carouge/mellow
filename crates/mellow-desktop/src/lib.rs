@@ -22,6 +22,7 @@ pub mod gif_picker;
 mod gif_video;
 pub mod home;
 pub mod i18n;
+pub mod interface_sounds;
 mod local_widgets;
 pub mod main_window;
 mod media_viewer;

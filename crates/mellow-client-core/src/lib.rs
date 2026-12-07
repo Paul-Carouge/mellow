@@ -4,6 +4,7 @@
 mod error;
 mod gateway;
 mod instance;
+pub mod interface_sounds;
 mod klipy;
 mod nonce;
 mod rest;

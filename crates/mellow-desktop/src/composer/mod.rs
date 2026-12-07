@@ -29,6 +29,7 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, Textarea, TextareaState};
 use gpui_component::{Sizable as _, Size};
+use mellow_client_core::interface_sounds::InterfaceSound;
 use mellow_client_core::shared_logic::emoji_suggestions::replace_in_draft;
 use mellow_client_core::shared_logic::format::{FileSize, FileSizeUnit, Locale, human_file_size};
 use mellow_client_core::shared_logic::message_length::{
@@ -44,6 +45,7 @@ use crate::components::{
 };
 use crate::i18n::catalogue::KbOrMbOrGb;
 use crate::i18n::{Language, Strings, strings};
+use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_COMPOSER_ATTACH_BUTTON_SIZE, COMPONENT_COMPOSER_ERROR_PADDING_BLOCK,
@@ -988,6 +990,7 @@ impl Composer {
         }
         self.set_text(String::new(), window, cx);
         self.schedule_kept_drafts_write(cx);
+        play_interface_sound(InterfaceSound::Send, cx);
         cx.emit(ComposerEvent::Send(message));
         cx.notify();
     }

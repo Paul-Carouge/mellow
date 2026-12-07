@@ -11,11 +11,13 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, anchored, deferred, div,
     prelude::FluentBuilder as _,
 };
+use mellow_client_core::interface_sounds::InterfaceSound;
 
 use super::{
     Button, ButtonVariant, FocusNextControl, FocusPreviousControl, LiveRegion as _, easing,
     focus_next_inside, focus_previous_inside, icon, shadow, with_type,
 };
+use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_CONTEXT_MENU_BORDER_WIDTH, COMPONENT_DIALOG_BUTTON_GAP,
@@ -76,6 +78,7 @@ impl ModalDialog {
         cx: &mut Context<Self>,
     ) -> Self {
         let opener = window.focused(cx);
+        play_interface_sound(InterfaceSound::Open, cx);
         let cancel_focus = cx.focus_handle().tab_stop(true);
         window.focus(&cancel_focus, cx);
         Self {
@@ -155,6 +158,9 @@ impl ModalDialog {
 
     /// What failed, shown above the footer and announced at once.
     pub fn set_error(&mut self, error_message: Option<SharedString>, cx: &mut Context<Self>) {
+        if error_message.is_some() && error_message != self.error_message {
+            play_interface_sound(InterfaceSound::Error, cx);
+        }
         self.error_message = error_message;
         cx.notify();
     }
@@ -181,6 +187,7 @@ impl ModalDialog {
         if self.is_busy {
             return;
         }
+        play_interface_sound(InterfaceSound::Close, cx);
         if let Some(opener) = self.opener.as_ref() {
             window.focus(opener, cx);
         }

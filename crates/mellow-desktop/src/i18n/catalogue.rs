@@ -13667,6 +13667,20 @@ impl NotificationsStrings {
         }
     }
 
+    pub fn interface_sounds(self) -> &'static str {
+        match self.language {
+            Language::English => "Interface sounds",
+            Language::French => "Sons de l’interface",
+        }
+    }
+
+    pub fn interface_sounds_description(self) -> &'static str {
+        match self.language {
+            Language::English => "Soft clicks and pops when you press, switch, open, send or react.",
+            Language::French => "De petits clics et des bulles quand tu appuies, bascules, ouvres, envoies ou réagis.",
+        }
+    }
+
     pub fn mute_menu(self) -> &'static str {
         match self.language {
             Language::English => "Mute…",

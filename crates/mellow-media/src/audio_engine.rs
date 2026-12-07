@@ -65,6 +65,8 @@ pub(crate) enum AudioCommand {
     PlayCue(VoiceCue),
     /// The message chime, at full level like the cues.
     PlayNotificationChime,
+    /// An interface sound (a click, a menu opening), at full level like the cues.
+    PlayInterfaceSound(LocalSound),
     /// A soundboard or join sound, at the output volume times the soundboard volume.
     PlaySoundboardSound(LocalSound, SoundboardPlayer),
     StopSoundboardSounds(SoundboardSoundsToStop),
@@ -353,6 +355,7 @@ impl AudioEngine {
             AudioCommand::PlayNotificationChime => {
                 self.sounds.play(render_notification_chime(), 1.0);
             }
+            AudioCommand::PlayInterfaceSound(sound) => self.sounds.play(sound, 1.0),
             AudioCommand::PlaySoundboardSound(sound, player) => self.sounds.play_soundboard(
                 sound,
                 soundboard_gain(self.settings.output_volume, self.settings.soundboard_volume),

@@ -25,6 +25,7 @@
   import { conversationDisplayName, isGroupConversation } from "./group-conversations";
   import GroupMembersSheet from "./GroupMembersSheet.svelte";
   import IconButton from "./IconButton.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { trackInputModality } from "./input-modality";
   import LazyComponent from "./LazyComponent.svelte";
   import { closePictureViewer, pictureViewerRequest } from "./picture-viewer-request.svelte";
@@ -116,6 +117,24 @@
   // Notifications (docs/design/web-notifications.md): the reader's choices, the alerts, the tab's
   // count, and the open channel counting as seen while the window has focus.
   $effect(() => loadNotificationPreferences(client.user?.id ?? null));
+  // A soft step when the reader moves to another place, and a rise or fall when their screen
+  // share starts or stops; the first place shown after loading stays silent.
+  let heardPlace: string | null = null;
+  $effect(() => {
+    const place = `${client.selectedGuildId ?? "home"}/${client.selectedChannelId ?? ""}`;
+    if (heardPlace !== null && heardPlace !== place) {
+      playInterfaceSound("navigate");
+    }
+    heardPlace = place;
+  });
+  let wasSharingScreen = false;
+  $effect(() => {
+    const isSharingScreen = client.voice.isSharingScreen;
+    if (isSharingScreen !== wasSharingScreen) {
+      playInterfaceSound(isSharingScreen ? "shareStart" : "shareStop");
+    }
+    wasSharingScreen = isSharingScreen;
+  });
   onMount(() => startNotifier(client));
   // Voice (docs/design/web-voice-channels.md): its sounds and the soundboard's, push-to-talk, and a
   // fresh offer when the network returns.

@@ -11,11 +11,13 @@ use gpui::{
     Styled as _, Toggled, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_base::motion::{Transition, transition};
+use mellow_client_core::interface_sounds::InterfaceSound;
 
 use super::{
     child_id, colour_transition, easing, focus_ring, icon, is_focus_visible,
     remembered_focus_handle, with_type,
 };
+use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_SWITCH_DISABLED_OPACITY, COMPONENT_SWITCH_GLYPH_SIZE, COMPONENT_SWITCH_HEIGHT,
@@ -203,6 +205,15 @@ impl RenderOnce for Switch {
             .on_click(move |_, window, cx| {
                 if let Some(on_change) = on_change.as_ref().filter(|_| !is_locked) {
                     on_change(!is_on, window, cx);
+                    // After the change: turning interface sounds on is heard, turning them off not.
+                    play_interface_sound(
+                        if is_on {
+                            InterfaceSound::SwitchOff
+                        } else {
+                            InterfaceSound::SwitchOn
+                        },
+                        cx,
+                    );
                 }
             })
             .map(|switch| match self.layout {

@@ -33,6 +33,7 @@
   import { displayName, humanFileSize } from "./format";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { EVERYONE_MENTION_WORD, type MentionSuggestionQuery, mentionSuggestionQuery, suggestMentions } from "./mentions";
   import { type RoleMentionSuggestion, suggestRoleMentions, withRoleNamesAsMarkup } from "./role-mentions";
   import { NO_ROLE_COLOR, roleColorHex } from "./server-settings";
@@ -281,6 +282,7 @@
       return;
     }
     hasTriedSendingTooLong = false;
+    playInterfaceSound("send");
     void client.sendMessage(
       textAsSent(drafts.text.trim()),
       replyingTo?.id ?? null,
