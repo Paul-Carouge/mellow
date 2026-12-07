@@ -40,7 +40,9 @@ gpui-base = "=0.9.0"
 # (ADR-0053). Wayland uses the XDG portal below instead.
 global-hotkey.workspace = true
 # GIF, JPEG, PNG and WebP pictures, still and animated: the version GPUI's own frames use.
-image.workspace = true
+# BMP and TIFF read a picture pasted from the clipboard (Windows copies screenshots as a bitmap);
+# GPUI already builds both, so nothing new is compiled.
+image = { workspace = true, features = ["bmp", "tiff"] }
 # The OS secret store (Keychain, Secret Service, Credential Manager) for the session token, as the
 # Slint app did (ADR-0051 "Session").
 keyring = "4.2.0"
