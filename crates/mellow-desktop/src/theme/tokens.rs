@@ -571,6 +571,17 @@ pub struct ThemeTokens {
     pub component_poll_mark_glyph: u32,
     pub component_poll_percent_text: u32,
     pub component_poll_question_text: u32,
+    pub component_profile_card_bullet_color: u32,
+    pub component_profile_card_dots_color: u32,
+    pub component_profile_card_dots_end_color: u32,
+    pub component_profile_card_star_color: u32,
+    pub component_profile_card_status_background: u32,
+    pub component_profile_card_status_text: u32,
+    pub component_profile_card_tile_background: u32,
+    pub component_profile_card_tile_label_text: u32,
+    pub component_profile_card_tile_value_text: u32,
+    pub component_profile_card_wave_color: u32,
+    pub component_profile_card_well_background: u32,
     pub component_profile_hover_card_about_text: u32,
     pub component_profile_hover_card_action_text: u32,
     pub component_profile_hover_card_background: u32,
@@ -1371,6 +1382,17 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_poll_mark_glyph: 0x221B_23FF,
     component_poll_percent_text: 0xF8F4_F8FF,
     component_poll_question_text: 0xF8F4_F8FF,
+    component_profile_card_bullet_color: 0xF2A4_6EFF,
+    component_profile_card_dots_color: 0x3C35_3EFF,
+    component_profile_card_dots_end_color: 0x554C_56FF,
+    component_profile_card_star_color: 0xF2A4_6E29,
+    component_profile_card_status_background: 0x312A_32FF,
+    component_profile_card_status_text: 0xC5BE_C6FF,
+    component_profile_card_tile_background: 0x312A_32FF,
+    component_profile_card_tile_label_text: 0xA99F_AAFF,
+    component_profile_card_tile_value_text: 0xD6D0_D7FF,
+    component_profile_card_wave_color: 0x312A_32FF,
+    component_profile_card_well_background: 0x2B24_2CFF,
     component_profile_hover_card_about_text: 0xD6D0_D7FF,
     component_profile_hover_card_action_text: 0x33B8_FFFF,
     component_profile_hover_card_background: 0x2B24_2CFF,
@@ -2171,6 +2193,17 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_poll_mark_glyph: 0xFFFF_FFFF,
     component_poll_percent_text: 0x221B_23FF,
     component_poll_question_text: 0x221B_23FF,
+    component_profile_card_bullet_color: 0xA84F_1AFF,
+    component_profile_card_dots_color: 0xE3DD_E4FF,
+    component_profile_card_dots_end_color: 0xCBC5_CCFF,
+    component_profile_card_star_color: 0xE889_4B24,
+    component_profile_card_status_background: 0xF5F1_F6FF,
+    component_profile_card_status_text: 0x594E_5BFF,
+    component_profile_card_tile_background: 0xF5F1_F6FF,
+    component_profile_card_tile_label_text: 0x695F_6BFF,
+    component_profile_card_tile_value_text: 0x392F_3AFF,
+    component_profile_card_wave_color: 0xF5F1_F6FF,
+    component_profile_card_well_background: 0xFFFF_FFFF,
     component_profile_hover_card_about_text: 0x392F_3AFF,
     component_profile_hover_card_action_text: 0x005F_CCFF,
     component_profile_hover_card_background: 0xFFFF_FFFF,
@@ -2970,6 +3003,37 @@ pub const COMPONENT_POLL_MARK_SIZE: f32 = 18.0;
 pub const COMPONENT_POLL_MAX_WIDTH: f32 = 432.0;
 pub const COMPONENT_POLL_PADDING: f32 = 12.0;
 pub const COMPONENT_POLL_RADIUS: f32 = 12.0;
+pub const COMPONENT_PROFILE_CARD_AVATAR_RING_WIDTH: f32 = 8.0;
+pub const COMPONENT_PROFILE_CARD_AVATAR_SIZE: f32 = 96.0;
+pub const COMPONENT_PROFILE_CARD_BULLET_SIZE: f32 = 6.0;
+pub const COMPONENT_PROFILE_CARD_BUMP_FILLET_RADIUS: f32 = 14.0;
+pub const COMPONENT_PROFILE_CARD_BUMP_INSET: f32 = 20.0;
+pub const COMPONENT_PROFILE_CARD_BUMP_RADIUS: f32 = 56.0;
+pub const COMPONENT_PROFILE_CARD_BUMP_RISE: f32 = 40.0;
+pub const COMPONENT_PROFILE_CARD_DOTS_END_SIZE: f32 = 4.0;
+pub const COMPONENT_PROFILE_CARD_DOTS_SIZE: f32 = 2.0;
+pub const COMPONENT_PROFILE_CARD_DOTS_SPACING: f32 = 8.0;
+pub const COMPONENT_PROFILE_CARD_ENTER_SCALE: f32 = 0.85;
+pub const COMPONENT_PROFILE_CARD_FRAME_INSET: f32 = 10.0;
+pub const COMPONENT_PROFILE_CARD_FRAME_RADIUS: f32 = 16.0;
+pub const COMPONENT_PROFILE_CARD_NAME_GAP: f32 = 8.0;
+pub const COMPONENT_PROFILE_CARD_PADDING: f32 = 16.0;
+pub const COMPONENT_PROFILE_CARD_RADIUS: f32 = 24.0;
+pub const COMPONENT_PROFILE_CARD_STAR_BOTTOM_LARGE: f32 = 16.0;
+pub const COMPONENT_PROFILE_CARD_STAR_BOTTOM_SMALL: f32 = 38.0;
+pub const COMPONENT_PROFILE_CARD_STAR_INSET_LARGE: f32 = 40.0;
+pub const COMPONENT_PROFILE_CARD_STAR_INSET_SMALL: f32 = 20.0;
+pub const COMPONENT_PROFILE_CARD_STAR_SIZE: f32 = 22.0;
+pub const COMPONENT_PROFILE_CARD_STAR_SMALL_SIZE: f32 = 12.0;
+pub const COMPONENT_PROFILE_CARD_STATUS_HEIGHT: f32 = 26.0;
+pub const COMPONENT_PROFILE_CARD_TILE_GAP: f32 = 8.0;
+pub const COMPONENT_PROFILE_CARD_TILE_MIN_WIDTH: f32 = 160.0;
+pub const COMPONENT_PROFILE_CARD_TILE_PADDING_BLOCK: f32 = 8.0;
+pub const COMPONENT_PROFILE_CARD_TILE_PADDING_INLINE: f32 = 12.0;
+pub const COMPONENT_PROFILE_CARD_TILE_RADIUS: f32 = 16.0;
+pub const COMPONENT_PROFILE_CARD_WAVE_HEIGHT: f32 = 56.0;
+pub const COMPONENT_PROFILE_CARD_WELL_PADDING: f32 = 16.0;
+pub const COMPONENT_PROFILE_CARD_WELL_RADIUS: f32 = 24.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_ABOUT_LINES: f32 = 2.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_AVATAR_SIZE: f32 = 56.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_BORDER_WIDTH: f32 = 1.0;
@@ -2998,7 +3062,7 @@ pub const COMPONENT_PROFILE_MODAL_MARGIN: f32 = 16.0;
 pub const COMPONENT_PROFILE_MODAL_MIN_HEIGHT: f32 = 440.0;
 pub const COMPONENT_PROFILE_MODAL_RADIUS: f32 = 16.0;
 pub const COMPONENT_PROFILE_MODAL_SCRIM_BLUR: f32 = 4.0;
-pub const COMPONENT_PROFILE_MODAL_SECTION_GAP: f32 = 24.0;
+pub const COMPONENT_PROFILE_MODAL_SECTION_GAP: f32 = 12.0;
 pub const COMPONENT_PROFILE_MODAL_SECTION_LABEL_GAP: f32 = 8.0;
 pub const COMPONENT_PROFILE_MODAL_SHEET_RADIUS: f32 = 24.0;
 pub const COMPONENT_PROFILE_MODAL_SHEET_TOP_GAP: f32 = 48.0;

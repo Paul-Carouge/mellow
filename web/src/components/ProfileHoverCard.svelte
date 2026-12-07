@@ -2,8 +2,8 @@
   import { strings } from "../i18n";
   import type { MellowClient } from "../lib/client.svelte";
   import type { PublicUser } from "../lib/protocol";
-  import Avatar from "./Avatar.svelte";
-  import { displayName, mediumDateLabel } from "./format";
+  import Button from "./Button.svelte";
+  import { dayDividerLabel, displayName } from "./format";
   import { type HoverCardSide, hoverCardPosition } from "./hover-card-placement";
   import { parseInlineMarkdown } from "./markdown";
   import MessageMarkdown from "./MessageMarkdown.svelte";
@@ -15,8 +15,8 @@
     readRecentUserProfile,
     shownProfileHoverCard,
   } from "./profile-surfaces.svelte";
+  import ProfileCard from "./ProfileCard.svelte";
   import RoleChips from "./RoleChips.svelte";
-  import RoleIcon from "./RoleIcon.svelte";
   import { durationTokenInMilliseconds, lengthTokenInPixels, numberTokenValue } from "./tokens";
   import { createUserProfileLoader } from "./user-profile-loader.svelte";
 
@@ -69,14 +69,15 @@
     return loaded.kind === "loaded" && loaded.userId === shownUserId ? parseInlineMarkdown(loaded.profile.about_me) : [];
   });
 
-  const sinceLabel = $derived.by(() => {
-    if (!facts) {
-      return "";
-    }
-    return strings.profileCard.memberSinceDate(
-      mediumDateLabel(facts.joinedServerAtUnixMilliseconds ?? facts.joinedMellowAtUnixMilliseconds),
-    );
-  });
+  // Where they are a member since: this server when one is open, Mellow otherwise; the date in full.
+  const sinceLabel = $derived(
+    guild && facts?.joinedServerAtUnixMilliseconds != null
+      ? strings.profileCard.memberSinceOn(guild.name)
+      : strings.profileCard.memberSinceOn(strings.profileCard.mellow),
+  );
+  const sinceDate = $derived(
+    facts ? dayDividerLabel(facts.joinedServerAtUnixMilliseconds ?? facts.joinedMellowAtUnixMilliseconds) : "",
+  );
 
   let position = $state<{ top: number; left: number; side: HoverCardSide } | null>(null);
 
@@ -132,77 +133,64 @@
 </script>
 
 <!-- Hidden from screen readers: the trigger's name already says this, and Enter on it opens the
-     whole profile (DESIGN.md §5.7.2). Its button is out of the Tab order for the same reason. -->
+     whole profile (DESIGN.md §5.7.2). Its button is out of the Tab order for the same reason. The
+     card draws itself (its bump rises above its box), so the popover is only a transparent frame. -->
 <div
   bind:this={card}
   popover="manual"
   aria-hidden="true"
   data-side={position?.side}
-  class="profile-hover-card fixed inset-auto m-0 w-(--mw-component-profile-hover-card-width) overflow-hidden rounded-(--mw-component-profile-hover-card-radius) border-(length:--mw-component-profile-hover-card-border-width) border-(--mw-component-profile-hover-card-border) bg-(--mw-component-profile-hover-card-background) p-(--mw-component-profile-hover-card-padding) text-start shadow-(--mw-component-profile-hover-card-shadow)"
+  class="profile-hover-card fixed inset-auto m-0 w-(--mw-component-profile-hover-card-width) overflow-visible border-0 bg-transparent p-0 text-start"
   style:top={position ? `${position.top}px` : undefined}
   style:left={position ? `${position.left}px` : undefined}
   onpointerenter={profileHoverCardPointer.enter}
   onpointerleave={profileHoverCardPointer.leave}
 >
   {#if target && user && facts}
-    <div class="flex flex-col gap-(--mw-component-profile-hover-card-gap)">
-      <div class="flex items-center gap-(--mw-component-profile-hover-card-gap)">
-        <Avatar
-          {user}
-          sizeToken="--mw-component-profile-hover-card-avatar-size"
-          animation="always"
-          {presence}
-          ringColorToken="--mw-component-profile-hover-card-background"
-          statusSizeToken="--mw-component-profile-hover-card-status-size"
-        />
-        <div class="flex min-w-0 flex-1 flex-col">
-          <p class="flex min-w-0 items-center gap-(--mw-component-role-icon-gap) type-heading-md text-(--mw-component-profile-hover-card-name-text)">
-            <span class="truncate">{displayName(user)}</span>
-            {#if facts.roleIcon}<RoleIcon role={facts.roleIcon} sizeToken="--mw-component-role-icon-member-size" />{/if}
-          </p>
-          <p class="type-body-sm text-(--mw-component-profile-hover-card-presence-text)">{strings.presence[presence]}</p>
-          {#if customStatus}
-            <p class="truncate type-body-sm text-(--mw-component-profile-hover-card-status-text)">{customStatus}</p>
-          {/if}
-        </div>
-      </div>
+    <ProfileCard {user} nameElement="p" {presence} roleIcon={facts.roleIcon} surfaceToken="--mw-component-profile-hover-card-background" isRaised>
+      {#if customStatus}
+        <p class="type-body-sm break-words text-(--mw-component-profile-hover-card-status-text)">{customStatus}</p>
+      {/if}
 
       {#if aboutBlocks.length > 0}
         <!-- A glance: its links wait in the modal, so this part takes no pointer or focus. -->
-        <div
-          inert
-          class="line-clamp-(--mw-component-profile-hover-card-about-lines) type-body-sm break-words text-(--mw-component-profile-hover-card-about-text)"
-        >
-          <MessageMarkdown blocks={aboutBlocks} />
+        <div class="flex flex-col gap-2xs">
+          <p class="mw-bullet-heading type-category text-(--mw-component-profile-popover-section-label-text)">{strings.profileDetails.aboutMe}</p>
+          <div inert class="type-body-sm break-words text-(--mw-component-profile-hover-card-about-text)">
+            <MessageMarkdown blocks={aboutBlocks} />
+          </div>
         </div>
       {/if}
 
       {#if guild && facts.member && (facts.isOwner || facts.member.role_ids.length > 0)}
-        <RoleChips
-          {guild}
-          roleIds={facts.member.role_ids}
-          isOwner={facts.isOwner}
-          label={strings.profileCard.rolesOf(displayName(user))}
-          areIconsShown
-          limit={numberTokenValue("component-profile-hover-card-role-limit")}
-        />
+        <div class="flex flex-col gap-2xs">
+          <p class="mw-bullet-heading type-category text-(--mw-component-profile-popover-section-label-text)">{strings.profileCard.roles}</p>
+          <RoleChips
+            {guild}
+            roleIds={facts.member.role_ids}
+            isOwner={facts.isOwner}
+            label={strings.profileCard.rolesOf(displayName(user))}
+            areIconsShown
+            limit={numberTokenValue("component-profile-hover-card-role-limit")}
+          />
+        </div>
       {/if}
 
       <div
-        class="flex flex-wrap items-center justify-between gap-x-xs gap-y-2xs border-t-(length:--mw-component-profile-hover-card-border-width) border-(--mw-component-profile-hover-card-divider) pt-(--mw-component-profile-hover-card-padding)"
+        class="flex flex-col rounded-(--mw-component-profile-card-tile-radius) bg-(--mw-component-profile-card-tile-background) px-(--mw-component-profile-card-tile-padding-inline) py-(--mw-component-profile-card-tile-padding-block)"
       >
-        <p class="type-body-sm text-(--mw-component-profile-hover-card-footer-text)">{sinceLabel}</p>
-        <button
-          type="button"
-          tabindex="-1"
-          class="rounded-xs type-body-sm font-semibold text-(--mw-component-profile-hover-card-action-text) hover:underline"
-          onclick={() => {
-            const opener = target.anchor;
-            openProfileModal(target.user, opener.isConnected ? opener : null);
-          }}>{strings.profileCard.viewProfile}</button
-        >
+        <span class="type-body-sm break-words text-(--mw-component-profile-card-tile-label-text)">{sinceLabel}</span>
+        <span class="type-body font-semibold text-(--mw-component-profile-card-tile-value-text)">{sinceDate}</span>
       </div>
-    </div>
+      <Button
+        isFullWidth
+        tabindex={-1}
+        onclick={() => {
+          const opener = target.anchor;
+          openProfileModal(target.user, opener.isConnected ? opener : null);
+        }}>{strings.profileCard.viewProfile}</Button
+      >
+    </ProfileCard>
   {/if}
 </div>
 

@@ -375,7 +375,7 @@
         {:else if kind === "banner" && user}
           <!-- The profile card itself, its avatar covering part of the band. -->
           <div
-            class="w-full max-w-(--mw-component-profile-popover-width) overflow-hidden rounded-(--mw-component-profile-popover-radius) border-(length:--mw-component-profile-popover-border-width) border-(--mw-component-profile-popover-border) bg-(--mw-component-profile-popover-background)"
+            class="w-full max-w-(--mw-component-profile-popover-width)"
           >
             <ProfileCard {user} nameElement="p" bannerPicture={bannerInCard} />
           </div>

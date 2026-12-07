@@ -160,14 +160,18 @@
   });
 
   const moreButtonClass = "size-(--mw-component-button-height-large)";
-  const sectionClass = "flex flex-col gap-(--mw-component-profile-modal-section-label-gap)";
-  const sectionLabelClass = "type-category text-(--mw-component-profile-popover-section-label-text)";
+  // Each section is a soft well with a bulleted heading (owner's validated mockup, 2026-12-07).
+  const sectionClass =
+    "flex flex-col gap-(--mw-component-profile-modal-section-label-gap) rounded-(--mw-component-profile-card-well-radius) bg-(--mw-component-profile-card-well-background) p-(--mw-component-profile-card-well-padding)";
+  const sectionLabelClass = "mw-bullet-heading type-category text-(--mw-component-profile-popover-section-label-text)";
 </script>
 
 {#snippet dateFigure(label: string, unixMilliseconds: number)}
-  <div class="flex flex-col">
-    <dt class="type-body-sm text-(--mw-component-profile-modal-date-label-text)">{label}</dt>
-    <dd class="type-body text-(--mw-component-profile-modal-date-text)">
+  <div
+    class="flex flex-col rounded-(--mw-component-profile-card-tile-radius) bg-(--mw-component-profile-card-tile-background) px-(--mw-component-profile-card-tile-padding-inline) py-(--mw-component-profile-card-tile-padding-block)"
+  >
+    <dt class="type-body-sm break-words text-(--mw-component-profile-card-tile-label-text)">{label}</dt>
+    <dd class="type-body font-semibold text-(--mw-component-profile-card-tile-value-text)">
       <time datetime={new Date(unixMilliseconds).toISOString()}>{dayDividerLabel(unixMilliseconds)}</time>
     </dd>
   </div>
@@ -201,10 +205,11 @@
         : "h-full flex-col overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] [scrollbar-width:thin]",
     ]}
   >
+    <!-- The card stands on the window's ground, its bump rising into the column's padding. -->
     <div
       class={[
-        "flex shrink-0 flex-col bg-(--mw-component-profile-modal-background)",
-        isWide.current && "w-(--mw-component-profile-modal-identity-width) overflow-y-auto [scrollbar-width:thin]",
+        "flex shrink-0 flex-col p-(--mw-component-profile-modal-identity-padding)",
+        isWide.current && "w-[calc(var(--mw-component-profile-modal-identity-width)+2*var(--mw-component-profile-modal-identity-padding))] overflow-y-auto [scrollbar-width:thin]",
       ]}
     >
       <ProfileCard
@@ -213,11 +218,8 @@
         nameId="{id}-name"
         {presence}
         roleIcon={facts.roleIcon}
-        isBannerProportional={!isWide.current}
         surfaceToken="--mw-component-profile-modal-background"
       >
-        <!-- The avatar already says it to screen readers. -->
-        <p aria-hidden="true" class="type-body-sm text-(--mw-component-profile-modal-presence-text)">{strings.presence[presence]}</p>
         {#if customStatus}
           <p
             class="w-fit max-w-full rounded-(--mw-component-profile-modal-status-radius) bg-(--mw-component-profile-modal-status-background) px-(--mw-component-profile-modal-status-padding-inline) py-(--mw-component-profile-modal-status-padding-block) type-body break-words text-(--mw-component-profile-modal-status-text)"
@@ -317,7 +319,9 @@
     <div
       class={[
         "flex min-w-0 flex-1 flex-col gap-(--mw-component-profile-modal-section-gap) p-(--mw-component-profile-modal-details-padding)",
-        isWide.current && "overflow-y-auto [scrollbar-width:thin]",
+        // Wide, the close button sits over this column's corner: the wells keep clear of it.
+        isWide.current &&
+          "overflow-y-auto pe-[calc(var(--mw-component-profile-modal-details-padding)+var(--mw-component-profile-modal-close-size))] [scrollbar-width:thin]",
       ]}
     >
       {#if loadedDetails}
@@ -329,7 +333,7 @@
           {sectionClass}
         />
         {#if isSelf && hasNoDetails}
-          <p class="type-body text-(--mw-component-profile-modal-date-label-text)">{strings.profileCard.noDetailsYet}</p>
+          <p class={[sectionClass, "type-body text-(--mw-component-profile-modal-date-label-text)"]}>{strings.profileCard.noDetailsYet}</p>
         {/if}
       {:else if details.current.kind === "failed"}
         <p class="type-body-sm text-(--mw-component-profile-modal-date-label-text)">{strings.profileDetails.loadFailed}</p>
@@ -350,7 +354,8 @@
 
       <section aria-labelledby="{id}-since" class={sectionClass}>
         <h3 id="{id}-since" class={sectionLabelClass}>{strings.profileCard.memberSince}</h3>
-        <dl class="flex flex-wrap gap-x-(--mw-component-profile-modal-dates-gap) gap-y-xs">
+        <!-- Tiles share the row: one alone takes it whole. -->
+        <dl class="grid grid-cols-[repeat(auto-fit,minmax(var(--mw-component-profile-card-tile-min-width),1fr))] gap-(--mw-component-profile-card-tile-gap)">
           {@render dateFigure(strings.profileCard.mellow, facts.joinedMellowAtUnixMilliseconds)}
           {#if guild && facts.joinedServerAtUnixMilliseconds !== null}
             {@render dateFigure(guild.name, facts.joinedServerAtUnixMilliseconds)}

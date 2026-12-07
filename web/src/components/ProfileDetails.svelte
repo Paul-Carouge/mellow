@@ -37,7 +37,7 @@
 
 {#if aboutBlocks.length > 0}
   <section aria-labelledby="{id}-about" class={sectionClass}>
-    <svelte:element this={headingElement} id="{id}-about" class="type-category text-(--mw-component-profile-popover-section-label-text)">
+    <svelte:element this={headingElement} id="{id}-about" class="mw-bullet-heading type-category text-(--mw-component-profile-popover-section-label-text)">
       {strings.profileDetails.aboutMe}
     </svelte:element>
     <div class="type-body break-words text-(--mw-component-profile-popover-about-text)">
@@ -47,7 +47,7 @@
 {/if}
 {#if shownLinks.length > 0}
   <section aria-labelledby="{id}-links" class={sectionClass}>
-    <svelte:element this={headingElement} id="{id}-links" class="type-category text-(--mw-component-profile-popover-section-label-text)">
+    <svelte:element this={headingElement} id="{id}-links" class="mw-bullet-heading type-category text-(--mw-component-profile-popover-section-label-text)">
       {strings.profileDetails.links}
     </svelte:element>
     <ul class="flex flex-col">
@@ -86,7 +86,7 @@
                 />
               </span>
             {/if}
-            <span class="min-w-0 truncate group-hover:underline">
+            <span class="min-w-0 break-all group-hover:underline">
               {link.label ? strings.profileDetails.linkLabel(link.label, link.host) : link.host}
             </span>
             <span class="sr-only">({strings.profileDetails.opensInNewTab})</span>
