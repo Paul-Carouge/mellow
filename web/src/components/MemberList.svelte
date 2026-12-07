@@ -43,8 +43,10 @@
   // Sorted only when the members change: a presence update just splits the sorted list again.
   // A private channel lists only the people who see it, as on Discord.
   const channel = $derived(client.selectedChannel);
+  // A channel without overwrites shows everyone, with no permission sums per member (as the
+  // desktop's member sheet).
   const seeingMembers = $derived(
-    channel === null
+    channel === null || channel.permission_overwrites.length === 0
       ? (members ?? [])
       : (members ?? []).filter((member) =>
           canMemberViewChannel(member, guild.id, guild.owner_id, guild.roles, channel.permission_overwrites),
