@@ -1,6 +1,6 @@
 // The order of the members side sheet (DESIGN.md §5.7).
 
-import type { Member, Role } from "../lib/protocol";
+import { computeChannelPermissions, Permission, type Member, type PermissionOverwrite, type Role } from "../lib/protocol";
 import { displayName } from "./format";
 
 /**
@@ -12,6 +12,34 @@ const MEMBER_NAME_COLLATOR = new Intl.Collator();
 /** A new array, by display name in the reader's alphabet. */
 export function membersSortedByDisplayName(members: readonly Member[]): Member[] {
   return [...members].sort((left, right) => MEMBER_NAME_COLLATOR.compare(displayName(left.user), displayName(right.user)));
+}
+
+/**
+ * Whether `member` sees the channel with `overwrites` (ADR-0007), so the side sheet of a private
+ * channel lists only the people in it, as on Discord (`can_member_view_channel` of
+ * mellow-client-core). `roles` are the server's, `@everyone` (the role whose id is `guildId`)
+ * included. Only to adapt the interface (ADR-0014).
+ */
+export function canMemberViewChannel(
+  member: Member,
+  guildId: string,
+  ownerId: string,
+  roles: readonly Role[],
+  overwrites: readonly PermissionOverwrite[],
+): boolean {
+  if (member.user.id === ownerId) {
+    return true;
+  }
+  let guildPermissions = 0n;
+  for (const role of roles) {
+    if (role.id === guildId || member.role_ids.includes(role.id)) {
+      guildPermissions |= BigInt(role.permissions);
+    }
+  }
+  const channelPermissions = BigInt(
+    computeChannelPermissions(String(guildPermissions), guildId, member.user.id, member.role_ids, overwrites),
+  );
+  return (channelPermissions & (Permission.ADMINISTRATOR | Permission.VIEW_CHANNEL)) !== 0n;
 }
 
 /** A heading of the members side sheet and the members under it, in the order given. */

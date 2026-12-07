@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { Member, Role } from "../lib/protocol";
+import { Permission, type Member, type PermissionOverwrite, type Role } from "../lib/protocol";
 import { displayName } from "./format";
-import { type MemberListGroup, memberListGroups, membersSortedByDisplayName } from "./member-order";
+import { canMemberViewChannel, type MemberListGroup, memberListGroups, membersSortedByDisplayName } from "./member-order";
 
 function member(id: string, username: string, displayNameText: string): Member {
   return { user: { id, username, display_name: displayNameText }, role_ids: [], joined_at_unix_milliseconds: 0 };
@@ -86,5 +86,40 @@ describe("memberListGroups", () => {
       ["online", ["1"]],
       ["offline", ["5"]],
     ]);
+  });
+});
+
+describe("canMemberViewChannel", () => {
+  const bits = (value: bigint) => String(value);
+  const role = (id: string, permissions: bigint): Role => ({
+    id,
+    name: `role ${id}`,
+    color: 0,
+    position: 0,
+    permissions: bits(permissions),
+    is_displayed_separately: false,
+    is_mentionable: false,
+  });
+  const roles = [
+    role("100", Permission.VIEW_CHANNEL | Permission.SEND_MESSAGES),
+    role("201", 0n),
+    role("300", Permission.ADMINISTRATOR),
+  ];
+  const withRoles = (id: string, roleIds: string[]): Member => ({ ...member(id, `user${id}`, ""), role_ids: roleIds });
+  const privateChannel: PermissionOverwrite[] = [
+    { id: "100", kind: "role", allow: "0", deny: bits(Permission.VIEW_CHANNEL) },
+    { id: "201", kind: "role", allow: bits(Permission.VIEW_CHANNEL), deny: "0" },
+    { id: "4", kind: "member", allow: bits(Permission.VIEW_CHANNEL), deny: "0" },
+  ];
+  const sees = (each: Member, overwrites: PermissionOverwrite[]) =>
+    canMemberViewChannel(each, "100", "9", roles, overwrites);
+
+  it("lists a private channel's roles and members, the owner and administrators only", () => {
+    expect(sees(withRoles("1", []), [])).toBe(true);
+    expect(sees(withRoles("1", []), privateChannel)).toBe(false);
+    expect(sees(withRoles("2", ["201"]), privateChannel)).toBe(true);
+    expect(sees(withRoles("4", []), privateChannel)).toBe(true);
+    expect(sees(withRoles("5", ["300"]), privateChannel)).toBe(true);
+    expect(sees(withRoles("9", []), privateChannel)).toBe(true);
   });
 });
