@@ -13,13 +13,11 @@
 //! no API to read that answer, so the settings dialog cannot say "blocked" as the web does; it
 //! posts a confirmation when the switch is turned on, so the question comes right after the click.
 //!
-//! On Linux and BSD, GPUI 0.3.11 ignores the tag and its dismiss does nothing: a notification is
-//! never replaced, nor taken back when the channel is read or at sign-out, and each one holds a
-//! thread and a D-Bus connection until it closes. So there, a channel notifies once until the
-//! reader looks at it, and at most [`MAXIMUM_NOTIFICATIONS_WHILE_AWAY`] show while the window is
-//! in the background.
-// shortcut: Linux notifications are neither replaced nor dismissed; lift the limit once GPUI keeps
-// the server's id, sends `replaces_id` and closes with `CloseNotification`.
+//! On Linux they go through `system_notifications`, which replaces and takes them back itself. On
+//! the BSDs, GPUI 0.3.11 ignores the tag and its dismiss does nothing: a notification is never
+//! replaced, nor taken back when the channel is read or at sign-out. So there, a channel notifies
+//! once until the reader looks at it, and at most [`MAXIMUM_NOTIFICATIONS_WHILE_AWAY`] show while
+//! the window is in the background.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -56,7 +54,11 @@ const NOTIFICATION_TAG_PREFIX: &str = "mellow-channel-";
 /// The settings dialog's confirmation; not a channel's, so a click on it opens nothing.
 pub const TURNED_ON_NOTIFICATION_TAG: &str = "mellow-notifications-turned-on";
 /// Whether a newer notification with the same tag replaces the older one, and dismiss works.
-const CAN_REPLACE_SYSTEM_NOTIFICATIONS: bool = !cfg!(all(unix, not(target_os = "macos")));
+const CAN_REPLACE_SYSTEM_NOTIFICATIONS: bool = cfg!(any(
+    target_os = "macos",
+    windows,
+    all(target_os = "linux", not(test))
+));
 /// Where notifications pile up (see the module doc), a flood stops here until the reader is back.
 const MAXIMUM_NOTIFICATIONS_WHILE_AWAY: u32 = 20;
 /// Platform timers overflow on huge waits; a longer mute wakes up early and waits again (the
@@ -176,34 +178,37 @@ impl Notifier {
             }),
         ];
         let notifier = cx.entity().downgrade();
-        cx.on_system_notification_response(move |response, cx| {
-            // GPUI keeps one handler: a call's notification is passed on to the calls.
-            if let Some(channel_id) = crate::calls::call_of_notification_tag(&response.tag) {
-                crate::calls::follow_call_notification(
-                    channel_id,
-                    response.action_id.as_deref(),
-                    cx,
-                );
-                return;
-            }
-            let Some(channel_id) = channel_of_tag(&response.tag) else {
-                return;
-            };
-            let Some(notifier) = notifier.upgrade() else {
-                return;
-            };
-            // A notification left from an account signed out since (Linux keeps them) opens
-            // nothing.
-            if place_of(notifier.read(cx).session.read(cx).state(), channel_id).is_none() {
-                return;
-            }
-            // Clicked while Mellow runs in the background: its window opens first, outside the
-            // notifier's update, since the new window shows the notifier its shell.
-            if !notifier.read(cx).is_window_shown() {
-                crate::background::show_main_window(cx);
-            }
-            notifier.update(cx, |notifier, cx| notifier.open_channel(channel_id, cx));
-        });
+        crate::system_notifications::on_response(
+            move |response, cx| {
+                // GPUI keeps one handler: a call's notification is passed on to the calls.
+                if let Some(channel_id) = crate::calls::call_of_notification_tag(&response.tag) {
+                    crate::calls::follow_call_notification(
+                        channel_id,
+                        response.action_id.as_deref(),
+                        cx,
+                    );
+                    return;
+                }
+                let Some(channel_id) = channel_of_tag(&response.tag) else {
+                    return;
+                };
+                let Some(notifier) = notifier.upgrade() else {
+                    return;
+                };
+                // A notification left from an account signed out since (Linux keeps them) opens
+                // nothing.
+                if place_of(notifier.read(cx).session.read(cx).state(), channel_id).is_none() {
+                    return;
+                }
+                // Clicked while Mellow runs in the background: its window opens first, outside the
+                // notifier's update, since the new window shows the notifier its shell.
+                if !notifier.read(cx).is_window_shown() {
+                    crate::background::show_main_window(cx);
+                }
+                notifier.update(cx, |notifier, cx| notifier.open_channel(channel_id, cx));
+            },
+            cx,
+        );
         let mut notifier = Self {
             session,
             shown_window: None,
@@ -279,7 +284,7 @@ impl Notifier {
     /// badges are cleared.
     pub fn end(&mut self, cx: &mut Context<Self>) {
         for channel_id in self.alert_count_by_channel.keys() {
-            cx.dismiss_system_notification(&notification_tag(*channel_id));
+            crate::system_notifications::dismiss(&notification_tag(*channel_id), cx);
         }
         self.alert_count_by_channel.clear();
         self.notifications_shown_while_away = 0;
@@ -361,7 +366,7 @@ impl Notifier {
             crate::voice::play_notification_chime(cx);
         }
         if let Some(notification) = notification {
-            cx.show_system_notification(notification);
+            crate::system_notifications::show(notification, cx);
         }
     }
 
@@ -408,7 +413,7 @@ impl Notifier {
             return;
         };
         if self.alert_count_by_channel.remove(&channel_id).is_some() {
-            cx.dismiss_system_notification(&notification_tag(channel_id));
+            crate::system_notifications::dismiss(&notification_tag(channel_id), cx);
         }
     }
 

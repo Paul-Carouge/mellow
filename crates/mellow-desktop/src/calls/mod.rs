@@ -511,7 +511,7 @@ impl Calls {
         self.ongoing_message_by_channel.clear();
         self.shown_ringing_key = None;
         if let Some((channel_id, _)) = self.notified_call.take() {
-            cx.dismiss_system_notification(&notification_tag(channel_id));
+            crate::system_notifications::dismiss(&notification_tag(channel_id), cx);
         }
         self.deadline = None;
         if self.incoming_sound.take().is_some() | self.ringback_sound.take().is_some() {
@@ -774,7 +774,7 @@ impl Calls {
         if self.notified_call != ringing_key
             && let Some((channel_id, _)) = self.notified_call.take()
         {
-            cx.dismiss_system_notification(&notification_tag(channel_id));
+            crate::system_notifications::dismiss(&notification_tag(channel_id), cx);
         }
         let Some(call) = ringing else {
             return;
@@ -799,21 +799,24 @@ impl Calls {
             return;
         }
         let calls = words.calls();
-        cx.show_system_notification(SystemNotification {
-            tag: notification_tag(call.channel_id).into(),
-            title: SharedString::from(crate::notifier::plain_text_for_the_system(&sentence)),
-            body: calls.notification_body().into(),
-            actions: vec![
-                SystemNotificationAction {
-                    id: ANSWER_ACTION_ID.into(),
-                    label: calls.answer().into(),
-                },
-                SystemNotificationAction {
-                    id: DECLINE_ACTION_ID.into(),
-                    label: calls.decline().into(),
-                },
-            ],
-        });
+        crate::system_notifications::show(
+            SystemNotification {
+                tag: notification_tag(call.channel_id).into(),
+                title: SharedString::from(crate::notifier::plain_text_for_the_system(&sentence)),
+                body: calls.notification_body().into(),
+                actions: vec![
+                    SystemNotificationAction {
+                        id: ANSWER_ACTION_ID.into(),
+                        label: calls.answer().into(),
+                    },
+                    SystemNotificationAction {
+                        id: DECLINE_ACTION_ID.into(),
+                        label: calls.decline().into(),
+                    },
+                ],
+            },
+            cx,
+        );
         tracing::info!("the call's notification is shown");
     }
 }
