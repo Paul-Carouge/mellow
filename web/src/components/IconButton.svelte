@@ -36,5 +36,6 @@
     iconButtonCallerClasses(className),
   ]}
 >
-  <Icon name={icon} class={`mw-button-icon ${iconClass}`} />
+  <!-- Without a size from the caller, an SVG icon grows to 300 px (the Sounds page did). -->
+  <Icon name={icon} class={`mw-button-icon ${iconClass || "size-(--mw-component-button-icon-size-small)"}`} />
 </button>
