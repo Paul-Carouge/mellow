@@ -159,12 +159,17 @@ impl DuskShell {
                             .into_any_element(),
                     ]
                 } else {
-                    // A private channel lists only the people who see it, as on Discord.
+                    // A private channel lists only the people who see it, as on Discord. A channel
+                    // without overwrites shows everyone, with no permission sums per member.
+                    // shortcut: a guild whose @everyone cannot view channels still lists everyone
+                    // in its public ones; filter those too if such guilds appear.
                     let open_channel = match self.navigation.place() {
                         Some(crate::navigation::Place::Server {
                             channel_id: Some(channel_id),
                             ..
-                        }) => state.guild_channel(channel_id),
+                        }) => state
+                            .guild_channel(channel_id)
+                            .filter(|channel| !channel.permission_overwrites.is_empty()),
                         _ => None,
                     };
                     let seeing: Vec<_> = members
