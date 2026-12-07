@@ -31,6 +31,7 @@ use mellow_protocol::{PublicUser, Snowflake, UserProfile};
 
 pub(crate) use self::hover_card::HoverCardPlacement;
 use self::modal::ProfileModal;
+pub(crate) use self::modal::card_pictures;
 use crate::components::child_id;
 use crate::home::PersonMenuRequest;
 use crate::messages::MessageBody;

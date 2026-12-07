@@ -14476,8 +14476,8 @@ impl ProfileBannerStrings {
 
     pub fn empty_text(self) -> &'static str {
         match self.language {
-            Language::English => "A plain strip shows until you add a picture.",
-            Language::French => "Un bandeau uni s’affiche tant que tu n’as pas ajouté d’image.",
+            Language::English => "A veil of your avatar’s colour shows until you add a picture.",
+            Language::French => "Un voile de la couleur de ton avatar s’affiche tant que tu n’as pas ajouté d’image.",
         }
     }
 

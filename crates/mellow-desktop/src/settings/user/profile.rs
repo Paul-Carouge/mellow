@@ -13,9 +13,8 @@ use std::path::PathBuf;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
-    InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, PathPromptOptions, Render,
-    SharedString, Styled as _, StyledImage as _, Subscription, Window, div, img,
-    prelude::FluentBuilder as _,
+    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, Render,
+    SharedString, Styled as _, Subscription, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_component::input::{InputEvent, InputState, Textarea, TextareaState};
 use mellow_client_core::shared_logic::format::display_name;
@@ -31,11 +30,12 @@ use std::sync::Arc;
 
 use super::parts::{description_text, error_line, section_label};
 use crate::components::{
-    Avatar, AvatarPerson, Button, ButtonVariant, IconButton, ModalDialog, ModalDialogEvent,
-    TextField, avatar_tint, focus_ring, icon, with_type,
+    AvatarPerson, Button, ButtonVariant, IconButton, ModalDialog, ModalDialogEvent,
+    ProfileCardParts, TextField, bullet_heading, focus_ring, icon, profile_card, with_type,
 };
 use crate::i18n::{Strings, strings};
 use crate::messages::{file_size_label, picture_animation, picture_for_box};
+use crate::profile_surfaces::card_pictures;
 use crate::session::Session;
 use crate::settings::picture_crop::{SentCrop, banner_crop_query, icon_crop_query};
 use crate::settings::picture_crop_dialog::{
@@ -50,19 +50,16 @@ use crate::strings_pending_i18n::strings as pending_strings;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
-    COMPONENT_PROFILE_POPOVER_AVATAR_RING_WIDTH, COMPONENT_PROFILE_POPOVER_AVATAR_SIZE,
-    COMPONENT_PROFILE_POPOVER_BANNER_HEIGHT, COMPONENT_PROFILE_POPOVER_BANNER_IMAGE_HEIGHT,
-    COMPONENT_PROFILE_POPOVER_BORDER_WIDTH, COMPONENT_PROFILE_POPOVER_LINK_GAP,
-    COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE, COMPONENT_PROFILE_POPOVER_LINK_ROW_HEIGHT,
-    COMPONENT_PROFILE_POPOVER_PADDING, COMPONENT_PROFILE_POPOVER_RADIUS,
-    COMPONENT_PROFILE_POPOVER_SECTION_GAP, COMPONENT_PROFILE_POPOVER_TEXT_GAP,
+    COMPONENT_PROFILE_POPOVER_AVATAR_SIZE, COMPONENT_PROFILE_POPOVER_LINK_GAP,
+    COMPONENT_PROFILE_POPOVER_LINK_ICON_PLATE_SIZE, COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE,
+    COMPONENT_PROFILE_POPOVER_LINK_ROW_HEIGHT, COMPONENT_PROFILE_POPOVER_SECTION_GAP,
     COMPONENT_PROFILE_POPOVER_WIDTH, COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP,
     COMPONENT_SETTINGS_PAGE_TITLE_GAP, COMPONENT_SETTINGS_SECTION_GAP,
     COMPONENT_SETTINGS_SECTION_LABEL_GAP, COMPONENT_TEXT_FIELD_BORDER_WIDTH,
     COMPONENT_TEXT_FIELD_FIELD_GAP, COMPONENT_TEXT_FIELD_HEIGHT, COMPONENT_TEXT_FIELD_ICON_SIZE,
     COMPONENT_TEXT_FIELD_LABEL_GAP, COMPONENT_TEXT_FIELD_PADDING_INLINE,
-    COMPONENT_TEXT_FIELD_RADIUS, SPACE_XS, TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM, TYPE_CATEGORY,
-    TYPE_HEADING_LG,
+    COMPONENT_TEXT_FIELD_RADIUS, SPACE_2XS, SPACE_XS, TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM,
+    TYPE_CATEGORY, TYPE_HEADING_LG,
 };
 use crate::theme::{color, length, theme};
 
@@ -1005,60 +1002,13 @@ impl ProfilePage {
     /// "Preview" (`ProfileCard.svelte` in `ProfileSettings.svelte`): the card others open, with
     /// the pictures as saved and "About me" and the links as typed, so a change shows before it
     /// is saved. It repeats the page for the eye.
-    #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
     fn render_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let tokens = theme(cx);
         let catalogue = strings(cx);
         let user = self.current_public_user(cx)?;
-        let animation = picture_animation(cx);
-        let person = Self::card_avatar_person(&user, window, cx);
-        let tint = avatar_tint(tokens, person.tint_number);
         let surface = color(tokens.component_profile_popover_background);
-        // GPUI clips children to rectangles: the band rounds its own top corners inside the
-        // card's border, or its square corners cover the border (bug report, 2026-11-16).
-        let inner_radius =
-            length(COMPONENT_PROFILE_POPOVER_RADIUS - COMPONENT_PROFILE_POPOVER_BORDER_WIDTH);
-        let banner = match user.banner {
-            Some(banner) => div()
-                .w_full()
-                .h(length(COMPONENT_PROFILE_POPOVER_BANNER_IMAGE_HEIGHT))
-                .rounded_t(inner_radius)
-                .bg(color(tokens.component_profile_popover_banner))
-                .child(
-                    img(picture_for_box(
-                        DownloadableFile::ProfileImage(banner.id),
-                        COMPONENT_PROFILE_POPOVER_WIDTH,
-                        COMPONENT_PROFILE_POPOVER_BANNER_IMAGE_HEIGHT,
-                        animation,
-                        window,
-                    ))
-                    .size_full()
-                    .rounded_t(inner_radius)
-                    .object_fit(ObjectFit::Cover)
-                    .with_fallback(move || div().size_full().bg(tint).into_any_element()),
-                ),
-            // No banner picture: the strip takes the person's avatar tint.
-            None => div()
-                .w_full()
-                .h(length(COMPONENT_PROFILE_POPOVER_BANNER_HEIGHT))
-                .rounded_t(inner_radius)
-                .bg(tint),
-        };
-        // The ring is drawn outside the avatar, cut out of the card, as in the member sheet.
-        let ring = COMPONENT_PROFILE_POPOVER_AVATAR_RING_WIDTH;
-        let avatar = div()
-            .flex_none()
-            .size(length(COMPONENT_PROFILE_POPOVER_AVATAR_SIZE + 2.0 * ring))
-            .mt(length(
-                COMPONENT_PROFILE_POPOVER_TEXT_GAP
-                    - COMPONENT_PROFILE_POPOVER_AVATAR_SIZE / 2.0
-                    - ring,
-            ))
-            .ml(-length(ring))
-            .p(length(ring))
-            .rounded_full()
-            .bg(surface)
-            .child(Avatar::new(person, COMPONENT_PROFILE_POPOVER_AVATAR_SIZE));
+        let card_width = COMPONENT_PROFILE_POPOVER_WIDTH;
+        let (banner, avatar) = card_pictures(&user, None, surface, card_width, window, cx);
         let draft = self.draft(cx);
         let about_me = draft.about_me.trim().to_owned();
         let links: Vec<String> = draft
@@ -1074,91 +1024,58 @@ impl ProfilePage {
                 }
             })
             .collect();
-        let section_title = |title: &'static str| {
-            with_type(div(), TYPE_CATEGORY)
-                .text_color(color(tokens.component_profile_popover_section_label_text))
-                .child(title)
-        };
         let words = catalogue.profile_details();
-        let card = div()
-            .w_full()
-            .max_w(length(COMPONENT_PROFILE_POPOVER_WIDTH))
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .rounded(length(COMPONENT_PROFILE_POPOVER_RADIUS))
-            .border(length(COMPONENT_PROFILE_POPOVER_BORDER_WIDTH))
-            .border_color(color(tokens.component_profile_popover_border))
-            .bg(surface)
-            .child(banner)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(length(COMPONENT_PROFILE_POPOVER_TEXT_GAP))
-                    .px(length(COMPONENT_PROFILE_POPOVER_PADDING))
-                    .pb(length(COMPONENT_PROFILE_POPOVER_PADDING))
-                    .child(avatar)
+        let section = |title: &'static str| {
+            div()
+                .mt(length(COMPONENT_PROFILE_POPOVER_SECTION_GAP))
+                .flex()
+                .flex_col()
+                .gap(length(SPACE_2XS))
+                .child(bullet_heading(title, cx))
+        };
+        let mut body: Vec<AnyElement> = Vec::new();
+        if !about_me.is_empty() {
+            body.push(
+                section(words.about_me())
                     .child(
-                        with_type(div(), TYPE_HEADING_LG)
-                            .mt(length(SPACE_XS))
-                            .text_color(color(tokens.component_profile_popover_name_text))
-                            .child(display_name(&user).to_owned()),
+                        with_type(div(), TYPE_BODY)
+                            .text_color(color(tokens.component_profile_popover_about_text))
+                            .child(about_me),
                     )
-                    .when(!about_me.is_empty(), |details| {
-                        details.child(
-                            div()
-                                .mt(length(COMPONENT_PROFILE_POPOVER_SECTION_GAP))
-                                .flex()
-                                .flex_col()
-                                .gap(length(COMPONENT_PROFILE_POPOVER_TEXT_GAP))
-                                .child(section_title(words.about_me()))
-                                .child(
-                                    with_type(div(), TYPE_BODY)
-                                        .text_color(color(
-                                            tokens.component_profile_popover_about_text,
-                                        ))
-                                        .child(about_me),
-                                ),
-                        )
-                    })
-                    .when(!links.is_empty(), |details| {
-                        details.child(
-                            div()
-                                .mt(length(COMPONENT_PROFILE_POPOVER_SECTION_GAP))
-                                .flex()
-                                .flex_col()
-                                .gap(length(COMPONENT_PROFILE_POPOVER_TEXT_GAP))
-                                .child(section_title(words.links()))
-                                .children(links.into_iter().map(|label| {
-                                    with_type(div(), TYPE_BODY)
-                                        .flex()
-                                        .items_center()
-                                        .gap(length(COMPONENT_PROFILE_POPOVER_LINK_GAP))
-                                        .h(length(COMPONENT_PROFILE_POPOVER_LINK_ROW_HEIGHT))
-                                        .text_color(color(
-                                            tokens.component_profile_popover_link_text,
-                                        ))
-                                        .child(icon(
-                                            IconName::LinkSimple,
-                                            COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE,
-                                            color(
-                                                tokens.component_profile_popover_link_icon_fallback,
-                                            ),
-                                        ))
-                                        .child(div().min_w_0().truncate().child(label))
-                                })),
-                        )
-                    }),
+                    .into_any_element(),
             );
+        }
+        if !links.is_empty() {
+            body.push(
+                section(words.links())
+                    .children(links.into_iter().map(|label| preview_link_row(label, cx)))
+                    .into_any_element(),
+            );
+        }
+        let card = profile_card(
+            ProfileCardParts {
+                surface,
+                width: card_width,
+                banner,
+                avatar,
+                name: with_type(div(), TYPE_HEADING_LG)
+                    .text_color(color(tokens.component_profile_popover_name_text))
+                    .child(display_name(&user).to_owned())
+                    .into_any_element(),
+                presence_pill: None,
+                body,
+                is_raised: false,
+            },
+            cx,
+        );
         Some(
             div()
                 .flex()
                 .flex_col()
-                .flex_grow(0.0)
-                .flex_shrink(1.0)
-                .flex_basis(length(COMPONENT_PROFILE_POPOVER_WIDTH))
-                .min_w_0()
+                // The card's frame is drawn for its width: it keeps it, and wraps under the
+                // editors when the page cannot hold the two.
+                .flex_none()
+                .w(length(card_width))
                 .gap(length(COMPONENT_SETTINGS_SECTION_LABEL_GAP))
                 .child(section_label(
                     "profile-preview-title",
@@ -1169,6 +1086,32 @@ impl ProfilePage {
                 .into_any_element(),
         )
     }
+}
+
+/// A link in the preview: its label (or address) after the link glyph. A long label wraps:
+/// nothing in the card is cut short.
+fn preview_link_row(label: String, cx: &App) -> gpui::Div {
+    let tokens = theme(cx);
+    with_type(div(), TYPE_BODY)
+        .flex()
+        .items_center()
+        .gap(length(COMPONENT_PROFILE_POPOVER_LINK_GAP))
+        .min_h(length(COMPONENT_PROFILE_POPOVER_LINK_ROW_HEIGHT))
+        .text_color(color(tokens.component_profile_popover_link_text))
+        .child(
+            div()
+                .flex_none()
+                .size(length(COMPONENT_PROFILE_POPOVER_LINK_ICON_PLATE_SIZE))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(
+                    IconName::LinkSimple,
+                    COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE,
+                    color(tokens.component_profile_popover_link_icon_fallback),
+                )),
+        )
+        .child(div().min_w_0().child(label))
 }
 
 impl Render for ProfilePage {

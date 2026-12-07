@@ -189,7 +189,14 @@ impl ProfileSurfaces {
         let name = display_name(&facts.user).to_owned();
         let surface = color(tokens.component_profile_hover_card_background);
         let card_width = COMPONENT_PROFILE_HOVER_CARD_WIDTH;
-        let (banner, avatar) = card_pictures(&facts, surface, card_width, window, cx);
+        let (banner, avatar) = card_pictures(
+            &facts.user,
+            Some(facts.presence),
+            surface,
+            card_width,
+            window,
+            cx,
+        );
         let since = facts
             .server
             .as_ref()
