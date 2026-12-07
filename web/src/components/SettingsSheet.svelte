@@ -112,7 +112,8 @@
     event.preventDefault();
   }}
 >
-  <div class={["flex h-full", isWide && "gap-(--mw-size-sheet-inset)"]}>
+  <!-- No gap when wide: the open item joins the page, so the gap lives in the navigation's padding. -->
+  <div class="flex h-full">
     {#if isNavigationShown}
       <div
         class={[
@@ -131,7 +132,7 @@
           class={[
             "flex flex-col gap-(--mw-component-settings-nav-item-gap)",
             isWide
-              ? "w-(--mw-component-settings-nav-width) pt-(--mw-component-settings-nav-padding-top) pr-(--mw-component-settings-nav-padding-trailing) pl-(--mw-component-settings-nav-padding-leading)"
+              ? "w-(--mw-component-settings-nav-width) pt-(--mw-component-settings-nav-padding-top) mw-settings-nav pl-(--mw-component-settings-nav-padding-leading)"
               : "px-(--mw-component-settings-content-padding-inline-narrow) py-xs",
           ]}
         >
