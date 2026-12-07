@@ -201,7 +201,7 @@
       <h3 id="{id}-preview-title" class="type-category text-(--mw-component-settings-section-label-text)">{strings.profile.preview}</h3>
       <div
         aria-busy={busy !== null}
-        class="w-full max-w-(--mw-component-profile-popover-width) overflow-hidden rounded-(--mw-component-profile-popover-radius) border-(length:--mw-component-profile-popover-border-width) border-(--mw-component-profile-popover-border) bg-(--mw-component-profile-popover-background)"
+        class="w-full max-w-(--mw-component-profile-popover-width)"
       >
         <ProfileCard {user} nameElement="p">
           <ProfileDetails aboutMe={detailsDraft.aboutMe.trim()} links={previewLinks(detailsDraft, savedLinks)} id="{id}-preview-details" />

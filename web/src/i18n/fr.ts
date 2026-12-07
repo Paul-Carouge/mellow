@@ -2283,7 +2283,7 @@ export const fr: Catalogue = {
     },
     banner: {
       title: "Bannière du profil",
-      emptyText: "Un bandeau uni s’affiche tant que tu n’as pas ajouté d’image.",
+      emptyText: "Un voile de la couleur de ton avatar s’affiche tant que tu n’as pas ajouté d’image.",
       saved: "Bannière enregistrée.",
       removed: "Bannière retirée.",
       change: "Changer la bannière",
@@ -2377,7 +2377,7 @@ export const fr: Catalogue = {
     rolesOf: (person) => `Rôles de ${person}`,
     memberSince: "Membre depuis",
     mellow: "Mellow",
-    memberSinceDate: (date) => `Membre depuis le ${date}`,
+    memberSinceOn: (place) => `Sur ${place} depuis`,
     viewProfile: "Voir le profil",
     viewProfileOf: (person) => `Voir le profil de ${person}`,
     moreRoles: (roles) => `${count(roles)} ${plural(roles, { one: "autre rôle", other: "autres rôles" })}`,

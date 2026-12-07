@@ -463,6 +463,59 @@ body {
 
   /* Wide settings: the open section's item reaches across the navigation's trailing padding to the
      page and takes its colour, its corners hollowed where it meets it, like a tab on its sheet. */
+  /* The profile card's dotted rule (DESIGN.md §5.7): small dots, a larger one at each end. */
+  .mw-profile-dots {
+    position: relative;
+    height: var(--mw-component-profile-card-dots-end-size);
+    margin-inline: var(--mw-component-profile-card-dots-end-size);
+    background: radial-gradient(
+        circle,
+        var(--mw-component-profile-card-dots-color) calc(var(--mw-component-profile-card-dots-size) / 2),
+        transparent calc(var(--mw-component-profile-card-dots-size) / 2 + 0.5px)
+      )
+      0 50% / var(--mw-component-profile-card-dots-spacing) 100% repeat-x;
+  }
+  .mw-profile-dots::before,
+  .mw-profile-dots::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: var(--mw-component-profile-card-dots-end-size);
+    height: var(--mw-component-profile-card-dots-end-size);
+    border-radius: 9999px;
+    background: var(--mw-component-profile-card-dots-end-color);
+  }
+  .mw-profile-dots::before {
+    inset-inline-start: calc(-1 * var(--mw-component-profile-card-dots-end-size));
+  }
+  .mw-profile-dots::after {
+    inset-inline-end: calc(-1 * var(--mw-component-profile-card-dots-end-size));
+  }
+
+  /* A profile section's heading carries a small accent bullet. */
+  .mw-bullet-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--mw-space-xs);
+  }
+  .mw-bullet-heading::before {
+    content: "";
+    flex: none;
+    width: var(--mw-component-profile-card-bullet-size);
+    height: var(--mw-component-profile-card-bullet-size);
+    border-radius: 9999px;
+    background: var(--mw-component-profile-card-bullet-color);
+  }
+
+  /* As the card opens, the avatar pops on the icon spring and the stars twinkle once; reduced
+     motion zeroes the durations, so both show at rest. */
+  .mw-profile-avatar {
+    animation: mw-profile-avatar-pop calc(2 * var(--mw-component-icon-button-icon-spring-response)) var(--mw-icon-spring) both;
+  }
+  .mw-profile-star {
+    animation: mw-profile-star-twinkle calc(3 * var(--mw-motion-duration-base)) var(--mw-motion-easing-standard) both;
+  }
+
   /* A choice's knob dot springs in when its card is chosen. */
   .mw-choice-dot {
     transition: scale calc(2 * var(--mw-component-icon-button-icon-spring-response)) var(--mw-icon-spring);
@@ -500,6 +553,18 @@ body {
     :is(.mw-button, .mw-icon-button):active .mw-button-icon {
       transform: none;
     }
+  }
+}
+@keyframes mw-profile-avatar-pop {
+  from {
+    scale: var(--mw-component-profile-card-enter-scale);
+  }
+}
+@keyframes mw-profile-star-twinkle {
+  /* The same wake-up as a pointed icon. */
+  40% {
+    scale: var(--mw-component-icon-button-icon-hover-scale);
+    rotate: calc(var(--mw-component-icon-button-icon-hover-rotation) * 1deg);
   }
 }
 @keyframes mw-button-gleam {

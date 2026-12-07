@@ -2341,7 +2341,7 @@ export const en = {
     },
     banner: {
       title: "Profile banner",
-      emptyText: "A plain strip shows until you add a picture.",
+      emptyText: "A veil of your avatar’s colour shows until you add a picture.",
       saved: "Banner saved.",
       removed: "Banner removed.",
       change: "Change banner",
@@ -2437,7 +2437,7 @@ export const en = {
     rolesOf: (person: string) => `Roles of ${person}`,
     memberSince: "Member since",
     mellow: "Mellow",
-    memberSinceDate: (date: string) => `Member since ${date}`,
+    memberSinceOn: (place: string) => `On ${place} since`,
     viewProfile: "View profile",
     /** In a message's menu: the keyboard's way to its author's profile. */
     viewProfileOf: (person: string) => `View ${person}'s profile`,

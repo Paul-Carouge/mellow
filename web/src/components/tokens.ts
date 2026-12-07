@@ -23,6 +23,11 @@ function tokenValue(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(`--mw-${name}`);
 }
 
+/** A length token in rem, for shapes drawn in rem units so they follow the reader's font size. */
+export function lengthTokenInRem(name: string): number {
+  return parseRemLength(tokenValue(name));
+}
+
 /** Media query matching windows at least as wide as the given panes side by side (DESIGN.md §4.2). */
 export function minimumWidthQueryForPanes(paneWidthTokens: readonly string[]): string {
   const totalRem = paneWidthTokens.reduce((total, name) => total + parseRemLength(tokenValue(name)), 0);
