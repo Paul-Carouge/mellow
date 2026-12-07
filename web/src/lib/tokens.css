@@ -294,9 +294,9 @@
   --mw-component-channel-row-text-unread: #F8F4F8;
   --mw-component-channel-row-trailing-icon-size: 1rem;
   --mw-component-channel-row-unread-pill-color: #F8F4F8;
-  --mw-component-channel-row-unread-pill-height: 0.5rem;
-  --mw-component-channel-row-unread-pill-offset: 0.75rem;
-  --mw-component-channel-row-unread-pill-width: 0.5rem;
+  --mw-component-channel-row-unread-pill-height: 0.625rem;
+  --mw-component-channel-row-unread-pill-offset: 0;
+  --mw-component-channel-row-unread-pill-width: 0.25rem;
   --mw-component-channel-settings-override-allow-background-selected: #22312C;
   --mw-component-channel-settings-override-allow-text-selected: #2DC770;
   --mw-component-channel-settings-override-background-hover: #221B23;
