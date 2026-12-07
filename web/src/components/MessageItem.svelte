@@ -339,7 +339,7 @@
 </script>
 
 {#snippet editedLabel()}{#if message?.edited_at_unix_milliseconds}<span
-      class="type-message-timestamp text-(--mw-component-message-edited-text)"
+      class="type-message-timestamp text-(--mw-component-message-edited-text) select-none"
       title={strings.messages.editedAt(fullTimestampLabel(message.edited_at_unix_milliseconds))}
       >{strings.messages.edited}</span
     >{/if}{/snippet}

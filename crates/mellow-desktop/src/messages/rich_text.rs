@@ -86,6 +86,9 @@ pub(crate) struct RichText {
     /// The emoji inside spoilers not revealed yet, with the bar's colour: a colour glyph ignores
     /// the text colour that hides the words, so the bar is painted again over them.
     pub covered_emoji: Vec<(Range<usize>, Hsla)>,
+    /// Drawn but left out of a copied selection: "(edited)" after the last word, as the web
+    /// client's `select-none` label (bug report, 2026-11-16).
+    pub uncopied: Option<Range<usize>>,
 }
 
 /// Where the emoji are in each text inside a spoiler of a parsed body (they are covered while it
@@ -244,6 +247,7 @@ impl RichText {
 
     /// "(edited)" after the last word, with its tooltip.
     pub fn push_trailing(&mut self, text: &str, colour: Hsla, tooltip: SharedString) {
+        let start = self.text.len();
         self.text.push(' ');
         self.accessible_text.push(' ');
         let range = self.push_text(
@@ -253,6 +257,7 @@ impl RichText {
                 ..InlineStyle::default()
             },
         );
+        self.uncopied = Some(start..range.end);
         self.tooltips.push((range, tooltip));
     }
 
@@ -569,6 +574,7 @@ pub(crate) struct RichTextElement {
     /// Each server emoji's room in the text and its picture's id.
     pictures: Vec<(Range<usize>, Snowflake)>,
     covered_emoji: Vec<(Range<usize>, Hsla)>,
+    uncopied: Option<Range<usize>>,
     picture_side: f32,
     missing_border: Hsla,
     /// The mention chips' ranges and people, for their hover cards.
@@ -606,6 +612,7 @@ impl RichTextElement {
             tooltips,
             pictures,
             covered_emoji,
+            uncopied,
         } = rich_text;
         let drawn_text = SharedString::from(text);
         let styled = StyledText::new(drawn_text.clone())
@@ -683,6 +690,7 @@ impl RichTextElement {
             layout,
             pictures,
             covered_emoji,
+            uncopied,
             picture_side,
             missing_border: color(tokens.component_custom_emoji_missing_border),
             mentions,
@@ -820,6 +828,18 @@ impl RichTextElement {
         let run = TextSelectionRun::new(self.drawn_text.clone(), self.layout.clone(), bounds)
             .with_document_order(self.selection_order);
         let projection = handle.update_runs(&[run], cx);
+        if let Some(uncopied) = &self.uncopied {
+            let copied: String = projection
+                .ranges()
+                .iter()
+                .flatten()
+                .filter_map(|range| {
+                    self.drawn_text
+                        .get(range.start..range.end.min(uncopied.start).max(range.start))
+                })
+                .collect();
+            handle.copy_with(move |_| copied.clone(), cx);
+        }
         let line_height = self.layout.line_height();
         for range in projection.ranges().iter().flatten() {
             let (Some(start), Some(end)) = (
@@ -1413,6 +1433,70 @@ mod tests {
             assert_eq!(
                 gpui_base::TextSelection::selected_text(window, cx),
                 "alpha beta\ngamma"
+            );
+        });
+    }
+
+    /// An edited message's text under the window's selection layer.
+    struct EditedText;
+
+    impl gpui::Render for EditedText {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            use gpui::{ParentElement as _, Styled as _};
+            let mut rich_text = RichText {
+                text: "alpha beta".to_owned(),
+                accessible_text: "alpha beta".to_owned(),
+                ..RichText::default()
+            };
+            rich_text.push_trailing("(edited)", gpui::black(), "Edited".into());
+            gpui::div()
+                .size_full()
+                .child(gpui_base::TextSelectionLayer)
+                .child(
+                    gpui::div()
+                        .w(px(400.))
+                        .h(px(32.))
+                        .child(RichTextElement::new(
+                            "edited".into(),
+                            rich_text,
+                            COMPONENT_CUSTOM_EMOJI_INLINE_SIZE,
+                            None,
+                            &DARK_THEME,
+                        )),
+                )
+        }
+    }
+
+    #[gpui::test]
+    fn a_selection_copies_an_edited_message_without_its_edited_label(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{Modifiers, MouseButton};
+        cx.update(gpui_component::init);
+        let (_, cx) = cx.add_window_view(|_, _| EditedText);
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        cx.simulate_mouse_down(
+            point(px(1.), px(12.)),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        cx.simulate_mouse_move(
+            point(px(398.), px(12.)),
+            Some(MouseButton::Left),
+            Modifiers::default(),
+        );
+        cx.simulate_mouse_up(
+            point(px(398.), px(12.)),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+            assert_eq!(
+                gpui_base::TextSelection::selected_text(window, cx),
+                "alpha beta"
             );
         });
     }
