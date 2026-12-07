@@ -220,7 +220,9 @@ fn activate_loopback(target: LoopbackTarget) -> windows::core::Result<IAudioClie
             },
         },
     };
-    let blob = PROPVARIANT {
+    // `ManuallyDrop`: the variant points at `parameters` on this stack and owns nothing, but
+    // `PROPVARIANT`'s `Drop` runs `PropVariantClear`, which would free that pointer.
+    let blob = std::mem::ManuallyDrop::new(PROPVARIANT {
         Anonymous: PROPVARIANT_0 {
             Anonymous: std::mem::ManuallyDrop::new(PROPVARIANT_0_0 {
                 vt: VT_BLOB,
@@ -233,16 +235,16 @@ fn activate_loopback(target: LoopbackTarget) -> windows::core::Result<IAudioClie
                 ..Default::default()
             }),
         },
-    };
+    });
     let (done, is_done) = mpsc::channel();
     let handler: IActivateAudioInterfaceCompletionHandler = activation::ActivationDone(done).into();
     // SAFETY: the parameters and the variant pointing at them outlive the wait below, after
-    // which Windows no longer reads them; the variant owns nothing (no `PropVariantClear`).
+    // which Windows no longer reads them; the variant is never cleared (see above).
     unsafe {
         ActivateAudioInterfaceAsync(
             VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
             &IAudioClient::IID,
-            Some(&raw const blob),
+            Some(&raw const *blob),
             &handler,
         )?;
     }
@@ -449,6 +451,19 @@ mod tests {
             loopback_target(&ShareSound::Off, None),
             (None, ShareSoundState::Off)
         );
+    }
+
+    /// The activation's variant points at parameters on the stack: freeing it as a variant
+    /// owning its blob corrupted the heap and ended Mellow at the first shared screen.
+    #[test]
+    fn activating_a_loopback_leaves_the_heap_intact() {
+        ensure_com();
+        for _ in 0..3 {
+            // A machine without sound may refuse; it must never crash.
+            let _ = activate_loopback(LoopbackTarget::AllBut(own_process_id()));
+        }
+        let heap_survives = vec![0_u8; 1 << 16];
+        assert_eq!(heap_survives.len(), 1 << 16);
     }
 
     #[test]
