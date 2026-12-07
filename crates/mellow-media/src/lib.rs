@@ -126,6 +126,10 @@ mod watch_list;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows_media_foundation;
+// Direct3D 11's video processor, reached through `unsafe` calls; each states its invariant.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod windows_video_processor;
 
 pub use camera::{
     CameraDescription, CameraError, CameraFeed, Cameras, RunningCapture, SyntheticCameras,

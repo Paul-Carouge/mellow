@@ -22,9 +22,9 @@ use windows::Graphics::SizeInt32;
 use windows::Win32::Foundation::{E_FAIL, HMODULE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ,
-    D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
-    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
+    D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+    D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC,
+    D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
@@ -61,6 +61,7 @@ use crate::simulcast::FRAMES_PER_SECOND;
 use crate::video_frame::{CapturedFrame, fit_within};
 use crate::video_sender::VideoInput;
 use crate::windows_media_foundation::{ensure_com, size_as_u32};
+use crate::windows_video_processor::{VideoProcessor, processed_size};
 
 const DISPLAY_ID_PREFIX: &str = "display:";
 const WINDOW_ID_PREFIX: &str = "window:";
@@ -477,8 +478,14 @@ struct Direct3D {
 
 fn create_direct3d() -> windows::core::Result<Direct3D> {
     let mut last_error = windows::core::Error::from(E_FAIL);
+    // The video processor shrinks pictures on the GPU; a driver refusing it still captures.
     // WARP, Windows' software renderer, where no GPU driver is usable (virtual machines).
-    for driver in [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP] {
+    let video_support = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
+    for (driver, flags) in [
+        (D3D_DRIVER_TYPE_HARDWARE, video_support),
+        (D3D_DRIVER_TYPE_HARDWARE, D3D11_CREATE_DEVICE_BGRA_SUPPORT),
+        (D3D_DRIVER_TYPE_WARP, D3D11_CREATE_DEVICE_BGRA_SUPPORT),
+    ] {
         let mut device = None;
         let mut context = None;
         // SAFETY: plain device creation into owned out values.
@@ -487,7 +494,7 @@ fn create_direct3d() -> windows::core::Result<Direct3D> {
                 None,
                 driver,
                 HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                flags,
                 None,
                 D3D11_SDK_VERSION,
                 Some(&raw mut device),
@@ -525,20 +532,81 @@ fn capture_item(source: Source) -> windows::core::Result<GraphicsCaptureItem> {
     }
 }
 
-/// Copies the frame's texture into `staging` (re-made when its size changes), then its
-/// content area into a packed BGRA picture in `bytes`.
-fn read_frame(
+/// The frame's texture and the size of its content (the texture may be larger).
+fn frame_texture(
+    frame: &Direct3D11CaptureFrame,
+) -> windows::core::Result<(ID3D11Texture2D, (u32, u32))> {
+    let content = frame.ContentSize()?;
+    let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
+    // SAFETY: the surface is the frame's; the texture keeps its own reference.
+    let texture: ID3D11Texture2D = unsafe { access.GetInterface()? };
+    let side = |length: i32| u32::try_from(length).unwrap_or(0);
+    Ok((texture, (side(content.Width), side(content.Height))))
+}
+
+fn texture_size(texture: &ID3D11Texture2D) -> (u32, u32) {
+    let mut description = D3D11_TEXTURE2D_DESC::default();
+    // SAFETY: a plain query writing one description.
+    unsafe { texture.GetDesc(&raw mut description) };
+    (description.Width, description.Height)
+}
+
+/// Shrinks the frame on the GPU into the share's size (the processor re-made when a size
+/// changes), or, where the GPU has no video processor, copies it whole into `staging` and packs
+/// its content area into BGRA (the encoder then shrinks it).
+fn read_picture(
     direct3d: &Direct3D,
     frame: &Direct3D11CaptureFrame,
+    pictures_on_gpu: &mut PicturesOnGpu,
     staging: &mut Option<(ID3D11Texture2D, u32, u32)>,
     bytes: Vec<u8>,
 ) -> windows::core::Result<Option<CapturedFrame>> {
-    let content = frame.ContentSize()?;
-    let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
+    let (texture, content) = frame_texture(frame)?;
+    if let PicturesOnGpu::Shrunk { top, processor } = pictures_on_gpu {
+        let sizes = (texture_size(&texture), processed_size(content, *top));
+        if processor.as_ref().is_none_or(|made| made.sizes() != sizes) {
+            *processor = None;
+            match VideoProcessor::new(&direct3d.device, &direct3d.context, sizes.0, sizes.1) {
+                Ok(made) => *processor = Some(made),
+                Err(error) => {
+                    tracing::warn!(%error, "no GPU video processor: pictures shrink on the CPU");
+                    *pictures_on_gpu = PicturesOnGpu::Unavailable;
+                }
+            }
+        }
+        if let PicturesOnGpu::Shrunk {
+            processor: Some(processor),
+            ..
+        } = pictures_on_gpu
+        {
+            return processor.process(&direct3d.context, &texture, content, bytes);
+        }
+    }
+    read_frame(direct3d, &texture, content, staging, bytes)
+}
+
+/// Whether pictures are shrunk on the GPU, and the processor doing it.
+enum PicturesOnGpu {
+    Shrunk {
+        /// The share's top layer size.
+        top: (u32, u32),
+        processor: Option<VideoProcessor>,
+    },
+    Unavailable,
+}
+
+/// Copies `texture` into `staging` (re-made when its size changes), then its `content` area
+/// into a packed BGRA picture in `bytes`.
+fn read_frame(
+    direct3d: &Direct3D,
+    texture: &ID3D11Texture2D,
+    content: (u32, u32),
+    staging: &mut Option<(ID3D11Texture2D, u32, u32)>,
+    bytes: Vec<u8>,
+) -> windows::core::Result<Option<CapturedFrame>> {
     // SAFETY: the texture is the frame's, valid until the frame closes after this call; the
     // staging texture is mapped for reading, read within its row pitch and rows, then unmapped.
     unsafe {
-        let texture: ID3D11Texture2D = access.GetInterface()?;
         let mut description = D3D11_TEXTURE2D_DESC::default();
         texture.GetDesc(&raw mut description);
         let size = (description.Width, description.Height);
@@ -566,13 +634,13 @@ fn read_frame(
         let Some((staging_texture, _, _)) = staging.as_ref() else {
             return Ok(None);
         };
-        direct3d.context.CopyResource(staging_texture, &texture);
+        direct3d.context.CopyResource(staging_texture, texture);
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
         direct3d
             .context
             .Map(staging_texture, 0, D3D11_MAP_READ, 0, Some(&raw mut mapped))?;
-        let width = u32::try_from(content.Width).unwrap_or(0).min(size.0);
-        let height = u32::try_from(content.Height).unwrap_or(0).min(size.1);
+        let width = content.0.min(size.0);
+        let height = content.1.min(size.1);
         let stride = mapped.RowPitch as usize;
         let picture = (!mapped.pData.is_null() && width > 0 && height > 0)
             .then(|| {
@@ -631,6 +699,14 @@ fn start_session(
             Ok(())
         }),
     )?;
+    // Windows 11: no yellow frame around what is shared, a shared window's menus and dialogs
+    // in its pictures, and no more pictures than are sent; older systems refuse and keep their
+    // behaviour.
+    let _ = session.SetIsBorderRequired(false);
+    let _ = session.SetIncludeSecondaryWindows(true);
+    let _ = session.SetMinUpdateInterval(windows::Foundation::TimeSpan {
+        Duration: i64::from(10_000_000 / FRAMES_PER_SECOND),
+    });
     session.StartCapture()?;
     Ok(CaptureSession {
         direct3d,
@@ -648,10 +724,15 @@ fn capture_loop(
     mut capture: CaptureSession,
     mut exclusion: Option<&mut OwnWindowsExclusion>,
     pictures: &VideoInput,
+    top_size: (u32, u32),
     state: &CaptureState,
 ) -> Result<(), ScreenShareEnd> {
     let interval = Duration::from_secs(1) / FRAMES_PER_SECOND;
     let mut staging = None;
+    let mut pictures_on_gpu = PicturesOnGpu::Shrunk {
+        top: top_size,
+        processor: None,
+    };
     let mut next_picture_at = Instant::now();
     loop {
         if state.should_stop.load(Ordering::Relaxed) || !pictures.is_open() {
@@ -678,9 +759,10 @@ fn capture_loop(
             {
                 Ok(None)
             } else {
-                read_frame(
+                read_picture(
                     &capture.direct3d,
                     &frame,
+                    &mut pictures_on_gpu,
                     &mut staging,
                     pictures.recycled_bytes(),
                 )
@@ -768,6 +850,7 @@ fn start(
     });
     let (started, has_started) = mpsc::sync_channel(1);
     let pictures = share.start_pictures();
+    let top_size = share.quality().top_size();
     let thread = {
         let state = Arc::clone(&state);
         let capture_share = share.clone();
@@ -792,7 +875,7 @@ fn start(
                     Ok(capture) => {
                         let _ = started.send(Ok(()));
                         if let Err(reason) =
-                            capture_loop(capture, exclusion.as_mut(), &pictures, &state)
+                            capture_loop(capture, exclusion.as_mut(), &pictures, top_size, &state)
                         {
                             capture_share.end(reason);
                         }
