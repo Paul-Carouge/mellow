@@ -61,6 +61,7 @@
       <li class="flex items-center gap-sm border-b border-border-divider py-sm">
         <IconButton
           icon="play"
+          iconClass="size-(--mw-component-button-icon-size-small)"
           label={strings.sounds.listen(words.name)}
           class="size-(--mw-component-button-height-small) text-text-secondary hover:bg-state-hover hover:text-text-normal"
           onclick={() => void listen(group)}
