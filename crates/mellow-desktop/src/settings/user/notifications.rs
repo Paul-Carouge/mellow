@@ -91,12 +91,15 @@ impl Render for NotificationsPage {
                         cx,
                     );
                     if is_on {
-                        cx.show_system_notification(SystemNotification {
-                            tag: TURNED_ON_NOTIFICATION_TAG.into(),
-                            title: WINDOW_TITLE.into(),
-                            body: strings(cx).notifications().turned_on().into(),
-                            actions: Vec::new(),
-                        });
+                        crate::system_notifications::show(
+                            SystemNotification {
+                                tag: TURNED_ON_NOTIFICATION_TAG.into(),
+                                title: WINDOW_TITLE.into(),
+                                body: strings(cx).notifications().turned_on().into(),
+                                actions: Vec::new(),
+                            },
+                            cx,
+                        );
                     }
                 }),
             )

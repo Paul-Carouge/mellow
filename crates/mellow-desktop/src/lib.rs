@@ -46,6 +46,7 @@ pub mod sign_in_screen;
 pub mod single_instance;
 pub mod soundboard;
 pub mod strings_pending_i18n;
+pub mod system_notifications;
 pub mod theme;
 pub mod tokio_bridge;
 pub mod voice;
