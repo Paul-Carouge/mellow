@@ -7,7 +7,7 @@
   import { contextMenuTrigger } from "./context-menu-trigger";
   import { displayName } from "./format";
   import IconButton from "./IconButton.svelte";
-  import { memberListGroups, membersSortedByDisplayName } from "./member-order";
+  import { canMemberViewChannel, memberListGroups, membersSortedByDisplayName } from "./member-order";
   import { nameColorsByUserId } from "./name-colors.svelte";
   import PersonContextMenu from "./PersonContextMenu.svelte";
   import { openProfileModal, profileTrigger } from "./profile-surfaces.svelte";
@@ -41,7 +41,16 @@
   const roleIcons = $derived(roleIconsByUserId(guild, members ?? undefined));
   const isOnline = (userId: string) => client.presenceOf(userId) !== "offline";
   // Sorted only when the members change: a presence update just splits the sorted list again.
-  const sortedMembers = $derived(membersSortedByDisplayName(members ?? []));
+  // A private channel lists only the people who see it, as on Discord.
+  const channel = $derived(client.selectedChannel);
+  const seeingMembers = $derived(
+    channel === null
+      ? (members ?? [])
+      : (members ?? []).filter((member) =>
+          canMemberViewChannel(member, guild.id, guild.owner_id, guild.roles, channel.permission_overwrites),
+        ),
+  );
+  const sortedMembers = $derived(membersSortedByDisplayName(seeingMembers));
   // Roles displayed separately first, then Online and Offline (DESIGN.md §5.7).
   const groups = $derived(
     memberListGroups(sortedMembers, guild.roles, isOnline).map((group) => ({

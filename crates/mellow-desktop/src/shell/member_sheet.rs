@@ -12,7 +12,8 @@ use gpui::{
 };
 use mellow_client_core::shared_logic::format::display_name;
 use mellow_client_core::shared_logic::member_order::{
-    MemberListGroupKind, member_list_groups, members_sorted_by_display_name,
+    MemberListGroupKind, can_member_view_channel, member_list_groups,
+    members_sorted_by_display_name,
 };
 use mellow_client_core::shared_logic::role_colors::{highest_coloured_role, readable_role_colour};
 use mellow_client_core::shared_logic::role_icons::highest_role_with_icon;
@@ -158,7 +159,30 @@ impl DuskShell {
                             .into_any_element(),
                     ]
                 } else {
-                    let sorted = members_sorted_by_display_name(members);
+                    // A private channel lists only the people who see it, as on Discord.
+                    let open_channel = match self.navigation.place() {
+                        Some(crate::navigation::Place::Server {
+                            channel_id: Some(channel_id),
+                            ..
+                        }) => state.guild_channel(channel_id),
+                        _ => None,
+                    };
+                    let seeing: Vec<_> = members
+                        .iter()
+                        .filter(|member| {
+                            open_channel.is_none_or(|channel| {
+                                can_member_view_channel(
+                                    member,
+                                    guild.id,
+                                    guild.owner_id,
+                                    &guild.roles,
+                                    &channel.permission_overwrites,
+                                )
+                            })
+                        })
+                        .cloned()
+                        .collect();
+                    let sorted = members_sorted_by_display_name(&seeing);
                     let is_online = |user_id| state.presence_of(user_id) != PresenceStatus::Offline;
                     // Role colours on names, readable on a hovered row, the sheet's least
                     // contrasting background, in this theme (DESIGN.md §2.3).

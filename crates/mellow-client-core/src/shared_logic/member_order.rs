@@ -3,7 +3,10 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-use mellow_protocol::{Member, Role, Snowflake};
+use mellow_protocol::{
+    Member, PermissionOverwrite, Permissions, Role, Snowflake, compute_channel_permissions,
+    compute_guild_permissions,
+};
 
 use super::format::display_name;
 use super::search_text::fold_for_search;
@@ -25,6 +28,32 @@ pub fn members_sorted_by_display_name(members: &[Member]) -> Vec<Member> {
         compare_shown_names(display_name(&left.user), display_name(&right.user))
     });
     sorted
+}
+
+/// Whether `member` sees the channel with `overwrites` (ADR-0007), so the side sheet of a private
+/// channel lists only the people in it, as on Discord (bug report, 2026-11-16). `roles` are the
+/// server's, `@everyone` (the role whose id is `guild_id`) included. Only to adapt the interface
+/// (ADR-0014).
+#[must_use]
+pub fn can_member_view_channel(
+    member: &Member,
+    guild_id: Snowflake,
+    owner_id: Snowflake,
+    roles: &[Role],
+    overwrites: &[PermissionOverwrite],
+) -> bool {
+    let member_roles = roles
+        .iter()
+        .filter(|role| role.id == guild_id || member.role_ids.contains(&role.id));
+    let guild_permissions = compute_guild_permissions(member.user.id, owner_id, member_roles);
+    compute_channel_permissions(
+        guild_permissions,
+        guild_id,
+        member.user.id,
+        &member.role_ids,
+        overwrites,
+    )
+    .contains(Permissions::VIEW_CHANNEL)
 }
 
 /// A heading of the members side sheet.
@@ -113,6 +142,60 @@ mod tests {
             role_ids: Vec::new(),
             joined_at_unix_milliseconds: 0,
         }
+    }
+
+    #[test]
+    fn a_private_channel_is_seen_by_its_roles_its_members_the_owner_and_administrators() {
+        use mellow_protocol::OverwriteKind;
+        let guild_id = Snowflake::from_raw(100);
+        let owner_id = Snowflake::from_raw(9);
+        let mut everyone = role(100, 0, false);
+        everyone.permissions = Permissions::VIEW_CHANNEL | Permissions::SEND_MESSAGES;
+        let mut administrators = role(300, 4, false);
+        administrators.permissions = Permissions::ADMINISTRATOR;
+        let roles = vec![everyone, role(201, 1, true), administrators];
+        let overwrite = |kind, id, allow, deny| PermissionOverwrite {
+            id: Snowflake::from_raw(id),
+            kind,
+            allow,
+            deny,
+        };
+        let private = [
+            overwrite(
+                OverwriteKind::Role,
+                100,
+                Permissions::empty(),
+                Permissions::VIEW_CHANNEL,
+            ),
+            overwrite(
+                OverwriteKind::Role,
+                201,
+                Permissions::VIEW_CHANNEL,
+                Permissions::empty(),
+            ),
+            overwrite(
+                OverwriteKind::Member,
+                4,
+                Permissions::VIEW_CHANNEL,
+                Permissions::empty(),
+            ),
+        ];
+        let sees = |member: &Member, overwrites: &[PermissionOverwrite]| {
+            can_member_view_channel(member, guild_id, owner_id, &roles, overwrites)
+        };
+        let nobody_special = with_roles(1, &[]);
+        assert!(
+            sees(&nobody_special, &[]),
+            "a public channel is seen by everyone"
+        );
+        assert!(!sees(&nobody_special, &private));
+        assert!(sees(&with_roles(2, &[201]), &private), "its role sees it");
+        assert!(sees(&with_roles(4, &[]), &private), "its member sees it");
+        assert!(
+            sees(&with_roles(5, &[300]), &private),
+            "an administrator sees it"
+        );
+        assert!(sees(&with_roles(9, &[]), &private), "the owner sees it");
     }
 
     #[test]
