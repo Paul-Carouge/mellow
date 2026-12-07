@@ -583,13 +583,7 @@ pub struct ThemeTokens {
     pub component_profile_card_wave_color: u32,
     pub component_profile_card_well_background: u32,
     pub component_profile_hover_card_about_text: u32,
-    pub component_profile_hover_card_action_text: u32,
     pub component_profile_hover_card_background: u32,
-    pub component_profile_hover_card_border: u32,
-    pub component_profile_hover_card_divider: u32,
-    pub component_profile_hover_card_footer_text: u32,
-    pub component_profile_hover_card_name_text: u32,
-    pub component_profile_hover_card_presence_text: u32,
     pub component_profile_hover_card_shadow: &'static [ShadowLayer],
     pub component_profile_hover_card_status_text: u32,
     pub component_profile_modal_background: u32,
@@ -1393,13 +1387,7 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_profile_card_wave_color: 0x312A_32FF,
     component_profile_card_well_background: 0x2B24_2CFF,
     component_profile_hover_card_about_text: 0xD6D0_D7FF,
-    component_profile_hover_card_action_text: 0x33B8_FFFF,
     component_profile_hover_card_background: 0x2B24_2CFF,
-    component_profile_hover_card_border: 0x3C35_3EFF,
-    component_profile_hover_card_divider: 0x3C35_3EFF,
-    component_profile_hover_card_footer_text: 0xA99F_AAFF,
-    component_profile_hover_card_name_text: 0xF8F4_F8FF,
-    component_profile_hover_card_presence_text: 0xA99F_AAFF,
     component_profile_hover_card_shadow: &[ShadowLayer { color: 0x0000_003D, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
     component_profile_hover_card_status_text: 0xD6D0_D7FF,
     component_profile_modal_background: 0x2B24_2CFF,
@@ -2203,13 +2191,7 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_profile_card_wave_color: 0xF5F1_F6FF,
     component_profile_card_well_background: 0xFFFF_FFFF,
     component_profile_hover_card_about_text: 0x392F_3AFF,
-    component_profile_hover_card_action_text: 0x005F_CCFF,
     component_profile_hover_card_background: 0xFFFF_FFFF,
-    component_profile_hover_card_border: 0xE3DD_E4FF,
-    component_profile_hover_card_divider: 0xE3DD_E4FF,
-    component_profile_hover_card_footer_text: 0x695F_6BFF,
-    component_profile_hover_card_name_text: 0x221B_23FF,
-    component_profile_hover_card_presence_text: 0x695F_6BFF,
     component_profile_hover_card_shadow: &[ShadowLayer { color: 0x0000_0029, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
     component_profile_hover_card_status_text: 0x392F_3AFF,
     component_profile_modal_background: 0xFFFF_FFFF,
@@ -3032,20 +3014,13 @@ pub const COMPONENT_PROFILE_CARD_TILE_RADIUS: f32 = 16.0;
 pub const COMPONENT_PROFILE_CARD_WAVE_HEIGHT: f32 = 56.0;
 pub const COMPONENT_PROFILE_CARD_WELL_PADDING: f32 = 16.0;
 pub const COMPONENT_PROFILE_CARD_WELL_RADIUS: f32 = 24.0;
-pub const COMPONENT_PROFILE_HOVER_CARD_ABOUT_LINES: f32 = 2.0;
-pub const COMPONENT_PROFILE_HOVER_CARD_AVATAR_SIZE: f32 = 56.0;
-pub const COMPONENT_PROFILE_HOVER_CARD_BORDER_WIDTH: f32 = 1.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_CLOSE_DELAY: Delay = Delay(200);
 pub const COMPONENT_PROFILE_HOVER_CARD_DETAILS_DELAY: Delay = Delay(300);
 pub const COMPONENT_PROFILE_HOVER_CARD_ENTER_OFFSET: f32 = 4.0;
-pub const COMPONENT_PROFILE_HOVER_CARD_GAP: f32 = 12.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_MARGIN: f32 = 8.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_OFFSET: f32 = 8.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_OPEN_DELAY: Delay = Delay(450);
-pub const COMPONENT_PROFILE_HOVER_CARD_PADDING: f32 = 12.0;
-pub const COMPONENT_PROFILE_HOVER_CARD_RADIUS: f32 = 12.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_ROLE_LIMIT: f32 = 3.0;
-pub const COMPONENT_PROFILE_HOVER_CARD_STATUS_SIZE: f32 = 12.0;
 pub const COMPONENT_PROFILE_HOVER_CARD_WIDTH: f32 = 300.0;
 pub const COMPONENT_PROFILE_MODAL_ACTION_GAP: f32 = 12.0;
 pub const COMPONENT_PROFILE_MODAL_BORDER_WIDTH: f32 = 1.0;

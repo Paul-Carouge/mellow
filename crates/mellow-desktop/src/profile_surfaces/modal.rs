@@ -538,41 +538,7 @@ impl ProfileSurfaces {
         let tokens = theme(cx);
         let catalogue = strings(cx);
         let surface = color(tokens.component_profile_modal_background);
-        let animation = picture_animation(cx);
-        let user = &facts.user;
-        let person = AvatarPerson::from_user(
-            user,
-            user.avatar.map(|image| {
-                picture_for_box(
-                    DownloadableFile::ProfileImage(image.id),
-                    COMPONENT_PROFILE_CARD_AVATAR_SIZE,
-                    COMPONENT_PROFILE_CARD_AVATAR_SIZE,
-                    animation,
-                    window,
-                )
-            }),
-        );
-        let tint = avatar_tint(tokens, person.tint_number);
-        let banner = match user.banner {
-            // A picture that fails gives way to the avatar tint's veil, as on the web.
-            Some(banner) => img(picture_for_box(
-                DownloadableFile::ProfileImage(banner.id),
-                card_width,
-                profile_frame_height(card_width),
-                animation,
-                window,
-            ))
-            .size_full()
-            .rounded(length(COMPONENT_PROFILE_CARD_FRAME_RADIUS))
-            .object_fit(ObjectFit::Cover)
-            .with_fallback(move || profile_banner_veil(tint))
-            .into_any_element(),
-            None => profile_banner_veil(tint),
-        };
-        let avatar = Avatar::new(person, COMPONENT_PROFILE_CARD_AVATAR_SIZE)
-            .presence(shown_presence(facts.presence), surface)
-            .status_size(COMPONENT_STATUS_SIZE_LARGE)
-            .into_any_element();
+        let (banner, avatar) = card_pictures(facts, surface, card_width, window, cx);
         let actions = self.modal_actions(facts, cx);
         let (announcement, error) = self.modal.as_ref().map_or_else(
             || (String::new(), None),
@@ -591,7 +557,7 @@ impl ProfileSurfaces {
                 .child(status)
                 .into_any_element()
         });
-        let name_heading = Self::modal_name_heading(facts, window, cx);
+        let name_heading = Self::card_name_heading(facts, window, cx);
 
         let mut body: Vec<AnyElement> = status.into_iter().collect();
         body.push(
@@ -633,13 +599,14 @@ impl ProfileSurfaces {
                     cx,
                 )),
                 body,
+                is_raised: false,
             },
             cx,
         )
     }
 
     /// The person's name, with their top role's icon after it.
-    fn modal_name_heading(
+    pub(super) fn card_name_heading(
         facts: &ProfileFacts,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1014,6 +981,53 @@ impl ProfileSurfaces {
 /// A layer's entrance: at once under reduced motion, where GPUI needs a non-zero length.
 fn layer_duration(token: crate::theme::tokens::AnimationDuration, cx: &App) -> std::time::Duration {
     animation_duration(token, cx).max(std::time::Duration::from_millis(1))
+}
+
+/// A profile card's banner (its picture, or the avatar tint's veil) and avatar, for a card
+/// `card_width` wide cut from `surface`.
+pub(super) fn card_pictures(
+    facts: &ProfileFacts,
+    surface: gpui::Hsla,
+    card_width: f32,
+    window: &mut Window,
+    cx: &App,
+) -> (AnyElement, AnyElement) {
+    let animation = picture_animation(cx);
+    let user = &facts.user;
+    let person = AvatarPerson::from_user(
+        user,
+        user.avatar.map(|image| {
+            picture_for_box(
+                DownloadableFile::ProfileImage(image.id),
+                COMPONENT_PROFILE_CARD_AVATAR_SIZE,
+                COMPONENT_PROFILE_CARD_AVATAR_SIZE,
+                animation,
+                window,
+            )
+        }),
+    );
+    let tint = avatar_tint(theme(cx), person.tint_number);
+    let banner = match user.banner {
+        // A picture that fails gives way to the avatar tint's veil, as on the web.
+        Some(banner) => img(picture_for_box(
+            DownloadableFile::ProfileImage(banner.id),
+            card_width,
+            profile_frame_height(card_width),
+            animation,
+            window,
+        ))
+        .size_full()
+        .rounded(length(COMPONENT_PROFILE_CARD_FRAME_RADIUS))
+        .object_fit(ObjectFit::Cover)
+        .with_fallback(move || profile_banner_veil(tint))
+        .into_any_element(),
+        None => profile_banner_veil(tint),
+    };
+    let avatar = Avatar::new(person, COMPONENT_PROFILE_CARD_AVATAR_SIZE)
+        .presence(shown_presence(facts.presence), surface)
+        .status_size(COMPONENT_STATUS_SIZE_LARGE)
+        .into_any_element();
+    (banner, avatar)
 }
 
 /// A titled part of the details ("About me", "Links", "Roles", "Member since"): a soft well with

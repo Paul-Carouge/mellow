@@ -15072,10 +15072,10 @@ impl ProfileCardStrings {
         "Mellow"
     }
 
-    pub fn member_since_date(self, date: &str) -> String {
+    pub fn member_since_on(self, place: &str) -> String {
         match self.language {
-            Language::English => format!("Member since {date}"),
-            Language::French => format!("Membre depuis le {date}"),
+            Language::English => format!("On {place} since"),
+            Language::French => format!("Sur {place} depuis"),
         }
     }
 
