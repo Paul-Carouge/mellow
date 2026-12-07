@@ -436,6 +436,9 @@ jobs:
           $logs = $env:RUNNER_TEMP
           Invoke-Setup @("/LOG=$logs\install.log")
           Assert-Installed
+          # The desktop shortcut is offered on the welcome page; a silent install never adds one.
+          $desktopShortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Mellow.lnk'
+          if (Test-Path $desktopShortcut) { throw 'a silent install added a desktop shortcut' }
           $output = Join-Path $env:RUNNER_TEMP 'version.txt'
           $run = Start-Process -FilePath $exe -ArgumentList '--version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput $output
           $printed = (Get-Content $output -Raw).Trim()

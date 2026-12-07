@@ -2,9 +2,10 @@
 ; `cargo xtask windows-package` lays out: mellow.exe, LICENSE.txt, mellow.ico, the wizard pictures
 ; and generated.iss (version, colours and picture lists from design/tokens.json).
 ;
-; One screen: the welcome page with its picture and an "Install" button, then the progress bar,
-; then Mellow opens and the installer closes. Per user, without administrator rights: no UAC
-; prompt, no folder, component or shortcut choice, and an update or a reinstall asks nothing.
+; One screen: the welcome page with its picture, a "desktop shortcut" box (ticked) and an "Install"
+; button, then the progress bar, then Mellow opens and the installer closes. Per user, without
+; administrator rights: no UAC prompt, no folder or component choice, and an update asks nothing
+; (it keeps the desktop shortcut only if it is still there).
 ;
 ; Command line, beyond Inno Setup's own (/VERYSILENT, /SUPPRESSMSGBOXES, /NORESTART, /LOG=...):
 ;   /UPDATE  the running Mellow started this installer and is quitting: wait for it to exit
@@ -56,6 +57,9 @@ WizardBackColor={#BackColorLight}
 WizardBackColorDynamicDark={#BackColorDark}
 WizardImageFile={#WizardImages}
 WizardSmallImageFile={#WizardSmallImages}
+; Melli under the dusk sky in Windows' dark mode too, instead of Inno Setup's own picture.
+WizardImageFileDynamicDark={#WizardImages}
+WizardSmallImageFileDynamicDark={#WizardSmallImages}
 WizardImageStretch=yes
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -77,10 +81,17 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 [Messages]
 en.SetupWindowTitle=Install %1
 fr.SetupWindowTitle=Installer %1
+; The welcome page's button reads "Install" (CurPageChanged below), not "Next".
+en.ClickNext=Click Install to continue, or Cancel to exit.
+fr.ClickNext=Clique sur Installer pour continuer, ou sur Annuler pour quitter.
 en.WelcomeLabel1=Install Mellow
 fr.WelcomeLabel1=Installer Mellow
 en.WelcomeLabel2=Your servers, conversations and calls, on the instance you choose.%n%nMellow installs for you only, in a few seconds and without administrator rights, then opens by itself.
 fr.WelcomeLabel2=Tes serveurs, tes conversations et tes appels, sur l’instance de ton choix.%n%nMellow s’installe pour toi seulement, en quelques secondes et sans droits d’administrateur, puis s’ouvre tout seul.
+
+[CustomMessages]
+en.DesktopShortcut=Add a shortcut to the desktop
+fr.DesktopShortcut=Ajouter un raccourci sur le bureau
 
 [Files]
 Source: "mellow.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -89,6 +100,8 @@ Source: "LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 ; The identifier GPUI gives the process, so the taskbar and notifications group under this entry.
 Name: "{autoprograms}\Mellow"; Filename: "{app}\mellow.exe"; AppUserModelID: "org.mellow.desktop"
+; Asked on the welcome page (bug report, 2026-11-16); removed by the uninstaller.
+Name: "{autodesktop}\Mellow"; Filename: "{app}\mellow.exe"; AppUserModelID: "org.mellow.desktop"; Check: ShouldAddDesktopShortcut
 
 [Registry]
 ; Written by the app for its notifications; only removed here.
@@ -109,6 +122,9 @@ Type: filesandordirs; Name: "{localappdata}\mellow\updates"
 Type: filesandordirs; Name: "{localappdata}\mellow\player-web-view"
 
 [Code]
+var
+  DesktopShortcutCheckBox: TNewCheckBox;
+
 function HasSwitch(const Name: String): Boolean;
 var
   Index: Integer;
@@ -151,6 +167,30 @@ begin
     '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Script + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
     Log('Could not run PowerShell to stop a running Mellow');
+end;
+
+{ Under the welcome text: the only choice the installer offers. }
+procedure InitializeWizard;
+begin
+  WizardForm.AdjustLabelHeight(WizardForm.WelcomeLabel2);
+  DesktopShortcutCheckBox := TNewCheckBox.Create(WizardForm);
+  DesktopShortcutCheckBox.Parent := WizardForm.WelcomePage;
+  DesktopShortcutCheckBox.Left := WizardForm.WelcomeLabel2.Left;
+  DesktopShortcutCheckBox.Top := WizardForm.WelcomeLabel2.Top + WizardForm.WelcomeLabel2.Height +
+    ScaleY(16);
+  DesktopShortcutCheckBox.Width := WizardForm.WelcomeLabel2.Width;
+  DesktopShortcutCheckBox.Height := ScaleY(24);
+  DesktopShortcutCheckBox.Caption := CustomMessage('DesktopShortcut');
+  DesktopShortcutCheckBox.Checked := True;
+end;
+
+{ Silent (an update, a scripted install): the shortcut is refreshed only if the person kept it. }
+function ShouldAddDesktopShortcut: Boolean;
+begin
+  if WizardSilent then
+    Result := FileExists(ExpandConstant('{autodesktop}\Mellow.lnk'))
+  else
+    Result := DesktopShortcutCheckBox.Checked;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
