@@ -538,7 +538,14 @@ impl ProfileSurfaces {
         let tokens = theme(cx);
         let catalogue = strings(cx);
         let surface = color(tokens.component_profile_modal_background);
-        let (banner, avatar) = card_pictures(facts, surface, card_width, window, cx);
+        let (banner, avatar) = card_pictures(
+            &facts.user,
+            Some(facts.presence),
+            surface,
+            card_width,
+            window,
+            cx,
+        );
         let actions = self.modal_actions(facts, cx);
         let (announcement, error) = self.modal.as_ref().map_or_else(
             || (String::new(), None),
@@ -983,17 +990,17 @@ fn layer_duration(token: crate::theme::tokens::AnimationDuration, cx: &App) -> s
     animation_duration(token, cx).max(std::time::Duration::from_millis(1))
 }
 
-/// A profile card's banner (its picture, or the avatar tint's veil) and avatar, for a card
-/// `card_width` wide cut from `surface`.
-pub(super) fn card_pictures(
-    facts: &ProfileFacts,
+/// A profile card's banner (its picture, or the avatar tint's veil) and avatar, its presence on it
+/// when given, for a card `card_width` wide cut from `surface`.
+pub(crate) fn card_pictures(
+    user: &PublicUser,
+    presence: Option<mellow_protocol::PresenceStatus>,
     surface: gpui::Hsla,
     card_width: f32,
     window: &mut Window,
     cx: &App,
 ) -> (AnyElement, AnyElement) {
     let animation = picture_animation(cx);
-    let user = &facts.user;
     let person = AvatarPerson::from_user(
         user,
         user.avatar.map(|image| {
@@ -1023,10 +1030,14 @@ pub(super) fn card_pictures(
         .into_any_element(),
         None => profile_banner_veil(tint),
     };
-    let avatar = Avatar::new(person, COMPONENT_PROFILE_CARD_AVATAR_SIZE)
-        .presence(shown_presence(facts.presence), surface)
-        .status_size(COMPONENT_STATUS_SIZE_LARGE)
-        .into_any_element();
+    let avatar = Avatar::new(person, COMPONENT_PROFILE_CARD_AVATAR_SIZE);
+    let avatar = match presence {
+        Some(presence) => avatar
+            .presence(shown_presence(presence), surface)
+            .status_size(COMPONENT_STATUS_SIZE_LARGE)
+            .into_any_element(),
+        None => avatar.into_any_element(),
+    };
     (banner, avatar)
 }
 
