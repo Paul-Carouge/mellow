@@ -24,9 +24,11 @@ use super::{ProfileSurfaces, ProfileSurfacesEvent};
 use crate::calls::CallStartFailure;
 use crate::components::{
     Avatar, AvatarPerson, Button, ButtonVariant, FocusNextControl, FocusPreviousControl,
-    IconButton, LiveRegion as _, MenuAlignment, Tooltip, avatar_tint, bounds_recorder, easing,
-    focus_next_inside, focus_previous_inside, icon, inset_focus_ring, is_focus_visible,
-    menu_origin_beside, remembered_focus_handle, remembered_hover, role_icon, shadow, with_type,
+    IconButton, LiveRegion as _, MenuAlignment, ProfileCardParts, Tooltip, avatar_tint,
+    bounds_recorder, bullet_heading, easing, focus_next_inside, focus_previous_inside, icon,
+    inset_focus_ring, is_focus_visible, menu_origin_beside, presence_pill, profile_banner_veil,
+    profile_card, profile_frame_height, profile_tile, remembered_focus_handle, remembered_hover,
+    role_icon, shadow, with_type,
 };
 use crate::home::{PersonMenuRequest, shown_presence};
 use crate::i18n::strings;
@@ -39,25 +41,25 @@ use crate::theme::icons::IconName;
 use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_CHAT_HEADER_ICON_SIZE, COMPONENT_DIALOG_ENTER_DURATION,
-    COMPONENT_PROFILE_MODAL_ACTION_GAP, COMPONENT_PROFILE_MODAL_BORDER_WIDTH,
-    COMPONENT_PROFILE_MODAL_CLOSE_INSET, COMPONENT_PROFILE_MODAL_CLOSE_SIZE,
-    COMPONENT_PROFILE_MODAL_DATES_GAP, COMPONENT_PROFILE_MODAL_DETAILS_PADDING,
+    COMPONENT_PROFILE_CARD_AVATAR_SIZE, COMPONENT_PROFILE_CARD_BUMP_RISE,
+    COMPONENT_PROFILE_CARD_FRAME_RADIUS, COMPONENT_PROFILE_CARD_TILE_GAP,
+    COMPONENT_PROFILE_CARD_TILE_MIN_WIDTH, COMPONENT_PROFILE_CARD_WELL_PADDING,
+    COMPONENT_PROFILE_CARD_WELL_RADIUS, COMPONENT_PROFILE_MODAL_ACTION_GAP,
+    COMPONENT_PROFILE_MODAL_BORDER_WIDTH, COMPONENT_PROFILE_MODAL_CLOSE_INSET,
+    COMPONENT_PROFILE_MODAL_CLOSE_SIZE, COMPONENT_PROFILE_MODAL_DETAILS_PADDING,
     COMPONENT_PROFILE_MODAL_IDENTITY_PADDING, COMPONENT_PROFILE_MODAL_IDENTITY_WIDTH,
     COMPONENT_PROFILE_MODAL_MARGIN, COMPONENT_PROFILE_MODAL_MIN_HEIGHT,
     COMPONENT_PROFILE_MODAL_RADIUS, COMPONENT_PROFILE_MODAL_SECTION_GAP,
     COMPONENT_PROFILE_MODAL_SECTION_LABEL_GAP, COMPONENT_PROFILE_MODAL_SHEET_RADIUS,
     COMPONENT_PROFILE_MODAL_SHEET_TOP_GAP, COMPONENT_PROFILE_MODAL_STATUS_PADDING_BLOCK,
     COMPONENT_PROFILE_MODAL_STATUS_PADDING_INLINE, COMPONENT_PROFILE_MODAL_STATUS_RADIUS,
-    COMPONENT_PROFILE_MODAL_WIDTH, COMPONENT_PROFILE_POPOVER_AVATAR_RING_WIDTH,
-    COMPONENT_PROFILE_POPOVER_AVATAR_SIZE, COMPONENT_PROFILE_POPOVER_BANNER_HEIGHT,
-    COMPONENT_PROFILE_POPOVER_BANNER_IMAGE_HEIGHT, COMPONENT_PROFILE_POPOVER_LINK_GAP,
+    COMPONENT_PROFILE_MODAL_WIDTH, COMPONENT_PROFILE_POPOVER_LINK_GAP,
     COMPONENT_PROFILE_POPOVER_LINK_ICON_PLATE_SIZE, COMPONENT_PROFILE_POPOVER_LINK_ICON_RADIUS,
     COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE, COMPONENT_PROFILE_POPOVER_LINK_ROW_HEIGHT,
-    COMPONENT_PROFILE_POPOVER_TEXT_GAP, COMPONENT_ROLE_ICON_GAP, COMPONENT_ROLE_ICON_MESSAGE_SIZE,
-    COMPONENT_STATUS_SIZE_LARGE, COMPONENT_USER_PANEL_BUTTON_ICON_SIZE, DARK_THEME,
-    MOTION_DURATION_BASE, MOTION_DURATION_SLOW, MOTION_EASING_ENTER, MOTION_EASING_SETTLE,
-    MOTION_EASING_STANDARD, RADIUS_SM, RADIUS_XS, SIZE_HIT_WEB_MIN, SPACE_XS, TYPE_BODY,
-    TYPE_BODY_SM, TYPE_CATEGORY, TYPE_HEADING_LG,
+    COMPONENT_ROLE_ICON_GAP, COMPONENT_ROLE_ICON_MESSAGE_SIZE, COMPONENT_STATUS_SIZE_LARGE,
+    COMPONENT_USER_PANEL_BUTTON_ICON_SIZE, DARK_THEME, MOTION_DURATION_BASE, MOTION_DURATION_SLOW,
+    MOTION_EASING_ENTER, MOTION_EASING_SETTLE, MOTION_EASING_STANDARD, RADIUS_SM, RADIUS_XS,
+    SIZE_HIT_WEB_MIN, SPACE_XS, TYPE_BODY, TYPE_BODY_SM, TYPE_HEADING_LG,
 };
 use crate::theme::{animation_duration, color, length, theme, window_width_at_default_zoom};
 
@@ -526,13 +528,10 @@ impl ProfileSurfaces {
     }
 
     /// The identity column: the person's card, as framed in Profile settings (`ProfileCard`).
-    #[allow(clippy::too_many_lines)] // One card, in the order it is drawn.
     fn modal_identity(
         &self,
         facts: &ProfileFacts,
-        banner_width: f32,
-        // The card's top corners at the banner: GPUI does not clip children to rounded corners.
-        (top_left_radius, top_right_radius): (f32, f32),
+        card_width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -546,8 +545,8 @@ impl ProfileSurfaces {
             user.avatar.map(|image| {
                 picture_for_box(
                     DownloadableFile::ProfileImage(image.id),
-                    COMPONENT_PROFILE_POPOVER_AVATAR_SIZE,
-                    COMPONENT_PROFILE_POPOVER_AVATAR_SIZE,
+                    COMPONENT_PROFILE_CARD_AVATAR_SIZE,
+                    COMPONENT_PROFILE_CARD_AVATAR_SIZE,
                     animation,
                     window,
                 )
@@ -555,70 +554,25 @@ impl ProfileSurfaces {
         );
         let tint = avatar_tint(tokens, person.tint_number);
         let banner = match user.banner {
-            // A picture that fails gives way to the avatar tint, as on the web.
-            Some(banner) => div()
-                .flex_none()
-                .w_full()
-                .h(length(COMPONENT_PROFILE_POPOVER_BANNER_IMAGE_HEIGHT))
-                .rounded_tl(length(top_left_radius))
-                .rounded_tr(length(top_right_radius))
-                .bg(color(tokens.component_profile_popover_banner))
-                .child(
-                    img(picture_for_box(
-                        DownloadableFile::ProfileImage(banner.id),
-                        banner_width,
-                        COMPONENT_PROFILE_POPOVER_BANNER_IMAGE_HEIGHT,
-                        animation,
-                        window,
-                    ))
-                    .size_full()
-                    .rounded_tl(length(top_left_radius))
-                    .rounded_tr(length(top_right_radius))
-                    .object_fit(ObjectFit::Cover)
-                    .with_fallback(move || div().size_full().bg(tint).into_any_element()),
-                ),
-            // No banner picture: the strip takes the person's avatar tint.
-            None => div()
-                .flex_none()
-                .w_full()
-                .h(length(COMPONENT_PROFILE_POPOVER_BANNER_HEIGHT))
-                .rounded_tl(length(top_left_radius))
-                .rounded_tr(length(top_right_radius))
-                .bg(tint),
-        };
-        let name = display_name(user).to_owned();
-        // The ring is drawn outside the avatar, cut from the card, one gap below the banner's
-        // middle line.
-        let ring = COMPONENT_PROFILE_POPOVER_AVATAR_RING_WIDTH;
-        let avatar = div()
-            .flex_none()
-            .size(length(COMPONENT_PROFILE_POPOVER_AVATAR_SIZE + 2.0 * ring))
-            .mt(length(
-                COMPONENT_PROFILE_POPOVER_TEXT_GAP
-                    - COMPONENT_PROFILE_POPOVER_AVATAR_SIZE / 2.0
-                    - ring,
+            // A picture that fails gives way to the avatar tint's veil, as on the web.
+            Some(banner) => img(picture_for_box(
+                DownloadableFile::ProfileImage(banner.id),
+                card_width,
+                profile_frame_height(card_width),
+                animation,
+                window,
             ))
-            .ml(-length(ring))
-            .p(length(ring))
-            .rounded_full()
-            .bg(surface)
-            .child(
-                Avatar::new(person, COMPONENT_PROFILE_POPOVER_AVATAR_SIZE)
-                    .presence(shown_presence(facts.presence), surface)
-                    .status_size(COMPONENT_STATUS_SIZE_LARGE),
-            );
-        let role_icon_element = facts.role_icon.as_ref().and_then(|role| {
-            let role_name: SharedString = role.name.clone().into();
-            role_icon(role, COMPONENT_ROLE_ICON_MESSAGE_SIZE, window, cx).map(|icon| {
-                div()
-                    .id("profile-modal-role-icon")
-                    .role(Role::Image)
-                    .aria_label(role_name.clone())
-                    .tooltip(move |_, cx| Tooltip::view(role_name.clone(), cx))
-                    .tooltip_show_delay(Tooltip::show_delay())
-                    .child(icon)
-            })
-        });
+            .size_full()
+            .rounded(length(COMPONENT_PROFILE_CARD_FRAME_RADIUS))
+            .object_fit(ObjectFit::Cover)
+            .with_fallback(move || profile_banner_veil(tint))
+            .into_any_element(),
+            None => profile_banner_veil(tint),
+        };
+        let avatar = Avatar::new(person, COMPONENT_PROFILE_CARD_AVATAR_SIZE)
+            .presence(shown_presence(facts.presence), surface)
+            .status_size(COMPONENT_STATUS_SIZE_LARGE)
+            .into_any_element();
         let actions = self.modal_actions(facts, cx);
         let (announcement, error) = self.modal.as_ref().map_or_else(
             || (String::new(), None),
@@ -635,64 +589,87 @@ impl ProfileSurfaces {
                 .bg(color(tokens.component_profile_modal_status_background))
                 .text_color(color(tokens.component_profile_modal_status_text))
                 .child(status)
+                .into_any_element()
         });
+        let name_heading = Self::modal_name_heading(facts, window, cx);
 
-        div()
-            .flex()
-            .flex_col()
-            .child(banner)
-            .child(
+        let mut body: Vec<AnyElement> = status.into_iter().collect();
+        body.push(
+            div()
+                .mt(length(SPACE_XS))
+                .flex()
+                .flex_col()
+                .gap(length(COMPONENT_PROFILE_MODAL_ACTION_GAP))
+                .children(actions)
+                .into_any_element(),
+        );
+        body.push(
+            div()
+                .id("profile-modal-announcement")
+                .live_polite(SharedString::from(announcement))
+                .h_0()
+                .overflow_hidden()
+                .into_any_element(),
+        );
+        body.extend(error.map(|error| {
+            with_type(div(), TYPE_BODY)
+                .id("profile-modal-error")
+                .live_assertive(error.clone())
+                .text_color(color(tokens.component_profile_popover_error_text))
+                .child(error)
+                .into_any_element()
+        }));
+        profile_card(
+            ProfileCardParts {
+                surface,
+                width: card_width,
+                banner,
+                avatar,
+                name: name_heading,
+                // The avatar's presence is said by the dialog's description.
+                presence_pill: Some(presence_pill(
+                    shown_presence(facts.presence),
+                    crate::home::presence_name(catalogue, facts.presence),
+                    cx,
+                )),
+                body,
+            },
+            cx,
+        )
+    }
+
+    /// The person's name, with their top role's icon after it.
+    fn modal_name_heading(
+        facts: &ProfileFacts,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tokens = theme(cx);
+        let name = display_name(&facts.user).to_owned();
+        let role_icon_element = facts.role_icon.as_ref().and_then(|role| {
+            let role_name: SharedString = role.name.clone().into();
+            role_icon(role, COMPONENT_ROLE_ICON_MESSAGE_SIZE, window, cx).map(|icon| {
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(length(COMPONENT_PROFILE_POPOVER_TEXT_GAP))
-                    .px(length(COMPONENT_PROFILE_MODAL_IDENTITY_PADDING))
-                    .pb(length(COMPONENT_PROFILE_MODAL_IDENTITY_PADDING))
-                    .child(avatar)
-                    .child(
-                        with_type(div(), TYPE_HEADING_LG)
-                            .id("profile-modal-name")
-                            .role(Role::Heading)
-                            .aria_level(2)
-                            .aria_label(name.clone())
-                            .mt(length(SPACE_XS))
-                            .flex()
-                            .items_center()
-                            .gap(length(COMPONENT_ROLE_ICON_GAP))
-                            .text_color(color(tokens.component_profile_popover_name_text))
-                            .child(div().min_w_0().child(name))
-                            .children(role_icon_element),
-                    )
-                    // The avatar's presence is said by the dialog's description.
-                    .child(
-                        with_type(div(), TYPE_BODY_SM)
-                            .text_color(color(tokens.component_profile_modal_presence_text))
-                            .child(crate::home::presence_name(catalogue, facts.presence)),
-                    )
-                    .children(status)
-                    .child(
-                        div()
-                            .mt(length(SPACE_XS))
-                            .flex()
-                            .flex_col()
-                            .gap(length(COMPONENT_PROFILE_MODAL_ACTION_GAP))
-                            .children(actions),
-                    )
-                    .child(
-                        div()
-                            .id("profile-modal-announcement")
-                            .live_polite(SharedString::from(announcement))
-                            .h_0()
-                            .overflow_hidden(),
-                    )
-                    .children(error.map(|error| {
-                        with_type(div(), TYPE_BODY)
-                            .id("profile-modal-error")
-                            .live_assertive(error.clone())
-                            .text_color(color(tokens.component_profile_popover_error_text))
-                            .child(error)
-                    })),
-            )
+                    .id("profile-modal-role-icon")
+                    .role(Role::Image)
+                    .aria_label(role_name.clone())
+                    .tooltip(move |_, cx| Tooltip::view(role_name.clone(), cx))
+                    .tooltip_show_delay(Tooltip::show_delay())
+                    .child(icon)
+            })
+        });
+        with_type(div(), TYPE_HEADING_LG)
+            .id("profile-modal-name")
+            .role(Role::Heading)
+            .aria_level(2)
+            .aria_label(name.clone())
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(length(COMPONENT_ROLE_ICON_GAP))
+            .text_color(color(tokens.component_profile_popover_name_text))
+            .child(div().min_w_0().child(name))
+            .children(role_icon_element)
             .into_any_element()
     }
 
@@ -779,23 +756,13 @@ impl ProfileSurfaces {
                     .into_any_element(),
             );
         }
-        let date_figure = |id: &'static str, label: String, unix_milliseconds: u64| {
+        // Tiles share a row while each keeps its minimum width, and one alone fills it.
+        let date_tile = |id: &'static str, label: String, unix_milliseconds: u64| {
             let date = day_divider_label(local_day_of(unix_milliseconds), catalogue);
-            div()
+            profile_tile(label.clone(), date.clone(), cx)
                 .id(id)
                 .aria_label(format!("{label}, {date}"))
-                .flex()
-                .flex_col()
-                .child(
-                    with_type(div(), TYPE_BODY_SM)
-                        .text_color(color(tokens.component_profile_modal_date_label_text))
-                        .child(label),
-                )
-                .child(
-                    with_type(div(), TYPE_BODY)
-                        .text_color(color(tokens.component_profile_modal_date_text))
-                        .child(date),
-                )
+                .min_w(length(COMPONENT_PROFILE_CARD_TILE_MIN_WIDTH))
         };
         sections.push(
             section("profile-since", catalogue.profile_card().member_since(), cx)
@@ -803,15 +770,14 @@ impl ProfileSurfaces {
                     div()
                         .flex()
                         .flex_wrap()
-                        .gap_x(length(COMPONENT_PROFILE_MODAL_DATES_GAP))
-                        .gap_y(length(SPACE_XS))
-                        .child(date_figure(
+                        .gap(length(COMPONENT_PROFILE_CARD_TILE_GAP))
+                        .child(date_tile(
                             "profile-since-mellow",
                             catalogue.profile_card().mellow().to_owned(),
                             facts.joined_mellow_at_unix_milliseconds,
                         ))
                         .children(facts.server.as_ref().map(|server| {
-                            date_figure(
+                            date_tile(
                                 "profile-since-server",
                                 server.name.clone(),
                                 server.joined_at_unix_milliseconds,
@@ -848,28 +814,13 @@ impl ProfileSurfaces {
         // The card and its margins need the room; below, a sheet from the bottom.
         let is_wide =
             window_width >= COMPONENT_PROFILE_MODAL_WIDTH + 2.0 * COMPONENT_PROFILE_MODAL_MARGIN;
-        let banner_width = if is_wide {
+        let card_width = if is_wide {
             COMPONENT_PROFILE_MODAL_IDENTITY_WIDTH
         } else {
-            window_width
+            window_width - 2.0 * COMPONENT_PROFILE_MODAL_IDENTITY_PADDING
         };
         let is_dark = *tokens == DARK_THEME;
-        // Inside the dark theme's outline, the inner corners follow it concentrically.
-        let inner_radius = COMPONENT_PROFILE_MODAL_RADIUS
-            - if is_dark {
-                COMPONENT_PROFILE_MODAL_BORDER_WIDTH
-            } else {
-                0.0
-            };
-        let top_corners = if is_wide {
-            (inner_radius, 0.0)
-        } else {
-            (
-                COMPONENT_PROFILE_MODAL_SHEET_RADIUS,
-                COMPONENT_PROFILE_MODAL_SHEET_RADIUS,
-            )
-        };
-        let identity = self.modal_identity(&facts, banner_width, top_corners, window, cx);
+        let identity = self.modal_identity(&facts, card_width, window, cx);
         let details = self.modal_details(&facts, window, cx);
         let entity = cx.entity();
         let close_entity = entity.clone();
@@ -911,6 +862,17 @@ impl ProfileSurfaces {
             .flex_col()
             .gap(length(COMPONENT_PROFILE_MODAL_SECTION_GAP))
             .p(length(COMPONENT_PROFILE_MODAL_DETAILS_PADDING))
+            // The identity column's padding already separates the two: one gap, not two. Wide, the
+            // first well's top meets the card's (under the bump), clear of the close button.
+            .map(|column| {
+                if is_wide {
+                    column.pl_0().pt(length(
+                        COMPONENT_PROFILE_MODAL_IDENTITY_PADDING + COMPONENT_PROFILE_CARD_BUMP_RISE,
+                    ))
+                } else {
+                    column.pt_0()
+                }
+            })
             .when(is_wide, gpui::StatefulInteractiveElement::overflow_y_scroll)
             .children(details);
 
@@ -960,9 +922,12 @@ impl ProfileSurfaces {
                             div()
                                 .id("profile-modal-identity")
                                 .flex_none()
-                                .w(length(COMPONENT_PROFILE_MODAL_IDENTITY_WIDTH))
-                                .rounded_l(length(inner_radius))
-                                .bg(color(tokens.component_profile_modal_background))
+                                // The card stands on the window's ground, its bump in the padding.
+                                .w(length(
+                                    COMPONENT_PROFILE_MODAL_IDENTITY_WIDTH
+                                        + 2.0 * COMPONENT_PROFILE_MODAL_IDENTITY_PADDING,
+                                ))
+                                .p(length(COMPONENT_PROFILE_MODAL_IDENTITY_PADDING))
                                 .overflow_y_scroll()
                                 .child(identity),
                         )
@@ -984,7 +949,7 @@ impl ProfileSurfaces {
                                 .child(
                                     div()
                                         .flex_none()
-                                        .bg(color(tokens.component_profile_modal_background))
+                                        .p(length(COMPONENT_PROFILE_MODAL_IDENTITY_PADDING))
                                         .child(identity),
                                 )
                                 .child(details_column),
@@ -1051,7 +1016,8 @@ fn layer_duration(token: crate::theme::tokens::AnimationDuration, cx: &App) -> s
     animation_duration(token, cx).max(std::time::Duration::from_millis(1))
 }
 
-/// A titled part of the details ("About me", "Links", "Roles", "Member since").
+/// A titled part of the details ("About me", "Links", "Roles", "Member since"): a soft well with
+/// a bulleted heading (owner's validated mockup, 2026-12-07).
 fn section(id: &'static str, title: &'static str, cx: &App) -> gpui::Stateful<gpui::Div> {
     let tokens = theme(cx);
     div()
@@ -1059,17 +1025,18 @@ fn section(id: &'static str, title: &'static str, cx: &App) -> gpui::Stateful<gp
         .flex()
         .flex_col()
         .gap(length(COMPONENT_PROFILE_MODAL_SECTION_LABEL_GAP))
+        .p(length(COMPONENT_PROFILE_CARD_WELL_PADDING))
+        .rounded(length(COMPONENT_PROFILE_CARD_WELL_RADIUS))
+        .bg(color(tokens.component_profile_card_well_background))
         .child(
-            with_type(div(), TYPE_CATEGORY)
+            bullet_heading(title, cx)
                 .id(ElementId::NamedChild(
                     std::sync::Arc::new(id.into()),
                     "heading".into(),
                 ))
                 .role(Role::Heading)
                 .aria_level(3)
-                .aria_label(title)
-                .text_color(color(tokens.component_profile_popover_section_label_text))
-                .child(title),
+                .aria_label(title),
         )
 }
 

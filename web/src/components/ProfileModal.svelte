@@ -319,9 +319,11 @@
     <div
       class={[
         "flex min-w-0 flex-1 flex-col gap-(--mw-component-profile-modal-section-gap) p-(--mw-component-profile-modal-details-padding)",
-        // Wide, the close button sits over this column's corner: the wells keep clear of it.
-        isWide.current &&
-          "overflow-y-auto pe-[calc(var(--mw-component-profile-modal-details-padding)+var(--mw-component-profile-modal-close-size))] [scrollbar-width:thin]",
+        // The identity column's padding already separates the two: one gap, not two. Wide, the
+        // first well's top meets the card's (under the bump), clear of the close button.
+        isWide.current
+          ? "overflow-y-auto ps-0 pt-[calc(var(--mw-component-profile-modal-identity-padding)+var(--mw-component-profile-card-bump-rise))] [scrollbar-width:thin]"
+          : "pt-0",
       ]}
     >
       {#if loadedDetails}

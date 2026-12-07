@@ -120,7 +120,7 @@
         statusSizeToken="--mw-component-status-size-large"
       />
     </span>
-    <div class="relative flex flex-col gap-(--mw-component-profile-popover-text-gap) px-(--mw-component-profile-card-padding) pt-(--mw-component-profile-card-name-gap)">
+    <div class="relative flex flex-col gap-(--mw-component-profile-card-content-gap) px-(--mw-component-profile-card-padding) pt-(--mw-component-profile-card-name-gap)">
       <div class="flex flex-wrap items-center justify-between gap-x-xs gap-y-2xs">
         <svelte:element this={nameElement} class="min-w-0 type-heading-lg break-words text-(--mw-component-profile-popover-name-text)">
           <!-- The name alone names the dialog; the role icon after it keeps its own label. -->
