@@ -87,6 +87,7 @@ pub struct ThemeTokens {
     pub color_state_hover: u32,
     pub color_state_hover_message: u32,
     pub color_state_selected: u32,
+    pub color_state_selected_accent: u32,
     pub color_status_dnd: u32,
     pub color_status_idle: u32,
     pub color_status_offline: u32,
@@ -223,6 +224,7 @@ pub struct ThemeTokens {
     pub component_channel_row_background_hover: u32,
     pub component_channel_row_background_selected: u32,
     pub component_channel_row_muted_icon: u32,
+    pub component_channel_row_selected_notch_color: u32,
     pub component_channel_row_settings_icon: u32,
     pub component_channel_row_settings_icon_hover: u32,
     pub component_channel_row_text_hover: u32,
@@ -881,6 +883,7 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     color_state_hover: 0x221B_23FF,
     color_state_hover_message: 0x2821_29FF,
     color_state_selected: 0x362E_37FF,
+    color_state_selected_accent: 0xF2A4_6E29,
     color_status_dnd: 0xF45A_5EFF,
     color_status_idle: 0xF0B2_32FF,
     color_status_offline: 0x988E_9AFF,
@@ -1015,8 +1018,9 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_channel_drag_target_background: 0x362E_37FF,
     component_channel_drag_target_text: 0xF8F4_F8FF,
     component_channel_row_background_hover: 0x221B_23FF,
-    component_channel_row_background_selected: 0x362E_37FF,
+    component_channel_row_background_selected: 0xF2A4_6E29,
     component_channel_row_muted_icon: 0x988E_9AFF,
+    component_channel_row_selected_notch_color: 0xF2A4_6EFF,
     component_channel_row_settings_icon: 0xA99F_AAFF,
     component_channel_row_settings_icon_hover: 0xF8F4_F8FF,
     component_channel_row_text_hover: 0xD6D0_D7FF,
@@ -1266,7 +1270,7 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_member_list_group_text: 0xA99F_AAFF,
     component_member_row_activity_text: 0xA99F_AAFF,
     component_member_row_background_hover: 0x221B_23FF,
-    component_member_row_background_selected: 0x362E_37FF,
+    component_member_row_background_selected: 0xF2A4_6E29,
     component_member_row_name_text: 0xC5BE_C6FF,
     component_member_row_name_text_hover: 0xD6D0_D7FF,
     component_mention_background: 0x3729_2AFF,
@@ -1500,7 +1504,7 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_settings_nav_danger_text: 0xFA77_7CFF,
     component_settings_nav_danger_text_hover: 0xFFFF_FFFF,
     component_settings_nav_item_background_hover: 0x221B_23FF,
-    component_settings_nav_item_background_selected: 0x362E_37FF,
+    component_settings_nav_item_background_selected: 0xF2A4_6E29,
     component_settings_nav_item_text: 0xC5BE_C6FF,
     component_settings_nav_item_text_hover: 0xD6D0_D7FF,
     component_settings_nav_item_text_selected: 0xF8F4_F8FF,
@@ -1675,6 +1679,7 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     color_state_hover: 0xECE6_EDFF,
     color_state_hover_message: 0xFBF9_FCFF,
     color_state_selected: 0xDFD8_DFFF,
+    color_state_selected_accent: 0xE889_4B24,
     color_status_dnd: 0xDA37_3CFF,
     color_status_idle: 0xA06E_00FF,
     color_status_offline: 0x7268_74FF,
@@ -1809,8 +1814,9 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_channel_drag_target_background: 0xDFD8_DFFF,
     component_channel_drag_target_text: 0x221B_23FF,
     component_channel_row_background_hover: 0xECE6_EDFF,
-    component_channel_row_background_selected: 0xDFD8_DFFF,
+    component_channel_row_background_selected: 0xE889_4B24,
     component_channel_row_muted_icon: 0x7268_74FF,
+    component_channel_row_selected_notch_color: 0xA84F_1AFF,
     component_channel_row_settings_icon: 0x695F_6BFF,
     component_channel_row_settings_icon_hover: 0x221B_23FF,
     component_channel_row_text_hover: 0x392F_3AFF,
@@ -2060,7 +2066,7 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_member_list_group_text: 0x695F_6BFF,
     component_member_row_activity_text: 0x695F_6BFF,
     component_member_row_background_hover: 0xECE6_EDFF,
-    component_member_row_background_selected: 0xDFD8_DFFF,
+    component_member_row_background_selected: 0xE889_4B24,
     component_member_row_name_text: 0x594E_5BFF,
     component_member_row_name_text_hover: 0x392F_3AFF,
     component_mention_background: 0xFDF4_EFFF,
@@ -2294,7 +2300,7 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_settings_nav_danger_text: 0xC426_2BFF,
     component_settings_nav_danger_text_hover: 0xFFFF_FFFF,
     component_settings_nav_item_background_hover: 0xECE6_EDFF,
-    component_settings_nav_item_background_selected: 0xDFD8_DFFF,
+    component_settings_nav_item_background_selected: 0xE889_4B24,
     component_settings_nav_item_text: 0x594E_5BFF,
     component_settings_nav_item_text_hover: 0x392F_3AFF,
     component_settings_nav_item_text_selected: 0x221B_23FF,
@@ -2526,13 +2532,14 @@ pub const COMPONENT_CHANNEL_ROW_ICON_SIZE: f32 = 20.0;
 pub const COMPONENT_CHANNEL_ROW_IMAGE_RADIUS: f32 = 4.0;
 pub const COMPONENT_CHANNEL_ROW_MARGIN_INLINE: f32 = 8.0;
 pub const COMPONENT_CHANNEL_ROW_MUTED_ICON_SIZE: f32 = 16.0;
-pub const COMPONENT_CHANNEL_ROW_PADDING_INLINE: f32 = 8.0;
-pub const COMPONENT_CHANNEL_ROW_RADIUS: f32 = 8.0;
+pub const COMPONENT_CHANNEL_ROW_PADDING_INLINE: f32 = 12.0;
+pub const COMPONENT_CHANNEL_ROW_RADIUS: f32 = 9999.0;
+pub const COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT: f32 = 16.0;
 pub const COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE: f32 = 24.0;
 pub const COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE: f32 = 16.0;
 pub const COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE: f32 = 16.0;
 pub const COMPONENT_CHANNEL_ROW_UNREAD_PILL_HEIGHT: f32 = 10.0;
-pub const COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET: f32 = 0.0;
+pub const COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET: f32 = 4.0;
 pub const COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH: f32 = 4.0;
 pub const COMPONENT_CHANNEL_SETTINGS_OVERRIDE_BORDER_WIDTH: f32 = 1.0;
 pub const COMPONENT_CHANNEL_SETTINGS_OVERRIDE_HEIGHT: f32 = 32.0;
@@ -2829,7 +2836,7 @@ pub const COMPONENT_MEMBER_ROW_HEIGHT: f32 = 42.0;
 pub const COMPONENT_MEMBER_ROW_MARGIN_INLINE: f32 = 8.0;
 pub const COMPONENT_MEMBER_ROW_OFFLINE_AVATAR_OPACITY: f32 = 0.5;
 pub const COMPONENT_MEMBER_ROW_PADDING_INLINE: f32 = 8.0;
-pub const COMPONENT_MEMBER_ROW_RADIUS: f32 = 8.0;
+pub const COMPONENT_MEMBER_ROW_RADIUS: f32 = 9999.0;
 pub const COMPONENT_MENTION_BAR_WIDTH: f32 = 2.0;
 pub const COMPONENT_MENTION_CHIP_PADDING_INLINE: f32 = 2.0;
 pub const COMPONENT_MENTION_CHIP_RADIUS: f32 = 4.0;
@@ -3134,7 +3141,7 @@ pub const COMPONENT_SETTINGS_ERROR_ICON_SIZE: f32 = 20.0;
 pub const COMPONENT_SETTINGS_NAV_ITEM_GAP: f32 = 2.0;
 pub const COMPONENT_SETTINGS_NAV_ITEM_HEIGHT: f32 = 32.0;
 pub const COMPONENT_SETTINGS_NAV_ITEM_PADDING_INLINE: f32 = 10.0;
-pub const COMPONENT_SETTINGS_NAV_ITEM_RADIUS: f32 = 8.0;
+pub const COMPONENT_SETTINGS_NAV_ITEM_RADIUS: f32 = 9999.0;
 pub const COMPONENT_SETTINGS_NAV_PADDING_LEADING: f32 = 20.0;
 pub const COMPONENT_SETTINGS_NAV_PADDING_TOP: f32 = 60.0;
 pub const COMPONENT_SETTINGS_NAV_PADDING_TRAILING: f32 = 6.0;

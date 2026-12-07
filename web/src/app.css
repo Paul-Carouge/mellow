@@ -350,6 +350,8 @@ body {
   :root {
     --mw-button-spring: linear(0, 0.11, 0.346, 0.602, 0.817, 0.969, 1.056, 1.091, 1.092, 1.074, 1.05, 1.027, 1.009, 0.998, 0.993, 0.991, 0.992, 0.994, 0.996, 0.998, 1, 1.001, 1.001, 1.001, 1);
     --mw-icon-spring: linear(0, 0.112, 0.355, 0.624, 0.851, 1.009, 1.096, 1.126, 1.117, 1.088, 1.054, 1.023, 1.002, 0.989, 0.984, 0.985, 0.988, 0.992, 0.996, 0.999, 1.001, 1.002, 1.002, 1.002, 1);
+    /* The settle spring (`motion.spring-settle-*`, damping 0.72) over twice `motion.duration.spring`. */
+    --mw-settle-spring: linear(0, 0.106, 0.324, 0.554, 0.746, 0.884, 0.971, 1.017, 1.036, 1.038, 1.032, 1.023, 1.014, 1.008, 1.003, 1, 0.999, 0.999, 0.999, 0.999, 0.999, 1, 1, 1, 1);
   }
   .mw-button {
     position: relative;
@@ -409,6 +411,12 @@ body {
   }
   .mw-icon-button:not(:disabled):not([aria-disabled="true"]):active {
     transform: translateY(var(--mw-motion-press-offset));
+  }
+
+  /* A navigator row's notch springs between nothing, the unread dot and the selected notch. */
+  .mw-row-notch {
+    transition: height calc(2 * var(--mw-motion-duration-spring)) var(--mw-settle-spring),
+      background-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
   }
 
   /* The icon inside either button wakes up under the pointer and squeezes when pressed. */

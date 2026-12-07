@@ -4,10 +4,11 @@
 //! the open and unread channels and the voice channels with people in them, as on Discord.
 
 use gpui::{
-    AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
+    AnyElement, App, Context, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
     div, prelude::FluentBuilder as _,
 };
+use gpui_base::motion::{Spring, spring};
 use mellow_client_core::shared_logic::call_view::{LiveBadge, Watcher, live_badge_of};
 use mellow_client_core::shared_logic::channel_order::channel_sections;
 use mellow_client_core::shared_logic::context_menus_places::{
@@ -25,9 +26,9 @@ use super::server_rail::name_with_unread_state;
 use super::{DuskShell, profile_picture};
 use crate::components::{
     Avatar, AvatarPerson, Button, ButtonVariant, GroupAvatar, IconButton, MentionBadge,
-    bounds_recorder, child_id, focus_ring, icon, inset_focus_ring, is_focus_visible,
-    is_row_hovered_or_focused, remembered_bounds, remembered_focus_handle, remembered_hover,
-    with_type,
+    bounds_recorder, child_id, colour_transition, focus_ring, icon, inset_focus_ring,
+    is_focus_visible, is_row_hovered_or_focused, remembered_bounds, remembered_focus_handle,
+    remembered_hover, with_type,
 };
 use crate::home::{conversation_display_name, shown_presence};
 use crate::i18n::strings;
@@ -41,20 +42,21 @@ use crate::theme::tokens::{
     COMPONENT_CHANNEL_ROW_ICON_GAP, COMPONENT_CHANNEL_ROW_ICON_SIZE,
     COMPONENT_CHANNEL_ROW_MARGIN_INLINE, COMPONENT_CHANNEL_ROW_MUTED_ICON_SIZE,
     COMPONENT_CHANNEL_ROW_PADDING_INLINE, COMPONENT_CHANNEL_ROW_RADIUS,
-    COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE, COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE,
-    COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE, COMPONENT_CHANNEL_ROW_UNREAD_PILL_HEIGHT,
-    COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET, COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH,
-    COMPONENT_CONVERSATION_ROW_AVATAR_GAP, COMPONENT_MEMBER_ROW_AVATAR_SIZE,
-    COMPONENT_MEMBER_ROW_GAP, COMPONENT_MEMBER_ROW_HEIGHT, COMPONENT_NAVIGATOR_RADIUS,
-    COMPONENT_NAVIGATOR_STRIP_WIDTH, COMPONENT_SIDEBAR_HEADER_CHEVRON_SIZE,
-    COMPONENT_SIDEBAR_HEADER_HEIGHT, COMPONENT_VOICE_PARTICIPANT_AVATAR_SIZE,
-    COMPONENT_VOICE_PARTICIPANT_GAP, COMPONENT_VOICE_PARTICIPANT_INDENT,
-    COMPONENT_VOICE_PARTICIPANT_ROW_HEIGHT, COMPONENT_VOICE_PARTICIPANT_SPEAKING_RING_GAP,
-    COMPONENT_VOICE_PARTICIPANT_SPEAKING_RING_WIDTH, COMPONENT_VOICE_PARTICIPANT_STATE_ICON_SIZE,
-    SPACE_2XS, SPACE_MD, SPACE_XS, TYPE_BODY, TYPE_BODY_SM, TYPE_CATEGORY, TYPE_CHANNEL_NAME,
-    TYPE_HEADING_MD,
+    COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT, COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE,
+    COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE, COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE,
+    COMPONENT_CHANNEL_ROW_UNREAD_PILL_HEIGHT, COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET,
+    COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH, COMPONENT_CONVERSATION_ROW_AVATAR_GAP,
+    COMPONENT_MEMBER_ROW_AVATAR_SIZE, COMPONENT_MEMBER_ROW_GAP, COMPONENT_MEMBER_ROW_HEIGHT,
+    COMPONENT_NAVIGATOR_RADIUS, COMPONENT_NAVIGATOR_STRIP_WIDTH,
+    COMPONENT_SIDEBAR_HEADER_CHEVRON_SIZE, COMPONENT_SIDEBAR_HEADER_HEIGHT,
+    COMPONENT_VOICE_PARTICIPANT_AVATAR_SIZE, COMPONENT_VOICE_PARTICIPANT_GAP,
+    COMPONENT_VOICE_PARTICIPANT_INDENT, COMPONENT_VOICE_PARTICIPANT_ROW_HEIGHT,
+    COMPONENT_VOICE_PARTICIPANT_SPEAKING_RING_GAP, COMPONENT_VOICE_PARTICIPANT_SPEAKING_RING_WIDTH,
+    COMPONENT_VOICE_PARTICIPANT_STATE_ICON_SIZE, MOTION_DURATION_SPRING,
+    MOTION_SPRING_SETTLE_DAMPING_RATIO, SPACE_2XS, SPACE_MD, SPACE_XS, TYPE_BODY, TYPE_BODY_SM,
+    TYPE_CATEGORY, TYPE_CHANNEL_NAME, TYPE_HEADING_MD,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{animation_duration, color, length, theme};
 
 /// Whether the reader may send in a channel; a read-only one shows a lock (DESIGN.md §5.3).
 pub(super) fn can_send_in(state: &ClientState, channel_id: Snowflake) -> bool {
@@ -247,7 +249,6 @@ impl DuskShell {
             )
             .children(reorder_error)
             .child(
-                // The negative margin lets the unread pills sit in the strip's margin, unclipped.
                 div()
                     .id("channel-list")
                     .role(Role::Navigation)
@@ -260,8 +261,6 @@ impl DuskShell {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .ml(-length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET))
-                    .pl(length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET))
                     .pb(length(SPACE_XS))
                     .children(rows),
             )
@@ -1363,12 +1362,13 @@ impl DuskShell {
         );
         let joins_voice = row.voice.is_some();
         let count_and_limit = row.voice.and_then(|voice| voice.count_and_limit);
-        let fill = if row.is_selected {
-            Some(tokens.component_channel_row_background_selected)
+        let fill_target = if row.is_selected {
+            color(tokens.component_channel_row_background_selected)
         } else if is_hovered {
-            Some(tokens.component_channel_row_background_hover)
+            color(tokens.component_channel_row_background_hover)
         } else {
-            None
+            // The wash fades from its own colour, never from black.
+            color(tokens.component_channel_row_background_hover).opacity(0.0)
         };
         let is_ring_shown = is_focus_visible(&focus_handle, window);
         let channel_id = row.channel_id;
@@ -1376,6 +1376,15 @@ impl DuskShell {
         // Shown on hover, on focus within the row and on the selected text row; the gear takes
         // the badge's (or the limit's) place while it shows.
         let item_id = child_id(&row.id, "item");
+        let fill = colour_transition(child_id(&item_id, "fill"), fill_target, window, cx);
+        let notch = row_notch(
+            &item_id,
+            row.is_selected,
+            row.has_unread,
+            row.height,
+            window,
+            cx,
+        );
         let gear_id = child_id(&item_id, "gear");
         let gear_focus = remembered_focus_handle(&gear_id, window, cx);
         let is_gear_shown = row.gear.is_some()
@@ -1450,20 +1459,6 @@ impl DuskShell {
                     cx.notify();
                 });
             })
-            .when(row.has_unread, |item| {
-                item.child(
-                    div()
-                        .absolute()
-                        .left(-length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET))
-                        .top(length(
-                            (row.height - COMPONENT_CHANNEL_ROW_UNREAD_PILL_HEIGHT) / 2.0,
-                        ))
-                        .w(length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH))
-                        .h(length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_HEIGHT))
-                        .rounded_full()
-                        .bg(color(tokens.component_channel_row_unread_pill_color)),
-                )
-            })
             .child(
                 button
                     .relative()
@@ -1474,7 +1469,8 @@ impl DuskShell {
                     .px(length(COMPONENT_CHANNEL_ROW_PADDING_INLINE))
                     .when_some(gear_room, |button, room| button.pr(length(room)))
                     .rounded(length(COMPONENT_CHANNEL_ROW_RADIUS))
-                    .when_some(fill, |button, fill| button.bg(color(fill)))
+                    .bg(fill)
+                    .children(notch)
                     .text_color(ink)
                     .cursor_pointer()
                     .on_click(cx.listener(move |shell, _, window, cx| match channel_id {
@@ -1574,4 +1570,55 @@ fn empty_note(text: &'static str, cx: &gpui::App) -> impl IntoElement + use<> {
         .px(length(COMPONENT_CHANNEL_ROW_PADDING_INLINE))
         .text_color(color(tokens.color_text_muted))
         .child(text)
+}
+
+/// The pill inside a row's rounded start: a short dot while the channel is unread, growing into
+/// the taller accent notch when the row is open (Soft Anime's selected tab), on a spring.
+fn row_notch(
+    item_id: &ElementId,
+    is_selected: bool,
+    has_unread: bool,
+    row_height: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<impl IntoElement + use<>> {
+    let tokens = theme(cx);
+    let target_height = if is_selected {
+        COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT
+    } else if has_unread {
+        COMPONENT_CHANNEL_ROW_UNREAD_PILL_HEIGHT
+    } else {
+        0.0
+    };
+    let height = spring(
+        child_id(item_id, "notch"),
+        target_height,
+        Spring::new(animation_duration(MOTION_DURATION_SPRING, cx))
+            .with_damping(MOTION_SPRING_SETTLE_DAMPING_RATIO),
+        window,
+        cx,
+    )
+    .max(0.0);
+    let ink = colour_transition(
+        child_id(item_id, "notch-ink"),
+        // A notch shrinking away keeps the accent rather than flashing the unread colour.
+        color(if has_unread && !is_selected {
+            tokens.component_channel_row_unread_pill_color
+        } else {
+            tokens.component_channel_row_selected_notch_color
+        }),
+        window,
+        cx,
+    );
+    // Under half a pixel tall it reads as a speck, not as a pill.
+    (height >= 0.5).then(|| {
+        div()
+            .absolute()
+            .left(length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET))
+            .top(length((row_height - height) / 2.0))
+            .w(length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH))
+            .h(length(height))
+            .rounded_full()
+            .bg(ink)
+    })
 }
