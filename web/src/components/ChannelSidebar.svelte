@@ -43,7 +43,7 @@
     serverMenuFactsOf,
   } from "./context-menus";
   import { nameWithUnreadState } from "./format";
-  import { mutedMark, sidebarRowClasses, unreadPill } from "./SidebarRowParts.svelte";
+  import { mutedMark, rowNotch, sidebarRowClasses } from "./SidebarRowParts.svelte";
   import { isTargetMuted, notificationMenuHandler } from "./notification-preferences.svelte";
   import { conversationDisplayName, isGroupConversation } from "./group-conversations";
   import ContextMenu from "./ContextMenu.svelte";
@@ -640,7 +640,7 @@
     bind:this={list}
     aria-label={guild ? strings.sidebar.channelsIn(guild.name) : strings.sidebar.directMessages}
     class={[
-      "relative -ms-(--mw-component-channel-row-unread-pill-offset) min-h-0 flex-1 overflow-y-auto ps-(--mw-component-channel-row-unread-pill-offset) pb-xs [scrollbar-width:thin]",
+      "relative min-h-0 flex-1 overflow-y-auto pb-xs [scrollbar-width:thin]",
       carried && "select-none",
     ]}
   >
@@ -742,7 +742,7 @@
             {@attach contextMenuTrigger((origin, invoker) => openChannelMenu(channel, origin, invoker))}
             {@attach canCreateChannels && untrack(() => channelDragSource(dragHandlers("channel", channel.id)))}
           >
-            {#if hasUnread}{@render unreadPill()}{/if}
+            {@render rowNotch(isSelected, hasUnread)}
             <button
               type="button"
               aria-current={isSelected ? "page" : undefined}

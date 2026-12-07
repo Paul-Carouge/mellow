@@ -17,7 +17,7 @@
   import MentionBadge from "./MentionBadge.svelte";
   import type { MenuOrigin } from "./menu-placement";
   import { isTargetMuted } from "./notification-preferences.svelte";
-  import { mutedMark, sidebarRowClasses, unreadPill } from "./SidebarRowParts.svelte";
+  import { mutedMark, rowNotch, sidebarRowClasses } from "./SidebarRowParts.svelte";
 
   // Home's list in the navigator card (ADR-0025, ADR-0026): Friends, then the conversations.
   interface Props {
@@ -87,7 +87,7 @@
       {@const memberCount = participantCount(conversation, user?.id ?? null)}
       {@const rowName = isGroup ? strings.groups.rowLabel(name, memberCount) : name}
       <li class="relative mt-(--mw-component-member-row-gap) me-(--mw-component-channel-row-margin-inline)">
-        {#if hasUnread}{@render unreadPill()}{/if}
+        {@render rowNotch(isSelected, hasUnread)}
         <!-- Right-click, long press or Shift+F10: the person's menu, or the group's. -->
         <button
           type="button"
