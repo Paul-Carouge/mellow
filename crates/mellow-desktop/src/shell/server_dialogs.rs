@@ -42,9 +42,9 @@ use mellow_protocol::{
 use super::DuskShell;
 use super::regions::Region;
 use crate::components::{
-    Button, ButtonVariant, ChoiceGroup, ChoiceLegend, ChoiceOption, ContextMenu, IconButton,
-    LiveRegion as _, MenuAlignment, MenuAnchor, MenuEntry, MenuItem, MenuOrigin, ModalDialog,
-    ModalDialogEvent, TextField, focus_ring, icon, is_focus_visible, with_type,
+    Button, ButtonSize, ButtonVariant, ChoiceGroup, ChoiceLegend, ChoiceOption, ContextMenu,
+    IconButton, LiveRegion as _, MenuAlignment, MenuAnchor, MenuEntry, MenuItem, MenuOrigin,
+    ModalDialog, ModalDialogEvent, TextField, focus_ring, icon, is_focus_visible, with_type,
 };
 use crate::i18n::{Strings, strings};
 use crate::messages::locale;
@@ -468,7 +468,7 @@ impl InviteBody {
 
 impl Render for InviteBody {
     #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = theme(cx);
         let catalogue = strings(cx);
         let words = catalogue.invite_people();
@@ -519,7 +519,6 @@ impl Render for InviteBody {
         let copy_body = cx.entity().downgrade();
         let toggle_body = cx.entity().downgrade();
         let create_body = cx.entity().downgrade();
-        let is_disclosure_ring_shown = is_focus_visible(&self.disclosure_focus, window);
         let limits_panel = self.is_limits_panel_open.then(|| {
             div()
                 .flex()
@@ -612,41 +611,24 @@ impl Render for InviteBody {
                     .flex_col()
                     .gap(length(COMPONENT_INVITE_STACK_GAP))
                     .child(
-                        with_type(div(), TYPE_BODY)
-                            .id("invite-people-change-limits")
-                            .role(Role::Button)
-                            .aria_label(SharedString::from(words.change_limits()))
-                            .aria_expanded(self.is_limits_panel_open)
-                            .track_focus(&self.disclosure_focus)
-                            .relative()
-                            .flex()
-                            .items_center()
-                            .gap(length(SPACE_2XS))
-                            .self_start()
-                            .px(length(SPACE_2XS))
-                            .rounded(length(RADIUS_XS))
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(color(tokens.component_dialog_mode_link_text))
-                            .cursor_pointer()
-                            .hover(gpui::Styled::underline)
-                            .on_click(move |_, _, cx| {
-                                let _ = toggle_body.update(cx, |body, cx| {
-                                    body.is_limits_panel_open = !body.is_limits_panel_open;
-                                    cx.notify();
-                                });
-                            })
-                            .child(icon(
+                        Button::new("invite-people-change-limits", words.change_limits())
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Small)
+                            .leading_icon(
                                 if self.is_limits_panel_open {
                                     IconName::CaretDown
                                 } else {
                                     IconName::CaretRight
                                 },
                                 COMPONENT_CATEGORY_CHEVRON_SIZE,
-                                color(tokens.component_dialog_mode_link_text),
-                            ))
-                            .child(words.change_limits())
-                            .when(is_disclosure_ring_shown, |link| {
-                                link.child(focus_ring(RADIUS_XS, cx))
+                            )
+                            .expanded(self.is_limits_panel_open)
+                            .track_focus(&self.disclosure_focus)
+                            .on_click(move |_, cx| {
+                                let _ = toggle_body.update(cx, |body, cx| {
+                                    body.is_limits_panel_open = !body.is_limits_panel_open;
+                                    cx.notify();
+                                });
                             }),
                     )
                     .children(limits_panel),

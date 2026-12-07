@@ -9,7 +9,6 @@
     type NewChecklist,
   } from "../lib/protocol";
   import Button from "./Button.svelte";
-  import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import ModalDialog from "./ModalDialog.svelte";
   import { characterCount } from "./poll-form";
@@ -215,8 +214,7 @@
     <div class="flex flex-wrap items-center gap-x-sm gap-y-2xs">
       {#if canAddChecklistRow(draft)}
         <div class="-ms-(--mw-component-button-padding-inline)">
-          <Button variant="ghost" onclick={() => void addRow()}>
-            <Icon name="plus" class="me-2xs size-(--mw-component-text-field-icon-size)" />
+          <Button variant="ghost" icon="plus" onclick={() => void addRow()}>
             {strings.checklists.addItem}
           </Button>
         </div>

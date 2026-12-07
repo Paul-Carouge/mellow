@@ -24,6 +24,7 @@ use crate::messages::picture_for_box;
 use crate::pictures::chosen_profile_image_animation;
 use crate::session::Session;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_DIALOG_SECTION_GAP, COMPONENT_MEMBER_ROW_AVATAR_SIZE, COMPONENT_MEMBER_ROW_HEIGHT,
     COMPONENT_SETTINGS_ERROR_ICON_GAP, COMPONENT_SETTINGS_ERROR_ICON_SIZE, SPACE_SM, TYPE_BODY,
@@ -266,6 +267,7 @@ impl ReactionsDialogBody {
                                 user.id,
                             );
                             Button::new(("reaction-remove", index), reactions.remove_short())
+                                .leading_icon(IconName::X, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                                 .variant(ButtonVariant::Ghost)
                                 .accessible_label(reactions.remove(&name))
                                 .track_focus(&focus)

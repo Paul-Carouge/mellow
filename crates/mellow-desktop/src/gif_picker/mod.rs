@@ -36,9 +36,10 @@ use mellow_protocol::{ApiErrorCode, GifSettings, MAXIMUM_GIF_FAVOURITES};
 
 use self::layout::{justified_rows, sheet_height};
 use crate::components::{
-    Button, FocusNextControl, FocusPreviousControl, LiveRegion as _, MenuAnchor, PlacementArea,
-    Tabs, focus_next_inside, focus_previous_inside, focus_ring, icon, is_focus_visible,
-    polite_live_region, popover_position_beside_anchor_in_area, shadow, with_type,
+    Button, FocusNextControl, FocusPreviousControl, IconButton, IconButtonColours, LiveRegion as _,
+    MenuAnchor, PlacementArea, Tabs, focus_next_inside, focus_previous_inside, focus_ring, icon,
+    is_focus_visible, polite_live_region, popover_position_beside_anchor_in_area, shadow,
+    with_type,
 };
 use crate::gif_video::{GifVideoPhase, plays_klipy_video, use_gif_video};
 use crate::i18n::{Strings, strings};
@@ -899,37 +900,23 @@ impl GifPicker {
         }
         .into();
         let slug = gif.slug.clone();
-        let star_ink = color(if is_starred {
-            tokens.component_gif_star_icon_on
-        } else {
-            tokens.component_gif_star_icon
-        });
+        let picker = cx.entity().downgrade();
+        let star_colours = IconButtonColours {
+            fill: color(tokens.component_gif_star_background),
+            fill_hover: color(tokens.component_gif_star_background),
+            icon: color(if is_starred {
+                tokens.component_gif_star_icon_on
+            } else {
+                tokens.component_gif_star_icon
+            }),
+            icon_hover: color(tokens.component_gif_star_icon_on),
+        };
         let star = is_star_shown.then(|| {
             div()
-                .id(ElementId::named_usize("gif-star", gif_index))
-                .role(Role::Button)
-                .aria_label(star_label.clone())
-                .aria_toggled(if is_starred {
-                    gpui::Toggled::True
-                } else {
-                    gpui::Toggled::False
-                })
-                .when(is_active, |star| star.track_focus(&self.star_focus))
                 .absolute()
                 .top(length(COMPONENT_GIF_STAR_INSET))
                 .right(length(COMPONENT_GIF_STAR_INSET))
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(length(COMPONENT_GIF_STAR_BUTTON_SIZE))
-                .rounded_full()
-                .bg(color(tokens.component_gif_star_background))
-                .cursor_pointer()
-                .tooltip(move |_, cx| crate::components::Tooltip::view(star_label.clone(), cx))
-                .on_click(cx.listener(move |picker, _, _, cx| {
-                    cx.stop_propagation();
-                    picker.toggle_favourite(slug.clone(), cx);
-                }))
+                // Enter and Space act here rather than on the tile under it.
                 .on_key_down(cx.listener(move |picker, event: &KeyDownEvent, _, cx| {
                     let key = event.keystroke.key.as_str();
                     if (key == "enter" || key == "space") && !event.keystroke.modifiers.modified() {
@@ -942,18 +929,33 @@ impl GifPicker {
                         }
                     }
                 }))
-                .child(icon(
-                    if is_starred {
-                        IconName::Star
-                    } else {
-                        IconName::StarOutline
-                    },
-                    COMPONENT_GIF_STAR_ICON_SIZE,
-                    star_ink,
-                ))
-                .when(
-                    is_star_focused && window.last_input_was_keyboard(),
-                    |star| star.child(tile_focus_ring(true, cx)),
+                .child(
+                    IconButton::new(
+                        ElementId::named_usize("gif-star", gif_index),
+                        if is_starred {
+                            IconName::Star
+                        } else {
+                            IconName::StarOutline
+                        },
+                        star_label,
+                    )
+                    .sizes(COMPONENT_GIF_STAR_BUTTON_SIZE, COMPONENT_GIF_STAR_ICON_SIZE)
+                    .colours(star_colours)
+                    .toggled(is_starred)
+                    // The grid moves focus itself: only the active tile's star takes it.
+                    .map(|star| {
+                        if is_active {
+                            star.track_focus(&self.star_focus)
+                        } else {
+                            star.pointer_only()
+                        }
+                    })
+                    .on_click(move |_, cx| {
+                        cx.stop_propagation();
+                        let _ = picker.update(cx, |picker, cx| {
+                            picker.toggle_favourite(slug.clone(), cx);
+                        });
+                    }),
                 )
         });
         div()

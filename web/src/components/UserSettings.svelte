@@ -5,7 +5,6 @@
   import type { MellowClient } from "../lib/client.svelte";
   import AccessibilitySettings from "./AccessibilitySettings.svelte";
   import AccountSettings from "./AccountSettings.svelte";
-  import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import NotificationSettings from "./NotificationSettings.svelte";
   import InterfaceSoundSettings from "./InterfaceSoundSettings.svelte";
@@ -129,19 +128,14 @@
 {#snippet closeButton()}
   <!-- Discord's round close button with "Esc" under it; the 44 px button holds the 36 px circle. -->
   <div class="flex shrink-0 flex-col items-center gap-(--mw-component-settings-close-label-gap)">
-    <button
-      type="button"
-      aria-label={strings.settings.closeSettings}
+    <IconButton
+      icon="x"
+      label={strings.settings.closeSettings}
       aria-keyshortcuts="Escape"
-      class="group grid size-(--mw-size-hit-web-min) place-items-center rounded-full"
+      class="size-(--mw-component-settings-close-button-size) border-(length:--mw-component-settings-close-border-width) border-(--mw-component-settings-close-border) text-(--mw-component-settings-close-icon) hover:border-(--mw-component-settings-close-border-hover) hover:bg-(--mw-component-settings-close-background-hover) hover:text-(--mw-component-settings-close-icon-hover)"
+      iconClass="size-(--mw-component-settings-close-icon-size)"
       onclick={onclose}
-    >
-      <span
-        class="grid size-(--mw-component-settings-close-button-size) place-items-center rounded-full border-(length:--mw-component-settings-close-border-width) border-(--mw-component-settings-close-border) text-(--mw-component-settings-close-icon) group-hover:border-(--mw-component-settings-close-border-hover) group-hover:bg-(--mw-component-settings-close-background-hover) group-hover:text-(--mw-component-settings-close-icon-hover)"
-      >
-        <Icon name="x" class="size-(--mw-component-settings-close-icon-size)" />
-      </span>
-    </button>
+    />
     {#if isWide}
       <span aria-hidden="true" class="type-category text-(--mw-component-settings-close-label-text)">{strings.settings.escapeKey}</span>
     {/if}

@@ -119,11 +119,12 @@
       onchange={(event) => upload(event.currentTarget)}
     />
     <div class="flex flex-wrap gap-(--mw-component-settings-account-button-gap)">
-      <Button aria-describedby="{id}-formats" isDisabled={!isEditable || busy !== null} onclick={() => fileInput?.click()}>
+      <Button icon="file-arrow-up" aria-describedby="{id}-formats" isDisabled={!isEditable || busy !== null} onclick={() => fileInput?.click()}>
         {busy === "picture" ? strings.roleIcons.uploading : strings.roleIcons.uploadPicture}
       </Button>
       <Button
         id="{id}-emoji"
+        icon="smiley"
         aria-haspopup="dialog"
         aria-expanded={isPickerOpen}
         isDisabled={!isEditable || busy !== null}
@@ -136,7 +137,7 @@
         {busy === "emoji" ? strings.roleIcons.uploading : strings.roleIcons.chooseEmoji}
       </Button>
       {#if hasIcon}
-        <Button variant="ghost" isDisabled={!isEditable || busy !== null} onclick={() => void change("remove", { kind: "none" })}>
+        <Button variant="ghost" icon="trash" isDisabled={!isEditable || busy !== null} onclick={() => void change("remove", { kind: "none" })}>
           {busy === "remove" ? strings.roleIcons.removing : strings.roleIcons.remove}
         </Button>
       {/if}

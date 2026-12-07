@@ -660,6 +660,7 @@
         <p class="type-body text-text-muted">{strings.sidebar.noChannelsYet}</p>
         <Button
           variant="primary"
+          icon="hash"
           onclick={() => onopendialog("create-channel", guild.id)}>{strings.sidebar.createAChannel}</Button
         >
       {:else}
@@ -990,18 +991,16 @@
               </button>
               {#if state.self_video === true && isHere}
                 {@const seeLabel = state.user_id === user?.id ? strings.camera.yourCamera : strings.camera.show(displayName(person))}
-                <button
-                  type="button"
-                  aria-label={seeLabel}
-                  title={seeLabel}
-                  class="grid shrink-0 place-items-center rounded-(--mw-component-channel-row-radius) ps-(--mw-component-voice-participant-gap) pe-(--mw-component-channel-row-padding-inline) text-(--mw-component-voice-participant-state-icon) hover:text-text-heading focus-visible:focus-ring-inset pointer-coarse:min-w-(--mw-size-hit-web-min)"
+                <IconButton
+                  icon="video-camera"
+                  label={seeLabel}
+                  class="me-(--mw-component-channel-row-padding-inline) size-(--mw-component-button-height-small) text-(--mw-component-voice-participant-state-icon) focus-visible:focus-ring-inset"
+                  iconClass="size-(--mw-component-voice-participant-state-icon-size)"
                   onclick={() => {
                     client.voice.openCallView();
                     onnavigate();
                   }}
-                >
-                  <Icon name="video-camera" class="size-(--mw-component-voice-participant-state-icon-size)" />
-                </button>
+                />
               {/if}
               {#if liveBadge === "watch"}
                 {@const watchLabel = strings.screenShare.watch(displayName(person))}

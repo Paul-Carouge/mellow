@@ -338,3 +338,110 @@ body {
     cursor: pointer;
   }
 }
+
+/* Juicy buttons (DESIGN.md §6.1, §6.2, owner 2026-12-07), in the components layer so a caller's
+   utilities still win. A filled button stands on a solid lip: it rises onto a taller one under the
+   pointer and sinks onto a thinner one when pressed, its lower edge staying put, and a gleam sweeps
+   it once as the pointer arrives. An icon button is an uneven pebble whose icon wakes up (grows,
+   turns) and squeezes when pressed. The springs are the desktop's (`lift-spring-*`,
+   `icon-spring-*`), sampled as `linear()` over twice their response; reduced motion zeroes the
+   durations and drops the rise. */
+@layer components {
+  :root {
+    --mw-button-spring: linear(0, 0.11, 0.346, 0.602, 0.817, 0.969, 1.056, 1.091, 1.092, 1.074, 1.05, 1.027, 1.009, 0.998, 0.993, 0.991, 0.992, 0.994, 0.996, 0.998, 1, 1.001, 1.001, 1.001, 1);
+    --mw-icon-spring: linear(0, 0.112, 0.355, 0.624, 0.851, 1.009, 1.096, 1.126, 1.117, 1.088, 1.054, 1.023, 1.002, 0.989, 0.984, 0.985, 0.988, 0.992, 0.996, 0.999, 1.001, 1.002, 1.002, 1.002, 1);
+  }
+  .mw-button {
+    position: relative;
+    transition-property: color, background-color, transform, box-shadow;
+    transition-duration: var(--mw-motion-duration-fast), var(--mw-motion-duration-fast),
+      calc(2 * var(--mw-component-button-lift-spring-response)), calc(2 * var(--mw-component-button-lift-spring-response));
+    transition-timing-function: var(--mw-motion-easing-standard), var(--mw-motion-easing-standard), var(--mw-button-spring),
+      var(--mw-button-spring);
+  }
+  .mw-button[data-lip] {
+    box-shadow: 0 var(--mw-component-button-lip-height) 0 0 var(--mw-button-lip);
+  }
+  .mw-button[data-lip]:not([aria-disabled="true"]):hover {
+    transform: translateY(calc(var(--mw-component-button-lip-height) - var(--mw-component-button-lip-height-hover)));
+    box-shadow: 0 var(--mw-component-button-lip-height-hover) 0 0 var(--mw-button-lip);
+  }
+  .mw-button[data-lip]:not([aria-disabled="true"]):active {
+    transform: translateY(calc(var(--mw-component-button-lip-height) - var(--mw-component-button-lip-height-pressed)));
+    box-shadow: 0 var(--mw-component-button-lip-height-pressed) 0 0 var(--mw-button-lip);
+  }
+  .mw-button:not([data-lip]):not([aria-disabled="true"]):active {
+    transform: translateY(var(--mw-motion-press-offset));
+  }
+  .mw-button[data-lip]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+        100deg,
+        transparent calc(50% - var(--mw-component-button-gleam-width)),
+        var(--mw-component-button-gleam) 50%,
+        transparent calc(50% + var(--mw-component-button-gleam-width))
+      )
+      no-repeat;
+    background-size: 300% 100%;
+    background-position: 100% 0;
+    opacity: 0;
+  }
+  .mw-button[data-lip]:not([aria-disabled="true"]):hover::after {
+    animation: mw-button-gleam var(--mw-component-button-gleam-duration) var(--mw-motion-easing-enter);
+  }
+
+  .mw-icon-button {
+    border-radius: calc(var(--mw-component-icon-button-radius-top-left) * 100%)
+      calc(var(--mw-component-icon-button-radius-top-right) * 100%)
+      calc(var(--mw-component-icon-button-radius-bottom-right) * 100%)
+      calc(var(--mw-component-icon-button-radius-bottom-left) * 100%);
+    transition-property: color, background-color, transform;
+    transition-duration: var(--mw-motion-duration-fast), var(--mw-motion-duration-fast), var(--mw-motion-duration-fast);
+    transition-timing-function: var(--mw-motion-easing-standard);
+  }
+  .mw-icon-button:not(:disabled):not([aria-disabled="true"]):hover {
+    background-color: var(--mw-component-icon-button-background-hover);
+    color: var(--mw-component-icon-button-icon-hover);
+  }
+  .mw-icon-button:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(var(--mw-motion-press-offset));
+  }
+
+  /* The icon inside either button wakes up under the pointer and squeezes when pressed. */
+  .mw-button-icon {
+    transition: transform calc(2 * var(--mw-component-icon-button-icon-spring-response))
+      var(--mw-icon-spring);
+  }
+  :is(.mw-button, .mw-icon-button):not(:disabled):not([aria-disabled="true"]):hover .mw-button-icon {
+    transform: rotate(calc(var(--mw-component-icon-button-icon-hover-rotation) * 1deg))
+      scale(var(--mw-component-icon-button-icon-hover-scale));
+  }
+  :is(.mw-button, .mw-icon-button):not(:disabled):not([aria-disabled="true"]):active .mw-button-icon {
+    transform: scale(var(--mw-component-icon-button-icon-pressed-scale));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mw-button[data-lip]:not([aria-disabled="true"]):hover {
+      transform: none;
+      box-shadow: 0 var(--mw-component-button-lip-height) 0 0 var(--mw-button-lip);
+    }
+    :is(.mw-button, .mw-icon-button):hover .mw-button-icon,
+    :is(.mw-button, .mw-icon-button):active .mw-button-icon {
+      transform: none;
+    }
+  }
+}
+@keyframes mw-button-gleam {
+  from {
+    opacity: 1;
+    background-position: 100% 0;
+  }
+  to {
+    opacity: 1;
+    background-position: 0% 0;
+  }
+}

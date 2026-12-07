@@ -48,6 +48,7 @@ use crate::settings::{SettingsPage, SettingsPageEvent, saved_notice};
 use crate::sign_in_form::describe_error;
 use crate::strings_pending_i18n::strings as pending_strings;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_PROFILE_POPOVER_AVATAR_RING_WIDTH, COMPONENT_PROFILE_POPOVER_AVATAR_SIZE,
     COMPONENT_PROFILE_POPOVER_BANNER_HEIGHT, COMPONENT_PROFILE_POPOVER_BANNER_IMAGE_HEIGHT,
@@ -876,6 +877,7 @@ impl ProfilePage {
                 links.child(
                     div().flex().child(
                         Button::new("profile-add-link", words.add_link())
+                            .leading_icon(IconName::LinkSimple, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                             .variant(ButtonVariant::Ghost)
                             .track_focus(&self.add_link_focus)
                             .on_click(move |window, cx| {

@@ -58,7 +58,9 @@ use gpui_base::motion::{Easing, Transition, transition};
 
 pub use avatar::{Avatar, AvatarPerson, GroupAvatar, avatar_tint};
 pub use badge::{MentionBadge, RoleChip, RoleChips};
-pub use button::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonTone};
+pub use button::{
+    Button, ButtonSize, ButtonVariant, IconButton, IconButtonColours, IconButtonTone,
+};
 pub use choice::{ChoiceGroup, ChoiceLegend, ChoiceOption, next_choice_index};
 pub use dialog::{ModalDialog, ModalDialogEvent};
 pub use friend_code::{FriendCode, FriendCodeCopyState};
@@ -156,6 +158,15 @@ pub fn focus_ring(element_radius: f32, cx: &App) -> impl IntoElement {
 /// The focus ring in `ring_colour`: on the media stage, the dark theme's in both themes.
 #[must_use]
 pub fn focus_ring_in(element_radius: f32, ring_colour: Hsla) -> impl IntoElement {
+    focus_ring_around(gpui::Corners::all(element_radius), ring_colour)
+}
+
+/// The focus ring around an element whose corners differ (an icon button's pebble).
+#[must_use]
+pub fn focus_ring_around(
+    element_corners: gpui::Corners<f32>,
+    ring_colour: Hsla,
+) -> impl IntoElement {
     let distance = SIZE_FOCUS_RING_WIDTH + SIZE_FOCUS_RING_OFFSET;
     let outside = -length(distance);
     div()
@@ -164,7 +175,10 @@ pub fn focus_ring_in(element_radius: f32, ring_colour: Hsla) -> impl IntoElement
         .left(outside)
         .right(outside)
         .bottom(outside)
-        .rounded(length(element_radius + distance))
+        .rounded_tl(length(element_corners.top_left + distance))
+        .rounded_tr(length(element_corners.top_right + distance))
+        .rounded_br(length(element_corners.bottom_right + distance))
+        .rounded_bl(length(element_corners.bottom_left + distance))
         .border(length(SIZE_FOCUS_RING_WIDTH))
         .border_color(ring_colour)
 }
@@ -192,7 +206,37 @@ pub fn easing(curve: [f32; 4]) -> Easing {
 pub fn colour_transition(id: ElementId, target: Hsla, window: &mut Window, cx: &mut App) -> Hsla {
     let policy = Transition::new(animation_duration(MOTION_DURATION_FAST, cx))
         .easing(easing(MOTION_EASING_STANDARD));
-    transition(id, target, policy, window, cx)
+    colour_transition_with(id, target, policy, window, cx)
+}
+
+/// A colour moving towards its new value with `policy`, through RGB: `gpui-base` eases an `Hsla`
+/// channel by channel, so grey to apricot swept the hue through green and yellow.
+pub fn colour_transition_with(
+    id: ElementId,
+    target: Hsla,
+    policy: Transition,
+    window: &mut Window,
+    cx: &mut App,
+) -> Hsla {
+    transition(id, RgbColour(target.to_rgb()), policy, window, cx)
+        .0
+        .into()
+}
+
+/// A colour eased in RGB, for [`colour_transition_with`].
+#[derive(Clone, Copy, PartialEq)]
+struct RgbColour(gpui::Rgba);
+
+impl gpui_base::animation::Lerp for RgbColour {
+    fn lerp(&self, target: &Self, progress: f32) -> Self {
+        let channel = |from: f32, to: f32| from + (to - from) * progress;
+        Self(gpui::Rgba {
+            r: channel(self.0.r, target.0.r),
+            g: channel(self.0.g, target.0.g),
+            b: channel(self.0.b, target.0.b),
+            a: channel(self.0.a, target.0.a),
+        })
+    }
 }
 
 /// A child id under a primitive's own id, for the state it keeps between frames.
@@ -314,5 +358,23 @@ pub fn focus_previous_inside(container: &FocusHandle, window: &mut Window, cx: &
     }
     if let Some(last_inside) = last_inside {
         window.focus(&last_inside, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_base::animation::Lerp;
+
+    use super::RgbColour;
+
+    #[test]
+    fn a_colour_halfway_from_grey_to_apricot_is_a_warm_grey_not_green() {
+        let grey = RgbColour(gpui::rgb(0x00c4_bec8));
+        let apricot = RgbColour(gpui::rgb(0x00f2_a46e));
+        let halfway = grey.lerp(&apricot, 0.5).0;
+        assert!(
+            halfway.r > halfway.g && halfway.g > halfway.b,
+            "{halfway:?}"
+        );
     }
 }

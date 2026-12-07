@@ -24,7 +24,7 @@ use crate::components::{
     Button, ButtonSize, ButtonVariant, LiveRegion as _, Melli, MelliState, PasswordToggle,
     TextField, shadow, with_tab_navigation, with_type,
 };
-use crate::local_widgets::{error_line, link_button, primary_button, text_style};
+use crate::local_widgets::{error_line, link_button, text_style};
 use crate::preferences::{Preferences, change_preferences};
 use crate::session::Session;
 use crate::sign_in_form::{
@@ -1124,8 +1124,16 @@ impl Render for SignInScreen {
         };
         let fields = self.render_fields(cx);
 
-        let submit = primary_button("submit", self.primary_label(strings), self.is_busy, tokens)
-            .on_click(cx.listener(|screen, _, window, cx| screen.submit(window, cx)));
+        let screen = cx.entity().downgrade();
+        let submit = Button::new("submit", self.primary_label(strings))
+            .variant(ButtonVariant::Primary)
+            .size(ButtonSize::Large)
+            .full_width()
+            .disabled(self.is_busy)
+            .on_click(move |window, cx| {
+                // Gone with the screen: nothing left to submit.
+                let _ = screen.update(cx, |screen, cx| screen.submit(window, cx));
+            });
         let form_error = div()
             .id("sign-in-error")
             .live_assertive(self.error_message.clone().unwrap_or_default())

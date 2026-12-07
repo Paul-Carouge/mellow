@@ -268,6 +268,7 @@
     <Button
       id="{id}-upload"
       variant="primary"
+      icon="file-arrow-up"
       isDisabled={isStillFull && isAnimatedFull}
       aria-describedby={isStillFull && isAnimatedFull ? `${id}-full` : `${id}-rules`}
       onclick={() => fileInput?.click()}

@@ -22,18 +22,18 @@ use mellow_protocol::{Checklist, Poll, ProgressBar};
 
 use super::time::{full_timestamp_label, local_date_time};
 use crate::components::{
-    ActivationHandler, ProgressMeter, Tooltip, child_id, colour_transition, easing, focus_ring,
-    icon, inset_focus_ring, is_focus_visible, polite_live_region, remembered_focus_handle,
-    remembered_hover, with_type,
+    ActivationHandler, Button, ButtonSize, ButtonVariant, ProgressMeter, Tooltip, child_id,
+    colour_transition, easing, icon, inset_focus_ring, is_focus_visible, polite_live_region,
+    remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::i18n::catalogue::MinutesOrHoursOrDays;
 use crate::i18n::{Strings, strings};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_BUTTON_HEIGHT_SMALL, COMPONENT_CHECKLIST_GAP, COMPONENT_CHECKLIST_HEADER_GAP,
-    COMPONENT_CHECKLIST_MARK_BORDER_WIDTH, COMPONENT_CHECKLIST_MARK_GLYPH_SIZE,
-    COMPONENT_CHECKLIST_MARK_RADIUS, COMPONENT_CHECKLIST_MARK_SIZE, COMPONENT_CHECKLIST_MAX_WIDTH,
-    COMPONENT_CHECKLIST_PADDING, COMPONENT_CHECKLIST_ROW_GAP, COMPONENT_CHECKLIST_ROW_INNER_GAP,
+    COMPONENT_CHECKLIST_GAP, COMPONENT_CHECKLIST_HEADER_GAP, COMPONENT_CHECKLIST_MARK_BORDER_WIDTH,
+    COMPONENT_CHECKLIST_MARK_GLYPH_SIZE, COMPONENT_CHECKLIST_MARK_RADIUS,
+    COMPONENT_CHECKLIST_MARK_SIZE, COMPONENT_CHECKLIST_MAX_WIDTH, COMPONENT_CHECKLIST_PADDING,
+    COMPONENT_CHECKLIST_ROW_GAP, COMPONENT_CHECKLIST_ROW_INNER_GAP,
     COMPONENT_CHECKLIST_ROW_MIN_HEIGHT, COMPONENT_CHECKLIST_ROW_PADDING_BLOCK,
     COMPONENT_CHECKLIST_ROW_PADDING_INLINE, COMPONENT_CHECKLIST_ROW_RADIUS,
     COMPONENT_POLL_ANSWER_BORDER_WIDTH, COMPONENT_POLL_ANSWER_GAP, COMPONENT_POLL_ANSWER_INNER_GAP,
@@ -44,8 +44,8 @@ use crate::theme::tokens::{
     COMPONENT_POLL_MARK_BORDER_WIDTH, COMPONENT_POLL_MARK_GLYPH_SIZE,
     COMPONENT_POLL_MARK_RADIUS_CHECKBOX, COMPONENT_POLL_MARK_SIZE, COMPONENT_POLL_MAX_WIDTH,
     COMPONENT_POLL_PADDING, COMPONENT_POLL_RADIUS, MOTION_DURATION_SETTLE, MOTION_DURATION_SLOW,
-    MOTION_EASING_SETTLE, MOTION_EASING_STANDARD, RADIUS_XS, SIZE_HIT_DESKTOP_MIN, SPACE_2XS,
-    SPACE_3XS, SPACE_XS, TYPE_BODY, TYPE_BODY_SM, TYPE_HEADING_MD, TYPE_MESSAGE, TypeToken,
+    MOTION_EASING_SETTLE, MOTION_EASING_STANDARD, SPACE_2XS, SPACE_3XS, SPACE_XS, TYPE_BODY,
+    TYPE_BODY_SM, TYPE_HEADING_MD, TYPE_MESSAGE, TypeToken,
 };
 use crate::theme::{animation_duration, color, length, theme};
 
@@ -83,108 +83,35 @@ fn card_heading(title: SharedString, cx: &App) -> impl IntoElement {
         .child(div().min_w_0().child(title))
 }
 
-/// A word that acts, in the link colour ("Show results", "Edit list").
+/// A quiet action under a poll ("Remove vote", "Show results").
 fn link_button(
     id: ElementId,
     glyph: Option<IconName>,
     label: SharedString,
     on_click: ActivationHandler,
-    window: &mut Window,
-    cx: &mut App,
 ) -> AnyElement {
-    let tokens = theme(cx);
-    let focus_handle = remembered_focus_handle(&id, window, cx);
-    let hover = remembered_hover(&id, window, cx);
-    let link = color(tokens.color_text_link);
-    with_type(div(), TYPE_BODY_SM)
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .track_focus(&focus_handle)
-        .relative()
-        .flex()
-        .items_center()
-        .gap(length(SPACE_3XS))
-        .min_h(length(SIZE_HIT_DESKTOP_MIN))
-        .rounded(length(RADIUS_XS))
-        .cursor_pointer()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(link)
-        .when(*hover.read(cx), gpui::Styled::underline)
-        .on_hover(move |is_hovered, _, cx| {
-            hover.update(cx, |remembered, cx| {
-                *remembered = *is_hovered;
-                cx.notify();
-            });
-        })
-        .on_click(move |_, window, cx| on_click(window, cx))
+    Button::new(id, label)
+        .variant(ButtonVariant::Ghost)
+        .size(ButtonSize::Small)
         .when_some(glyph, |button, glyph| {
-            button.child(icon(glyph, COMPONENT_POLL_MARK_GLYPH_SIZE, link))
+            button.leading_icon(glyph, COMPONENT_POLL_MARK_GLYPH_SIZE)
         })
-        .child(label)
-        .when(is_focus_visible(&focus_handle, window), |button| {
-            button.child(focus_ring(RADIUS_XS, cx))
-        })
+        .on_click(move |window, cx| on_click(window, cx))
         .into_any_element()
 }
 
-/// A quiet action under a checklist or a progress bar ("Edit list", "Update"): its glyph and words
-/// in `text.secondary`, lit like a row under the pointer.
+/// A quiet action under a card, with its icon ("Edit list", "Update").
 fn quiet_button(
     id: ElementId,
     glyph: IconName,
     label: SharedString,
     on_click: ActivationHandler,
-    window: &mut Window,
-    cx: &mut App,
 ) -> AnyElement {
-    let tokens = theme(cx);
-    let focus_handle = remembered_focus_handle(&id, window, cx);
-    let hover = remembered_hover(&id, window, cx);
-    let is_hovered = *hover.read(cx);
-    let ink = color(if is_hovered {
-        tokens.color_text_heading
-    } else {
-        tokens.color_text_secondary
-    });
-    let background = colour_transition(
-        child_id(&id, "background"),
-        if is_hovered {
-            color(tokens.component_checklist_row_background_hover)
-        } else {
-            color(tokens.component_checklist_row_background_hover).opacity(0.0)
-        },
-        window,
-        cx,
-    );
-    with_type(div(), TYPE_BODY)
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .track_focus(&focus_handle)
-        .relative()
-        .flex()
-        .items_center()
-        .gap(length(SPACE_2XS))
-        .h(length(COMPONENT_BUTTON_HEIGHT_SMALL))
-        .px(length(COMPONENT_CHECKLIST_ROW_PADDING_INLINE))
-        .rounded(length(COMPONENT_CHECKLIST_ROW_RADIUS))
-        .cursor_pointer()
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(ink)
-        .bg(background)
-        .on_hover(move |is_hovered, _, cx| {
-            hover.update(cx, |remembered, cx| {
-                *remembered = *is_hovered;
-                cx.notify();
-            });
-        })
-        .on_click(move |_, window, cx| on_click(window, cx))
-        .child(icon(glyph, COMPONENT_CHECKLIST_MARK_GLYPH_SIZE, ink))
-        .child(label)
-        .when(is_focus_visible(&focus_handle, window), |button| {
-            button.child(focus_ring(COMPONENT_CHECKLIST_ROW_RADIUS, cx))
-        })
+    Button::new(id, label)
+        .variant(ButtonVariant::Ghost)
+        .size(ButtonSize::Small)
+        .leading_icon(glyph, COMPONENT_CHECKLIST_MARK_GLYPH_SIZE)
+        .on_click(move |window, cx| on_click(window, cx))
         .into_any_element()
 }
 
@@ -679,8 +606,6 @@ impl RenderOnce for PollCard {
                         None,
                         polls.remove_vote().into(),
                         on_remove,
-                        window,
-                        cx,
                     )
                 })
         } else {
@@ -690,14 +615,7 @@ impl RenderOnce for PollCard {
                 } else {
                     polls.show_results()
                 };
-                link_button(
-                    child_id(&id, "results"),
-                    None,
-                    label.into(),
-                    on_toggle,
-                    window,
-                    cx,
-                )
+                link_button(child_id(&id, "results"), None, label.into(), on_toggle)
             })
         };
 
@@ -1060,14 +978,7 @@ impl RenderOnce for ChecklistCard {
                 } else {
                     (IconName::PencilSimple, words.edit())
                 };
-                quiet_button(
-                    child_id(&id, "edit"),
-                    glyph,
-                    label.into(),
-                    on_edit,
-                    window,
-                    cx,
-                )
+                quiet_button(child_id(&id, "edit"), glyph, label.into(), on_edit)
             });
         let can_write = self.can_write;
         let read_only_hint = (!self.can_tick && !self.is_pending).then(|| {
@@ -1249,8 +1160,6 @@ impl RenderOnce for ProgressBarCard {
                     IconName::PencilSimple,
                     words.update().into(),
                     on_update,
-                    window,
-                    cx,
                 )
             });
         let level = level(

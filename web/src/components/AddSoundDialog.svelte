@@ -293,7 +293,7 @@
             oninput={(value) => (volumePercent = value)}
           />
         </div>
-        <Button onclick={() => void togglePreview()}>
+        <Button icon={playing ? "pause" : "play"} onclick={() => void togglePreview()}>
           {playing ? strings.serverSettings.sounds.stopPreview : strings.serverSettings.sounds.previewSelection}
         </Button>
       </div>

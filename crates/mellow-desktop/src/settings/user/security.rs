@@ -35,6 +35,7 @@ use crate::messages::{local_date_time, message_timestamp_label};
 use crate::session::{Session, now_unix_milliseconds};
 use crate::settings::{SettingsPage, SettingsPageEvent, saved_notice};
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP, COMPONENT_SETTINGS_ACTION_GAP,
     COMPONENT_SETTINGS_ERROR_ICON_GAP, COMPONENT_SETTINGS_ERROR_ICON_SIZE,
@@ -599,24 +600,31 @@ impl SecurityPage {
                     .gap(length(COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP))
                     .child(
                         Button::new("security-download", words.download())
+                            .leading_icon(
+                                IconName::DownloadSimple,
+                                COMPONENT_BUTTON_ICON_SIZE_SMALL,
+                            )
                             .on_click(move |_, cx| save_page.update(cx, Self::save_codes_file)),
                     )
-                    .child(Button::new("security-copy-all", words.copy_all()).on_click(
-                        move |_, cx| {
-                            page.update(cx, |page, cx| {
-                                // Joined on the click only, so no copy outlives it unwiped.
-                                let all = Zeroizing::new(
-                                    page.recovery_codes
-                                        .as_deref()
-                                        .unwrap_or_default()
-                                        .join("\n"),
-                                );
-                                page.copy(&all, cx);
-                            });
-                        },
-                    ))
+                    .child(
+                        Button::new("security-copy-all", words.copy_all())
+                            .leading_icon(IconName::Copy, COMPONENT_BUTTON_ICON_SIZE_SMALL)
+                            .on_click(move |_, cx| {
+                                page.update(cx, |page, cx| {
+                                    // Joined on the click only, so no copy outlives it unwiped.
+                                    let all = Zeroizing::new(
+                                        page.recovery_codes
+                                            .as_deref()
+                                            .unwrap_or_default()
+                                            .join("\n"),
+                                    );
+                                    page.copy(&all, cx);
+                                });
+                            }),
+                    )
                     .child(
                         Button::new("security-saved-them", words.saved_them())
+                            .leading_icon(IconName::Check, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                             .variant(ButtonVariant::Primary)
                             .on_click(move |_, cx| done_page.update(cx, Self::finish_with_codes)),
                     ),
@@ -692,9 +700,13 @@ impl SecurityPage {
                                     ))
                                     .child(secret),
                             )
-                            .child(Button::new("security-copy-key", words.copy_key()).on_click(
-                                move |_, cx| page.update(cx, |page, cx| page.copy(&raw_secret, cx)),
-                            )),
+                            .child(
+                                Button::new("security-copy-key", words.copy_key())
+                                    .leading_icon(IconName::Copy, COMPONENT_BUTTON_ICON_SIZE_SMALL)
+                                    .on_click(move |_, cx| {
+                                        page.update(cx, |page, cx| page.copy(&raw_secret, cx));
+                                    }),
+                            ),
                     )
                     .child(saved_notice(
                         "security-key-notice",

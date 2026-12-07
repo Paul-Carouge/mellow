@@ -12,6 +12,7 @@
     isComingBackOnline,
     troubleToRemember,
   } from "./connection-notice";
+  import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
 
   // Full-width notice at the top of the window while the device is offline or the gateway
@@ -90,14 +91,8 @@
         <span class="min-w-0">{troubleText[trouble]}</span>
       </p>
       {#if trouble === "still-reconnecting"}
-        <!-- The bar's own ink as the fill: a second colour on the amber would compete with it. The
-             focus ring goes inside: the blue ring is 1.2:1 on the amber in dark. -->
-        <button
-          bind:this={retryButton}
-          type="button"
-          class="inline-flex h-(--mw-component-button-height-small) shrink-0 items-center rounded-(--mw-component-button-radius) bg-(--mw-component-notice-bar-warning-text) px-sm type-button text-(--mw-component-notice-bar-warning-background) hover:underline focus-visible:focus-ring-inset pointer-coarse:h-(--mw-size-hit-web-min)"
-          onclick={onretry}>{strings.connection.retryNow}</button
-        >
+        <!-- The cream pill of a button standing on a coloured bar. -->
+        <Button bind:element={retryButton} variant="on-accent" size="small" onclick={onretry}>{strings.connection.retryNow}</Button>
       {/if}
     </div>
   {:else if isBackOnlineShown}

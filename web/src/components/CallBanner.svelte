@@ -2,7 +2,7 @@
   import { strings } from "../i18n";
   import type { MellowClient } from "../lib/client.svelte";
   import type { Snowflake } from "../lib/protocol";
-  import { buttonVariantClasses } from "./button-variants";
+  import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
 
   // "Appel en cours · Rejoindre" (DESIGN.md §5.6.3, ADR-0062): over the conversation, under its
@@ -20,10 +20,6 @@
   const phase = $derived(client.callPhaseOf(channelId));
   const isInIt = $derived(client.voice.channelId === channelId && client.voice.phase !== "idle");
   const isShown = $derived(phase === "joinable" || (isInIt && !client.voice.isCallViewOpen && client.voice.watchedStreamUserId === null));
-
-  // As tall as the banner allows with a mouse; the whole banner's height under a finger.
-  const actionClass =
-    "inline-flex h-[calc(var(--mw-component-call-banner-height)_-_2*var(--mw-space-2xs))] shrink-0 items-center gap-2xs rounded-sm px-sm type-button whitespace-nowrap transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) pointer-coarse:h-(--mw-size-hit-web-min)";
 
   let isJoining = $state(false);
   async function join() {
@@ -51,19 +47,11 @@
       <span class="text-(--mw-component-call-banner-secondary-text)">· {strings.calls.peopleInCall(call.participants.length)}</span>
     </p>
     {#if isInIt}
-      <button type="button" class="{actionClass} text-(--mw-component-call-banner-text) underline-offset-2 hover:underline" onclick={() => client.voice.openCallView()}>
-        {strings.calls.showCall}
-      </button>
+      <Button variant="ghost" size="small" onclick={() => client.voice.openCallView()}>{strings.calls.showCall}</Button>
     {:else}
-      <button
-        type="button"
-        aria-disabled={isJoining || undefined}
-        class="{actionClass} {buttonVariantClasses('primary', false)}"
-        onclick={() => void join()}
-      >
-        <Icon name="phone" class="size-(--mw-component-call-message-icon-size) shrink-0" />
+      <Button variant="primary" size="small" icon="phone" isDisabled={isJoining} onclick={() => void join()}>
         {strings.calls.join}
-      </button>
+      </Button>
     {/if}
   </div>
 {/if}

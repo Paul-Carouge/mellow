@@ -8,8 +8,8 @@
 use gpui::{
     AnyElement, App, Context, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, PathBuilder, Pixels, Point, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Toggled, Window, anchored, canvas, deferred, div,
-    point, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, Window, anchored, canvas, deferred, div, point,
+    prelude::FluentBuilder as _, px,
 };
 use mellow_client_core::shared_logic::voice_panel::{
     LatencyQuality, VoiceProblem, latency_quality,
@@ -22,9 +22,9 @@ use mellow_protocol::{Snowflake, VoiceDisconnectReason, VoiceJoinRefusal};
 use super::DuskShell;
 use super::screen_share_host::screen_share_problem_sentence;
 use crate::components::{
-    Button, ButtonVariant, IconButton, IconButtonTone, RangeBounds, RangeField, Switch, Tooltip,
-    child_id, focus_ring, icon, is_focus_visible, polite_live_region, remembered_focus_handle,
-    remembered_hover, shadow, with_type,
+    Button, ButtonVariant, IconButton, IconButtonColours, IconButtonTone, RangeBounds, RangeField,
+    Switch, Tooltip, child_id, colour_transition, focus_ring, icon, is_focus_visible,
+    polite_live_region, remembered_focus_handle, remembered_hover, shadow, with_type,
 };
 use crate::i18n::{Strings, strings};
 use crate::preferences::preferences;
@@ -37,7 +37,7 @@ use crate::theme::tokens::{
     COMPONENT_USER_PANEL_TOGGLE_STRIKE_LENGTH, COMPONENT_USER_PANEL_TOGGLE_STRIKE_WIDTH,
     COMPONENT_VOICE_PANEL_MARGIN, COMPONENT_VOICE_PANEL_PADDING_BLOCK,
     COMPONENT_VOICE_PANEL_PADDING_INLINE, COMPONENT_VOICE_PANEL_RADIUS,
-    COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE, RADIUS_SM, RADIUS_XS, SPACE_2XS, SPACE_3XS, SPACE_XS,
+    COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE, RADIUS_XS, SPACE_2XS, SPACE_3XS, SPACE_XS,
     TYPE_BODY_SM, TYPE_USER_PANEL_NAME,
 };
 use crate::theme::{color, length, theme};
@@ -1016,54 +1016,44 @@ fn voice_toggle(
 ) -> AnyElement {
     let tokens = theme(cx);
     let id = gpui::ElementId::from(look.id);
-    let focus = remembered_focus_handle(&id, window, cx);
-    let hover = remembered_hover(&id, window, cx);
-    let is_hovered = *hover.read(cx);
-    let surface = color(if is_hovered {
-        tokens.component_user_panel_button_background_hover
-    } else {
-        tokens.component_user_panel_background
-    });
+    let is_hovered = *remembered_hover(&id, window, cx).read(cx);
+    let fill = color(tokens.component_user_panel_background);
+    let fill_hover = color(tokens.component_user_panel_button_background_hover);
+    // The strike's cut eases with the button's own fill (same keyed transition), so it never
+    // shows as a seam while the pointer comes and goes.
+    let surface = colour_transition(
+        child_id(&id, "background"),
+        if is_hovered { fill_hover } else { fill },
+        window,
+        cx,
+    );
     let ink = color(if look.is_pressed {
         tokens.component_user_panel_toggle_muted_icon
     } else {
         tokens.component_user_panel_button_icon
     });
     let strike = color(tokens.component_user_panel_toggle_muted_icon);
-    let is_ring_shown = is_focus_visible(&focus, window);
-    let tooltip: SharedString = look.tooltip.into();
-    div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(look.label)
-        .aria_toggled(if look.is_pressed {
-            Toggled::True
-        } else {
-            Toggled::False
+    IconButton::new(id, look.icon, look.label)
+        .tooltip(look.tooltip)
+        .sizes(
+            COMPONENT_USER_PANEL_BUTTON_SIZE,
+            COMPONENT_USER_PANEL_BUTTON_ICON_SIZE,
+        )
+        .colours(IconButtonColours {
+            fill,
+            fill_hover,
+            icon: ink,
+            icon_hover: if look.is_pressed {
+                ink
+            } else {
+                color(tokens.component_icon_button_icon_hover)
+            },
         })
-        .aria_keyshortcuts(look.key_shortcuts)
-        .track_focus(&focus)
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(length(COMPONENT_USER_PANEL_BUTTON_SIZE))
-        .rounded(length(RADIUS_SM))
-        .bg(surface)
-        .cursor_pointer()
-        .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
-        .tooltip_show_delay(Tooltip::show_delay())
-        .on_hover(move |is_hovered, _, cx| {
-            hover.update(cx, |remembered, cx| {
-                *remembered = *is_hovered;
-                cx.notify();
-            });
-        })
-        .on_click(move |_, _, cx| on_click(cx))
-        .child(icon(look.icon, COMPONENT_USER_PANEL_BUTTON_ICON_SIZE, ink))
+        .toggled(look.is_pressed)
+        .key_shortcuts(look.key_shortcuts)
+        .on_click(move |_, cx| on_click(cx))
         .when(look.is_pressed, |button| {
-            button.child(
+            button.overlay(
                 canvas(
                     |_, _, _| {},
                     move |bounds, (), window, _| {
@@ -1093,9 +1083,6 @@ fn voice_toggle(
                 .absolute()
                 .size_full(),
             )
-        })
-        .when(is_ring_shown, |button| {
-            button.child(focus_ring(RADIUS_SM, cx))
         })
         .into_any_element()
 }

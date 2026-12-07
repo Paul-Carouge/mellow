@@ -71,7 +71,7 @@
   <div class="mt-md me-(--mw-component-channel-row-margin-inline) flex flex-col items-start gap-xs px-(--mw-component-channel-row-padding-inline)">
     <h3 class="type-channel-name text-text-heading">{strings.sidebar.noConversationsTitle}</h3>
     <p class="type-body-sm text-text-secondary">{strings.sidebar.noConversations}</p>
-    <Button aria-haspopup="dialog" onclick={onnewmessage}>{strings.groups.newMessage}</Button>
+    <Button icon="chat-circle" aria-haspopup="dialog" onclick={onnewmessage}>{strings.groups.newMessage}</Button>
   </div>
 {:else}
   <ul class="mt-xs">

@@ -51,6 +51,7 @@ use crate::i18n::{Strings, strings};
 use crate::preferences::PreferencesStore;
 use crate::settings::{SettingsPage, SettingsPageEvent};
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_KEY_CHIP_HEIGHT, COMPONENT_KEY_CHIP_MIN_WIDTH, COMPONENT_KEY_CHIP_PADDING_INLINE,
     COMPONENT_KEY_CHIP_RADIUS, COMPONENT_SETTINGS_SECTION_GAP,
@@ -448,6 +449,7 @@ impl VoicePage {
                     .when(key.is_some(), |row| {
                         row.child(
                             Button::new("voice-push-to-talk-clear", words.clear_key())
+                                .leading_icon(IconName::X, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                                 .variant(ButtonVariant::Ghost)
                                 .on_click(move |window, cx| {
                                     clear_page.update(cx, |page, cx| page.clear_key(window, cx));

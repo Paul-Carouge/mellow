@@ -239,8 +239,7 @@
       {#if canAddAnswer(draft)}
         <!-- Its label lines up with the fields' edge; the hover wash still reaches past it. -->
         <div class="-ms-(--mw-component-button-padding-inline)">
-          <Button variant="ghost" onclick={() => void addAnswer()}>
-            <Icon name="plus" class="me-2xs size-(--mw-component-text-field-icon-size)" />
+          <Button variant="ghost" icon="plus" onclick={() => void addAnswer()}>
             {strings.polls.addAnswer}
           </Button>
         </div>

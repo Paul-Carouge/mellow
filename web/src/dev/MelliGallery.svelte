@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../components/Button.svelte";
   import Melli from "../components/Melli.svelte";
   import type { MelliState } from "../components/melli";
 
@@ -50,13 +51,7 @@
         <input type="checkbox" bind:checked={isStill} />
         Still poses (as with reduced motion)
       </label>
-      <button
-        type="button"
-        class="min-h-(--mw-size-hit-web-min) rounded-sm bg-accent-fill px-md type-button text-text-on-accent"
-        onclick={() => (chime += 1)}
-      >
-        Play the chime
-      </button>
+      <Button variant="primary" onclick={() => (chime += 1)}>Play the chime</Button>
     </div>
   </header>
 

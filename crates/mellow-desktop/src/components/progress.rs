@@ -11,7 +11,7 @@ use gpui::{
 };
 use gpui_base::motion::{Transition, transition};
 
-use super::{child_id, easing, icon, with_type};
+use super::{child_id, colour_transition_with, easing, icon, with_type};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_CHECKLIST_MARK_GLYPH_SIZE, COMPONENT_CHECKLIST_METER_HEIGHT,
@@ -109,7 +109,13 @@ impl RenderOnce for ProgressMeter {
                         std::sync::Arc::new(self.id.clone()),
                         SharedString::from(format!("segment-{index}")),
                     );
-                    let tint = transition(segment_id, target, segment_policy.clone(), window, cx);
+                    let tint = colour_transition_with(
+                        segment_id,
+                        target,
+                        segment_policy.clone(),
+                        window,
+                        cx,
+                    );
                     let is_lit = index < self.value;
                     div()
                         .debug_selector(move || {

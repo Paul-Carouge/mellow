@@ -168,7 +168,7 @@
   <div class="flex flex-col gap-(--mw-component-settings-section-label-gap)">
     <div class="flex items-center gap-(--mw-component-settings-account-button-gap)">
       {@render fieldValue(label, value)}
-      <Button id={openerId(form)} aria-label={editLabel} isDisabled={isBusy} onclick={() => void open(form)}
+      <Button id={openerId(form)} icon="pencil-simple" aria-label={editLabel} isDisabled={isBusy} onclick={() => void open(form)}
         >{strings.common.edit}</Button
       >
     </div>
@@ -282,7 +282,7 @@
     </div>
   {:else}
     <div class="flex flex-col items-start gap-(--mw-component-settings-action-gap)">
-      <Button id={openerId("password")} isDisabled={isBusy} onclick={() => void open("password")}
+      <Button id={openerId("password")} icon="lock" isDisabled={isBusy} onclick={() => void open("password")}
         >{strings.account.changePassword}</Button
       >
       {@render savedNotice("password")}

@@ -144,12 +144,12 @@
   {#if canKick || canBan}
     <div class="flex flex-wrap gap-(--mw-component-dialog-button-gap)">
       {#if canKick}
-        <Button variant="danger" aria-haspopup="dialog" onclick={() => (confirmation = "kick")}>
+        <Button variant="danger" icon="user-minus" aria-haspopup="dialog" onclick={() => (confirmation = "kick")}>
           {strings.serverSettings.members.kickLabel(name)}
         </Button>
       {/if}
       {#if canBan}
-        <Button variant="danger" aria-haspopup="dialog" onclick={() => (confirmation = "ban")}>
+        <Button variant="danger" icon="prohibit" aria-haspopup="dialog" onclick={() => (confirmation = "ban")}>
           {strings.serverSettings.members.banLabel(name)}
         </Button>
       {/if}

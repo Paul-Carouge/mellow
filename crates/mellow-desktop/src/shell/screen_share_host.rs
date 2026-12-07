@@ -19,9 +19,9 @@ use mellow_protocol::{VideoCodec, VoiceVideoRefusal};
 use super::DuskShell;
 use super::call_view::live_chip;
 use crate::components::{
-    Button, ButtonVariant, ContextMenu, IconButton, MenuAlignment, MenuAnchor, MenuEntry, MenuItem,
-    MenuOrigin, ModalDialog, ModalDialogEvent, bounds_recorder, focus_ring, icon, is_focus_visible,
-    remembered_focus_handle, remembered_hover, with_type,
+    Button, ButtonSize, ButtonVariant, ContextMenu, IconButton, MenuAlignment, MenuAnchor,
+    MenuEntry, MenuItem, MenuOrigin, ModalDialog, ModalDialogEvent, bounds_recorder, focus_ring,
+    icon, is_focus_visible, remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::i18n::{Strings, strings};
 use crate::theme::icons::IconName;
@@ -30,10 +30,9 @@ use crate::theme::tokens::{
     COMPONENT_SCREEN_PICKER_CARD_WIDTH, COMPONENT_SCREEN_PICKER_GAP,
     COMPONENT_SCREEN_PICKER_LIST_MAX_HEIGHT, COMPONENT_SCREEN_PICKER_THUMBNAIL_HEIGHT,
     COMPONENT_SCREEN_PICKER_THUMBNAIL_ICON_SIZE, COMPONENT_SCREEN_PICKER_THUMBNAIL_RADIUS,
-    COMPONENT_USER_PANEL_BUTTON_SIZE, COMPONENT_VOICE_PANEL_SHARE_HEIGHT,
-    COMPONENT_VOICE_PANEL_SHARE_RADIUS, COMPONENT_VOICE_PANEL_SHARE_SPLIT_GAP,
+    COMPONENT_USER_PANEL_BUTTON_SIZE, COMPONENT_VOICE_PANEL_SHARE_SPLIT_GAP,
     COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE, SPACE_2XS, SPACE_3XS, SPACE_XS, TYPE_BODY,
-    TYPE_BODY_SM, TYPE_BUTTON, TYPE_HEADING_MD,
+    TYPE_BODY_SM, TYPE_HEADING_MD,
 };
 use crate::theme::{color, length, theme};
 use crate::voice::Voice;
@@ -146,7 +145,7 @@ impl DuskShell {
     pub(super) fn render_screen_share_section(
         &mut self,
         voice_entity: &Entity<Voice>,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let voice = voice_entity.read(cx);
@@ -167,41 +166,6 @@ impl DuskShell {
         let is_menu_open = self.screen_share.options_menu.is_some();
         let hint_ink = color(tokens.component_voice_panel_hint_text);
 
-        let share_id = gpui::ElementId::from("voice-screen-share");
-        let share_hover = remembered_hover(&share_id, window, cx);
-        let is_share_hovered = *share_hover.read(cx);
-        let options_id = gpui::ElementId::from("voice-screen-share-options");
-        let options_hover = remembered_hover(&options_id, window, cx);
-        let is_options_hovered = *options_hover.read(cx);
-        let (share_background, share_ink) = match (is_on, is_share_hovered) {
-            (true, false) => (
-                tokens.component_voice_panel_share_background_active,
-                tokens.component_voice_panel_share_text_active,
-            ),
-            (true, true) => (
-                tokens.component_voice_panel_share_background_active_hover,
-                tokens.component_voice_panel_share_text_active_hover,
-            ),
-            (false, false) => (
-                tokens.component_voice_panel_share_background,
-                tokens.component_voice_panel_share_text,
-            ),
-            (false, true) => (
-                tokens.component_voice_panel_share_background_hover,
-                tokens.component_voice_panel_share_text_hover,
-            ),
-        };
-        let (options_background, options_ink) = if is_menu_open || is_options_hovered {
-            (
-                tokens.component_voice_panel_share_background_hover,
-                tokens.component_voice_panel_share_text_hover,
-            )
-        } else {
-            (
-                tokens.component_voice_panel_share_background,
-                tokens.component_voice_panel_share_text,
-            )
-        };
         let share_label = if is_on {
             strings.screen_share().stop()
         } else if is_starting {
@@ -210,88 +174,44 @@ impl DuskShell {
             strings.screen_share().share()
         };
         let quality_label = screen_share_quality_label(quality);
-        let is_share_ring_shown = is_focus_visible(&self.screen_share.share_focus, window);
-        let is_options_ring_shown = is_focus_visible(&self.screen_share.options_focus, window);
-        let half = |id: gpui::ElementId, focus: &FocusHandle, background, ink| {
-            with_type(div(), TYPE_BUTTON)
-                .id(id)
-                .role(Role::Button)
-                .track_focus(focus)
-                .relative()
-                .h(length(COMPONENT_VOICE_PANEL_SHARE_HEIGHT))
-                .min_w_0()
-                .flex()
-                .items_center()
-                .gap(length(SPACE_2XS))
-                .rounded(length(COMPONENT_VOICE_PANEL_SHARE_RADIUS))
-                .bg(color(background))
-                .text_color(color(ink))
-        };
         let shell = cx.entity().downgrade();
         let options_shell = shell.clone();
-        let share_half = half(
-            share_id,
-            &self.screen_share.share_focus,
-            share_background,
-            share_ink,
-        )
-        .debug_selector(|| "voice-screen-share-button".into())
-        .aria_label(share_label)
-        .flex_1()
-        .px(length(SPACE_XS))
-        .when(!is_starting, gpui::Styled::cursor_pointer)
-        .on_hover(move |is_hovered, _, cx| {
-            share_hover.update(cx, |remembered, cx| {
-                *remembered = *is_hovered;
-                cx.notify();
+        // A split button: sharing (apricot while on) and its quality menu.
+        let share_half = div().flex_1().min_w_0().child(
+            Button::new("voice-screen-share", share_label)
+                .variant(if is_on {
+                    ButtonVariant::Primary
+                } else {
+                    ButtonVariant::Secondary
+                })
+                .size(ButtonSize::Small)
+                .full_width()
+                .disabled(is_starting)
+                .when(!is_on, |button| {
+                    button.leading_icon(
+                        IconName::MonitorArrowUp,
+                        COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE,
+                    )
+                })
+                .debug_selector("voice-screen-share-button")
+                .track_focus(&self.screen_share.share_focus)
+                .on_click(move |window, cx| {
+                    let _ = shell.update(cx, |shell, cx| shell.press_screen_share(window, cx));
+                }),
+        );
+        let options_half = Button::new("voice-screen-share-options", quality_label)
+            .variant(ButtonVariant::Secondary)
+            .size(ButtonSize::Small)
+            .leading_icon(IconName::CaretUp, COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE)
+            .accessible_label(strings.screen_share().options_button(quality_label))
+            .expanded(is_menu_open)
+            .debug_selector("voice-screen-share-options-button")
+            .track_focus(&self.screen_share.options_focus)
+            .on_click(move |window, cx| {
+                let _ = options_shell.update(cx, |shell, cx| {
+                    shell.toggle_screen_share_options(window, cx);
+                });
             });
-        })
-        .on_click(move |_, window, cx| {
-            let _ = shell.update(cx, |shell, cx| shell.press_screen_share(window, cx));
-        })
-        .when(!is_on, |half| {
-            half.child(icon(
-                IconName::MonitorArrowUp,
-                COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE,
-                color(share_ink),
-            ))
-        })
-        .child(div().min_w_0().truncate().child(share_label))
-        .when(is_share_ring_shown, |half| {
-            half.child(focus_ring(COMPONENT_VOICE_PANEL_SHARE_RADIUS, cx))
-        });
-        let options_half = half(
-            options_id,
-            &self.screen_share.options_focus,
-            options_background,
-            options_ink,
-        )
-        .debug_selector(|| "voice-screen-share-options-button".into())
-        .aria_label(strings.screen_share().options_button(quality_label))
-        .aria_expanded(is_menu_open)
-        .flex_none()
-        .px(length(SPACE_2XS))
-        .cursor_pointer()
-        .on_hover(move |is_hovered, _, cx| {
-            options_hover.update(cx, |remembered, cx| {
-                *remembered = *is_hovered;
-                cx.notify();
-            });
-        })
-        .on_click(move |_, window, cx| {
-            let _ = options_shell.update(cx, |shell, cx| {
-                shell.toggle_screen_share_options(window, cx);
-            });
-        })
-        .child(quality_label)
-        .child(icon(
-            IconName::CaretUp,
-            COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE,
-            color(options_ink),
-        ))
-        .when(is_options_ring_shown, |half| {
-            half.child(focus_ring(COMPONENT_VOICE_PANEL_SHARE_RADIUS, cx))
-        });
 
         let line = |icon_name: Option<(IconName, gpui::Hsla)>, text: SharedString| {
             with_type(div(), TYPE_BODY_SM)

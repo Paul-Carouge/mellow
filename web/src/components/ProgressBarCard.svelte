@@ -2,6 +2,7 @@
   import { strings } from "../i18n";
   import { progressPercent } from "../lib/checklists";
   import type { ProgressBar } from "../lib/protocol";
+  import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
   import ProgressMeter from "./ProgressMeter.svelte";
   import { lengthTokenInPixels } from "./tokens";
@@ -50,14 +51,9 @@
   </div>
   {#if canEdit && !isPending}
     <div class="flex">
-      <button
-        type="button"
-        class="inline-flex h-(--mw-component-button-height-small) items-center gap-2xs rounded-(--mw-component-checklist-row-radius) px-(--card-inset) type-body font-medium text-text-secondary transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-checklist-row-background-hover) hover:text-text-heading focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min)"
-        onclick={() => onupdate?.()}
-      >
-        <Icon name="pencil-simple" class="size-(--mw-component-checklist-mark-glyph-size)" />
+      <Button variant="ghost" size="small" icon="pencil-simple" onclick={() => onupdate?.()}>
         {strings.progressBars.update}
-      </button>
+      </Button>
     </div>
   {/if}
 </section>

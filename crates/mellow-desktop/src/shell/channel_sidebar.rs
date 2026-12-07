@@ -34,6 +34,7 @@ use crate::i18n::strings;
 use crate::session::now_unix_milliseconds;
 use crate::settings::channel::has_channel_settings_page_for_reader;
 use crate::theme::icons::IconName;
+use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_CATEGORY_ADD_ICON_SIZE, COMPONENT_CATEGORY_CHEVRON_SIZE, COMPONENT_CATEGORY_HEIGHT,
     COMPONENT_CATEGORY_MARGIN_TOP, COMPONENT_CHANNEL_ROW_GAP, COMPONENT_CHANNEL_ROW_HEIGHT,
@@ -412,6 +413,7 @@ impl DuskShell {
                     )
                     .child(
                         Button::new("empty-create-channel", strings.sidebar().create_a_channel())
+                            .leading_icon(IconName::Hash, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                             .variant(ButtonVariant::Primary)
                             .on_click(move |window, cx| {
                                 let _ = entity.update(cx, |shell, cx| {
@@ -1205,6 +1207,7 @@ impl DuskShell {
                     .child({
                         let entity = cx.entity();
                         Button::new("empty-new-message", strings.groups().new_message())
+                            .leading_icon(IconName::ChatCircle, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                             .variant(ButtonVariant::Secondary)
                             .on_click(move |window, cx| {
                                 entity.update(cx, |shell, cx| shell.open_new_message(window, cx));

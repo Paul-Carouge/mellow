@@ -99,6 +99,7 @@
     <Button
       id="{id}-create"
       variant="primary"
+      icon="link-simple"
       aria-haspopup="dialog"
       onclick={() => {
         limitsToCreate = DEFAULT_INVITE_LIMITS;
@@ -142,6 +143,7 @@
             </p>
           </div>
           <Button
+            icon="prohibit"
             aria-label={strings.serverSettings.invites.revokeLabel(invite.code)}
             aria-haspopup="dialog"
             onclick={() => (revoking = invite)}

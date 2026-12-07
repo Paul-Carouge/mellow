@@ -263,11 +263,11 @@
       {/each}
     </ol>
     <div class="flex flex-wrap items-center gap-(--mw-component-settings-account-button-gap)">
-      <Button onclick={download}><Icon name="download-simple" class="me-2xs size-(--mw-component-settings-error-icon-size)" />{strings.security.download}</Button>
-      <Button onclick={() => void copy((recoveryCodes ?? []).join("\n"))}
-        ><Icon name="copy" class="me-2xs size-(--mw-component-settings-error-icon-size)" />{strings.security.copyAll}</Button
+      <Button icon="download-simple" onclick={download}>{strings.security.download}</Button>
+      <Button icon="copy" onclick={() => void copy((recoveryCodes ?? []).join("\n"))}
+        >{strings.security.copyAll}</Button
       >
-      <Button variant="primary" onclick={() => void finishWithCodes()}>{strings.security.savedThem}</Button>
+      <Button variant="primary" icon="check" onclick={() => void finishWithCodes()}>{strings.security.savedThem}</Button>
     </div>
     <p role="status" class="type-body text-(--mw-component-settings-notice-text)">{copyNotice}</p>
   {:else if openForm === "password"}
@@ -306,7 +306,7 @@
           aria-labelledby="{id}-manual-key-label"
           class="select-all break-all type-code text-(--mw-component-settings-two-factor-code-text)">{groupedSecret(secret)}</code
         >
-        <Button onclick={() => void copy(secret)}>{strings.security.copyKey}</Button>
+        <Button icon="copy" onclick={() => void copy(secret)}>{strings.security.copyKey}</Button>
       </div>
       <p role="status" class="type-body-sm text-(--mw-component-settings-notice-text)">{copyNotice}</p>
     </div>

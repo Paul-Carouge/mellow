@@ -6,7 +6,6 @@
   import { type MellowClient, describeError } from "../lib/client.svelte";
   import type { PublicUser } from "../lib/protocol";
   import Button from "./Button.svelte";
-  import { buttonVariantClasses } from "./button-variants";
   import { dayDividerLabel, displayName } from "./format";
   import IconButton from "./IconButton.svelte";
   import PersonContextMenu from "./PersonContextMenu.svelte";
@@ -160,7 +159,7 @@
     };
   });
 
-  const moreButtonClass = `size-(--mw-component-button-height-large) rounded-(--mw-component-button-radius) ${buttonVariantClasses("secondary", false)}`;
+  const moreButtonClass = "size-(--mw-component-button-height-large)";
   const sectionClass = "flex flex-col gap-(--mw-component-profile-modal-section-label-gap)";
   const sectionLabelClass = "type-category text-(--mw-component-profile-popover-section-label-text)";
 </script>
@@ -230,7 +229,7 @@
         <div class="mt-xs flex flex-col gap-(--mw-component-profile-modal-action-gap)">
           <div class="flex gap-(--mw-component-profile-modal-action-gap) [&>button:first-child]:flex-1">
             {#if isSelf}
-              <Button data-initial-focus onclick={oneditprofile}>{strings.profileCard.editProfile}</Button>
+              <Button data-initial-focus icon="pencil-simple" onclick={oneditprofile}>{strings.profileCard.editProfile}</Button>
             {:else if relationship?.kind === "blocked"}
               <!-- No conversation while blocked: unblocking comes first. -->
               <Button
@@ -250,6 +249,7 @@
                 data-initial-focus
                 data-profile-action="send-message"
                 variant="primary"
+                icon="chat-circle"
                 isDisabled={isOpening}
                 onclick={() => void sendMessage()}>{isOpening ? strings.members.opening : strings.members.sendMessage}</Button
               >
@@ -277,7 +277,7 @@
           </div>
           {#if !isSelf && relationship?.kind !== "blocked" && relationship?.kind !== "friend"}
             {#if relationship === null}
-              <Button
+              <Button icon="user-plus"
                 isFullWidth
                 isDisabled={isChangingRelationship}
                 onclick={() =>
@@ -289,7 +289,7 @@
                   )}>{strings.members.addFriend}</Button
               >
             {:else if relationship.kind === "incoming_request"}
-              <Button
+              <Button icon="check"
                 isFullWidth
                 isDisabled={isChangingRelationship}
                 onclick={() =>
