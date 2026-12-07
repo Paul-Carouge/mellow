@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use mellow_client_core::interface_sounds::InterfaceSound;
+
 use gpui::{
     App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Toggled, Window,
@@ -12,11 +14,12 @@ use super::{
     ActivationHandler, Tooltip, child_id, colour_transition, focus_ring, focus_ring_in, icon,
     is_focus_visible, remembered_focus_handle, remembered_hover, with_type,
 };
+use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_BUTTON_DISABLED_OPACITY, COMPONENT_BUTTON_HEIGHT, COMPONENT_BUTTON_HEIGHT_LARGE,
     COMPONENT_BUTTON_HEIGHT_SMALL, COMPONENT_BUTTON_PADDING_INLINE, COMPONENT_BUTTON_RADIUS,
-    DARK_THEME, RADIUS_SM, SPACE_2XS, TYPE_BUTTON, ThemeTokens,
+    DARK_THEME, MOTION_PRESS_OFFSET, RADIUS_SM, SPACE_2XS, TYPE_BUTTON, ThemeTokens,
 };
 use crate::theme::{color, length, theme};
 
@@ -236,6 +239,7 @@ impl RenderOnce for Button {
         let is_ring_shown = is_focus_visible(&focus_handle, window);
         let is_disabled = self.is_disabled;
         let on_click = self.on_click;
+        let press_offset = press_offset(cx);
         let height = self.size.height();
         let label = self.label.clone();
 
@@ -264,7 +268,7 @@ impl RenderOnce for Button {
             .when(!is_disabled, |button| {
                 button
                     .cursor_pointer()
-                    .active(move |style| style.bg(colours.pressed))
+                    .active(move |style| style.bg(colours.pressed).top(press_offset))
             })
             .on_hover(move |is_hovered, _, cx| {
                 hover.update(cx, |remembered, cx| {
@@ -274,6 +278,7 @@ impl RenderOnce for Button {
             })
             .on_click(move |_, window, cx| {
                 if let Some(on_click) = on_click.as_ref().filter(|_| !is_disabled) {
+                    play_interface_sound(InterfaceSound::Press, cx);
                     on_click(window, cx);
                 }
             })
@@ -296,6 +301,17 @@ impl RenderOnce for Button {
                 button.child(focus_ring(COMPONENT_BUTTON_RADIUS, cx))
             })
     }
+}
+
+/// How far a pressed button sinks (`motion.press.offset`): GPUI cannot scale an element, so the
+/// web's press shrink becomes a one-pixel push; none under reduced motion.
+fn press_offset(cx: &App) -> gpui::Length {
+    length(if cx.reduce_motion() {
+        0.0
+    } else {
+        MOTION_PRESS_OFFSET
+    })
+    .into()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -462,6 +478,7 @@ impl RenderOnce for IconButton {
         let label = self.label.clone();
         let is_disabled = self.is_disabled;
         let on_click = self.on_click;
+        let press_offset = press_offset(cx);
 
         div()
             .id(self.id)
@@ -488,7 +505,11 @@ impl RenderOnce for IconButton {
             .when(is_disabled, |button| {
                 button.opacity(COMPONENT_BUTTON_DISABLED_OPACITY)
             })
-            .when(!is_disabled, gpui::Styled::cursor_pointer)
+            .when(!is_disabled, |button| {
+                button
+                    .cursor_pointer()
+                    .active(move |style| style.top(press_offset))
+            })
             .tooltip(move |_, cx| Tooltip::view(label.clone(), cx))
             .tooltip_show_delay(Tooltip::show_delay())
             .on_hover(move |is_hovered, _, cx| {
@@ -499,6 +520,7 @@ impl RenderOnce for IconButton {
             })
             .on_click(move |_, window, cx| {
                 if let Some(on_click) = on_click.as_ref().filter(|_| !is_disabled) {
+                    play_interface_sound(InterfaceSound::Press, cx);
                     on_click(window, cx);
                 }
             })

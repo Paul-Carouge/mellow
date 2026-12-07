@@ -739,6 +739,11 @@ impl VoiceSession {
         self.command(AudioCommand::PlayNotificationChime);
     }
 
+    /// Plays an interface sound on the voice output, where the echo canceller hears it.
+    pub fn play_interface_sound(&self, sound: LocalSound) {
+        self.command(AudioCommand::PlayInterfaceSound(sound));
+    }
+
     /// Plays a soundboard or join sound at the output volume times the soundboard volume; who
     /// should hear it is
     /// [`mellow_client_core::shared_logic::soundboard::should_hear_sound`]'s call.

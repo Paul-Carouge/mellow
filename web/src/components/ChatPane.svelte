@@ -41,6 +41,7 @@
   import { unreadBarLabel, unreadSummary } from "./message-rows";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import LazyComponent from "./LazyComponent.svelte";
   import type { ReactionAndPinActions } from "./message-actions";
   import { MessageEditor } from "./message-editor.svelte";
@@ -461,6 +462,7 @@
   /** An answer that comes back after the reader moved on is not told under another channel. */
   function showActionError(messageChannelId: Snowflake, text: string) {
     if (messageChannelId === channelId) {
+      playInterfaceSound("error");
       actionError = text;
     }
   }
@@ -518,6 +520,7 @@
 
   async function toggleReaction(message: Message, emoji: string) {
     actionError = "";
+    playInterfaceSound("react");
     try {
       await client.toggleReaction(message.channel_id, message.id, emoji);
     } catch (error) {

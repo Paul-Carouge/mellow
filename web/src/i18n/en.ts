@@ -2217,6 +2217,8 @@ export const en = {
     previewsDescription: "Show the start of the message. When off, a notification only says who wrote.",
     sound: "Sound",
     soundDescription: "Play a soft chime when a mention or a direct message arrives.",
+    interfaceSounds: "Interface sounds",
+    interfaceSoundsDescription: "Soft clicks and pops when you press, switch, open, send or react.",
     // Menus and the per-place dialog.
     muteMenu: "Mute…",
     unmute: "Unmute",

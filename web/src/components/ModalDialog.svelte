@@ -5,6 +5,7 @@
   import Button from "./Button.svelte";
   import { type DialogSubmission, trackDialogSubmission } from "./dialog-submission";
   import Icon from "./Icon.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
 
   // DESIGN.md §6.35: title, optional sentence, the dialog's own controls, an inline error, and a
   // footer with Cancel and one action. A native modal <dialog> keeps the page behind it inert.
@@ -64,6 +65,11 @@
   const submission = $state<DialogSubmission>({ isBusy: false, errorMessage: "" });
   const isDialogBusy = $derived(isBusy || submission.isBusy);
   const shownErrorMessage = $derived(submission.errorMessage || errorMessage);
+  $effect(() => {
+    if (shownErrorMessage) {
+      playInterfaceSound("error");
+    }
+  });
 
   function requestClose() {
     if (!isDialogBusy) {
@@ -90,9 +96,11 @@
         ? document.activeElement
         : null;
     dialog.showModal();
+    playInterfaceSound("open");
     // Each dialog marks the control that takes focus first; destructive ones mark Cancel (§8).
     dialog.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
     return () => {
+      playInterfaceSound("close");
       dialog.close();
       const isFocusBackOnOpener = shouldReturnFocusToOpener() && opener !== null && focusIfPossible(opener);
       if (!isFocusBackOnOpener && fallbackFocus) {

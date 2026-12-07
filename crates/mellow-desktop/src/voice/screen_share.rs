@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use gpui::{App, Context, SharedString};
+use mellow_client_core::interface_sounds::InterfaceSound;
 use mellow_media::{
     ScreenCaptureError, ScreenChoice, ScreenPicker, ScreenShare, ScreenShareEnd,
     ScreenShareQuality, ScreenSourceKind, ScreenSources, ShareSound, ShareSoundState,
@@ -22,6 +23,7 @@ use mellow_protocol::{VideoCodec, VoiceVideoRefusal};
 use super::Voice;
 use super::camera::CameraPhase;
 use super::video_view::VideoPicture;
+use crate::interface_sounds::play_interface_sound;
 use crate::preferences::{change_preferences, preferences};
 
 /// The qualities offered, lowest first, as the web's `SCREEN_SHARE_QUALITIES`.
@@ -533,6 +535,7 @@ impl Voice {
                 };
                 self.screen.share = Some(share);
                 self.screen.announcement = strings.screen_share().you_are_sharing().into();
+                play_interface_sound(InterfaceSound::ShareStart, cx);
                 cx.notify();
                 None
             }
@@ -568,6 +571,7 @@ impl Voice {
         stop_sending_screen(self.engine());
         self.screen.turn_off();
         if was_on {
+            play_interface_sound(InterfaceSound::ShareStop, cx);
             self.screen.announcement = crate::i18n::strings(cx)
                 .desktop()
                 .screen_share_source_closed()

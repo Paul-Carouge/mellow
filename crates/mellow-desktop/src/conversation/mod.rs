@@ -34,6 +34,7 @@ use gpui::{
     AnyView, App, AppContext as _, ClipboardItem, Context, Entity, FocusHandle, KeyDownEvent,
     ListAlignment, ListOffset, ListState, SharedString, Subscription, Task, Window, px,
 };
+use mellow_client_core::interface_sounds::InterfaceSound;
 use mellow_client_core::shared_logic::context_menus_people::{
     MenuLine, MessageMenuAction, MessageMenuFacts, message_menu_actions,
     message_menu_quick_reactions,
@@ -56,6 +57,7 @@ use crate::composer::{
     BlockedRecipient, Cancelled, Composer, ComposerEvent, ReplyTarget, SavedDraftsFile,
 };
 use crate::i18n::strings;
+use crate::interface_sounds::play_interface_sound;
 use crate::messages::{MessageBodyCache, ReactionPill, ShownRoleIcon};
 use crate::session::{
     HistoryReach, HistoryStatus, SendRefused, Session, StateChanged, now_unix_milliseconds,
@@ -1005,6 +1007,7 @@ impl ConversationView {
         cx: &mut Context<Self>,
     ) {
         if self.open_channel_id() == Some(channel_id) {
+            play_interface_sound(InterfaceSound::Error, cx);
             self.action_error = Some(sentence.into());
             cx.notify();
         }
@@ -1091,6 +1094,7 @@ impl ConversationView {
             return;
         };
         self.action_error = None;
+        play_interface_sound(InterfaceSound::React, cx);
         let view = cx.entity().downgrade();
         let summary = strings(cx).reactions().failed().to_owned();
         let key = key.to_owned();

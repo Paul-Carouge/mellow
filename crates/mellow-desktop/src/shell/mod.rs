@@ -40,6 +40,7 @@ use gpui::{
     Subscription, Task, WeakEntity, Window, actions, div, prelude::FluentBuilder as _,
 };
 use mellow_client_core::DownloadableFile;
+use mellow_client_core::interface_sounds::InterfaceSound;
 use mellow_client_core::state::{ClientState, StateChange};
 use mellow_protocol::{ProfileImage, Snowflake};
 
@@ -52,6 +53,7 @@ use crate::components::{ContextMenu, LiveRegion as _, ModalDialog, with_tab_navi
 use crate::connection_banner::ConnectionBanner;
 use crate::conversation::{ConversationView, OpenForwardOrigin};
 use crate::home::{Home, HomeEvent, OpenPersonMenu};
+use crate::interface_sounds::play_interface_sound;
 use crate::local_widgets::error_line;
 use crate::message_search::MessageSearchView;
 use crate::navigation::{Direction, Navigation, Place};
@@ -489,6 +491,14 @@ impl DuskShell {
     }
 
     /// The place changed: remembered for the next launch, and the members asked for.
+    /// After the person moved somewhere: a soft step when the place changed.
+    fn after_user_navigation(&mut self, before: Option<Place>, cx: &mut Context<Self>) {
+        if self.navigation.place() != before {
+            play_interface_sound(InterfaceSound::Navigate, cx);
+        }
+        self.after_navigation(cx);
+    }
+
     fn after_navigation(&mut self, cx: &mut Context<Self>) {
         self.conversation_error = None;
         let guild_id = self.navigation.selected_guild_id();
@@ -544,8 +554,9 @@ impl DuskShell {
         cx: &mut Context<Self>,
     ) {
         let state = self.session.read(cx).state();
+        let before = self.navigation.place();
         self.navigation.select_guild(state, guild_id, channel_id);
-        self.after_navigation(cx);
+        self.after_user_navigation(before, cx);
         self.close_navigation_drawer(window, cx);
     }
 
@@ -557,8 +568,9 @@ impl DuskShell {
         cx: &mut Context<Self>,
     ) {
         let state = self.session.read(cx).state();
+        let before = self.navigation.place();
         self.navigation.select_channel(state, channel_id);
-        self.after_navigation(cx);
+        self.after_user_navigation(before, cx);
         self.close_navigation_drawer(window, cx);
     }
 

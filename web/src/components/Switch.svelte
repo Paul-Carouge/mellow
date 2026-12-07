@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
 
   // DESIGN.md §6.5: a check on the knob when on, a cross when off, so the state never relies on
   // colour. The 44 px button holds the 40 × 24 track; its row gives the label and description.
@@ -26,6 +27,8 @@
   onclick={() => {
     if (!isLocked) {
       onchange(!isOn);
+      // After the change: turning interface sounds on is heard, turning them off not.
+      playInterfaceSound(isOn ? "switchOff" : "switchOn");
     }
   }}
 >

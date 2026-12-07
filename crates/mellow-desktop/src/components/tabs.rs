@@ -9,10 +9,12 @@ use gpui::{
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, div, prelude::FluentBuilder as _,
 };
+use mellow_client_core::interface_sounds::InterfaceSound;
 
 use super::{
     child_id, colour_transition, focus_ring, is_focus_visible, remembered_hover, with_type,
 };
+use crate::interface_sounds::play_interface_sound;
 use crate::theme::tokens::{
     COMPONENT_TABS_GAP, COMPONENT_TABS_HEIGHT, COMPONENT_TABS_INDICATOR_HEIGHT, RADIUS_XS,
     TYPE_BODY,
@@ -164,6 +166,7 @@ impl RenderOnce for Tabs {
                     })
                     .on_click(move |_, window, cx| {
                         if let Some(on_select) = on_select.as_ref() {
+                            play_interface_sound(InterfaceSound::Navigate, cx);
                             on_select(index, window, cx);
                         }
                     })
