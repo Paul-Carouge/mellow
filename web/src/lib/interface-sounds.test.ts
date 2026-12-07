@@ -9,6 +9,7 @@ import {
   mutedGroupsOfText,
   pitchOfPlay,
   shortestRepeatMilliseconds,
+  typingSound,
   variantOfPlay,
 } from "./interface-sounds";
 
@@ -39,5 +40,18 @@ describe("interface sounds", () => {
   it("keep rare sounds further apart than presses", () => {
     expect(shortestRepeatMilliseconds("press")).toBeLessThan(shortestRepeatMilliseconds("open"));
     expect(shortestRepeatMilliseconds("open")).toBeLessThan(shortestRepeatMilliseconds("error"));
+  });
+});
+
+describe("typingSound", () => {
+  it("sounds deletions apart from keys", () => {
+    expect(typingSound("deleteContentBackward")).toBe("delete");
+    expect(typingSound("deleteByCut")).toBe("delete");
+    expect(typingSound("insertText")).toBe("type");
+    expect(typingSound("insertFromPaste")).toBe("type");
+  });
+
+  it("puts deletions in the typing group, so one switch mutes both", () => {
+    expect(groupOfSound("delete")).toBe(groupOfSound("type"));
   });
 });

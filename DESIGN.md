@@ -663,7 +663,8 @@ Mellow answers what you do with a soft, short sound, as a well-made game does: i
 | Open / Close | A context menu or dialog opens or closes | `ui-open.opus`, `ui-close.opus` |
 | Send | Your message leaves | `ui-send.opus` |
 | Attach | A file joins the message you are writing | `ui-attach.opus` |
-| Type | A key typed in the message field (35 ms apart at least) | `ui-type-1.opus` to `ui-type-3.opus` (they take turns), quieter than the rest (−36 dB RMS) |
+| Type | A key typed in the message field (35 ms apart at least) | `ui-type-1.opus` to `ui-type-3.opus`: three real keystrokes taking turns, a short crisp tack quieter than the rest (−40 dB RMS) |
+| Delete | Text deleted in the message field (Backspace, Delete, cut; 35 ms apart at least), in the Typing group | `ui-delete.opus`, a rounder click (−38 dB RMS) |
 | React | You add or remove a reaction | `ui-react.opus` |
 | Navigate | You open another channel, conversation or server, or another tab | `ui-navigate.opus` |
 | Error | A dialog or a message action reports a failure | `ui-error.opus` |

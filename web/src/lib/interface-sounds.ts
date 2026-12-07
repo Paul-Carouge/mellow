@@ -1,10 +1,11 @@
 // The interface's own sounds (DESIGN.md 2.11): a soft click when a button is pressed, a pop when a
 // message leaves, a rise when a menu or dialog opens. The Ogg Opus files live in design/sounds/
-// (from "Cute & Cozy UI SFX Pack" by Case Portman Audio, trimmed and levelled); Vite hashes and
-// caches them for good. Mirrors `mellow_client_core::interface_sounds`, so both clients sound the
+// (from "Cute & Cozy UI SFX Pack" by Case Portman Audio and, for the keys, "400 Sounds Pack",
+// trimmed and levelled); Vite hashes and caches them for good. Mirrors `mellow_client_core::interface_sounds`, so both clients sound the
 // same.
 import attachUrl from "../../../design/sounds/ui-attach.opus?url";
 import closeUrl from "../../../design/sounds/ui-close.opus?url";
+import deleteUrl from "../../../design/sounds/ui-delete.opus?url";
 import errorUrl from "../../../design/sounds/ui-error.opus?url";
 import navigateUrl from "../../../design/sounds/ui-navigate.opus?url";
 import openUrl from "../../../design/sounds/ui-open.opus?url";
@@ -29,6 +30,7 @@ export type InterfaceSound =
   | "send"
   | "attach"
   | "type"
+  | "delete"
   | "react"
   | "navigate"
   | "error"
@@ -45,6 +47,7 @@ export const INTERFACE_SOUND_URLS: Readonly<Record<InterfaceSound, readonly stri
   send: [sendUrl],
   attach: [attachUrl],
   type: [type1Url, type2Url, type3Url],
+  delete: [deleteUrl],
   react: [reactUrl],
   navigate: [navigateUrl],
   error: [errorUrl],
@@ -56,6 +59,7 @@ export const INTERFACE_SOUND_URLS: Readonly<Record<InterfaceSound, readonly stri
 export function shortestRepeatMilliseconds(sound: InterfaceSound): number {
   switch (sound) {
     case "type":
+    case "delete":
       // Fast typing (about 12 keys a second) still ticks on most keys.
       return 35;
     case "press":
@@ -126,6 +130,7 @@ const GROUP_OF_SOUND: Readonly<Record<InterfaceSound, InterfaceSoundGroup>> = {
   send: "send",
   attach: "attach",
   type: "typing",
+  delete: "typing",
   react: "reactions",
   navigate: "navigation",
   error: "errors",
@@ -161,4 +166,9 @@ export function mutedGroupsAsText(muted: ReadonlySet<InterfaceSoundGroup>): stri
 export function mutedGroupsOfText(text: string | null): Set<InterfaceSoundGroup> {
   const keys = new Set((text ?? "").split(",").map((key) => key.trim()));
   return new Set(INTERFACE_SOUND_GROUPS.filter((group) => keys.has(group)));
+}
+
+/** The sound of an edit in a text field: deletions (Backspace, Delete, cut) sound apart from keys. */
+export function typingSound(inputType: string): InterfaceSound {
+  return inputType.startsWith("delete") ? "delete" : "type";
 }

@@ -11,7 +11,7 @@ use mellow_protocol::{PublicUser, Snowflake};
 use super::{
     Cancelled, ComposedMessage, Composer, ComposerEvent, DRAFT_WRITE_DELAY,
     MAXIMUM_ATTACHMENTS_PER_MESSAGE, ReplyTarget, SavedDraftsFile, TrayItemStatus,
-    bind_composer_keys, read_file_within,
+    bind_composer_keys, read_file_within, typing_sound,
 };
 use crate::components::bind_tab_navigation;
 use crate::theme::ActiveTheme;
@@ -854,4 +854,14 @@ fn several_lines_keep_the_fields_room_above_and_below(cx: &mut TestAppContext) {
         composer.size.height,
         gpui::px(SIZE_DOCK_HEIGHT + 2.0 * line_height)
     );
+}
+
+#[test]
+fn a_shorter_text_sounds_as_a_deletion_and_a_longer_one_as_a_key() {
+    use mellow_client_core::interface_sounds::InterfaceSound;
+    assert_eq!(typing_sound(5, 4), InterfaceSound::Delete);
+    assert_eq!(typing_sound(5, 0), InterfaceSound::Delete);
+    assert_eq!(typing_sound(4, 5), InterfaceSound::Type);
+    // Replacing a selection with as many characters is still typing.
+    assert_eq!(typing_sound(5, 5), InterfaceSound::Type);
 }
