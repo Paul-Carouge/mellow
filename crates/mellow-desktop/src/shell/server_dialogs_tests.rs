@@ -123,7 +123,7 @@ fn a_manager_moves_and_deletes_channels_from_their_menu(cx: &mut TestAppContext)
     let (shell, cx) = open_shell(cx, sample_state_administering_rust(), 1280.0);
     // "general" opens its category: it can go down, not up.
     let channel = menu_labels(&shell, PlaceMenuTarget::Channel(RUST_GENERAL), cx);
-    for expected in ["Move down", "Move to category…", "Delete channel"] {
+    for expected in ["Move down", "Move to a category", "Delete channel"] {
         assert!(channel.iter().any(|label| label == expected), "{channel:?}");
     }
     assert!(
@@ -146,7 +146,7 @@ fn a_plain_member_cannot_move_or_delete_channels(cx: &mut TestAppContext) {
     for refused in [
         "Move up",
         "Move down",
-        "Move to category…",
+        "Move to a category",
         "Delete channel",
     ] {
         assert!(!channel.iter().any(|label| label == refused), "{channel:?}");

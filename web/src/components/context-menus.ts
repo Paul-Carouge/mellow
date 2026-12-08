@@ -37,7 +37,7 @@ function joinSections<Action extends MenuAction>(sections: readonly (readonly (A
 
 // --- Notifications (shared by servers, channels and conversations) ------------------------------
 
-/** "Mute…" or "Unmute", then "Notification settings…" (docs/design/web-notifications.md). */
+/** "Mute" or "Unmute", then "Notification settings" (docs/design/web-notifications.md). */
 export type NotificationMenuAction = "mute" | "unmute" | "notification-settings";
 
 function notificationSection(isMuted: boolean): NotificationMenuAction[] {

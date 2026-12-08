@@ -624,10 +624,10 @@ export const en = {
     chat: "Chat",
     openNavigation: "Open servers and channels",
     goToLabel: "Go to a channel, server or person",
-    goTo: "Go to…",
+    goTo: "Go anywhere",
     memberList: "Member list",
     channelSettings: "Channel settings",
-    /** Phones: the header's menu holding "Go to…", the pins and the channel settings. */
+    /** Phones: the header's menu holding "Go anywhere", the pins and the channel settings. */
     moreOptions: "More options",
     markAsRead: "Mark as read",
     newMessagesSince: (newCount: number, isPartial: boolean, since: string) =>
@@ -1330,7 +1330,7 @@ export const en = {
     editChannel: "Edit channel",
     moveUp: "Move up",
     moveDown: "Move down",
-    moveToCategory: "Move to category…",
+    moveToCategory: "Move to a category",
     copyChannelId: "Copy channel ID",
     copyMessageId: "Copy message ID",
     copyCategoryId: "Copy category ID",
@@ -1779,7 +1779,7 @@ export const en = {
       memberRoles: (person: string) => `Roles of ${person}`,
       manage: "Manage",
       manageLabel: (person: string) => `Manage ${person}`,
-      addRole: "Add role…",
+      addRole: "Add a role",
       addRoleTo: (person: string) => `Add a role to ${person}`,
       removeRole: (role: string, person: string) => `Remove ${role} from ${person}`,
       kick: "Kick",
@@ -2260,9 +2260,9 @@ export const en = {
     sound: "Sound",
     soundDescription: "Play a soft chime when a mention or a direct message arrives.",
     // Menus and the per-place dialog.
-    muteMenu: "Mute…",
+    muteMenu: "Mute",
     unmute: "Unmute",
-    settingsMenu: "Notification settings…",
+    settingsMenu: "Notification settings",
     unmuted: (place: string) => `${place} unmuted.`,
     dialogTitle: (place: string) => `Notifications for ${place}`,
     muteLegend: "Mute",

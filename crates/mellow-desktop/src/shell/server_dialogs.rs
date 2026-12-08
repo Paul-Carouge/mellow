@@ -555,7 +555,7 @@ impl Render for CreateChannelBody {
     }
 }
 
-// ---- "Move to category…" ----
+// ---- "Move to a category" ----
 
 pub(super) struct MoveToCategoryBody {
     /// `None` is "No category".
@@ -1249,7 +1249,7 @@ impl DuskShell {
         }
     }
 
-    /// "Move to category…": to the end of the one chosen.
+    /// "Move to a category": to the end of the one chosen.
     pub(super) fn open_move_to_category(
         &mut self,
         channel_id: Snowflake,
@@ -1847,7 +1847,7 @@ impl DuskShell {
         );
     }
 
-    /// "Move to category…": to the end of `category_id` (`None`: out of any).
+    /// "Move to a category": to the end of `category_id` (`None`: out of any).
     fn move_channel_to(
         &mut self,
         channel: &Channel,

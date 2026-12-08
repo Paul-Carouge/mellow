@@ -767,14 +767,11 @@ impl DuskShell {
         };
         let mut entries = Vec::new();
         if page != SharePage::Main && back_to_rows {
-            entries.push(MenuEntry::Item(
-                MenuItem::new(
-                    strings.screen_share().back_to_options(),
-                    IconName::CaretLeft,
-                    reopen_share_menu(shell.clone(), SharePage::Main, place.clone()),
-                )
-                .icon_leading(),
-            ));
+            entries.push(MenuEntry::Item(MenuItem::new(
+                strings.screen_share().back_to_options(),
+                IconName::CaretLeft,
+                reopen_share_menu(shell.clone(), SharePage::Main, place.clone()),
+            )));
             entries.push(MenuEntry::Separator);
         }
         match page {

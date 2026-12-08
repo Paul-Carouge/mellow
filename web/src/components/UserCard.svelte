@@ -124,15 +124,12 @@
 
   const buttonClass = "voice-toggle mw-round relative size-(--mw-component-user-panel-button-size)";
   const iconClass = "size-(--mw-component-user-panel-button-icon-size)";
-  // The status menu as a bubble (owner's mockup, 2026-12-07): pill rows, each lead in a round.
+  // The status menu as a bubble (owner's mockup, 2026-12-07) with every menu's pill rows
+  // (`.mw-menu-row`): each lead in a disk, the chosen status on the apricot wash.
   const menuRowClass = (isChecked: boolean) => [
-    "relative flex min-h-(--mw-component-user-panel-menu-row-min-height) w-full items-center gap-(--mw-component-user-panel-menu-row-gap) rounded-full py-2xs ps-(--mw-component-user-panel-menu-row-padding-start) pe-(--mw-component-user-panel-menu-row-padding-end) text-start focus-visible:focus-ring-inset aria-disabled:opacity-(--mw-component-button-disabled-opacity) pointer-coarse:min-h-(--mw-size-hit-web-min)",
-    isChecked
-      ? "bg-(--mw-component-user-panel-menu-row-background-selected) text-(--mw-component-context-menu-item-text-focus)"
-      : "text-(--mw-component-context-menu-item-text) hover:bg-(--mw-component-user-panel-menu-row-background-hover) hover:text-(--mw-component-context-menu-item-text-focus) focus-visible:bg-(--mw-component-user-panel-menu-row-background-hover)",
+    "mw-menu-row relative min-h-(--mw-component-user-panel-menu-row-min-height) focus-visible:focus-ring-inset aria-disabled:opacity-(--mw-component-button-disabled-opacity) pointer-coarse:min-h-(--mw-size-hit-web-min)",
+    isChecked && "bg-(--mw-component-user-panel-menu-row-background-selected) text-(--mw-component-context-menu-item-text-focus)",
   ];
-  const menuLeadClass =
-    "grid size-(--mw-component-user-panel-menu-lead-size) shrink-0 place-items-center rounded-full bg-(--mw-component-user-panel-menu-lead-background)";
   const menuHintClass = "type-body-sm text-(--mw-component-context-menu-item-hint-text)";
 </script>
 
@@ -229,7 +226,7 @@
           class="absolute top-1/2 start-[calc(-1*var(--mw-component-channel-row-unread-pill-width))] h-(--mw-component-channel-row-selected-notch-height) w-(--mw-component-channel-row-unread-pill-width) -translate-y-1/2 rounded-full bg-(--mw-component-channel-row-selected-notch-color)"
         ></span>
       {/if}
-      <span class={menuLeadClass}><StatusIndicator {status} sizeToken="--mw-component-status-size-menu" /></span>
+      <span class="mw-menu-disc" data-still><StatusIndicator {status} sizeToken="--mw-component-status-size-menu" /></span>
       <span class="flex min-w-0 flex-1 flex-col">
         <span class="type-menu-item">{strings.presence[status]}</span>
         {#if hint}<span class={menuHintClass}>{hint}</span>{/if}
@@ -246,11 +243,11 @@
   {/each}
   <hr class="mw-dot-rule mx-sm my-2xs shrink-0 border-0" />
   <button type="button" role="menuitem" class={menuRowClass(false)} onclick={openCustomStatusDialog}>
-    <span class={menuLeadClass}><Icon name="smiley" class="size-(--mw-component-user-panel-menu-lead-icon-size)" /></span>
+    <span class="mw-menu-disc"><Icon name="smiley" class="size-(--mw-component-context-menu-item-disc-icon-size)" /></span>
     <span class="min-w-0 flex-1 type-menu-item">{customStatus ? strings.userCard.editCustomStatus : strings.userCard.setCustomStatus}</span>
   </button>
   <button type="button" role="menuitem" class={menuRowClass(false)} onclick={() => void copyUserId()}>
-    <span class={menuLeadClass}><Icon name="copy" class="size-(--mw-component-user-panel-menu-lead-icon-size)" /></span>
+    <span class="mw-menu-disc"><Icon name="copy" class="size-(--mw-component-context-menu-item-disc-icon-size)" /></span>
     <span class="min-w-0 flex-1 type-menu-item">{strings.userCard.copyUserId}</span>
   </button>
 </ContextMenu>

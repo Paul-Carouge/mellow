@@ -168,7 +168,7 @@
   const sections = $derived(reorder.sections);
   const canReorderNow = $derived(canCreateChannels && !reorder.isReordering);
 
-  /** "Move to category…": the category chosen opens, so the moved row is there to take focus back. */
+  /** "Move to a category": the category chosen opens, so the moved row is there to take focus back. */
   function moveChannelTo(channel: Channel, categoryId: Snowflake | null): Promise<string | null> {
     if (categoryId !== null) {
       collapsedCategoryIds.delete(categoryId);

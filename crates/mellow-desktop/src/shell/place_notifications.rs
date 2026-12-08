@@ -1,4 +1,4 @@
-//! "Mute…" and "Notification settings…" from a server's or a channel's menu
+//! "Mute" and "Notification settings" from a server's or a channel's menu
 //! (`NotificationSettingsDialog.svelte`, docs/design/web-notifications.md): how long the place
 //! stays quiet, and what it tells about. Nothing changes until Save; the choices stay on this
 //! device, in the preferences, as the web keeps them in the browser. Focus starts in the group of
