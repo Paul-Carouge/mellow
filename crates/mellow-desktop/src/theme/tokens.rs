@@ -150,8 +150,6 @@ pub struct ThemeTokens {
     pub component_add_server_field_inset: u32,
     pub component_add_server_field_text: u32,
     pub component_add_server_focus_ring: u32,
-    pub component_add_server_found_lip: u32,
-    pub component_add_server_found_ring: u32,
     pub component_add_server_frame_background: u32,
     pub component_add_server_frame_lip: u32,
     pub component_add_server_gem_blank: u32,
@@ -195,6 +193,11 @@ pub struct ThemeTokens {
     pub component_add_server_template_lip_selected: u32,
     pub component_add_server_template_name: u32,
     pub component_add_server_template_name_selected: u32,
+    pub component_add_server_ticket_icon_lip: u32,
+    pub component_add_server_ticket_kicker_text: u32,
+    pub component_add_server_ticket_perforation: u32,
+    pub component_add_server_ticket_serial_text: u32,
+    pub component_add_server_ticket_stub_background: u32,
     pub component_attachment_download_icon: u32,
     pub component_attachment_download_icon_hover: u32,
     pub component_attachment_file_background: u32,
@@ -446,7 +449,12 @@ pub struct ThemeTokens {
     pub component_composer_tray_item_name_text: u32,
     pub component_composer_tray_item_preview_background: u32,
     pub component_composer_tray_item_status_text: u32,
+    pub component_composer_typing_avatar_ring: u32,
     pub component_composer_typing_dot_color: u32,
+    pub component_composer_typing_dots_background: u32,
+    pub component_composer_typing_more_background: u32,
+    pub component_composer_typing_more_text: u32,
+    pub component_composer_typing_name_text: u32,
     pub component_composer_typing_text: u32,
     pub component_context_menu_accent_text: u32,
     pub component_context_menu_background: u32,
@@ -476,6 +484,9 @@ pub struct ThemeTokens {
     pub component_conversation_row_friends_icon_background: u32,
     pub component_conversation_row_friends_icon_background_selected: u32,
     pub component_conversation_row_friends_icon_selected: u32,
+    pub component_conversation_row_mention_pip_background: u32,
+    pub component_conversation_row_mention_pip_lip: u32,
+    pub component_conversation_row_mention_pip_text: u32,
     pub component_custom_emoji_missing_border: u32,
     pub component_custom_emoji_settings_count_full_text: u32,
     pub component_custom_emoji_settings_name_border_hover: u32,
@@ -668,6 +679,14 @@ pub struct ThemeTokens {
     pub component_live_badge_background_hover: u32,
     pub component_live_badge_text: u32,
     pub component_live_badge_text_hover: u32,
+    pub component_member_card_background: u32,
+    pub component_member_card_background_hover: u32,
+    pub component_member_card_background_offline: u32,
+    pub component_member_card_crown: u32,
+    pub component_member_card_group_pill_background: u32,
+    pub component_member_card_group_pill_text: u32,
+    pub component_member_card_lip: u32,
+    pub component_member_card_status_text: u32,
     pub component_member_list_background: u32,
     pub component_member_list_group_text: u32,
     pub component_member_row_activity_text: u32,
@@ -1332,8 +1351,6 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_add_server_field_inset: 0x0000_003D,
     component_add_server_field_text: 0xF8F4_F8FF,
     component_add_server_focus_ring: 0xF2A4_6EFF,
-    component_add_server_found_lip: 0xCC6A_2CFF,
-    component_add_server_found_ring: 0xF2A4_6EFF,
     component_add_server_frame_background: 0x1B15_1CFF,
     component_add_server_frame_lip: 0x0000_00B3,
     component_add_server_gem_blank: 0x3C35_3EFF,
@@ -1377,6 +1394,11 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_add_server_template_lip_selected: 0xCC6A_2CFF,
     component_add_server_template_name: 0xF8F4_F8FF,
     component_add_server_template_name_selected: 0x2B16_08FF,
+    component_add_server_ticket_icon_lip: 0xCC6A_2CFF,
+    component_add_server_ticket_kicker_text: 0xF2A4_6EFF,
+    component_add_server_ticket_perforation: 0x635A_64FF,
+    component_add_server_ticket_serial_text: 0xA99F_AAFF,
+    component_add_server_ticket_stub_background: 0xF2A4_6EFF,
     component_attachment_download_icon: 0xC5BE_C6FF,
     component_attachment_download_icon_hover: 0xD6D0_D7FF,
     component_attachment_file_background: 0x110B_11FF,
@@ -1628,7 +1650,12 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_composer_tray_item_name_text: 0xD6D0_D7FF,
     component_composer_tray_item_preview_background: 0x312A_32FF,
     component_composer_tray_item_status_text: 0xA99F_AAFF,
+    component_composer_typing_avatar_ring: 0x221B_23FF,
     component_composer_typing_dot_color: 0xF2A4_6EFF,
+    component_composer_typing_dots_background: 0x312A_32FF,
+    component_composer_typing_more_background: 0x312A_32FF,
+    component_composer_typing_more_text: 0xF8F4_F8FF,
+    component_composer_typing_name_text: 0xF8F4_F8FF,
     component_composer_typing_text: 0xC5BE_C6FF,
     component_context_menu_accent_text: 0xF2A4_6EFF,
     component_context_menu_background: 0x2E27_2FFF,
@@ -1656,8 +1683,11 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_conversation_row_empty_text: 0xA99F_AAFF,
     component_conversation_row_friends_icon: 0xC5BE_C6FF,
     component_conversation_row_friends_icon_background: 0x312A_32FF,
-    component_conversation_row_friends_icon_background_selected: 0xF2A4_6EFF,
+    component_conversation_row_friends_icon_background_selected: 0xE892_5AFF,
     component_conversation_row_friends_icon_selected: 0x2B16_08FF,
+    component_conversation_row_mention_pip_background: 0xDA37_3CFF,
+    component_conversation_row_mention_pip_lip: 0xA128_29FF,
+    component_conversation_row_mention_pip_text: 0xFFFF_FFFF,
     component_custom_emoji_missing_border: 0xA99F_AAFF,
     component_custom_emoji_settings_count_full_text: 0xFA77_7CFF,
     component_custom_emoji_settings_name_border_hover: 0x8C82_8DFF,
@@ -1850,6 +1880,14 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_live_badge_background_hover: 0xF2A4_6EFF,
     component_live_badge_text: 0xFFE4_D1FF,
     component_live_badge_text_hover: 0x2B16_08FF,
+    component_member_card_background: 0x2B24_2CFF,
+    component_member_card_background_hover: 0x3C35_3EFF,
+    component_member_card_background_offline: 0x1A14_1AFF,
+    component_member_card_crown: 0xF0B2_32FF,
+    component_member_card_group_pill_background: 0x312A_32FF,
+    component_member_card_group_pill_text: 0xF8F4_F8FF,
+    component_member_card_lip: 0x110B_11FF,
+    component_member_card_status_text: 0xA99F_AAFF,
     component_member_list_background: 0x1B15_1CFF,
     component_member_list_group_text: 0xA99F_AAFF,
     component_member_row_activity_text: 0xA99F_AAFF,
@@ -2514,8 +2552,6 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_add_server_field_inset: 0x0000_001A,
     component_add_server_field_text: 0x221B_23FF,
     component_add_server_focus_ring: 0xE889_4BFF,
-    component_add_server_found_lip: 0xA84F_1AFF,
-    component_add_server_found_ring: 0xE889_4BFF,
     component_add_server_frame_background: 0xF5F1_F6FF,
     component_add_server_frame_lip: 0xDFD8_DFFF,
     component_add_server_gem_blank: 0xE3DD_E4FF,
@@ -2559,6 +2595,11 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_add_server_template_lip_selected: 0xA84F_1AFF,
     component_add_server_template_name: 0x221B_23FF,
     component_add_server_template_name_selected: 0x2B16_08FF,
+    component_add_server_ticket_icon_lip: 0xA84F_1AFF,
+    component_add_server_ticket_kicker_text: 0xA84F_1AFF,
+    component_add_server_ticket_perforation: 0xA99F_AAFF,
+    component_add_server_ticket_serial_text: 0x695F_6BFF,
+    component_add_server_ticket_stub_background: 0xE889_4BFF,
     component_attachment_download_icon: 0x594E_5BFF,
     component_attachment_download_icon_hover: 0x392F_3AFF,
     component_attachment_file_background: 0xF5F1_F6FF,
@@ -2810,7 +2851,12 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_composer_tray_item_name_text: 0x392F_3AFF,
     component_composer_tray_item_preview_background: 0xF5F1_F6FF,
     component_composer_tray_item_status_text: 0x695F_6BFF,
+    component_composer_typing_avatar_ring: 0xFFFF_FFFF,
     component_composer_typing_dot_color: 0xA84F_1AFF,
+    component_composer_typing_dots_background: 0xF5F1_F6FF,
+    component_composer_typing_more_background: 0xF5F1_F6FF,
+    component_composer_typing_more_text: 0x221B_23FF,
+    component_composer_typing_name_text: 0x221B_23FF,
     component_composer_typing_text: 0x594E_5BFF,
     component_context_menu_accent_text: 0xA84F_1AFF,
     component_context_menu_background: 0xFFFF_FFFF,
@@ -2838,8 +2884,11 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_conversation_row_empty_text: 0x695F_6BFF,
     component_conversation_row_friends_icon: 0x594E_5BFF,
     component_conversation_row_friends_icon_background: 0xF5F1_F6FF,
-    component_conversation_row_friends_icon_background_selected: 0xE889_4BFF,
+    component_conversation_row_friends_icon_background_selected: 0xE07B_39FF,
     component_conversation_row_friends_icon_selected: 0x2B16_08FF,
+    component_conversation_row_mention_pip_background: 0xDA37_3CFF,
+    component_conversation_row_mention_pip_lip: 0xA128_29FF,
+    component_conversation_row_mention_pip_text: 0xFFFF_FFFF,
     component_custom_emoji_missing_border: 0x695F_6BFF,
     component_custom_emoji_settings_count_full_text: 0xC426_2BFF,
     component_custom_emoji_settings_name_border_hover: 0x8C82_8DFF,
@@ -3032,6 +3081,14 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_live_badge_background_hover: 0xE889_4BFF,
     component_live_badge_text: 0x7A3A_0EFF,
     component_live_badge_text_hover: 0x2B16_08FF,
+    component_member_card_background: 0xF5F1_F6FF,
+    component_member_card_background_hover: 0xECE6_EDFF,
+    component_member_card_background_offline: 0xF8F4_F8FF,
+    component_member_card_crown: 0xA06E_00FF,
+    component_member_card_group_pill_background: 0xECE6_EDFF,
+    component_member_card_group_pill_text: 0x221B_23FF,
+    component_member_card_lip: 0xDFD8_DFFF,
+    component_member_card_status_text: 0x695F_6BFF,
     component_member_list_background: 0xFFFF_FFFF,
     component_member_list_group_text: 0x695F_6BFF,
     component_member_row_activity_text: 0x695F_6BFF,
@@ -3596,6 +3653,7 @@ pub const COMPONENT_ACTION_BAR_PILL_PADDING: f32 = 5.0;
 pub const COMPONENT_ACTION_BAR_QUICK_REACTION_EMOJI_SIZE: f32 = 20.0;
 pub const COMPONENT_ACTION_BAR_QUICK_REACTION_LIFT: f32 = 2.0;
 pub const COMPONENT_ACTION_BAR_RADIUS: f32 = 8.0;
+pub const COMPONENT_ACTION_BAR_REACH_START_SHARE: f32 = 0.45;
 pub const COMPONENT_ACTION_BAR_SEPARATOR_DOT_SIZE: f32 = 3.0;
 pub const COMPONENT_ACTION_BAR_SEPARATOR_HEIGHT: f32 = 22.0;
 pub const COMPONENT_ACTION_BAR_SEPARATOR_MARGIN: f32 = 5.0;
@@ -3620,8 +3678,6 @@ pub const COMPONENT_ADD_SERVER_FIELD_PADDING_INLINE: f32 = 20.0;
 pub const COMPONENT_ADD_SERVER_FOCUS_RING_WIDTH: f32 = 3.0;
 pub const COMPONENT_ADD_SERVER_FOOTER_PADDING_BLOCK: f32 = 14.0;
 pub const COMPONENT_ADD_SERVER_FOUND_ENTER_SCALE: f32 = 0.92;
-pub const COMPONENT_ADD_SERVER_FOUND_ICON_SIZE: f32 = 56.0;
-pub const COMPONENT_ADD_SERVER_FOUND_RADIUS: f32 = 28.0;
 pub const COMPONENT_ADD_SERVER_FRAME_LIP_HEIGHT: f32 = 6.0;
 pub const COMPONENT_ADD_SERVER_FRAME_PADDING: f32 = 10.0;
 pub const COMPONENT_ADD_SERVER_FRAME_RADIUS: f32 = 34.0;
@@ -3661,6 +3717,15 @@ pub const COMPONENT_ADD_SERVER_TEMPLATE_LIP_HEIGHT: f32 = 3.0;
 pub const COMPONENT_ADD_SERVER_TEMPLATE_MIN_HEIGHT: f32 = 64.0;
 pub const COMPONENT_ADD_SERVER_TEMPLATE_PADDING_END: f32 = 16.0;
 pub const COMPONENT_ADD_SERVER_TEMPLATE_PADDING_START: f32 = 8.0;
+pub const COMPONENT_ADD_SERVER_TICKET_ICON_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_ADD_SERVER_TICKET_ICON_RADIUS: f32 = 22.0;
+pub const COMPONENT_ADD_SERVER_TICKET_ICON_SIZE: f32 = 70.0;
+pub const COMPONENT_ADD_SERVER_TICKET_NOTCH_RADIUS: f32 = 13.0;
+pub const COMPONENT_ADD_SERVER_TICKET_PADDING: f32 = 16.0;
+pub const COMPONENT_ADD_SERVER_TICKET_PERFORATION_INSET: f32 = 20.0;
+pub const COMPONENT_ADD_SERVER_TICKET_PERFORATION_WIDTH: f32 = 3.0;
+pub const COMPONENT_ADD_SERVER_TICKET_RADIUS: f32 = 22.0;
+pub const COMPONENT_ADD_SERVER_TICKET_STUB_WIDTH: f32 = 118.0;
 pub const COMPONENT_ADD_SERVER_TITLE_RULE_GAP: f32 = 10.0;
 pub const COMPONENT_ADD_SERVER_WIDTH: f32 = 760.0;
 pub const COMPONENT_ATTACHMENT_AUDIO_VOLUME_WIDTH: f32 = 72.0;
@@ -3981,15 +4046,22 @@ pub const COMPONENT_COMPOSER_TRAY_ITEM_REMOVE_OFFSET: f32 = 4.0;
 pub const COMPONENT_COMPOSER_TRAY_ITEM_UPLOADING_OPACITY: f32 = 0.5;
 pub const COMPONENT_COMPOSER_TRAY_ITEM_WIDTH: f32 = 160.0;
 pub const COMPONENT_COMPOSER_TRAY_PADDING: f32 = 12.0;
+pub const COMPONENT_COMPOSER_TYPING_AVATAR_OVERLAP: f32 = 8.0;
+pub const COMPONENT_COMPOSER_TYPING_AVATAR_RING_WIDTH: f32 = 3.0;
+pub const COMPONENT_COMPOSER_TYPING_AVATAR_SIZE: f32 = 26.0;
 pub const COMPONENT_COMPOSER_TYPING_DOT_DURATION: Delay = Delay(1200);
-pub const COMPONENT_COMPOSER_TYPING_DOT_GAP: f32 = 3.0;
-pub const COMPONENT_COMPOSER_TYPING_DOT_LIFT: f32 = 2.0;
+pub const COMPONENT_COMPOSER_TYPING_DOT_GAP: f32 = 4.0;
+pub const COMPONENT_COMPOSER_TYPING_DOT_LIFT: f32 = 4.0;
 pub const COMPONENT_COMPOSER_TYPING_DOT_OPACITY_PEAK: f32 = 1.0;
-pub const COMPONENT_COMPOSER_TYPING_DOT_OPACITY_REST: f32 = 0.4;
+pub const COMPONENT_COMPOSER_TYPING_DOT_OPACITY_REST: f32 = 0.55;
 pub const COMPONENT_COMPOSER_TYPING_DOT_OPACITY_STILL: f32 = 0.8;
-pub const COMPONENT_COMPOSER_TYPING_DOT_SIZE: f32 = 5.0;
+pub const COMPONENT_COMPOSER_TYPING_DOT_SIZE: f32 = 7.0;
 pub const COMPONENT_COMPOSER_TYPING_DOT_STAGGER: Delay = Delay(150);
-pub const COMPONENT_COMPOSER_TYPING_HEIGHT: f32 = 24.0;
+pub const COMPONENT_COMPOSER_TYPING_DOTS_PADDING_BLOCK: f32 = 7.0;
+pub const COMPONENT_COMPOSER_TYPING_DOTS_PADDING_INLINE: f32 = 10.0;
+pub const COMPONENT_COMPOSER_TYPING_GAP: f32 = 10.0;
+pub const COMPONENT_COMPOSER_TYPING_HEIGHT: f32 = 40.0;
+pub const COMPONENT_COMPOSER_TYPING_MORE_PADDING_INLINE: f32 = 7.0;
 pub const COMPONENT_CONTEXT_MENU_BORDER_WIDTH: f32 = 1.0;
 pub const COMPONENT_CONTEXT_MENU_ITEM_DISC_ICON_SIZE: f32 = 16.0;
 pub const COMPONENT_CONTEXT_MENU_ITEM_DISC_LIP_HEIGHT: f32 = 2.0;
@@ -4016,6 +4088,7 @@ pub const COMPONENT_CONVERSATION_ROW_EMPTY_RADIUS: f32 = 24.0;
 pub const COMPONENT_CONVERSATION_ROW_EMPTY_STAR_OPACITY: f32 = 0.3;
 pub const COMPONENT_CONVERSATION_ROW_EMPTY_STAR_SIZE: f32 = 22.0;
 pub const COMPONENT_CONVERSATION_ROW_HEIGHT: f32 = 42.0;
+pub const COMPONENT_CONVERSATION_ROW_PILL_AVATAR_SIZE: f32 = 34.0;
 pub const COMPONENT_CUSTOM_EMOJI_INLINE_SIZE: f32 = 22.0;
 pub const COMPONENT_CUSTOM_EMOJI_JUMBO_SIZE: f32 = 48.0;
 pub const COMPONENT_CUSTOM_EMOJI_MISSING_BORDER_WIDTH: f32 = 1.0;
@@ -4270,6 +4343,25 @@ pub const COMPONENT_MELLI_STATE_CHANGE_DURATION: Delay = Delay(360);
 pub const COMPONENT_MELLI_STATE_CHANGE_EASING: [f32; 4] = [0.2, 0.0, 0.0, 1.0];
 pub const COMPONENT_MELLI_TALK_DURATION: Delay = Delay(2400);
 pub const COMPONENT_MELLI_WAIT_DURATION: Delay = Delay(1400);
+pub const COMPONENT_MEMBER_CARD_AVATAR_SIZE: f32 = 36.0;
+pub const COMPONENT_MEMBER_CARD_CROWN_SIZE: f32 = 15.0;
+pub const COMPONENT_MEMBER_CARD_GAP: f32 = 10.0;
+pub const COMPONENT_MEMBER_CARD_GROUP_COUNT_HEIGHT: f32 = 20.0;
+pub const COMPONENT_MEMBER_CARD_GROUP_DOT_SIZE: f32 = 18.0;
+pub const COMPONENT_MEMBER_CARD_GROUP_GAP: f32 = 8.0;
+pub const COMPONENT_MEMBER_CARD_GROUP_MARGIN_BOTTOM: f32 = 4.0;
+pub const COMPONENT_MEMBER_CARD_GROUP_MARGIN_TOP: f32 = 12.0;
+pub const COMPONENT_MEMBER_CARD_GROUP_PILL_GAP: f32 = 6.0;
+pub const COMPONENT_MEMBER_CARD_GROUP_PILL_PADDING_BLOCK: f32 = 3.0;
+pub const COMPONENT_MEMBER_CARD_GROUP_PILL_PADDING_END: f32 = 12.0;
+pub const COMPONENT_MEMBER_CARD_GROUP_PILL_PADDING_START: f32 = 4.0;
+pub const COMPONENT_MEMBER_CARD_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_MEMBER_CARD_MARGIN_INLINE: f32 = 12.0;
+pub const COMPONENT_MEMBER_CARD_PADDING_BLOCK: f32 = 8.0;
+pub const COMPONENT_MEMBER_CARD_PADDING_END: f32 = 10.0;
+pub const COMPONENT_MEMBER_CARD_PADDING_START: f32 = 8.0;
+pub const COMPONENT_MEMBER_CARD_RADIUS: f32 = 18.0;
+pub const COMPONENT_MEMBER_CARD_SPACING: f32 = 6.0;
 pub const COMPONENT_MEMBER_LIST_GROUP_HEIGHT: f32 = 40.0;
 pub const COMPONENT_MEMBER_LIST_WIDTH: f32 = 240.0;
 pub const COMPONENT_MEMBER_ROW_AVATAR_SIZE: f32 = 32.0;
@@ -4715,14 +4807,14 @@ pub const COMPONENT_SERVER_SETTINGS_NAV_CARD_ICON_SIZE: f32 = 40.0;
 pub const COMPONENT_SERVER_SETTINGS_NAV_CARD_MARGIN_BOTTOM: f32 = 10.0;
 pub const COMPONENT_SERVER_SETTINGS_NAV_CARD_PADDING: f32 = 8.0;
 pub const COMPONENT_SERVER_SETTINGS_NAV_CARD_RADIUS: f32 = 20.0;
-pub const COMPONENT_SERVER_SETTINGS_NAV_DISK_SIZE: f32 = 34.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_DISK_SIZE: f32 = 30.0;
 pub const COMPONENT_SERVER_SETTINGS_NAV_GROUP_GAP: f32 = 6.0;
 pub const COMPONENT_SERVER_SETTINGS_NAV_GROUP_MARGIN_TOP: f32 = 12.0;
 pub const COMPONENT_SERVER_SETTINGS_NAV_ICON_SIZE: f32 = 16.0;
 pub const COMPONENT_SERVER_SETTINGS_NAV_ROW_GAP: f32 = 10.0;
 pub const COMPONENT_SERVER_SETTINGS_NAV_ROW_HEIGHT: f32 = 44.0;
 pub const COMPONENT_SERVER_SETTINGS_NAV_ROW_PADDING_END: f32 = 12.0;
-pub const COMPONENT_SERVER_SETTINGS_NAV_ROW_PADDING_START: f32 = 5.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_ROW_PADDING_START: f32 = 6.0;
 pub const COMPONENT_SERVER_SETTINGS_PERMISSION_DISK_SIZE: f32 = 36.0;
 pub const COMPONENT_SERVER_SETTINGS_PERMISSION_GAP: f32 = 12.0;
 pub const COMPONENT_SERVER_SETTINGS_PERMISSION_GROUP_GAP: f32 = 10.0;
@@ -5149,7 +5241,7 @@ pub const TYPE_MESSAGE_H3: TypeToken = TypeToken { font_family: &["M PLUS Rounde
 pub const TYPE_MESSAGE_SUBTEXT: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 12.0, font_weight: 400, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: true };
 pub const TYPE_MESSAGE_TIMESTAMP: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 12.0, font_weight: 500, line_height: 2.0, letter_spacing: 0.0, scales_with_chat_font: true };
 pub const TYPE_TOOLTIP: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 600, line_height: 1.1429, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_TYPING: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 500, line_height: 1.7143, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_TYPING: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 500, line_height: 1.4286, letter_spacing: 0.0, scales_with_chat_font: false };
 pub const TYPE_USER_PANEL_NAME: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 600, line_height: 1.2857, letter_spacing: 0.0, scales_with_chat_font: false };
 
 /// Window widths, in logical pixels, from which the navigator, a docked side sheet and docked

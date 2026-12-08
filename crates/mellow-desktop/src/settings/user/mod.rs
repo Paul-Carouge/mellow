@@ -38,6 +38,7 @@ use super::{SettingsClosed, SettingsNavigation, ShownPage, is_wide, shown_page};
 use crate::components::{SettingsNavEntry, SettingsNavItem, SettingsSheet, SettingsSheetLabels};
 use crate::i18n::{Strings, strings};
 use crate::session::Session;
+use crate::theme::icons::IconName;
 
 /// Every section, in the navigation's order.
 fn sections() -> Vec<UserSettingsSection> {
@@ -45,6 +46,21 @@ fn sections() -> Vec<UserSettingsSection> {
         .into_iter()
         .chain(UserSettingsSection::APP_GROUP)
         .collect()
+}
+
+/// In its disk before the label, as on the web (owner's mockup 7A, 2026-12-08).
+fn section_icon(section: UserSettingsSection) -> IconName {
+    match section {
+        UserSettingsSection::MyAccount => IconName::User,
+        UserSettingsSection::Profile => IconName::UserFocus,
+        UserSettingsSection::Security => IconName::Shield,
+        UserSettingsSection::Accessibility => IconName::Eye,
+        UserSettingsSection::Appearance => IconName::SquaresFour,
+        UserSettingsSection::Voice => IconName::Microphone,
+        UserSettingsSection::Notifications => IconName::Bell,
+        UserSettingsSection::Sounds => IconName::SpeakerHigh,
+        UserSettingsSection::About => IconName::Info,
+    }
 }
 
 fn section_label(section: UserSettingsSection, catalogue: Strings) -> &'static str {
@@ -239,7 +255,7 @@ impl Render for UserSettings {
             entries.push(SettingsNavEntry::Heading(heading));
             for target in group {
                 entries.push(SettingsNavEntry::Item(SettingsNavItem {
-                    icon: None,
+                    icon: Some(section_icon(*target)),
                     label: section_label(*target, catalogue).into(),
                     focus_handle: self.navigation.nav_focus(*target, cx),
                     is_selected: section == Some(*target),
@@ -249,7 +265,7 @@ impl Render for UserSettings {
         }
         entries.push(SettingsNavEntry::Separator);
         entries.push(SettingsNavEntry::Item(SettingsNavItem {
-            icon: None,
+            icon: Some(IconName::SignOut),
             label: words.sign_out().into(),
             focus_handle: self.sign_out_focus.clone(),
             is_selected: false,

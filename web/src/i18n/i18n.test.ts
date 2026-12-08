@@ -110,8 +110,8 @@ describe("catalogues", () => {
   });
 
   it("list the people typing", () => {
-    expect(en.typing.andOthersAreTyping(1)).toBe(" and 1 other are typing…");
-    expect(fr.typing.andOthersAreTyping(2)).toBe(" et 2 autres écrivent…");
+    expect(en.typing.andOthersAreTyping(1)).toBe(" and 1 other are typing");
+    expect(fr.typing.andOthersAreTyping(2)).toBe(" et 2 autres écrivent");
   });
   it("count mentions with each language's plural rules, up to the server's limit", () => {
     expect(en.common.withMentions("general", 1)).toBe("general, 1 mention");

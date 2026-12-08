@@ -139,14 +139,16 @@ export const en = {
     inUnit: (value: string, unit: "KB" | "MB" | "GB") => `${value} ${unit}`,
   },
 
+  /** After the faces, before the dots (owner's mockup 9A, 2026-12-08): the dots say "…". */
   typing: {
-    several: "Several people are typing…",
-    isTyping: " is typing…",
+    isTyping: " is typing",
     and: " and ",
-    areTyping: " are typing…",
+    areTyping: " are typing",
     listSeparator: ", ",
     andOthersAreTyping: (others: number) =>
-      ` and ${count(others)} ${plural(others, { one: "other", other: "others" })} are typing…`,
+      ` and ${count(others)} ${plural(others, { one: "other", other: "others" })} are typing`,
+    /** The disc after the first three faces: "+6". */
+    moreFaces: (others: number) => `+${count(others)}`,
   },
 
   signIn: {
@@ -1187,6 +1189,9 @@ export const en = {
     onlineCount: (members: number) => `${count(members)} online`,
     memberCount: (members: number) => memberCountInEnglish(members),
     alreadyMember: "You're already in this server.",
+    ticketKicker: "Invitation",
+    ticketNumber: (code: string) => `No. ${code}`,
+    ticketNumberSpoken: (spoken: string) => `Ticket number ${spoken}`,
     openServer: "Open server",
     previewFailed: "Couldn't find this server",
     inviteCode: "Invite code",
@@ -1314,9 +1319,9 @@ export const en = {
     loading: "Loading members…",
     groupLabel: (group: string, members: number) =>
       `${group}, ${count(members)} ${plural(members, { one: "member", other: "members" })}`,
-    /** "Ana, idle, custom status: Reviewing PRs" (DESIGN.md §5.7). */
-    memberLabel: (person: string, status: string, customStatus: string | null) =>
-      `${person}, ${status}${customStatus ? `, custom status: ${customStatus}` : ""}`,
+    /** "Ana, idle, owner, custom status: Reviewing PRs" (DESIGN.md §5.7). */
+    memberLabel: (person: string, status: string, isOwner: boolean, customStatus: string | null) =>
+      `${person}, ${status}${isOwner ? ", owner" : ""}${customStatus ? `, custom status: ${customStatus}` : ""}`,
   },
 
   /** Right-click, long press and Shift+F10 menus (DESIGN.md §6.33, docs/design/web-context-menus.md). */
@@ -2713,6 +2718,7 @@ export const en = {
     youTubeCannotPlay: "Couldn't play this video here.",
     youTubeOpenOnYouTube: "Open on YouTube",
     updateWindowTitle: "A new version of Mellow is ready",
+    updateWindowNamedTitle: (name: string) => `Mellow ${name} is ready`,
     updateWindowSentence: "Already downloaded and checked. Mellow restarts in a few seconds and reopens where you were.",
     updateWindowSentenceInCall: "It waits for your call to end: a conversation is never cut.",
     updateWindowVersions: (current: string, next: string) => `From Mellow ${current} to ${next}`,

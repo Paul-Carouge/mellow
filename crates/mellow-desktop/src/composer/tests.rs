@@ -934,3 +934,26 @@ fn the_buttons_move_to_the_bubble_from_the_second_line_and_back(cx: &mut TestApp
         "the typing line leaves the bubble room at its end, {room}"
     );
 }
+
+#[gpui::test]
+fn a_mention_counts_as_its_chip_when_the_line_is_measured(cx: &mut TestAppContext) {
+    let (_harness, cx) = open_composer(cx);
+    let mut long_name = person(7, "al");
+    long_name.display_name = "Alexandrine-Marguerite de la Roche".to_owned();
+    let people = vec![long_name];
+    let (typed, chip, without_mention, plain) = cx.update(|window, _| {
+        let regular = super::FONT_WEIGHT_REGULAR_OF_MESSAGE;
+        (
+            super::single_line_text_width("hi @al", regular, window),
+            super::single_line_message_width("hi @al", &people, window),
+            super::single_line_message_width("hi al", &people, window),
+            super::single_line_text_width("hi al", regular, window),
+        )
+    });
+    // The chip shows the long name in bold with its face: far wider than "@al".
+    assert!(chip > typed * 2.0, "chip {chip} against typed {typed}");
+    assert!(
+        (without_mention - plain).abs() < f32::EPSILON,
+        "no chip, no change"
+    );
+}

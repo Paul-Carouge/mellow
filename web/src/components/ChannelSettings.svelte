@@ -8,6 +8,7 @@
   import ChannelPermissionSettings from "./ChannelPermissionSettings.svelte";
   import { type ChannelSettingsSection, canManageChannel, visibleChannelSections } from "./channel-settings";
   import DeleteChannelDialog from "./DeleteChannelDialog.svelte";
+  import type { IconName } from "./Icon.svelte";
   import { mustStayOnPage } from "./server-settings";
   import SettingsNavItem from "./SettingsNavItem.svelte";
   import SettingsSheet from "./SettingsSheet.svelte";
@@ -25,6 +26,11 @@
   }
 
   let { client, channelId, isWide, onclose }: Props = $props();
+
+  const SECTION_ICONS: Record<ChannelSettingsSection, IconName> = {
+    overview: "info",
+    permissions: "lock",
+  };
 
   const id = $props.id();
   let isSectionShownOnPhone = $state(false);
@@ -120,6 +126,7 @@
         <SettingsNavItem
           id={navItemId(target)}
           label={strings.channelSettings.sections[target]}
+          icon={SECTION_ICONS[target]}
           isSelected={section === target}
           joinsPage={isWide}
           onclick={() => choose(target)}
@@ -131,6 +138,7 @@
         />
         <SettingsNavItem
           label={strings.channelRemoval.deleteChannel}
+          icon="trash"
           isDanger
           onclick={() => {
             if (canLeavePage()) {

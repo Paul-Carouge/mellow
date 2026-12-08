@@ -5,6 +5,7 @@
   import type { MellowClient } from "../lib/client.svelte";
   import AccessibilitySettings from "./AccessibilitySettings.svelte";
   import AccountSettings from "./AccountSettings.svelte";
+  import type { IconName } from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import NotificationSettings from "./NotificationSettings.svelte";
   import InterfaceSoundSettings from "./InterfaceSoundSettings.svelte";
@@ -38,6 +39,16 @@
     notifications: strings.settings.notifications,
     sounds: strings.settings.sounds,
     about: strings.settings.about,
+  };
+  const SECTION_ICONS: Record<Section, IconName> = {
+    account: "user",
+    profile: "user-focus",
+    security: "shield",
+    accessibility: "eye",
+    voice: "microphone",
+    notifications: "bell",
+    sounds: "speaker-high",
+    about: "info",
   };
   const SOURCE_CODE_URL = "https://github.com/Paul-Carouge/mellow";
   const THIRD_PARTY_NOTICES_PATH = "/third-party-notices.txt";
@@ -96,6 +107,7 @@
   <SettingsNavItem
     id={navItemId(target)}
     label={SECTION_TITLES[target]}
+    icon={SECTION_ICONS[target]}
     {isSelected}
     joinsPage={isWide}
     onclick={() => void choose(target)}
@@ -189,13 +201,13 @@
           {@render separator()}
           {@render navGroup(strings.settings.appSettings, ["accessibility", "voice", "notifications", "sounds", "about"])}
           {@render separator()}
-          <button
-            type="button"
-            class="flex h-(--mw-component-settings-nav-item-height) w-full items-center rounded-(--mw-component-settings-nav-item-radius) px-(--mw-component-settings-nav-item-padding-inline) text-start type-channel-name text-(--mw-component-settings-nav-danger-text) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-settings-nav-danger-background-hover) hover:text-(--mw-component-settings-nav-danger-text-hover) pointer-coarse:h-(--mw-size-hit-web-min)"
+          <SettingsNavItem
+            label={strings.settings.signOut}
+            icon="sign-out"
+            isDanger
+            opensDialog={false}
             onclick={() => void client.signOut()}
-          >
-            {strings.settings.signOut}
-          </button>
+          />
           {#if client.signOutError}
             <p role="alert" class="px-(--mw-component-settings-nav-item-padding-inline) type-body-sm text-text-danger">
               {client.signOutError}

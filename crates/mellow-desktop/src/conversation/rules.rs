@@ -6,6 +6,7 @@
 use std::ops::Range;
 
 use mellow_client_core::shared_logic::context_menus_people::MessageMenuFacts;
+use mellow_client_core::shared_logic::format::{TypingLine, typing_line};
 use mellow_protocol::{DirectMessageChannel, PublicUser, Snowflake};
 
 use crate::i18n::Strings;
@@ -103,9 +104,6 @@ pub fn reactor_sentence(
 
 // ---- Typing ----
 
-const MAXIMUM_TYPING_NAMES_LISTED: usize = 2;
-const MAXIMUM_TYPING_PEOPLE_COUNTED: usize = 5;
-
 /// One piece of the typing line; names show in bold.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypingSegment {
@@ -113,39 +111,41 @@ pub struct TypingSegment {
     pub is_name: bool,
 }
 
-/// "Ana is typing…", "Ana and Léo are typing…", "Ana, Léo and 1 other are typing…", then
-/// "Several people are typing…" (`typingSegments`).
+/// "Ana is typing", "Ana and Bob are typing", "Ana, Bob and Chloé are typing", then "Ana, Bob,
+/// Chloé and 6 others are typing" (`typingSegments`, the shared `typing_line`).
 #[must_use]
 pub fn typing_segments(names: &[String], strings: Strings) -> Vec<TypingSegment> {
     let typing = strings.typing();
-    let name = |text: &str| TypingSegment {
-        text: text.to_owned(),
-        is_name: true,
-    };
+    let TypingLine { named, others } = typing_line(names);
     let words = |text: &str| TypingSegment {
         text: text.to_owned(),
         is_name: false,
     };
-    match names {
-        [] => Vec::new(),
-        _ if names.len() > MAXIMUM_TYPING_PEOPLE_COUNTED => vec![words(typing.several())],
-        [first] => vec![name(first), words(typing.is_typing())],
-        [first, second] => vec![
-            name(first),
-            words(typing.and()),
-            name(second),
-            words(typing.are_typing()),
-        ],
-        [first, second, ..] => {
-            let others = i64::try_from(names.len() - MAXIMUM_TYPING_NAMES_LISTED).unwrap_or(0);
-            vec![
-                name(first),
-                words(typing.list_separator()),
-                name(second),
-                words(&typing.and_others_are_typing(others)),
-            ]
+    let mut segments = Vec::with_capacity(2 * named.len());
+    for (index, name) in named.iter().enumerate() {
+        if index > 0 {
+            let is_last_of_all = index == named.len() - 1 && others == 0;
+            segments.push(words(if is_last_of_all {
+                typing.and()
+            } else {
+                typing.list_separator()
+            }));
         }
+        segments.push(TypingSegment {
+            text: name.clone(),
+            is_name: true,
+        });
     }
+    if !named.is_empty() {
+        segments.push(if others > 0 {
+            words(&typing.and_others_are_typing(i64::try_from(others).unwrap_or(i64::MAX)))
+        } else if named.len() == 1 {
+            words(typing.is_typing())
+        } else {
+            words(typing.are_typing())
+        });
+    }
+    segments
 }
 
 // ---- The virtual list ----
@@ -391,30 +391,51 @@ mod tests {
     }
 
     #[test]
-    fn the_typing_line_follows_the_design_wording_from_one_person_to_several() {
-        let strings = Strings::new(Language::English);
-        let line = |names: &[&str]| {
+    fn the_typing_line_names_up_to_three_people_then_counts_the_others() {
+        let line = |language: Language, names: &[&str]| {
             let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
-            typing_segments(&names, strings)
+            typing_segments(&names, Strings::new(language))
                 .into_iter()
                 .map(|segment| segment.text)
                 .collect::<String>()
         };
-        assert_eq!(line(&[]), "");
-        assert_eq!(line(&["Ana"]), "Ana is typing…");
-        assert_eq!(line(&["Ana", "Léo"]), "Ana and Léo are typing…");
+        let english = |names: &[&str]| line(Language::English, names);
+        assert_eq!(english(&[]), "");
+        assert_eq!(english(&["Ana"]), "Ana is typing");
+        assert_eq!(english(&["Ana", "Bob"]), "Ana and Bob are typing");
         assert_eq!(
-            line(&["Ana", "Léo", "Zoé"]),
-            "Ana, Léo and 1 other are typing…"
+            english(&["Ana", "Bob", "Chloé"]),
+            "Ana, Bob and Chloé are typing"
         );
         assert_eq!(
-            line(&["A", "B", "C", "D", "E"]),
-            "A, B and 3 others are typing…"
+            english(&["Ana", "Bob", "Chloé", "Dan"]),
+            "Ana, Bob, Chloé and 1 other are typing"
         );
         assert_eq!(
-            line(&["A", "B", "C", "D", "E", "F"]),
-            "Several people are typing…"
+            english(&["A", "B", "C", "D", "E", "F", "G", "H", "I"]),
+            "A, B, C and 6 others are typing"
         );
+        let french = |names: &[&str]| line(Language::French, names);
+        assert_eq!(french(&["Ana"]), "Ana écrit");
+        assert_eq!(french(&["Ana", "Bob"]), "Ana et Bob écrivent");
+        assert_eq!(
+            french(&["Ana", "Bob", "Chloé"]),
+            "Ana, Bob et Chloé écrivent"
+        );
+        assert_eq!(
+            french(&["Ana", "Bob", "Chloé", "D", "E", "F", "G", "H", "I"]),
+            "Ana, Bob, Chloé et 6 autres écrivent"
+        );
+    }
+
+    #[test]
+    fn only_the_names_of_the_typing_line_are_bold() {
+        let names: Vec<String> = ["Ana", "Bob"].map(str::to_owned).to_vec();
+        let bold: Vec<bool> = typing_segments(&names, Strings::new(Language::English))
+            .into_iter()
+            .map(|segment| segment.is_name)
+            .collect();
+        assert_eq!(bold, [true, false, true, false]);
     }
 
     fn rows(keys: &[(&'static str, u64)]) -> Vec<(&'static str, u64)> {

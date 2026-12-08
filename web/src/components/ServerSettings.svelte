@@ -42,7 +42,7 @@
     emoji: "smiley",
     soundboard: "speaker-high",
     invites: "envelope-simple",
-    members: "user",
+    members: "users",
     bans: "prohibit",
     "moderation-log": "scroll",
   };

@@ -49,13 +49,14 @@ use crate::theme::tokens::{
     COMPONENT_ACTION_BAR_ENTER_OFFSET, COMPONENT_ACTION_BAR_ICON_SIZE,
     COMPONENT_ACTION_BAR_OFFSET_TOP, COMPONENT_ACTION_BAR_OFFSET_TRAILING,
     COMPONENT_ACTION_BAR_PILL_GAP, COMPONENT_ACTION_BAR_PILL_LIP_HEIGHT,
-    COMPONENT_ACTION_BAR_PILL_PADDING, COMPONENT_ACTION_BAR_SEPARATOR_DOT_SIZE,
-    COMPONENT_ACTION_BAR_SEPARATOR_HEIGHT, COMPONENT_ACTION_BAR_SEPARATOR_MARGIN,
-    COMPONENT_ACTION_BAR_SEPARATOR_SPACING, COMPONENT_MESSAGE_AVATAR_INSET,
-    COMPONENT_MESSAGE_AVATAR_SIZE, COMPONENT_MESSAGE_BLOCKED_ICON_SIZE,
-    COMPONENT_MESSAGE_CHANNEL_START_GAP, COMPONENT_MESSAGE_CHANNEL_START_ICON_CIRCLE_SIZE,
-    COMPONENT_MESSAGE_CHANNEL_START_ICON_SIZE, COMPONENT_MESSAGE_CHANNEL_START_PADDING_BLOCK,
-    COMPONENT_MESSAGE_GROUP_GAP, COMPONENT_MESSAGE_GUTTER, COMPONENT_MESSAGE_HIGHLIGHT_DURATION,
+    COMPONENT_ACTION_BAR_PILL_PADDING, COMPONENT_ACTION_BAR_REACH_START_SHARE,
+    COMPONENT_ACTION_BAR_SEPARATOR_DOT_SIZE, COMPONENT_ACTION_BAR_SEPARATOR_HEIGHT,
+    COMPONENT_ACTION_BAR_SEPARATOR_MARGIN, COMPONENT_ACTION_BAR_SEPARATOR_SPACING,
+    COMPONENT_MESSAGE_AVATAR_INSET, COMPONENT_MESSAGE_AVATAR_SIZE,
+    COMPONENT_MESSAGE_BLOCKED_ICON_SIZE, COMPONENT_MESSAGE_CHANNEL_START_GAP,
+    COMPONENT_MESSAGE_CHANNEL_START_ICON_CIRCLE_SIZE, COMPONENT_MESSAGE_CHANNEL_START_ICON_SIZE,
+    COMPONENT_MESSAGE_CHANNEL_START_PADDING_BLOCK, COMPONENT_MESSAGE_GROUP_GAP,
+    COMPONENT_MESSAGE_GUTTER, COMPONENT_MESSAGE_HIGHLIGHT_DURATION,
     COMPONENT_MESSAGE_PADDING_BLOCK, COMPONENT_MESSAGE_PADDING_TRAILING,
     COMPONENT_MESSAGE_REPLY_AVATAR_SIZE, COMPONENT_MESSAGE_SKELETON_BAR_HEIGHT,
     COMPONENT_MESSAGE_SKELETON_NAME_MAX_WIDTH, MOTION_DELAY_SKELETON, MOTION_EASING_EXIT,
@@ -940,6 +941,30 @@ impl ConversationView {
             .map(|(_, generation)| jump_highlight(generation, cx));
         let hover_id = message_id;
         let menu_id = message_id;
+        // The bar rises above the row, over the message before it: while the row is hovered, a
+        // strip as tall as that rise keeps the pointer on it on the way up, so the bar never
+        // jumps to the message above (owner, 2026-12-08). It occludes the row under it.
+        let reach = hover_id
+            .filter(|id| self.hovered_message_id == Some(*id) && hover_bar.is_some())
+            .map(|id| {
+                div()
+                    .id(SharedString::from(format!("hover-reach-{}", id.raw())))
+                    .absolute()
+                    .left(relative(COMPONENT_ACTION_BAR_REACH_START_SHARE))
+                    .right_0()
+                    .bottom_full()
+                    .h(length(-COMPONENT_ACTION_BAR_OFFSET_TOP))
+                    .occlude()
+                    .on_hover(cx.listener(move |view, is_hovered: &bool, _, cx| {
+                        if *is_hovered {
+                            view.pointer_in_reach = Some(id);
+                        } else if view.pointer_in_reach == Some(id) {
+                            view.pointer_in_reach = None;
+                        }
+                        view.hovered_message_id = view.pointer_in_reach.or(view.pointer_on_row);
+                        cx.notify();
+                    }))
+            });
         div()
             .w_full()
             .flex()
@@ -952,10 +977,17 @@ impl ConversationView {
                     .w_full()
                     .on_hover(cx.listener(move |view, is_hovered: &bool, _, cx| {
                         if *is_hovered {
-                            view.hovered_message_id = hover_id;
-                        } else if view.hovered_message_id == hover_id {
-                            view.hovered_message_id = None;
+                            view.pointer_on_row = hover_id;
+                            // A live strip occludes the row under it, so a row the pointer is
+                            // really on means no strip holds it: one gone without its hover-out
+                            // (its message deleted, scrolled away) must not keep the bar.
+                            if view.pointer_in_reach != hover_id {
+                                view.pointer_in_reach = None;
+                            }
+                        } else if view.pointer_on_row == hover_id {
+                            view.pointer_on_row = None;
                         }
+                        view.hovered_message_id = view.pointer_in_reach.or(view.pointer_on_row);
                         cx.notify();
                     }))
                     .when_some(menu_id, |row, message_id| {
@@ -973,6 +1005,7 @@ impl ConversationView {
                     })
                     .children(highlight)
                     .child(item)
+                    .children(reach)
                     .children(hover_bar)
                     .when(is_keyboard_focused, |row| {
                         row.child(inset_focus_ring(0.0, cx))

@@ -19,6 +19,7 @@ import {
   serverInitials,
   timeOfDayLabel,
   typingLabel,
+  typingSegments,
   unixMillisecondsOfSnowflake,
   upcomingTimeLabel,
 } from "./format";
@@ -145,13 +146,24 @@ describe("avatarTintToken", () => {
 });
 
 describe("typingLabel", () => {
-  it("follows the DESIGN.md wording from one person to several", () => {
+  it("names up to three people, then counts the others, however many", () => {
     expect(typingLabel([])).toBe("");
-    expect(typingLabel(["Ana"])).toBe("Ana is typing…");
-    expect(typingLabel(["Ana", "Léo"])).toBe("Ana and Léo are typing…");
-    expect(typingLabel(["Ana", "Léo", "Zoé"])).toBe("Ana, Léo and 1 other are typing…");
-    expect(typingLabel(["A", "B", "C", "D", "E"])).toBe("A, B and 3 others are typing…");
-    expect(typingLabel(["A", "B", "C", "D", "E", "F"])).toBe("Several people are typing…");
+    expect(typingLabel(["Ana"])).toBe("Ana is typing");
+    expect(typingLabel(["Ana", "Bob"])).toBe("Ana and Bob are typing");
+    expect(typingLabel(["Ana", "Bob", "Chloé"])).toBe("Ana, Bob and Chloé are typing");
+    expect(typingLabel(["Ana", "Bob", "Chloé", "Dan"])).toBe("Ana, Bob, Chloé and 1 other are typing");
+    expect(typingLabel(["A", "B", "C", "D", "E", "F", "G", "H", "I"])).toBe("A, B, C and 6 others are typing");
+  });
+
+  it("marks only the names, so they can be set in bold", () => {
+    expect(typingSegments(["Ana", "Bob", "Chloé", "Dan"])).toEqual([
+      { text: "Ana", isName: true },
+      { text: ", ", isName: false },
+      { text: "Bob", isName: true },
+      { text: ", ", isName: false },
+      { text: "Chloé", isName: true },
+      { text: " and 1 other are typing", isName: false },
+    ]);
   });
 });
 

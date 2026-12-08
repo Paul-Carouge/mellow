@@ -157,8 +157,13 @@ pub struct ConversationView {
     visit: Visit,
     /// A blocked author's messages the reader chose to show, for this visit only.
     revealed_blocked_message_ids: HashSet<Snowflake>,
-    /// The message row under the pointer: its hover bar shows.
+    /// The message row under the pointer: its hover bar shows. The strip above a hovered row
+    /// (`pointer_in_reach`) wins over the row under it, so the way up to the bar keeps it.
     hovered_message_id: Option<Snowflake>,
+    /// The row whose own area is under the pointer.
+    pointer_on_row: Option<Snowflake>,
+    /// The row whose reach strip, between it and its raised hover bar, is under the pointer.
+    pointer_in_reach: Option<Snowflake>,
     /// The row keyboard focus is on, while the list has focus (one Tab stop, arrows move).
     focused_row_key: Option<String>,
     menu: Option<(Entity<ContextMenu>, Subscription, Snowflake)>,
@@ -201,6 +206,9 @@ pub struct ConversationView {
     pins_focus: FocusHandle,
     /// Who the typing line named when last followed: a change of names is what redraws it.
     typing_line_user_ids: Vec<Snowflake>,
+    /// `typing_line_user_ids` resolved to people, kept until they change: the line's dots redraw
+    /// the view many times a second while someone types.
+    typing_people_cache: std::cell::RefCell<Option<Vec<chrome::TypingPerson>>>,
     /// Wakes when the next typing notice ends, the one moment the line changes by itself.
     typing_notice_end: Option<Task<()>>,
     /// The call view takes the sheet or the window: nothing shown here is being read.
@@ -301,6 +309,8 @@ impl ConversationView {
             visit: Visit::default(),
             revealed_blocked_message_ids: HashSet::new(),
             hovered_message_id: None,
+            pointer_on_row: None,
+            pointer_in_reach: None,
             focused_row_key: None,
             menu: None,
             emoji_picker: None,
@@ -324,6 +334,7 @@ impl ConversationView {
             list_focus: cx.focus_handle().tab_stop(true),
             pins_focus: cx.focus_handle(),
             typing_line_user_ids: Vec::new(),
+            typing_people_cache: std::cell::RefCell::new(None),
             typing_notice_end: None,
             is_covered_by_call_view: false,
             cards: cards::CardsState::default(),
@@ -409,6 +420,8 @@ impl ConversationView {
             self.highlight = None;
             self.jump_generation += 1;
             self.hovered_message_id = None;
+            self.pointer_on_row = None;
+            self.pointer_in_reach = None;
             self.focused_row_key = None;
             self.menu = None;
             self.emoji_picker = None;
@@ -425,6 +438,7 @@ impl ConversationView {
             self.are_sources_stale = true;
         }
         self.open_conversation = requested_place;
+        self.typing_people_cache.replace(None);
         self.are_rows_stale = true;
         // This render draws the new place's line; only its notices' ends are waited for.
         self.follow_typing_line(crate::session::now_unix_milliseconds(), cx);
@@ -600,6 +614,7 @@ impl ConversationView {
             return false;
         }
         self.typing_line_user_ids = user_ids;
+        self.typing_people_cache.replace(None);
         true
     }
 

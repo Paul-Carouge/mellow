@@ -161,7 +161,7 @@ impl Membership {
     }
 }
 
-fn guild_icon(
+pub(super) fn guild_icon(
     icon_id: Option<i64>,
     is_animated: i64,
 ) -> Result<Option<ProfileImage>, GuildStorageError> {

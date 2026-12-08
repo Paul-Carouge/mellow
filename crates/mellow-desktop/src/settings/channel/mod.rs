@@ -32,6 +32,7 @@ use crate::components::{
 };
 use crate::i18n::{Strings, strings};
 use crate::session::Session;
+use crate::theme::icons::IconName;
 
 /// Whether the desktop has a page for `section`: one arm per section, so a new one is decided.
 fn has_page(section: ChannelSettingsSection) -> bool {
@@ -64,6 +65,14 @@ fn section_label(section: ChannelSettingsSection, catalogue: Strings) -> &'stati
     match section {
         ChannelSettingsSection::Overview => sections.overview(),
         ChannelSettingsSection::Permissions => sections.permissions(),
+    }
+}
+
+/// In its disk before the label, as on the web (owner's mockup 7A, 2026-12-08).
+fn section_icon(section: ChannelSettingsSection) -> IconName {
+    match section {
+        ChannelSettingsSection::Overview => IconName::Info,
+        ChannelSettingsSection::Permissions => IconName::Lock,
     }
 }
 
@@ -282,7 +291,7 @@ impl Render for ChannelSettings {
         let mut entries = vec![SettingsNavEntry::Heading(format!("#{channel_name}").into())];
         for target in &offered {
             entries.push(SettingsNavEntry::Item(SettingsNavItem {
-                icon: None,
+                icon: Some(section_icon(*target)),
                 label: section_label(*target, catalogue).into(),
                 focus_handle: self.navigation.nav_focus(*target, cx),
                 is_selected: section == Some(*target),
@@ -293,7 +302,7 @@ impl Render for ChannelSettings {
         if self.deletable_channel_name(cx).is_some() {
             entries.push(SettingsNavEntry::Separator);
             entries.push(SettingsNavEntry::Item(SettingsNavItem {
-                icon: None,
+                icon: Some(IconName::Trash),
                 label: catalogue.channel_removal().delete_channel().into(),
                 focus_handle: self.delete_focus.clone(),
                 is_selected: false,

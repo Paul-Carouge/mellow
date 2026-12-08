@@ -27,7 +27,7 @@
   import ConfirmMessageDialog from "./ConfirmMessageDialog.svelte";
   import { composerTextOf, withEmojiNamesAsMarkup } from "./custom-emoji";
   import DeleteMessageDialog from "./DeleteMessageDialog.svelte";
-  import { displayName, typingSegments, unixMillisecondsOfSnowflake } from "./format";
+  import { displayName, type TypingPerson, unixMillisecondsOfSnowflake } from "./format";
   import { forwardOriginPlace } from "./forward-messages";
   import GroupAvatar from "./GroupAvatar.svelte";
   import {
@@ -282,16 +282,28 @@
     return () => clearInterval(timer);
   });
 
-  function nameOfUser(userId: Snowflake): string {
+  function personOfUser(userId: Snowflake): PublicUser | undefined {
     const people: PublicUser[] = [
       ...(guild ? (client.membersByGuild.get(guild.id) ?? []).map((member) => member.user) : []),
       ...(conversation?.recipients ?? []),
     ];
-    const person = people.find((candidate) => candidate.id === userId);
+    return people.find((candidate) => candidate.id === userId);
+  }
+
+  function nameOfUser(userId: Snowflake): string {
+    const person = personOfUser(userId);
     return person ? displayName(person) : strings.common.someone;
   }
 
-  const typing = $derived(channelId ? typingSegments(client.typingUserIds(channelId, now).map(nameOfUser)) : []);
+  // Someone not known here yet shows "Someone" on their initial's tint.
+  const typing = $derived(
+    channelId
+      ? client.typingUserIds(channelId, now).map((userId): TypingPerson => {
+          const name = nameOfUser(userId);
+          return { name, face: personOfUser(userId) ?? { id: userId, display_name: name, username: name, avatar: null } };
+        })
+      : [],
+  );
 
   // What others wrote before the visit and has not been seen yet, for the jump bar (DESIGN.md §5.4).
   // Phones show only the count, so the bar stays one line beside "Mark as read".

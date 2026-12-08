@@ -139,13 +139,13 @@ export const fr: Catalogue = {
   },
 
   typing: {
-    several: "Plusieurs personnes écrivent…",
-    isTyping: " écrit…",
+    isTyping: " écrit",
     and: " et ",
-    areTyping: " écrivent…",
+    areTyping: " écrivent",
     listSeparator: ", ",
     andOthersAreTyping: (others) =>
-      ` et ${count(others)} ${plural(others, { one: "autre", other: "autres" })} écrivent…`,
+      ` et ${count(others)} ${plural(others, { one: "autre", other: "autres" })} écrivent`,
+    moreFaces: (others) => `+${count(others)}`,
   },
 
   signIn: {
@@ -1128,6 +1128,9 @@ export const fr: Catalogue = {
     onlineCount: (members) => `${count(members)} en ligne`,
     memberCount: (members) => memberCountInFrench(members),
     alreadyMember: "Tu fais déjà partie de ce serveur.",
+    ticketKicker: "Invitation",
+    ticketNumber: (code) => `N°${NO_BREAK_SPACE}${code}`,
+    ticketNumberSpoken: (spoken) => `Billet numéro ${spoken}`,
     openServer: "Ouvrir le serveur",
     previewFailed: "Impossible de trouver ce serveur",
     inviteCode: "Code d’invitation",
@@ -1256,8 +1259,8 @@ export const fr: Catalogue = {
     loadFailed: "Impossible de charger les membres.",
     loading: "Chargement des membres…",
     groupLabel: (group, members) => `${group}, ${count(members)} ${plural(members, { one: "membre", other: "membres" })}`,
-    memberLabel: (person, status, customStatus) =>
-      `${person}, ${status}${customStatus ? `, statut personnalisé${NO_BREAK_SPACE}: ${customStatus}` : ""}`,
+    memberLabel: (person, status, isOwner, customStatus) =>
+      `${person}, ${status}${isOwner ? ", propriétaire" : ""}${customStatus ? `, statut personnalisé${NO_BREAK_SPACE}: ${customStatus}` : ""}`,
   },
 
   contextMenu: {
@@ -2596,6 +2599,7 @@ export const fr: Catalogue = {
     youTubeCannotPlay: "Impossible de lire cette vidéo ici.",
     youTubeOpenOnYouTube: "Ouvrir sur YouTube",
     updateWindowTitle: "Une nouvelle version de Mellow est prête",
+    updateWindowNamedTitle: (name) => `Mellow «${NO_BREAK_SPACE}${name}${NO_BREAK_SPACE}» est prête`,
     updateWindowSentence: "Déjà téléchargée et vérifiée. Mellow redémarre en quelques secondes et rouvre là où tu étais.",
     updateWindowSentenceInCall: `Elle attend la fin de ton appel${NO_BREAK_SPACE}: on ne coupe jamais une conversation.`,
     updateWindowVersions: (current, next) => `De Mellow ${current} à ${next}`,
