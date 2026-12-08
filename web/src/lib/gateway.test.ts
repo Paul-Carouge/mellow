@@ -37,15 +37,33 @@ class FakeWebSocket extends EventTarget {
   }
 }
 
+/** The page's visibility, which a phone flips when the app goes to the background or comes back. */
+class FakeDocument extends EventTarget {
+  visibilityState: DocumentVisibilityState = "visible";
+
+  show(): void {
+    this.visibilityState = "visible";
+    this.dispatchEvent(new Event("visibilitychange"));
+  }
+
+  hide(): void {
+    this.visibilityState = "hidden";
+    this.dispatchEvent(new Event("visibilitychange"));
+  }
+}
+
 describe("GatewayConnection", () => {
   let fakeWindow: EventTarget;
+  let fakeDocument: FakeDocument;
 
   beforeEach(() => {
     vi.useFakeTimers();
     FakeWebSocket.opened = [];
     fakeWindow = new EventTarget();
+    fakeDocument = new FakeDocument();
     vi.stubGlobal("WebSocket", FakeWebSocket);
     vi.stubGlobal("window", fakeWindow);
+    vi.stubGlobal("document", fakeDocument);
     vi.stubGlobal("location", { protocol: "https:", host: "mellow.example" });
   });
 
@@ -187,6 +205,72 @@ describe("GatewayConnection", () => {
     gateway.close();
 
     fakeWindow.dispatchEvent(new Event("online"));
+
+    expect(FakeWebSocket.opened).toHaveLength(1);
+  });
+
+  it("resumes on a new socket at once when the page shows again after a silence longer than a heartbeat", () => {
+    attachedGateway();
+    fakeDocument.hide();
+    // A frozen page runs no timer: only the clock moves while the phone sleeps.
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+
+    fakeDocument.show();
+
+    expect(FakeWebSocket.opened).toHaveLength(2);
+    const secondSocket = FakeWebSocket.opened[1]!;
+    secondSocket.receive({ op: "hello", d: { heartbeat_interval_milliseconds: HEARTBEAT_INTERVAL_MILLISECONDS } });
+    expect(secondSocket.sentFrames).toEqual([
+      { op: "resume", d: { token: "", session_id: "session", last_sequence: 0 } },
+    ]);
+  });
+
+  it("checks the open socket with a heartbeat when the page shows again after a short background", () => {
+    attachedGateway();
+    const socket = FakeWebSocket.opened[0]!;
+    fakeDocument.hide();
+    vi.setSystemTime(Date.now() + 5_000);
+
+    fakeDocument.show();
+
+    expect(socket.sentFrames.at(-1)).toEqual({ op: "heartbeat" });
+    expect(FakeWebSocket.opened).toHaveLength(1);
+    socket.receive({ op: "heartbeat_ack" });
+    vi.advanceTimersByTime(NETWORK_CHANGE_HEARTBEAT_ACKNOWLEDGEMENT_TIMEOUT_MILLISECONDS + 1);
+    expect(FakeWebSocket.opened).toHaveLength(1);
+  });
+
+  it("reconnects at once when the page shows again while waiting out the backoff", () => {
+    gatewayWaitingToReconnect();
+    fakeDocument.hide();
+
+    fakeDocument.show();
+
+    expect(FakeWebSocket.opened).toHaveLength(2);
+  });
+
+  it("does nothing when the page is hidden", () => {
+    gatewayWaitingToReconnect();
+
+    fakeDocument.hide();
+
+    expect(FakeWebSocket.opened).toHaveLength(1);
+  });
+
+  it("resumes at once when the page comes back from the back-forward cache", () => {
+    attachedGateway();
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+
+    fakeWindow.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+
+    expect(FakeWebSocket.opened).toHaveLength(2);
+  });
+
+  it("stops listening for the page showing again once closed", () => {
+    const gateway = gatewayWaitingToReconnect();
+    gateway.close();
+
+    fakeDocument.show();
 
     expect(FakeWebSocket.opened).toHaveLength(1);
   });

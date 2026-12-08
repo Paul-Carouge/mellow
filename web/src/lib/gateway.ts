@@ -40,8 +40,11 @@ export class GatewayConnection {
    * heartbeat ends it, as in the core. */
   private isHeartbeatAcknowledged = true;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Detaches the window's `online` listener once this connection is closed for good. */
-  private onlineListener: AbortController | null = null;
+  /** Detaches the window's and the document's listeners once this connection is closed for good. */
+  private pageListeners: AbortController | null = null;
+  /** When the last frame arrived: an attached socket hears an ack at least every heartbeat interval. */
+  private lastFrameAt = 0;
+  private heartbeatIntervalMilliseconds = 0;
   private reconnectDelay = FIRST_RECONNECT_DELAY_MILLISECONDS;
   private resumable: ResumableSession | null = null;
   private isClosedByUs = false;
@@ -61,9 +64,31 @@ export class GatewayConnection {
 
   open(): void {
     this.isClosedByUs = false;
-    if (!this.onlineListener) {
-      this.onlineListener = new AbortController();
-      window.addEventListener("online", () => this.networkCameBack(), { signal: this.onlineListener.signal });
+    if (!this.pageListeners) {
+      this.pageListeners = new AbortController();
+      const { signal } = this.pageListeners;
+      window.addEventListener("online", () => this.linkMayHaveDied(), { signal });
+      // A phone freezes a page in the background and its network drops the socket without a
+      // `close`: once the page shows again, the link is checked at once instead of after up to
+      // two heartbeat intervals.
+      document.addEventListener(
+        "visibilitychange",
+        () => {
+          if (document.visibilityState === "visible") {
+            this.linkMayHaveDied();
+          }
+        },
+        { signal },
+      );
+      window.addEventListener(
+        "pageshow",
+        (event) => {
+          if ((event as PageTransitionEvent).persisted) {
+            this.linkMayHaveDied();
+          }
+        },
+        { signal },
+      );
     }
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(`${scheme}//${location.host}${GATEWAY_PATH}`);
@@ -86,8 +111,8 @@ export class GatewayConnection {
     this.isClosedByUs = true;
     this.stopTimers();
     this.socketListeners?.abort();
-    this.onlineListener?.abort();
-    this.onlineListener = null;
+    this.pageListeners?.abort();
+    this.pageListeners = null;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -109,6 +134,7 @@ export class GatewayConnection {
     if (typeof data !== "string") {
       return;
     }
+    this.lastFrameAt = Date.now();
     let frame: ServerFrame;
     try {
       frame = JSON.parse(data) as ServerFrame;
@@ -209,13 +235,20 @@ export class GatewayConnection {
     this.reconnectDelay = Math.min(this.reconnectDelay * 2, MAXIMUM_RECONNECT_DELAY_MILLISECONDS);
   }
 
-  /** The network came back (or changed): reconnect now if waiting, or check that the open socket
-   * still answers instead of waiting up to two heartbeat intervals to notice it died. */
-  private networkCameBack(): void {
+  /** The network came back (or changed), or the page shows again: reconnect now if waiting, or
+   * check that the open socket still answers instead of waiting up to two heartbeat intervals to
+   * notice it died. A socket silent for longer than a heartbeat interval already missed an ack
+   * (the page was frozen meanwhile): it is replaced at once, and `resume` brings what it missed. */
+  private linkMayHaveDied(): void {
     if (this.reconnectTimer) {
       this.reconnectNow();
     } else if (this.isSessionAttached()) {
-      this.checkSocketAfterNetworkChange();
+      if (Date.now() - this.lastFrameAt > this.heartbeatIntervalMilliseconds) {
+        this.abandonSocket();
+        this.reconnectNow();
+      } else {
+        this.checkSocketAfterNetworkChange();
+      }
     }
   }
 
@@ -257,6 +290,7 @@ export class GatewayConnection {
       clearInterval(this.heartbeatTimer);
     }
     this.isHeartbeatAcknowledged = true;
+    this.heartbeatIntervalMilliseconds = intervalMilliseconds;
     this.heartbeatTimer = setInterval(() => {
       // A network-change check owns the deadline of the heartbeat it sent.
       if (this.networkChangeCheckTimer) {
