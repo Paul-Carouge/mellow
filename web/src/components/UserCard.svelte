@@ -122,21 +122,23 @@
     );
   }
 
-  const buttonClass =
-    "relative size-(--mw-component-user-panel-button-size) text-(--mw-component-user-panel-button-icon) hover:bg-(--mw-component-user-panel-button-background-hover) hover:text-text-normal";
+  const buttonClass = "voice-toggle mw-round relative size-(--mw-component-user-panel-button-size)";
   const iconClass = "size-(--mw-component-user-panel-button-icon-size)";
-  const menuItemClass =
-    "group flex min-h-(--mw-component-context-menu-item-height) w-full items-center gap-xs rounded-(--mw-component-context-menu-item-radius) px-(--mw-component-context-menu-item-padding-inline) py-2xs text-start text-(--mw-component-context-menu-item-text) hover:bg-(--mw-component-context-menu-item-background-focus) hover:text-(--mw-component-context-menu-item-text-focus) aria-disabled:opacity-(--mw-component-button-disabled-opacity) pointer-coarse:min-h-(--mw-size-hit-web-min)";
-  const menuIconBoxClass = "grid size-(--mw-component-context-menu-item-icon-size) shrink-0 place-items-center";
-  const menuHintClass =
-    "truncate type-body-sm text-(--mw-component-context-menu-item-hint-text) group-hover:text-(--mw-component-context-menu-item-hint-text-focus)";
-  const separatorClass =
-    "mx-(--mw-component-context-menu-separator-margin-inline) my-(--mw-component-context-menu-separator-margin-block) h-(--mw-component-context-menu-separator-height) shrink-0 border-0 bg-(--mw-component-context-menu-separator)";
+  // The status menu as a bubble (owner's mockup, 2026-12-07): pill rows, each lead in a round.
+  const menuRowClass = (isChecked: boolean) => [
+    "relative flex min-h-(--mw-component-user-panel-menu-row-min-height) w-full items-center gap-(--mw-component-user-panel-menu-row-gap) rounded-full py-2xs ps-(--mw-component-user-panel-menu-row-padding-start) pe-(--mw-component-user-panel-menu-row-padding-end) text-start focus-visible:focus-ring-inset aria-disabled:opacity-(--mw-component-button-disabled-opacity) pointer-coarse:min-h-(--mw-size-hit-web-min)",
+    isChecked
+      ? "bg-(--mw-component-user-panel-menu-row-background-selected) text-(--mw-component-context-menu-item-text-focus)"
+      : "text-(--mw-component-context-menu-item-text) hover:bg-(--mw-component-user-panel-menu-row-background-hover) hover:text-(--mw-component-context-menu-item-text-focus) focus-visible:bg-(--mw-component-user-panel-menu-row-background-hover)",
+  ];
+  const menuLeadClass =
+    "grid size-(--mw-component-user-panel-menu-lead-size) shrink-0 place-items-center rounded-full bg-(--mw-component-user-panel-menu-lead-background)";
+  const menuHintClass = "type-body-sm text-(--mw-component-context-menu-item-hint-text)";
 </script>
 
 <div
   bind:this={card}
-  class="col-span-full flex h-(--mw-size-dock-height) min-w-0 items-center gap-2xs rounded-(--mw-component-user-panel-radius) bg-(--mw-component-user-panel-background) ps-2xs pe-2xs mx-(--mw-size-dock-margin) mb-(--mw-size-dock-margin)"
+  class="col-span-full flex min-h-(--mw-size-dock-height) min-w-0 items-center gap-2xs rounded-(--mw-component-user-panel-radius) bg-(--mw-component-user-panel-background) ps-2xs pe-2xs mx-(--mw-size-dock-margin) mb-(--mw-size-dock-margin)"
 >
   <button
     bind:this={statusButton}
@@ -145,20 +147,20 @@
     aria-expanded={isMenuOpen}
     aria-controls="status-menu"
     aria-label={strings.userCard.statusButtonLabel(displayName(user), strings.presence[chosenStatus], customStatus)}
-    class="status-button flex min-w-0 flex-1 items-center gap-xs self-stretch rounded-sm my-2xs px-2xs text-start transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard)"
+    class="status-button my-2xs flex min-w-0 flex-1 items-center gap-xs rounded-(--mw-component-user-panel-identity-radius) py-3xs ps-3xs pe-(--mw-component-user-panel-identity-padding-end) text-start transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard)"
     onpointerdown={menuToggle.notePress}
     onclick={() => (menuToggle.shouldOpenOnClick() ? openMenu() : menu?.close())}
   >
     <Avatar {user} sizeToken="--mw-component-user-panel-avatar-size" presence={chosenStatus} ringColorToken="--status-cut" />
     <span class="flex min-w-0 flex-1 flex-col">
-      <span class="truncate type-user-panel-name text-(--mw-component-user-panel-name-text)">{displayName(user)}</span>
+      <span class="type-user-panel-name text-(--mw-component-user-panel-name-text) [overflow-wrap:anywhere]">{displayName(user)}</span>
       {#if isUserIdCopied}
         <span class="status-line flex min-w-0 items-center gap-2xs type-body-sm">
           <Icon name="check" class="size-(--mw-component-status-size-menu)" />
-          <span class="truncate">{strings.userCard.userIdCopied}</span>
+          <span class="min-w-0">{strings.userCard.userIdCopied}</span>
         </span>
       {:else if customStatus}
-        <span class="status-line truncate type-body-sm" title={customStatus}>{customStatus}</span>
+        <span class="status-line type-body-sm [overflow-wrap:anywhere]">{customStatus}</span>
       {/if}
     </span>
   </button>
@@ -170,7 +172,7 @@
     title={microphoneProblem ?? (isMicrophoneMuted ? strings.userCard.unmuteMicrophone : strings.userCard.muteMicrophone)}
     aria-pressed={isMicrophoneMuted}
     aria-keyshortcuts="Control+Shift+M"
-    class="voice-toggle {buttonClass}"
+    class={buttonClass}
     {iconClass}
     onclick={toggleMicrophoneFromClick}
   />
@@ -180,12 +182,18 @@
     title={voice.toggles.isDeafened ? strings.userCard.undeafen : strings.userCard.deafen}
     aria-pressed={voice.toggles.isDeafened}
     aria-keyshortcuts="Control+Shift+D"
-    class="voice-toggle {buttonClass}"
+    class={buttonClass}
     {iconClass}
     onclick={toggleDeafenedFromClick}
   />
   <!-- Sign out lives in the settings navigation, as on desktop (DESIGN.md §5.9). -->
-  <IconButton icon="gear-six" label={strings.userCard.userSettings} class={buttonClass} {iconClass} onclick={onopenusersettings} />
+  <IconButton
+    icon="gear-six"
+    label={strings.userCard.userSettings}
+    class="mw-round size-(--mw-component-user-panel-button-size)"
+    {iconClass}
+    onclick={onopenusersettings}
+  />
 </div>
 
 <ContextMenu
@@ -196,34 +204,53 @@
   errorMessage={menuError}
   gapToken="space-2xs"
 >
+  <!-- The bubble's tab names it on its top edge; the menu's own name says it to screen readers. -->
+  <span
+    aria-hidden="true"
+    class="absolute start-(--mw-component-user-panel-menu-tab-inset) top-[calc(-1*var(--mw-component-user-panel-menu-tab-height)/2)] flex h-(--mw-component-user-panel-menu-tab-height) items-center gap-xs rounded-full bg-(--mw-component-user-panel-menu-tab-background) ps-(--mw-component-user-panel-menu-tab-padding-start) pe-(--mw-component-user-panel-menu-tab-padding-end) type-badge whitespace-nowrap text-(--mw-component-user-panel-menu-tab-text) shadow-[0_var(--mw-component-chat-header-round-lip-height)_0_0_var(--mw-component-user-panel-menu-tab-lip)]"
+  >
+    <span class="size-(--mw-component-user-panel-menu-tab-dot-size) rounded-full bg-current"></span>
+    {strings.userCard.statusMenu}
+  </span>
   {#each CHOSEN_STATUSES as status (status)}
-      {@const isChecked = status === chosenStatus}
-      {@const hint = HINT_BY_STATUS[status]}
-      <button
-        type="button"
-        role="menuitemradio"
-        aria-checked={isChecked}
-        aria-disabled={isSavingStatus || undefined}
-        class={menuItemClass}
-        onclick={() => void chooseStatus(status)}
-      >
-        <span class={menuIconBoxClass}><StatusIndicator {status} sizeToken="--mw-component-status-size-menu" /></span>
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="type-menu-item">{strings.presence[status]}</span>
-          {#if hint}<span class={menuHintClass}>{hint}</span>{/if}
+    {@const isChecked = status === chosenStatus}
+    {@const hint = HINT_BY_STATUS[status]}
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={isChecked}
+      aria-disabled={isSavingStatus || undefined}
+      class={menuRowClass(isChecked)}
+      onclick={() => void chooseStatus(status)}
+    >
+      {#if isChecked}
+        <span
+          aria-hidden="true"
+          class="absolute top-1/2 start-[calc(-1*var(--mw-component-channel-row-unread-pill-width))] h-(--mw-component-channel-row-selected-notch-height) w-(--mw-component-channel-row-unread-pill-width) -translate-y-1/2 rounded-full bg-(--mw-component-channel-row-selected-notch-color)"
+        ></span>
+      {/if}
+      <span class={menuLeadClass}><StatusIndicator {status} sizeToken="--mw-component-status-size-menu" /></span>
+      <span class="flex min-w-0 flex-1 flex-col">
+        <span class="type-menu-item">{strings.presence[status]}</span>
+        {#if hint}<span class={menuHintClass}>{hint}</span>{/if}
+      </span>
+      <!-- The check says which one is yours without relying on colour. -->
+      {#if isChecked}
+        <span
+          class="grid size-(--mw-component-user-panel-menu-check-size) shrink-0 place-items-center rounded-full bg-(--mw-component-user-panel-menu-check-background) text-(--mw-component-user-panel-menu-check-icon) shadow-[0_var(--mw-component-user-panel-menu-check-lip-height)_0_0_var(--mw-component-user-panel-menu-check-lip)]"
+        >
+          <Icon name="check" class="size-(--mw-component-user-panel-menu-check-icon-size)" />
         </span>
-        <!-- The check says which one is yours without relying on colour. -->
-        {#if isChecked}<Icon name="check" class="size-(--mw-component-context-menu-item-icon-size)" />{/if}
-      </button>
+      {/if}
+    </button>
   {/each}
-  <hr class={separatorClass} />
-  <button type="button" role="menuitem" class={menuItemClass} onclick={openCustomStatusDialog}>
-    <span class={menuIconBoxClass}><Icon name="smiley" class="size-(--mw-component-context-menu-item-icon-size)" /></span>
+  <hr class="mw-dot-rule mx-sm my-2xs shrink-0 border-0" />
+  <button type="button" role="menuitem" class={menuRowClass(false)} onclick={openCustomStatusDialog}>
+    <span class={menuLeadClass}><Icon name="smiley" class="size-(--mw-component-user-panel-menu-lead-icon-size)" /></span>
     <span class="min-w-0 flex-1 type-menu-item">{customStatus ? strings.userCard.editCustomStatus : strings.userCard.setCustomStatus}</span>
   </button>
-  <hr class={separatorClass} />
-  <button type="button" role="menuitem" class={menuItemClass} onclick={() => void copyUserId()}>
-    <span class={menuIconBoxClass}><Icon name="copy" class="size-(--mw-component-context-menu-item-icon-size)" /></span>
+  <button type="button" role="menuitem" class={menuRowClass(false)} onclick={() => void copyUserId()}>
+    <span class={menuLeadClass}><Icon name="copy" class="size-(--mw-component-user-panel-menu-lead-icon-size)" /></span>
     <span class="min-w-0 flex-1 type-menu-item">{strings.userCard.copyUserId}</span>
   </button>
 </ContextMenu>
@@ -241,13 +268,21 @@
 
 <style>
   /* The status shape is cut out of whatever the button shows behind it, hovered or open too. */
+  /* The status menu's bubble: rounder, with room under its tab (`#status-menu` is this card's). */
+  :global(#status-menu) {
+    border-radius: var(--mw-component-user-panel-menu-radius);
+    /* A popover scrolls its overflow by default, which would clip the tab on its top edge. */
+    overflow: visible;
+    padding: var(--mw-component-user-panel-menu-padding-top) var(--mw-component-user-panel-menu-padding)
+      var(--mw-component-user-panel-menu-padding);
+  }
   .status-button {
-    --status-cut: var(--mw-component-user-panel-background);
+    --status-cut: var(--mw-component-user-panel-identity-background);
     background-color: var(--status-cut);
   }
   .status-button:hover,
   .status-button[aria-expanded="true"] {
-    --status-cut: var(--mw-component-user-panel-button-background-hover);
+    --status-cut: var(--mw-component-user-panel-identity-background-hover);
   }
   .status-line {
     color: var(--mw-component-user-panel-status-text);
@@ -258,10 +293,10 @@
   }
   /* The strike is cut out of the surface behind it, so it reads across the glyph. */
   :global(.voice-toggle) {
-    --strike-cut: var(--mw-component-user-panel-background);
+    --strike-cut: var(--mw-component-chat-header-round-background);
   }
   :global(.voice-toggle:hover) {
-    --strike-cut: var(--mw-component-user-panel-button-background-hover);
+    --strike-cut: var(--mw-component-chat-header-round-background-hover);
   }
   :global(.voice-toggle[aria-pressed="true"]) {
     color: var(--mw-component-user-panel-toggle-muted-icon);

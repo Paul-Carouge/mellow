@@ -6,10 +6,11 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, BoxShadow, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled, Window, div,
+    point, prelude::FluentBuilder as _, px, relative,
 };
+use gpui_base::motion::{Spring, spring};
 use mellow_client_core::shared_logic::emoji_suggestions::{
     EmojiSuggestion, EmojiSuggestionQuery, emoji_suggestion_query, suggest_emoji,
 };
@@ -22,18 +23,30 @@ use mellow_client_core::shared_logic::role_mentions::{
 };
 use mellow_protocol::{PublicUser, Role as ServerRole, Snowflake};
 
-use crate::components::{Avatar, AvatarPerson, icon, next_menu_item_index, shadow, with_type};
+use crate::components::{
+    Avatar, AvatarPerson, child_id, icon, next_menu_item_index, shadow, with_type,
+};
 use crate::i18n;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_COMPOSER_SUGGESTIONS_AVATAR_SIZE, COMPONENT_CONTEXT_MENU_BORDER_WIDTH,
-    COMPONENT_CONTEXT_MENU_ITEM_HEIGHT, COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE,
-    COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE, COMPONENT_CONTEXT_MENU_ITEM_RADIUS,
-    COMPONENT_CONTEXT_MENU_PADDING, COMPONENT_CONTEXT_MENU_RADIUS,
-    COMPONENT_CUSTOM_EMOJI_SUGGESTION_MAX_HEIGHT, COMPONENT_CUSTOM_EMOJI_SUGGESTION_WIDTH,
-    COMPONENT_ROLES_ROW_DOT_SIZE, SPACE_2XS, SPACE_XS, TYPE_BODY, TYPE_CATEGORY,
+    COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT, COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH,
+    COMPONENT_COMPOSER_SUGGESTIONS_AVATAR_SIZE, COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_BORDER_WIDTH,
+    COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_PADDING,
+    COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_PADDING_TOP,
+    COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_RADIUS, COMPONENT_COMPOSER_SUGGESTIONS_ICON_SIZE,
+    COMPONENT_COMPOSER_SUGGESTIONS_PLATE_LIP_HEIGHT, COMPONENT_COMPOSER_SUGGESTIONS_PLATE_SIZE,
+    COMPONENT_COMPOSER_SUGGESTIONS_ROW_GAP, COMPONENT_COMPOSER_SUGGESTIONS_ROW_MIN_HEIGHT,
+    COMPONENT_COMPOSER_SUGGESTIONS_ROW_PADDING_BLOCK,
+    COMPONENT_COMPOSER_SUGGESTIONS_ROW_PADDING_END,
+    COMPONENT_COMPOSER_SUGGESTIONS_ROW_PADDING_START, COMPONENT_COMPOSER_SUGGESTIONS_ROW_RADIUS,
+    COMPONENT_COMPOSER_SUGGESTIONS_TAB_DOT_SIZE, COMPONENT_COMPOSER_SUGGESTIONS_TAB_GAP,
+    COMPONENT_COMPOSER_SUGGESTIONS_TAB_HEIGHT, COMPONENT_COMPOSER_SUGGESTIONS_TAB_LIP_HEIGHT,
+    COMPONENT_COMPOSER_SUGGESTIONS_TAB_OFFSET, COMPONENT_COMPOSER_SUGGESTIONS_TAB_PADDING_END,
+    COMPONENT_COMPOSER_SUGGESTIONS_TAB_PADDING_START, COMPONENT_CUSTOM_EMOJI_SUGGESTION_MAX_HEIGHT,
+    COMPONENT_CUSTOM_EMOJI_SUGGESTION_WIDTH, COMPONENT_ROLES_ROW_DOT_SIZE, MOTION_DURATION_SPRING,
+    MOTION_SPRING_SETTLE_DAMPING_RATIO, TYPE_BADGE, TYPE_BODY,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{animation_duration, color, length, theme};
 
 /// The word being completed before the caret: ":" opens emoji, "@" people.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -216,7 +229,7 @@ pub struct SuggestionList {
 
 impl RenderOnce for SuggestionList {
     #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = theme(cx);
         let chat = i18n::strings(cx).chat();
         let rows = self
@@ -227,7 +240,7 @@ impl RenderOnce for SuggestionList {
                 let is_active = index == self.active_index;
                 let on_choose = self.on_choose.clone();
                 let on_hover = self.on_hover.clone();
-                // The second word ("Role", the hint) in the secondary text, as on the web.
+                // The second word ("Role", the hint) in the description's colour, as on the web.
                 let mut hint: Option<SharedString> = None;
                 let (leading, label, spoken): (gpui::AnyElement, SharedString, SharedString) =
                     match &suggestion {
@@ -244,9 +257,18 @@ impl RenderOnce for SuggestionList {
                         ),
                         Suggestion::Person(person) => {
                             let name: SharedString = display_name(person).to_owned().into();
+                            let picture = person.avatar.map(|avatar| {
+                                crate::shell::profile_picture(
+                                    avatar,
+                                    COMPONENT_COMPOSER_SUGGESTIONS_AVATAR_SIZE,
+                                    is_active,
+                                    window,
+                                    cx,
+                                )
+                            });
                             (
                                 Avatar::new(
-                                    AvatarPerson::from_user(person, None),
+                                    AvatarPerson::from_user(person, picture),
                                     COMPONENT_COMPOSER_SUGGESTIONS_AVATAR_SIZE,
                                 )
                                 .into_any_element(),
@@ -259,14 +281,7 @@ impl RenderOnce for SuggestionList {
                             let explained = chat.everyone_mention_hint();
                             hint = Some(explained.into());
                             (
-                                leading_slot(
-                                    icon(
-                                        IconName::Users,
-                                        COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE,
-                                        color(tokens.color_text_secondary),
-                                    )
-                                    .into_any_element(),
-                                ),
+                                icon_plate(IconName::Users, is_active, cx).into_any_element(),
                                 label.clone(),
                                 format!("{label}, {explained}").into(),
                             )
@@ -294,96 +309,251 @@ impl RenderOnce for SuggestionList {
                             )
                         }
                     };
-                div()
-                    .id(ElementId::NamedInteger(
-                        "composer-suggestion".into(),
-                        index as u64,
-                    ))
-                    .role(Role::ListBoxOption)
-                    .aria_label(spoken)
-                    .aria_selected(is_active)
-                    .aria_position_in_set(index + 1)
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(length(SPACE_XS))
-                    .h(length(COMPONENT_CONTEXT_MENU_ITEM_HEIGHT))
-                    .px(length(COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE))
-                    .rounded(length(COMPONENT_CONTEXT_MENU_ITEM_RADIUS))
-                    .cursor_pointer()
-                    .when(is_active, |row| {
-                        row.bg(color(tokens.component_context_menu_item_background_focus))
-                    })
-                    .text_color(color(if is_active {
-                        tokens.component_context_menu_item_text_focus
-                    } else {
-                        tokens.component_context_menu_item_text
-                    }))
-                    .on_mouse_move(move |_, window, cx| on_hover(index, window, cx))
-                    .on_click(move |_, window, cx| on_choose(index, window, cx))
-                    .child(leading)
-                    .child(
+                pill_row(
+                    ElementId::NamedInteger("composer-suggestion".into(), index as u64),
+                    is_active,
+                    window,
+                    cx,
+                )
+                .role(Role::ListBoxOption)
+                .aria_label(spoken)
+                .aria_selected(is_active)
+                .aria_position_in_set(index + 1)
+                .on_mouse_move(move |_, window, cx| on_hover(index, window, cx))
+                .on_click(move |_, window, cx| on_choose(index, window, cx))
+                .child(leading)
+                .child(
+                    with_type(div(), TYPE_BODY)
+                        .min_w_0()
+                        .when(hint.is_none(), Styled::flex_1)
+                        .child(label),
+                )
+                .when_some(hint, |row, hint| {
+                    row.child(
                         with_type(div(), TYPE_BODY)
                             .min_w_0()
-                            .when(hint.is_none(), Styled::flex_1)
-                            .truncate()
-                            .child(label),
+                            .flex_1()
+                            .text_color(color(
+                                tokens.component_composer_suggestions_row_description_text,
+                            ))
+                            .child(hint),
                     )
-                    .when_some(hint, |row, hint| {
-                        row.child(
-                            with_type(div(), TYPE_BODY)
-                                .min_w_0()
-                                .flex_1()
-                                .truncate()
-                                .text_color(color(tokens.color_text_secondary))
-                                .child(hint),
-                        )
-                    })
+                })
             })
             .collect::<Vec<_>>();
         let count = rows.len();
 
-        div()
-            .id("composer-suggestions")
-            .occlude()
-            .w_full()
-            .max_w(length(COMPONENT_CUSTOM_EMOJI_SUGGESTION_WIDTH))
-            .max_h(length(COMPONENT_CUSTOM_EMOJI_SUGGESTION_MAX_HEIGHT))
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .rounded(length(COMPONENT_CONTEXT_MENU_RADIUS))
-            .border(length(COMPONENT_CONTEXT_MENU_BORDER_WIDTH))
-            .border_color(color(tokens.component_context_menu_border))
-            .bg(color(tokens.component_context_menu_background))
-            .shadow(shadow(tokens.component_context_menu_shadow))
-            .child(
-                with_type(div(), TYPE_CATEGORY)
-                    .flex_none()
-                    .truncate()
-                    .px(length(COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE))
-                    .pt(length(COMPONENT_CONTEXT_MENU_PADDING))
-                    .pb(length(SPACE_2XS))
-                    .text_color(color(tokens.component_emoji_picker_heading_text))
-                    .child(self.title.clone()),
-            )
-            .child(
-                div()
-                    .id("composer-suggestions-listbox")
-                    .role(Role::ListBox)
-                    .aria_label(self.title)
-                    .aria_size_of_set(count)
-                    .min_h(px(0.0))
-                    .flex_shrink(1.0)
-                    .h(relative(1.0))
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .p(length(COMPONENT_CONTEXT_MENU_PADDING))
-                    .pt_0()
-                    .children(rows),
-            )
+        suggestion_bubble(
+            "composer-suggestions",
+            self.title.clone(),
+            COMPONENT_CUSTOM_EMOJI_SUGGESTION_WIDTH,
+            div()
+                .id("composer-suggestions-listbox")
+                .role(Role::ListBox)
+                .aria_label(self.title)
+                .aria_size_of_set(count)
+                .overflow_y_scroll()
+                .children(rows),
+            cx,
+        )
     }
+}
+
+/// A solid lip under a raised shape: a shadow without blur, `height` below it.
+pub(super) fn lip(colour: Hsla, height: f32) -> BoxShadow {
+    BoxShadow {
+        color: colour,
+        offset: point(px(0.0), px(height)),
+        blur_radius: px(0.0),
+        spread_radius: px(0.0),
+        inset: false,
+    }
+}
+
+/// The bubble a suggestion list sits in (`ComposerSuggestions.svelte`, owner's mockup 2026-12-07):
+/// rounded, its title an apricot pill tab on its top edge, half above it, that wraps rather than
+/// truncates. `listbox` scrolls inside it.
+pub(super) fn suggestion_bubble(
+    id: &'static str,
+    title: SharedString,
+    max_width: f32,
+    listbox: Stateful<Div>,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let tokens = theme(cx);
+    let half_tab = COMPONENT_COMPOSER_SUGGESTIONS_TAB_HEIGHT / 2.0;
+    let ink = color(tokens.component_composer_suggestions_tab_text);
+    let tab = with_type(div(), TYPE_BADGE)
+        .flex()
+        .flex_shrink(1.0)
+        .items_center()
+        .gap(length(COMPONENT_COMPOSER_SUGGESTIONS_TAB_GAP))
+        .min_h(length(COMPONENT_COMPOSER_SUGGESTIONS_TAB_HEIGHT))
+        .pl(length(COMPONENT_COMPOSER_SUGGESTIONS_TAB_PADDING_START))
+        .pr(length(COMPONENT_COMPOSER_SUGGESTIONS_TAB_PADDING_END))
+        .rounded_full()
+        .bg(color(tokens.component_composer_suggestions_tab_background))
+        .shadow(vec![lip(
+            color(tokens.component_composer_suggestions_tab_lip),
+            COMPONENT_COMPOSER_SUGGESTIONS_TAB_LIP_HEIGHT,
+        )])
+        .text_color(ink)
+        .child(
+            div()
+                .flex_none()
+                .size(length(COMPONENT_COMPOSER_SUGGESTIONS_TAB_DOT_SIZE))
+                .rounded_full()
+                .bg(ink),
+        )
+        .child(div().min_w_0().child(title));
+    div()
+        .id(id)
+        .occlude()
+        .relative()
+        .w_full()
+        .max_w(length(max_width))
+        .pt(length(half_tab))
+        .child(
+            div()
+                .max_h(length(COMPONENT_CUSTOM_EMOJI_SUGGESTION_MAX_HEIGHT))
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .rounded(length(COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_RADIUS))
+                .border(length(COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_BORDER_WIDTH))
+                .border_color(color(tokens.component_composer_suggestions_bubble_border))
+                .bg(color(
+                    tokens.component_composer_suggestions_bubble_background,
+                ))
+                .shadow(shadow(tokens.component_context_menu_shadow))
+                .pt(length(
+                    half_tab + COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_PADDING_TOP,
+                ))
+                .child(
+                    listbox
+                        .min_h(px(0.0))
+                        .flex_shrink(1.0)
+                        .h(relative(1.0))
+                        .flex()
+                        .flex_col()
+                        .p(length(COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_PADDING))
+                        .pt_0(),
+                ),
+        )
+        .child(
+            // Spans the bubble less its offsets, so a long title wraps inside it.
+            div()
+                .absolute()
+                .top_0()
+                .left(length(COMPONENT_COMPOSER_SUGGESTIONS_TAB_OFFSET))
+                .right(length(COMPONENT_COMPOSER_SUGGESTIONS_TAB_OFFSET))
+                .flex()
+                .child(tab),
+        )
+}
+
+/// A pill row of a suggestion list: the active one takes the accent's wash and the navigator's
+/// notch, which springs in, in the bubble's padding before it (`.mw-row-notch` on the web).
+pub(super) fn pill_row(
+    id: ElementId,
+    is_active: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let tokens = theme(cx);
+    let notch_height = spring(
+        child_id(&id, "notch"),
+        if is_active {
+            COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT
+        } else {
+            0.0
+        },
+        Spring::new(animation_duration(MOTION_DURATION_SPRING, cx))
+            .with_damping(MOTION_SPRING_SETTLE_DAMPING_RATIO),
+        window,
+        cx,
+    )
+    .max(0.0);
+    let notch_left = -(COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_PADDING
+        + COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH)
+        / 2.0;
+    div()
+        .id(id)
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(length(COMPONENT_COMPOSER_SUGGESTIONS_ROW_GAP))
+        .min_h(length(COMPONENT_COMPOSER_SUGGESTIONS_ROW_MIN_HEIGHT))
+        .pl(length(COMPONENT_COMPOSER_SUGGESTIONS_ROW_PADDING_START))
+        .pr(length(COMPONENT_COMPOSER_SUGGESTIONS_ROW_PADDING_END))
+        .py(length(COMPONENT_COMPOSER_SUGGESTIONS_ROW_PADDING_BLOCK))
+        .rounded(length(COMPONENT_COMPOSER_SUGGESTIONS_ROW_RADIUS))
+        .cursor_pointer()
+        .when(is_active, |row| {
+            row.bg(color(
+                tokens.component_composer_suggestions_row_background_active,
+            ))
+        })
+        .text_color(color(if is_active {
+            tokens.component_context_menu_item_text_focus
+        } else {
+            tokens.component_context_menu_item_text
+        }))
+        // Under half a pixel tall it reads as a speck, not as a notch.
+        .when(notch_height >= 0.5, |row| {
+            row.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(length(notch_left))
+                    .flex()
+                    .items_center()
+                    .child(
+                        div()
+                            .w(length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH))
+                            .h(length(notch_height))
+                            .rounded_full()
+                            .bg(color(tokens.component_channel_row_selected_notch_color)),
+                    ),
+            )
+        })
+}
+
+/// A round plate holding an icon, centred; apricot on its lip on the active row.
+pub(super) fn icon_plate(glyph: IconName, is_active: bool, cx: &App) -> Div {
+    let tokens = theme(cx);
+    let (plate, ink) = if is_active {
+        (
+            tokens.component_composer_suggestions_plate_background_active,
+            tokens.component_composer_suggestions_plate_icon_active,
+        )
+    } else {
+        (
+            tokens.component_composer_suggestions_plate_background,
+            tokens.component_composer_suggestions_plate_icon,
+        )
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(length(COMPONENT_COMPOSER_SUGGESTIONS_PLATE_SIZE))
+        .rounded_full()
+        .bg(color(plate))
+        .when(is_active, |plate| {
+            plate.shadow(vec![lip(
+                color(tokens.component_composer_suggestions_plate_lip_active),
+                COMPONENT_COMPOSER_SUGGESTIONS_PLATE_LIP_HEIGHT,
+            )])
+        })
+        .child(icon(
+            glyph,
+            COMPONENT_COMPOSER_SUGGESTIONS_ICON_SIZE,
+            color(ink),
+        ))
 }
 
 /// A role's colour of 0 means it has none (the web's `NO_ROLE_COLOR`).

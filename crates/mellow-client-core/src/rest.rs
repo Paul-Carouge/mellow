@@ -12,7 +12,7 @@ use mellow_protocol::{
     AcknowledgeRequest, ApiErrorBody, AuditLogEntry, AuditLogQuery, Ban, ChangePasswordRequest,
     Channel, CreateBanRequest, CreateChannelRequest, CreateGuildRequest, CreateInviteRequest,
     CreateRoleRequest, CurrentUser, DirectMessageChannel, EditMessageRequest, Guild,
-    InitialCategory, Invite, LoginRequest, Member, Message, MessageHistoryQuery,
+    InitialCategory, Invite, InvitePreview, LoginRequest, Member, Message, MessageHistoryQuery,
     OpenDirectMessageRequest, RegisterRequest, ReorderRolesRequest, Role, SendMessageRequest,
     SessionCreated, SetPermissionOverwriteRequest, Snowflake, TwoFactorChallenge,
     UpdateChannelRequest, UpdateCurrentUserRequest, UpdateRoleRequest,
@@ -369,6 +369,22 @@ impl RestClient {
         request: &CreateInviteRequest,
     ) -> Result<Invite, ClientError> {
         self.post_json(&format!("api/v1/guilds/{guild_id}/invites"), request, true)
+            .await
+    }
+
+    /// The guild a code opens, before joining it (`InvalidInvite` and `Banned` as joining).
+    ///
+    /// # Errors
+    /// `Api` with `InvalidInvite` for unknown, expired or used-up codes.
+    pub async fn preview_invite(&self, typed_code: &str) -> Result<InvitePreview, ClientError> {
+        let Some(code) = invite_code_path_segment(typed_code) else {
+            return Err(ClientError::Api {
+                status: StatusCode::NOT_FOUND.as_u16(),
+                code: mellow_protocol::ApiErrorCode::InvalidInvite,
+                message: "this invite is unknown, expired or used up".into(),
+            });
+        };
+        self.call(Method::GET, &format!("api/v1/invites/{code}"))
             .await
     }
 

@@ -41,9 +41,9 @@ pub use guilds::{
     Channel, ChannelKind, ChannelPlacement, CreateBanRequest, CreateChannelRequest,
     CreateEmojiQuery, CreateGuildRequest, CreateInviteRequest, CreateRoleRequest, CreateSoundQuery,
     CustomEmoji, Guild, GuildInvite, GuildSummary, IconCropQuery, InitialCategory,
-    InitialTextChannel, Invite, MAXIMUM_VOICE_CHANNEL_PARTICIPANTS, Member, OverwriteKind,
-    PermissionOverwrite, ProfileImage, PublicUser, ReorderChannelsRequest, ReorderRolesRequest,
-    Role, SetJoinSoundRequest, SetPermissionOverwriteRequest, SoundboardSound,
+    InitialTextChannel, Invite, InvitePreview, MAXIMUM_VOICE_CHANNEL_PARTICIPANTS, Member,
+    OverwriteKind, PermissionOverwrite, ProfileImage, PublicUser, ReorderChannelsRequest,
+    ReorderRolesRequest, Role, SetJoinSoundRequest, SetPermissionOverwriteRequest, SoundboardSound,
     UpdateChannelRequest, UpdateEmojiRequest, UpdateGuildRequest, UpdateRoleRequest,
     UpdateSoundRequest, UserLimitChange,
 };

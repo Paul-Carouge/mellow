@@ -483,8 +483,12 @@
       client.voice.cameraProblem = cameraProblem;
     }
     if (parameters.get("camera") === "open") {
-      await tick();
-      document.querySelector<HTMLButtonElement>("button[aria-controls=camera-options-menu]")?.click();
+      // Once the dock's menu trigger is attached.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      // The camera's choice opens on Shift+F10, as on a right-click (its pebble's click turns it on).
+      document
+        .querySelector<HTMLButtonElement>("button[aria-controls=camera-options-menu]")
+        ?.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true }));
     }
     if (call !== null) {
       client.voice.openCallView();
@@ -515,8 +519,12 @@
       dispatch({ t: "VOICE_VIDEO_PAUSED", data: { channel_id: "21", user_id: "5", is_paused: true } });
     }
     if (parameters.get("quality") === "open") {
-      await tick();
-      document.querySelector<HTMLButtonElement>("button[aria-controls=screen-share-options-menu]")?.click();
+      // Once the dock's menu trigger is attached.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      // The share pill's menu: a click while sharing, Shift+F10 before (its click starts a share).
+      document
+        .querySelector<HTMLButtonElement>("button[aria-controls=screen-share-options-menu]")
+        ?.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true }));
     }
     if (stream === "connecting" || stream === "live" || stream === "ended" || stream === "paused") {
       client.voice.watchStream("2");
@@ -600,7 +608,7 @@
 <div class="flex h-dvh gap-(--mw-size-sheet-inset) bg-surface-rail p-(--mw-size-sheet-inset) font-sans text-text-normal">
   {#if !isWide && call !== null && client.voice.isCallViewOpen}
     <main class="relative flex min-w-0 flex-1 bg-surface-chat">
-      <CallView {client} hasNavigationDrawer onopennavigation={() => {}} />
+      <CallView {client} hasNavigationDrawer onopennavigation={() => {}} oninvite={() => {}} onopenvoicesettings={() => {}} />
     </main>
   {:else}
   <div class={isWide ? "h-full" : "h-full w-full"}>
@@ -624,7 +632,7 @@
           <StreamView {client} userId={client.voice.watchedStreamUserId} hasNavigationDrawer={false} onopennavigation={() => {}} />
         {/key}
       {:else if client.voice.isCallViewOpen}
-        <CallView {client} hasNavigationDrawer={false} onopennavigation={() => {}} />
+        <CallView {client} hasNavigationDrawer={false} onopennavigation={() => {}} oninvite={() => {}} onopenvoicesettings={() => {}} />
       {/if}
     </main>
   {/if}

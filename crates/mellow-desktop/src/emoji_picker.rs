@@ -2,7 +2,9 @@
 //! of categories, then the recently used, the open server's own emoji (§6.58) and the built-in
 //! set by category. One Tab stop each for the search, the bar and the emoji; arrows move within
 //! them, Page Up and Page Down jump between categories, Enter picks, Esc closes. A light-dismiss
-//! popover beside the button that opened it, kept inside the window.
+//! popover beside the button that opened it, kept inside the window. The search is a sunken pill
+//! on a dotted rule, the categories a pill rail whose open tab springs from place to place, and a
+//! strip at the foot shows the emoji pointed at (or the keyboard's) with its name and `:code:`.
 //!
 //! The rows are a virtual list, so opening it draws only what shows. The host owns the entity
 //! while it is open, renders it anywhere (it draws itself above everything) and decides what a
@@ -15,16 +17,17 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Bounds, Context, ElementId,
-    Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement, KeyBinding,
-    KeyDownEvent, ListAlignment, ListOffset, ListState, ObjectFit, ParentElement as _, Pixels,
-    Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _,
-    Subscription, Window, actions, anchored, deferred, div, img, point,
-    prelude::FluentBuilder as _, px, relative,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Bounds, BoxShadow, Context,
+    ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement as _,
+    IntoElement, KeyBinding, KeyDownEvent, ListAlignment, ListOffset, ListState, ObjectFit,
+    ParentElement as _, Pixels, Render, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, StyledImage as _, Subscription, Window, actions, anchored, canvas, deferred, div,
+    fill, img, point, prelude::FluentBuilder as _, px, relative, size,
 };
+use gpui_base::motion::{Spring, spring};
 use gpui_component::input::{Input, InputEvent, InputState};
 use mellow_client_core::DownloadableFile;
-use mellow_client_core::shared_logic::emoji_catalogue::EmojiCategory;
+use mellow_client_core::shared_logic::emoji_catalogue::{EMOJI_CATALOGUE, EmojiCategory};
 use mellow_client_core::shared_logic::emoji_picker::{
     EmojiGridKeyPress, EmojiGridMove, PickerEmoji, PickerSection, PickerSectionKind,
     next_emoji_cell, picker_sections,
@@ -33,8 +36,8 @@ use mellow_protocol::{CustomEmoji, Snowflake};
 
 use crate::components::{
     FocusNextControl, FocusPreviousControl, LiveRegion as _, MenuAnchor, PlacementArea, Tooltip,
-    easing, focus_next_inside, focus_previous_inside, icon, inset_focus_ring,
-    popover_position_beside_anchor_in_area, shadow, with_type,
+    bullet_heading, colour_transition, easing, focus_next_inside, focus_previous_inside, icon,
+    inset_focus_ring, popover_position_beside_anchor_in_area, shadow, with_type,
 };
 use crate::i18n::{Strings, strings};
 use crate::messages::{picture_animation, picture_for_box};
@@ -43,14 +46,23 @@ use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE, COMPONENT_CONTEXT_MENU_VIEWPORT_MARGIN,
     COMPONENT_EMOJI_PICKER_BORDER_WIDTH, COMPONENT_EMOJI_PICKER_CATEGORY_ICON_SIZE,
-    COMPONENT_EMOJI_PICKER_CATEGORY_RADIUS, COMPONENT_EMOJI_PICKER_CATEGORY_SIZE,
-    COMPONENT_EMOJI_PICKER_CELL_RADIUS, COMPONENT_EMOJI_PICKER_CELL_SIZE,
-    COMPONENT_EMOJI_PICKER_EMOJI_SIZE, COMPONENT_EMOJI_PICKER_GAP, COMPONENT_EMOJI_PICKER_HEIGHT,
-    COMPONENT_EMOJI_PICKER_PADDING, COMPONENT_EMOJI_PICKER_RADIUS,
-    COMPONENT_EMOJI_PICKER_SEARCH_HEIGHT, COMPONENT_EMOJI_PICKER_WIDTH, MOTION_DURATION_FAST,
-    MOTION_EASING_ENTER, RADIUS_SM, SPACE_2XS, SPACE_XS, TYPE_BODY, TYPE_CATEGORY,
+    COMPONENT_EMOJI_PICKER_CATEGORY_INSET, COMPONENT_EMOJI_PICKER_CATEGORY_RADIUS,
+    COMPONENT_EMOJI_PICKER_CATEGORY_SIZE, COMPONENT_EMOJI_PICKER_CELL_HOVER_RADIUS,
+    COMPONENT_EMOJI_PICKER_CELL_SIZE, COMPONENT_EMOJI_PICKER_EMOJI_SIZE,
+    COMPONENT_EMOJI_PICKER_GAP, COMPONENT_EMOJI_PICKER_HEIGHT, COMPONENT_EMOJI_PICKER_LIP_HEIGHT,
+    COMPONENT_EMOJI_PICKER_PADDING, COMPONENT_EMOJI_PICKER_PREVIEW_EMOJI_SIZE,
+    COMPONENT_EMOJI_PICKER_PREVIEW_GAP, COMPONENT_EMOJI_PICKER_PREVIEW_MIN_HEIGHT,
+    COMPONENT_EMOJI_PICKER_PREVIEW_PADDING_BLOCK, COMPONENT_EMOJI_PICKER_PREVIEW_PADDING_INLINE,
+    COMPONENT_EMOJI_PICKER_PREVIEW_RADIUS, COMPONENT_EMOJI_PICKER_RADIUS,
+    COMPONENT_EMOJI_PICKER_RAIL_PADDING, COMPONENT_EMOJI_PICKER_RAIL_RADIUS,
+    COMPONENT_EMOJI_PICKER_SEARCH_PADDING_INLINE, COMPONENT_EMOJI_PICKER_SEARCH_PILL_HEIGHT,
+    COMPONENT_EMOJI_PICKER_SEARCH_RADIUS, COMPONENT_EMOJI_PICKER_SEARCH_RULE_DOT_SIZE,
+    COMPONENT_EMOJI_PICKER_SEARCH_RULE_OFFSET, COMPONENT_EMOJI_PICKER_SEARCH_RULE_SPACING,
+    COMPONENT_EMOJI_PICKER_SEARCH_SHADE_DEPTH, COMPONENT_EMOJI_PICKER_WIDTH, MOTION_DURATION_FAST,
+    MOTION_DURATION_SPRING, MOTION_EASING_ENTER, MOTION_SPRING_SETTLE_DAMPING_RATIO, SPACE_2XS,
+    SPACE_XS, TYPE_BODY, TYPE_BODY_SM,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{animation_duration, color, length, theme};
 
 /// Popovers draw at menus' priority; modal dialogs' scrims draw at 2.
 const POPOVER_DRAW_PRIORITY: usize = 1;
@@ -528,8 +540,9 @@ impl EmojiPicker {
         let tokens = theme(cx);
         match self.lines.get(index).copied() {
             Some(PickerLine::Heading(section)) => {
+                // Whole, wrapping if a server's name is long: never cut.
                 let title = self.section_title(&self.sections[section], strings(cx));
-                with_type(div(), TYPE_CATEGORY)
+                bullet_heading(title, cx)
                     .id(ElementId::named_usize("emoji-heading", section))
                     .role(Role::Heading)
                     .aria_level(3)
@@ -537,8 +550,6 @@ impl EmojiPicker {
                     .px(length(SPACE_2XS))
                     .py(length(SPACE_2XS))
                     .text_color(color(tokens.component_emoji_picker_heading_text))
-                    .truncate()
-                    .child(title)
                     .into_any_element()
             }
             Some(PickerLine::Cells { start, end, .. }) => div()
@@ -573,6 +584,31 @@ impl EmojiPicker {
             ),
         };
         let tooltip = matches!(emoji, PickerEmoji::Custom(_)).then(|| label.clone());
+        // The emoji pointed at or focused sits on a round with its lip (GPUI cannot grow it as the
+        // web does).
+        let round = div()
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(length(COMPONENT_EMOJI_PICKER_CELL_SIZE))
+            .rounded(length(COMPONENT_EMOJI_PICKER_CELL_HOVER_RADIUS))
+            .when(is_lit, |round| {
+                round
+                    .bg(color(tokens.component_emoji_picker_cell_background_hover))
+                    .shadow(lip(color(tokens.component_emoji_picker_cell_hover_lip)))
+            })
+            .child(picture)
+            .when(
+                is_active && is_grid_focused && window.last_input_was_keyboard(),
+                |round| {
+                    round.child(inset_focus_ring(
+                        COMPONENT_EMOJI_PICKER_CELL_HOVER_RADIUS,
+                        cx,
+                    ))
+                },
+            );
         div()
             .id(ElementId::named_usize("emoji-cell", index))
             .role(Role::Button)
@@ -580,17 +616,12 @@ impl EmojiPicker {
             .when(is_active && is_grid_focused, |cell| {
                 cell.aria_active_descendant()
             })
-            .relative()
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
             .w(relative(CELL_WIDTH_SHARE))
             .h(length(COMPONENT_EMOJI_PICKER_CELL_SIZE))
-            .rounded(length(COMPONENT_EMOJI_PICKER_CELL_RADIUS))
-            .when(is_lit, |cell| {
-                cell.bg(color(tokens.component_emoji_picker_cell_background_hover))
-            })
             .cursor_pointer()
             .when_some(tooltip, |cell, tooltip| {
                 cell.tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
@@ -605,11 +636,7 @@ impl EmojiPicker {
                 cx.notify();
             }))
             .on_click(cx.listener(move |picker, _, _, cx| picker.pick(index, cx)))
-            .child(picture)
-            .when(
-                is_active && is_grid_focused && window.last_input_was_keyboard(),
-                |cell| cell.child(inset_focus_ring(COMPONENT_EMOJI_PICKER_CELL_RADIUS, cx)),
-            )
+            .child(round)
             .into_any_element()
     }
 
@@ -618,75 +645,263 @@ impl EmojiPicker {
         let catalogue = strings(cx);
         let is_bar_focused = self.bar_focus.is_focused(window);
         let is_ring_shown = is_bar_focused && window.last_input_was_keyboard();
-        let buttons = self.sections.iter().enumerate().map(|(index, section)| {
-            let title = self.section_title(section, catalogue);
-            let is_current = index == self.current_section;
-            let is_highlighted = is_bar_focused && index == self.highlighted_category;
-            let tint = color(if is_current {
-                tokens.component_emoji_picker_category_icon_current
-            } else {
-                tokens.component_emoji_picker_category_icon
-            });
-            // The server's own emoji: its first one stands for them, as its picture is all they
-            // share.
-            let symbol = match (section.kind, section.emoji.first()) {
-                (PickerSectionKind::Server, Some(PickerEmoji::Custom(first))) => {
-                    custom_emoji_picture(
-                        first.id,
+        let buttons: Vec<AnyElement> = self
+            .sections
+            .iter()
+            .enumerate()
+            .map(|(index, section)| {
+                let title = self.section_title(section, catalogue);
+                let is_current = index == self.current_section;
+                let is_highlighted = is_bar_focused && index == self.highlighted_category;
+                let id = ElementId::named_usize("emoji-category", index);
+                let tint = colour_transition(
+                    ElementId::named_usize("emoji-category-tint", index),
+                    color(if is_current {
+                        tokens.component_emoji_picker_category_icon_current
+                    } else {
+                        tokens.component_emoji_picker_category_icon
+                    }),
+                    window,
+                    cx,
+                );
+                // The server's own emoji: its first one stands for them, as its picture is all
+                // they share.
+                let symbol = match (section.kind, section.emoji.first()) {
+                    (PickerSectionKind::Server, Some(PickerEmoji::Custom(first))) => {
+                        custom_emoji_picture(
+                            first.id,
+                            COMPONENT_EMOJI_PICKER_CATEGORY_ICON_SIZE,
+                            window,
+                            cx,
+                        )
+                    }
+                    (kind, _) => icon(
+                        category_icon(kind),
                         COMPONENT_EMOJI_PICKER_CATEGORY_ICON_SIZE,
-                        window,
-                        cx,
+                        tint,
                     )
-                }
-                (kind, _) => icon(
-                    category_icon(kind),
-                    COMPONENT_EMOJI_PICKER_CATEGORY_ICON_SIZE,
-                    tint,
-                )
-                .into_any_element(),
-            };
-            div()
-                .id(ElementId::named_usize("emoji-category", index))
-                .role(Role::Button)
-                .aria_label(title.clone())
-                .aria_selected(is_current)
-                .when(
-                    is_highlighted,
-                    gpui::StatefulInteractiveElement::aria_active_descendant,
-                )
-                .relative()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(length(COMPONENT_EMOJI_PICKER_CATEGORY_SIZE))
-                .rounded(length(COMPONENT_EMOJI_PICKER_CATEGORY_RADIUS))
-                .when(is_current, |button| {
-                    button.bg(color(
-                        tokens.component_emoji_picker_category_background_current,
-                    ))
-                })
-                .cursor_pointer()
-                .tooltip(move |_, cx| Tooltip::view(title.clone(), cx))
-                .tooltip_show_delay(Tooltip::show_delay())
-                .on_click(cx.listener(move |picker, _, _, cx| picker.show_section(index, cx)))
-                .child(symbol)
-                .when(is_highlighted && is_ring_shown, |button| {
-                    button.child(inset_focus_ring(COMPONENT_EMOJI_PICKER_CATEGORY_RADIUS, cx))
-                })
-        });
+                    .into_any_element(),
+                };
+                div()
+                    .id(id)
+                    .role(Role::Button)
+                    .aria_label(title.clone())
+                    .aria_selected(is_current)
+                    .when(
+                        is_highlighted,
+                        gpui::StatefulInteractiveElement::aria_active_descendant,
+                    )
+                    .relative()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .items_center()
+                    .justify_center()
+                    .h(length(COMPONENT_EMOJI_PICKER_CATEGORY_SIZE))
+                    .rounded(length(COMPONENT_EMOJI_PICKER_CATEGORY_RADIUS))
+                    .cursor_pointer()
+                    .tooltip(move |_, cx| Tooltip::view(title.clone(), cx))
+                    .tooltip_show_delay(Tooltip::show_delay())
+                    .on_click(cx.listener(move |picker, _, _, cx| picker.show_section(index, cx)))
+                    .child(symbol)
+                    .when(is_highlighted && is_ring_shown, |button| {
+                        button.child(inset_focus_ring(COMPONENT_EMOJI_PICKER_CATEGORY_RADIUS, cx))
+                    })
+                    .into_any_element()
+            })
+            .collect();
+        let thumb = self.render_category_thumb(window, cx);
         div()
             .id("emoji-categories")
             .role(Role::Toolbar)
             .aria_label(catalogue.emoji_picker().category_bar())
             .track_focus(&self.bar_focus)
             .on_key_down(cx.listener(Self::on_bar_key_down))
-            .flex()
             .flex_none()
-            .justify_between()
-            .children(buttons)
+            .p(length(COMPONENT_EMOJI_PICKER_RAIL_PADDING))
+            .rounded(length(COMPONENT_EMOJI_PICKER_RAIL_RADIUS))
+            .bg(color(tokens.component_emoji_picker_rail_background))
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .w_full()
+                    .child(thumb)
+                    .children(buttons),
+            )
             .into_any_element()
     }
+
+    /// The open tab is one apricot button on its lip that springs from tab to tab: the tabs share
+    /// the rail equally, so its place is a share of the rail's width.
+    fn render_category_thumb(&self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+        let tokens = theme(cx);
+        #[allow(clippy::cast_precision_loss)] // A dozen sections at most.
+        let tab_count = self.sections.len().max(1) as f32;
+        #[allow(clippy::cast_precision_loss)]
+        let place = spring(
+            ElementId::Name("emoji-category-thumb".into()),
+            self.current_section as f32,
+            Spring::new(animation_duration(MOTION_DURATION_SPRING, cx))
+                .with_damping(MOTION_SPRING_SETTLE_DAMPING_RATIO),
+            window,
+            cx,
+        );
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(relative(place / tab_count))
+            .w(relative(1.0 / tab_count))
+            .px(length(COMPONENT_EMOJI_PICKER_CATEGORY_INSET))
+            .child(
+                div()
+                    .size_full()
+                    .rounded(length(COMPONENT_EMOJI_PICKER_CATEGORY_RADIUS))
+                    .bg(color(
+                        tokens.component_emoji_picker_category_background_current,
+                    ))
+                    .shadow(lip(color(tokens.component_emoji_picker_category_lip))),
+            )
+    }
+
+    /// The strip at the foot: the emoji pointed at, else the keyboard's (the first of the grid
+    /// until it moves), large, with its whole name and `:code:`. The cells already name
+    /// themselves to screen readers.
+    fn render_preview(&self, window: &Window, cx: &App) -> Option<AnyElement> {
+        let tokens = theme(cx);
+        let emoji = self.emoji_at(self.hovered_index.unwrap_or(self.active_index))?;
+        let picture = match emoji {
+            PickerEmoji::Unicode(emoji) => div()
+                .text_size(length(COMPONENT_EMOJI_PICKER_PREVIEW_EMOJI_SIZE))
+                .line_height(length(COMPONENT_EMOJI_PICKER_PREVIEW_EMOJI_SIZE))
+                .child(emoji.clone())
+                .into_any_element(),
+            PickerEmoji::Custom(custom) => custom_emoji_picture(
+                custom.id,
+                COMPONENT_EMOJI_PICKER_PREVIEW_EMOJI_SIZE,
+                window,
+                cx,
+            ),
+        };
+        let words = emoji_preview(emoji).map(|preview| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(
+                    with_type(div(), TYPE_BODY)
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(color(tokens.component_emoji_picker_preview_name_text))
+                        .child(preview.name),
+                )
+                .child(
+                    with_type(div(), TYPE_BODY_SM)
+                        .text_color(color(tokens.component_emoji_picker_preview_code_text))
+                        .child(format!(":{}:", preview.shortcode)),
+                )
+        });
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(length(COMPONENT_EMOJI_PICKER_PREVIEW_GAP))
+                .min_h(length(COMPONENT_EMOJI_PICKER_PREVIEW_MIN_HEIGHT))
+                .px(length(COMPONENT_EMOJI_PICKER_PREVIEW_PADDING_INLINE))
+                .py(length(COMPONENT_EMOJI_PICKER_PREVIEW_PADDING_BLOCK))
+                .rounded(length(COMPONENT_EMOJI_PICKER_PREVIEW_RADIUS))
+                .bg(color(tokens.component_emoji_picker_preview_background))
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(length(COMPONENT_EMOJI_PICKER_PREVIEW_EMOJI_SIZE))
+                        .child(picture),
+                )
+                .children(words)
+                .into_any_element(),
+        )
+    }
+}
+
+/// What the preview strip says about an emoji.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct EmojiPreview {
+    name: String,
+    shortcode: String,
+}
+
+/// A shortcode read aloud: underscores as spaces, the first letter capital (`thumbs_up` →
+/// "Thumbs up").
+fn readable_shortcode(shortcode: &str) -> String {
+    let words = shortcode.replace('_', " ");
+    let words = words.trim();
+    let mut characters = words.chars();
+    characters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(characters).collect()
+    })
+}
+
+/// A built-in emoji by its catalogue shortcode (none outside the catalogue), a server's own by
+/// its name. shortcut: the catalogue holds no proper names, so the name is the readable
+/// shortcode; show Unicode's names once the catalogue carries them in both languages.
+fn emoji_preview(emoji: &PickerEmoji) -> Option<EmojiPreview> {
+    let shortcode = match emoji {
+        PickerEmoji::Unicode(emoji) => EMOJI_CATALOGUE
+            .iter()
+            .find(|entry| entry.emoji == emoji)?
+            .shortcode
+            .clone(),
+        PickerEmoji::Custom(custom) => custom.name.clone(),
+    };
+    Some(EmojiPreview {
+        name: readable_shortcode(&shortcode),
+        shortcode,
+    })
+}
+
+/// The solid lip under the open category and the emoji pointed at: a shadow without blur.
+fn lip(colour: Hsla) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: colour,
+        offset: point(px(0.0), px(COMPONENT_EMOJI_PICKER_LIP_HEIGHT)),
+        blur_radius: px(0.0),
+        spread_radius: px(0.0),
+        inset: false,
+    }]
+}
+
+/// The quiet dotted rule the search text is written on.
+fn dotted_rule(colour: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let diameter = COMPONENT_EMOJI_PICKER_SEARCH_RULE_DOT_SIZE;
+            let mut x = 0.0;
+            while x + diameter <= f32::from(bounds.size.width) {
+                window.paint_quad(
+                    fill(
+                        Bounds::new(
+                            point(bounds.origin.x + px(x), bounds.origin.y),
+                            size(px(diameter), px(diameter)),
+                        ),
+                        colour,
+                    )
+                    .corner_radii(px(diameter / 2.0)),
+                );
+                x += COMPONENT_EMOJI_PICKER_SEARCH_RULE_SPACING;
+            }
+        },
+    )
+    .absolute()
+    .left_0()
+    .right_0()
+    .bottom(length(COMPONENT_EMOJI_PICKER_SEARCH_RULE_OFFSET))
+    .h(length(COMPONENT_EMOJI_PICKER_SEARCH_RULE_DOT_SIZE))
 }
 
 /// `CATEGORY_ICONS`; results and the server's emoji (without a picture) take the magnifier.
@@ -736,16 +951,24 @@ impl Render for EmojiPicker {
         let query = self.search.read(cx).value().trim().to_owned();
         let has_emoji = self.emoji_count() > 0;
         let is_search_focused = self.search.read(cx).focus_handle(cx).is_focused(window);
+        // A sunken pill: a shade along its inner top edge, its text on a quiet dotted rule.
         let search_row = div()
             .relative()
             .flex()
             .flex_none()
             .items_center()
             .gap(length(SPACE_XS))
-            .h(length(COMPONENT_EMOJI_PICKER_SEARCH_HEIGHT))
-            .px(length(SPACE_XS))
-            .rounded(length(RADIUS_SM))
+            .h(length(COMPONENT_EMOJI_PICKER_SEARCH_PILL_HEIGHT))
+            .px(length(COMPONENT_EMOJI_PICKER_SEARCH_PADDING_INLINE))
+            .rounded(length(COMPONENT_EMOJI_PICKER_SEARCH_RADIUS))
             .bg(color(tokens.component_emoji_picker_search_background))
+            .shadow(vec![BoxShadow {
+                color: color(tokens.component_emoji_picker_search_shade),
+                offset: point(px(0.0), px(COMPONENT_EMOJI_PICKER_SEARCH_SHADE_DEPTH)),
+                blur_radius: px(0.0),
+                spread_radius: px(0.0),
+                inset: true,
+            }])
             .child(icon(
                 IconName::MagnifyingGlass,
                 COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE,
@@ -753,18 +976,26 @@ impl Render for EmojiPicker {
             ))
             .child(
                 with_type(div(), TYPE_BODY)
+                    .relative()
+                    .flex()
+                    .items_center()
                     .flex_1()
                     .min_w_0()
+                    .h_full()
                     .text_color(color(tokens.component_emoji_picker_search_text))
+                    .child(dotted_rule(color(
+                        tokens.component_emoji_picker_search_rule_color,
+                    )))
                     .child(Input::new(&self.search).appearance(false).aria_label(
                         SharedString::from(format!("{}, {}", words.search(), words.help())),
                     )),
             )
             .when(
                 is_search_focused && window.last_input_was_keyboard(),
-                |row| row.child(inset_focus_ring(RADIUS_SM, cx)),
+                |row| row.child(inset_focus_ring(COMPONENT_EMOJI_PICKER_SEARCH_RADIUS, cx)),
             );
         let bar = (self.is_browsing(cx) && has_emoji).then(|| self.render_category_bar(window, cx));
+        let preview = self.render_preview(window, cx);
         let picker = cx.entity();
         let body = if has_emoji {
             div()
@@ -833,7 +1064,8 @@ impl Render for EmojiPicker {
             .shadow(shadow(tokens.component_emoji_picker_shadow))
             .child(search_row)
             .children(bar)
-            .child(body);
+            .child(body)
+            .children(preview);
         // Drops in, as the web's `mw-drop-in`; nothing moves under reduced motion.
         let card = if cx.reduce_motion() {
             card.into_any_element()

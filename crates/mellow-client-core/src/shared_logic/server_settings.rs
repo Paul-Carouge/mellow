@@ -222,6 +222,40 @@ pub fn role_ids_after_move(
     Some(named.iter().map(|candidate| candidate.id).collect())
 }
 
+/// The `PUT /roles/order` body (named roles, lowest to highest) after dragging `role_id` onto
+/// `target_role_id`'s place, or `None` when a role it passes is out of the manager's reach: the same
+/// rule as moving one step at a time.
+#[must_use]
+pub fn role_ids_after_drop(
+    guild: &Guild,
+    manager: &RoleManager,
+    role_id: Snowflake,
+    target_role_id: Snowflake,
+) -> Option<Vec<Snowflake>> {
+    let mut named: Vec<&Role> = guild
+        .roles
+        .iter()
+        .filter(|role| role.id != guild.id)
+        .collect();
+    named.sort_by(|left, right| {
+        left.position
+            .cmp(&right.position)
+            .then(left.id.raw().cmp(&right.id.raw()))
+    });
+    let from = named.iter().position(|role| role.id == role_id)?;
+    let to = named.iter().position(|role| role.id == target_role_id)?;
+    if from == to
+        || named[from.min(to)..=from.max(to)]
+            .iter()
+            .any(|role| !can_manage_role(manager, role, guild.id))
+    {
+        return None;
+    }
+    let moved = named.remove(from);
+    named.insert(to, moved);
+    Some(named.iter().map(|candidate| candidate.id).collect())
+}
+
 /// Whether any two neighbouring roles may swap, so the move shortcuts are worth a visible hint.
 #[must_use]
 pub fn can_move_any_role(guild: &Guild, manager: &RoleManager) -> bool {
@@ -834,6 +868,28 @@ pub(crate) mod tests {
         let moderator_manager = role_manager_of(&club, Some(id(ME)));
         assert_eq!(
             role_ids_after_move(&club, &moderator_manager, id(201), MoveDirection::Up),
+            None
+        );
+    }
+
+    #[test]
+    fn drops_a_role_in_another_place_only_when_every_role_it_passes_is_manageable() {
+        let owner = role_manager_of(&guild(all_permissions(), &[]), Some(id(OWNER)));
+        let plain = guild(Permissions::empty(), &[]);
+        assert_eq!(
+            role_ids_after_drop(&plain, &owner, id(201), id(203)),
+            Some(vec![id(202), id(203), id(201)])
+        );
+        assert_eq!(
+            role_ids_after_drop(&plain, &owner, id(203), id(201)),
+            Some(vec![id(203), id(201), id(202)])
+        );
+        assert_eq!(role_ids_after_drop(&plain, &owner, id(201), id(201)), None);
+        assert_eq!(role_ids_after_drop(&plain, &owner, id(201), plain.id), None);
+        let club = moderator_guild();
+        let moderator_manager = role_manager_of(&club, Some(id(ME)));
+        assert_eq!(
+            role_ids_after_drop(&club, &moderator_manager, id(201), id(203)),
             None
         );
     }

@@ -8,9 +8,8 @@
   import { displayEmoji, reactionKey } from "../lib/reactions";
   import { foldForSearch } from "../lib/search-text";
   import CustomEmojiImage from "./CustomEmojiImage.svelte";
-  import { nextEmojiCell, sectionAtScrollTop } from "./emoji-grid";
+  import { emojiPreviewOf, nextEmojiCell, sectionAtScrollTop } from "./emoji-grid";
   import Icon, { type IconName } from "./Icon.svelte";
-  import IconButton from "./IconButton.svelte";
   import { anchorEdgesOf, popoverPositionBesideAnchor } from "./popover-placement";
   import { recentEmoji } from "./recent-emoji.svelte";
   import { lengthTokenInPixels } from "./tokens";
@@ -18,7 +17,8 @@
   // The emoji picker (DESIGN.md §6.52): search first, then a bar of categories, then the recently
   // used, the open server's own emoji (§6.58) and the built-in set by category. One Tab stop each for the bar and the emoji; arrows move
   // within them, Page Up and Page Down jump between categories, Enter picks, Esc closes.
-  // A light-dismiss popover beside its button, or a sheet at the bottom of a phone's screen.
+  // A light-dismiss popover beside its button, or a sheet at the bottom of a phone's screen. At its
+  // foot, a strip shows the emoji pointed at (or the keyboard's) large, with its name and :code:.
   interface Props {
     anchor: HTMLElement;
     isCompact: boolean;
@@ -70,6 +70,8 @@
   let position = $state({ top: 0, left: 0 });
   let activeIndex = $state(0);
   let currentSectionIndex = $state(0);
+  /** The emoji under the pointer, over all sections; the preview strip shows it first. */
+  let hoveredIndex = $state<number | null>(null);
 
   const isBrowsing = $derived(query.trim() === "");
   // Never an empty section: the keys and the bar count on it.
@@ -93,6 +95,9 @@
   const sectionLengths = $derived(sections.map((section) => section.emoji.length));
   const sectionStarts = $derived(sectionLengths.map((_, index) => sectionLengths.slice(0, index).reduce((total, length) => total + length, 0)));
   const emojiCount = $derived(sectionLengths.reduce((total, length) => total + length, 0));
+  // Pointed at, else the keyboard's place (the first of the grid until it moves).
+  const previewEmoji = $derived(sections.flatMap((section) => section.emoji)[hoveredIndex ?? activeIndex]);
+  const preview = $derived(previewEmoji === undefined ? null : emojiPreviewOf(previewEmoji));
 
   onMount(() => {
     panel.showPopover();
@@ -245,11 +250,13 @@
     }
   }}
 >
+  <!-- A sunken pill, its text written on a quiet dotted rule. -->
   <label
-    class="flex h-(--mw-component-emoji-picker-search-height) shrink-0 items-center gap-xs rounded-sm bg-(--mw-component-emoji-picker-search-background) px-xs has-[input:focus-visible]:focus-ring pointer-coarse:h-(--mw-size-hit-web-min)"
+    class="mw-emoji-search flex h-(--mw-component-emoji-picker-search-pill-height) shrink-0 items-center gap-xs rounded-(--mw-component-emoji-picker-search-radius) bg-(--mw-component-emoji-picker-search-background) px-(--mw-component-emoji-picker-search-padding-inline) has-[input:focus-visible]:focus-ring pointer-coarse:h-(--mw-size-hit-web-min)"
   >
     <Icon name="magnifying-glass" class="size-(--mw-component-context-menu-item-icon-size) text-(--mw-component-emoji-picker-search-placeholder)" />
     <span class="sr-only">{strings.emojiPicker.search}</span>
+    <span class="mw-emoji-search-rule relative flex min-w-0 flex-1 items-center self-stretch">
     <input
       bind:this={search}
       bind:value={query}
@@ -263,10 +270,12 @@
       oninput={() => {
         activeIndex = 0;
         currentSectionIndex = 0;
+        hoveredIndex = null;
         list.scrollTop = 0;
       }}
       onkeydown={handleSearchKeydown}
     />
+    </span>
   </label>
   <p id="{id}-help" class="sr-only">{strings.emojiPicker.help}</p>
 
@@ -278,20 +287,23 @@
       role="toolbar"
       aria-label={strings.emojiPicker.categoryBar}
       aria-controls="{id}-emoji"
-      class="flex shrink-0 justify-between overflow-x-auto [scrollbar-width:none]"
+      class="shrink-0 overflow-x-auto rounded-(--mw-component-emoji-picker-rail-radius) bg-(--mw-component-emoji-picker-rail-background) p-(--mw-component-emoji-picker-rail-padding) [scrollbar-width:none]"
       onkeydown={handleCategoryKeydown}
     >
-      {#each sections as section, sectionIndex (section.id)}
-        {@const isCurrent = sectionIndex === currentSectionIndex}
-        {@const categoryClass = [
-          "size-(--mw-component-emoji-picker-category-size) rounded-(--mw-component-emoji-picker-category-radius)",
-          isCurrent
-            ? "bg-(--mw-component-emoji-picker-category-background-current) text-(--mw-component-emoji-picker-category-icon-current)"
-            : "text-(--mw-component-emoji-picker-category-icon) hover:text-(--mw-component-emoji-picker-category-icon-hover)",
-        ].join(" ")}
-        {@const firstEmoji = section.emoji[0]}
-        {#if section.id === "server" && firstEmoji !== undefined && typeof firstEmoji !== "string"}
-          <!-- The server's own emoji: its first one stands for them, as its picture is all they share. -->
+      <!-- A pill rail of equal tabs; the open one is an apricot button on its lip that springs from
+           tab to tab (it moves by its own width, so it lines up however wide the rail grows). -->
+      <div class="relative flex w-max min-w-full">
+        <span
+          aria-hidden="true"
+          class="mw-emoji-category-thumb pointer-events-none absolute inset-y-0 left-0 px-(--mw-component-emoji-picker-category-inset)"
+          style:width="{100 / sections.length}%"
+          style:translate="{currentSectionIndex * 100}% 0"
+        >
+          <span class="block size-full rounded-(--mw-component-emoji-picker-category-radius) bg-(--mw-component-emoji-picker-category-background-current)"></span>
+        </span>
+        {#each sections as section, sectionIndex (section.id)}
+          {@const isCurrent = sectionIndex === currentSectionIndex}
+          {@const firstEmoji = section.emoji[0]}
           <button
             type="button"
             data-category
@@ -299,24 +311,26 @@
             title={section.title}
             aria-current={isCurrent ? "true" : undefined}
             tabindex={isCurrent ? 0 : -1}
-            class="{categoryClass} inline-flex shrink-0 items-center justify-center transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) focus-visible:focus-ring pointer-coarse:size-(--mw-size-hit-web-min)"
+            class={[
+              "relative flex h-(--mw-component-emoji-picker-category-size) flex-[1_0_var(--mw-component-emoji-picker-category-size)] items-center justify-center rounded-(--mw-component-emoji-picker-category-radius) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) focus-visible:focus-ring-inset pointer-coarse:h-(--mw-size-hit-web-min) pointer-coarse:basis-(--mw-size-hit-web-min)",
+              isCurrent
+                ? "text-(--mw-component-emoji-picker-category-icon-current)"
+                : "text-(--mw-component-emoji-picker-category-icon) hover:text-(--mw-component-emoji-picker-category-icon-hover)",
+            ]}
             onclick={() => showSection(sectionIndex)}
           >
-            <CustomEmojiImage emoji={firstEmoji} class="size-(--mw-component-emoji-picker-category-icon-size)" isDecorative />
+            {#if section.id === "server" && firstEmoji !== undefined && typeof firstEmoji !== "string"}
+              <!-- The server's own emoji: its first one stands for them, as its picture is all they share. -->
+              <CustomEmojiImage emoji={firstEmoji} class="size-(--mw-component-emoji-picker-category-icon-size)" isDecorative />
+            {:else}
+              <Icon
+                name={section.id === "results" || section.id === "server" ? "magnifying-glass" : CATEGORY_ICONS[section.id]}
+                class="size-(--mw-component-emoji-picker-category-icon-size)"
+              />
+            {/if}
           </button>
-        {:else}
-          <IconButton
-            icon={section.id === "results" || section.id === "server" ? "magnifying-glass" : CATEGORY_ICONS[section.id]}
-            label={section.title}
-            data-category
-            aria-current={isCurrent ? "true" : undefined}
-            tabindex={isCurrent ? 0 : -1}
-            class={categoryClass}
-            iconClass="size-(--mw-component-emoji-picker-category-icon-size)"
-            onclick={() => showSection(sectionIndex)}
-          />
-        {/if}
-      {/each}
+        {/each}
+      </div>
     </div>
   {/if}
 
@@ -327,6 +341,7 @@
     class="relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]"
     onkeydown={handleGridKeydown}
     onscroll={followScroll}
+    onpointerleave={() => (hoveredIndex = null)}
   >
     {#if emojiCount === 0}
       <p role="status" class="p-xs type-body text-(--mw-component-emoji-picker-empty-text)">
@@ -338,13 +353,13 @@
       <section aria-labelledby="{id}-{section.id}">
         <h3
           id="{id}-{section.id}"
-          class="sticky top-0 z-1 bg-(--mw-component-emoji-picker-background) px-2xs py-2xs type-category text-(--mw-component-emoji-picker-heading-text)"
+          class="mw-bullet-heading sticky top-0 z-1 bg-(--mw-component-emoji-picker-background) px-2xs py-2xs type-category text-(--mw-component-emoji-picker-heading-text)"
         >
           {section.title}
         </h3>
         <div
           data-emoji-grid
-          class="grid grid-cols-[repeat(auto-fill,minmax(var(--mw-component-emoji-picker-cell-size),1fr))] pointer-coarse:grid-cols-[repeat(auto-fill,minmax(var(--mw-size-hit-web-min),1fr))]"
+          class="grid grid-cols-[repeat(auto-fill,minmax(var(--mw-component-emoji-picker-cell-size),1fr))] justify-items-center px-3xs pointer-coarse:grid-cols-[repeat(auto-fill,minmax(var(--mw-size-hit-web-min),1fr))]"
         >
           {#each section.emoji as emoji, index (typeof emoji === "string" ? emoji : emoji.id)}
             <button
@@ -353,8 +368,9 @@
               tabindex={offset + index === activeIndex ? 0 : -1}
               aria-label={typeof emoji === "string" ? undefined : `:${emoji.name}:`}
               title={typeof emoji === "string" ? undefined : `:${emoji.name}:`}
-              class="grid size-(--mw-component-emoji-picker-cell-size) place-items-center rounded-(--mw-component-emoji-picker-cell-radius) text-(length:--mw-component-emoji-picker-emoji-size) leading-none transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-emoji-picker-cell-background-hover) focus-visible:bg-(--mw-component-emoji-picker-cell-background-hover) focus-visible:focus-ring-inset pointer-coarse:size-(--mw-size-hit-web-min) pointer-coarse:text-(length:--mw-component-emoji-picker-emoji-size-coarse)"
+              class="mw-emoji-cell grid size-(--mw-component-emoji-picker-cell-size) place-items-center rounded-(--mw-component-emoji-picker-cell-hover-radius) text-(length:--mw-component-emoji-picker-emoji-size) leading-none focus-visible:focus-ring-inset pointer-coarse:size-(--mw-size-hit-web-min) pointer-coarse:text-(length:--mw-component-emoji-picker-emoji-size-coarse)"
               onfocus={() => (activeIndex = offset + index)}
+              onpointerenter={() => (hoveredIndex = offset + index)}
               onclick={() => onpick(emoji)}
               >{#if typeof emoji === "string"}{emoji}{:else}<CustomEmojiImage
                   {emoji}
@@ -367,4 +383,64 @@
       </section>
     {/each}
   </div>
+
+  {#if previewEmoji !== undefined}
+    <!-- What the pointer or the keyboard is on, large, with its whole name: the cells already
+         name themselves to screen readers. -->
+    <div
+      aria-hidden="true"
+      class="flex min-h-(--mw-component-emoji-picker-preview-min-height) shrink-0 items-center gap-(--mw-component-emoji-picker-preview-gap) rounded-(--mw-component-emoji-picker-preview-radius) bg-(--mw-component-emoji-picker-preview-background) px-(--mw-component-emoji-picker-preview-padding-inline) py-(--mw-component-emoji-picker-preview-padding-block)"
+    >
+      <span class="grid size-(--mw-component-emoji-picker-preview-emoji-size) shrink-0 place-items-center text-(length:--mw-component-emoji-picker-preview-emoji-size) leading-none"
+        >{#if typeof previewEmoji === "string"}{previewEmoji}{:else}<CustomEmojiImage
+            emoji={previewEmoji}
+            class="size-(--mw-component-emoji-picker-preview-emoji-size)"
+            isDecorative
+          />{/if}</span
+      >
+      {#if preview}
+        <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span class="block type-body font-semibold text-(--mw-component-emoji-picker-preview-name-text)">{preview.name}</span>
+          <span class="block type-body-sm text-(--mw-component-emoji-picker-preview-code-text)">:{preview.shortcode}:</span>
+        </span>
+      {/if}
+    </div>
+  {/if}
 </div>
+
+<style>
+  .mw-emoji-search {
+    box-shadow: inset 0 var(--mw-component-emoji-picker-search-shade-depth) 0 var(--mw-component-emoji-picker-search-shade);
+  }
+  .mw-emoji-search-rule::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: var(--mw-component-emoji-picker-search-rule-offset);
+    height: var(--mw-component-emoji-picker-search-rule-dot-size);
+    background: radial-gradient(
+        circle,
+        var(--mw-component-emoji-picker-search-rule-color) calc(var(--mw-component-emoji-picker-search-rule-dot-size) / 2),
+        transparent calc(var(--mw-component-emoji-picker-search-rule-dot-size) / 2 + 0.5px)
+      )
+      0 50% / var(--mw-component-emoji-picker-search-rule-spacing) 100% repeat-x;
+    pointer-events: none;
+  }
+  .mw-emoji-category-thumb {
+    transition: translate calc(2 * var(--mw-motion-duration-spring)) var(--mw-settle-spring);
+  }
+  .mw-emoji-category-thumb > span {
+    box-shadow: 0 var(--mw-component-emoji-picker-lip-height) 0 var(--mw-component-emoji-picker-category-lip);
+  }
+  /* The emoji pointed at or focused sits on a round with its lip and grows a little on the icon spring. */
+  .mw-emoji-cell {
+    transition:
+      scale calc(2 * var(--mw-motion-duration-spring)) var(--mw-icon-spring),
+      background-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+  .mw-emoji-cell:is(:hover, :focus-visible) {
+    background-color: var(--mw-component-emoji-picker-cell-background-hover);
+    box-shadow: 0 var(--mw-component-emoji-picker-lip-height) 0 var(--mw-component-emoji-picker-cell-hover-lip);
+    scale: var(--mw-component-emoji-picker-cell-hover-scale);
+  }
+</style>

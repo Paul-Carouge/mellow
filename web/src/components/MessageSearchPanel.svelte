@@ -242,6 +242,7 @@
     <h2 id="{id}-title" class="min-w-0 flex-1 truncate type-heading-md tabular-nums">{title}</h2>
     <IconButton
       icon="x"
+      isClose
       label={strings.common.close}
       class="size-(--mw-component-user-panel-button-size) text-(--mw-component-user-panel-button-icon) hover:bg-state-hover hover:text-text-normal"
       iconClass="size-(--mw-component-user-panel-button-icon-size)"

@@ -18,11 +18,11 @@
 </script>
 
 {#if status === "loading"}
-  <div role="status" aria-label={strings.serverSettings.loading}>
+  <div role="status" aria-label={strings.serverSettings.loading} class="mw-pill-list">
     {#each SKELETON_TEXT_WIDTHS as width (width)}
       <div
         aria-hidden="true"
-        class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) border-b border-(--mw-component-server-settings-row-divider)"
+        class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) mw-pill-row"
       >
         <span class="size-(--mw-component-server-settings-avatar-size) shrink-0 rounded-full bg-(--mw-component-server-settings-skeleton-fill)"></span>
         <span class={["h-(--mw-component-server-settings-skeleton-bar-height) rounded-full bg-(--mw-component-server-settings-skeleton-fill)", width]}></span>

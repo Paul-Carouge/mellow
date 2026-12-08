@@ -28,7 +28,7 @@ use super::link_previews::MessageLinkPreviews;
 use super::markdown_view::{EditedMarker, MessageMarkdown};
 use super::reactions::{
     AddReactionButton, MessageReactions, ReactionPill, ReactionToggleHandler,
-    ReactionTooltipBuilder,
+    ReactionTooltipBuilder, was_drawn_before,
 };
 use super::reply::{ReplyLine, ReplyReference};
 use super::time::{
@@ -51,17 +51,17 @@ use crate::theme::tokens::{
 };
 use crate::theme::{color, delay, length, theme};
 
-/// Figtree's ascent and descent (`hhea`, also its typo metrics), as shares of the em.
-const FIGTREE_ASCENT_SHARE_OF_EM: f32 = 0.95;
-const FIGTREE_DESCENT_SHARE_OF_EM: f32 = 0.25;
+/// M PLUS Rounded 1c's ascent and descent (`hhea`, also its Windows metrics), as shares of the em.
+const BODY_FONT_ASCENT_SHARE_OF_EM: f32 = 1.075;
+const BODY_FONT_DESCENT_SHARE_OF_EM: f32 = 0.32;
 
 /// How far the time sits below the name's line box so their baselines meet, as the web's
 /// `items-baseline` header does: both lines are 24 px tall, and the smaller text's baseline sits
 /// higher in its line. Whole pixels, as the browser lays it out (1 px), so the header is 25 px.
 fn timestamp_baseline_drop() -> f32 {
     let baseline_in_line = |font_size: f32, line_height: f32| {
-        let content = (FIGTREE_ASCENT_SHARE_OF_EM + FIGTREE_DESCENT_SHARE_OF_EM) * font_size;
-        (line_height - content) / 2.0 + FIGTREE_ASCENT_SHARE_OF_EM * font_size
+        let content = (BODY_FONT_ASCENT_SHARE_OF_EM + BODY_FONT_DESCENT_SHARE_OF_EM) * font_size;
+        (line_height - content) / 2.0 + BODY_FONT_ASCENT_SHARE_OF_EM * font_size
     };
     let author = baseline_in_line(
         TYPE_MESSAGE_AUTHOR.font_size,
@@ -570,8 +570,11 @@ impl RenderOnce for MessageItem {
                 None => attachments,
             }
         });
+        // The row drew before: a reaction that comes now pops, its first one included.
+        let has_row_drawn = was_drawn_before(&child_id(&id, "drawn"), window, cx);
         let reactions = (!content.reactions.is_empty()).then(|| {
             let reactions = MessageReactions::new(child_id(&id, "reactions"), content.reactions)
+                .pops_new_pills(has_row_drawn)
                 .can_join(self.can_join_reactions)
                 .tooltip(self.reaction_tooltip)
                 .add_button(self.add_reaction);

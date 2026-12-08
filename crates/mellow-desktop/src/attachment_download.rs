@@ -251,12 +251,15 @@ fn set_open_outcome(attachment_id: Snowflake, outcome: Option<OpenOutcome>, cx: 
 
 /// `<user cache>/mellow[-profile]/opened`.
 fn opened_directory() -> Option<PathBuf> {
+    Some(profile_cache_directory()?.join(OPENED_DIRECTORY))
+}
+
+/// `<user cache>/mellow[-profile]`.
+pub(crate) fn profile_cache_directory() -> Option<PathBuf> {
     Some(
-        dirs::cache_dir()?
-            .join(&*crate::profile::with_profile_suffix(
-                crate::pictures::disk_cache::APPLICATION_DIRECTORY,
-            ))
-            .join(OPENED_DIRECTORY),
+        dirs::cache_dir()?.join(&*crate::profile::with_profile_suffix(
+            crate::pictures::disk_cache::APPLICATION_DIRECTORY,
+        )),
     )
 }
 
@@ -392,7 +395,7 @@ pub(crate) fn open_attachment_with_default_app(attachment: &Attachment, cx: &mut
                 let written_path = path.clone();
                 cx.background_executor()
                     .spawn(async move {
-                        remove_old_opened_files(&directory, &folder);
+                        remove_entries_older_than_a_day(&directory, Some(&folder));
                         std::fs::create_dir_all(&folder)?;
                         std::fs::write(&written_path, &file.bytes)?;
                         if let Err(error) = mark_as_downloaded(&written_path) {
@@ -423,8 +426,8 @@ pub(crate) fn open_attachment_with_default_app(attachment: &Attachment, cx: &mut
     .detach();
 }
 
-/// Removes the opened files older than a day, except `kept`'s.
-fn remove_old_opened_files(directory: &Path, kept: &Path) {
+/// Removes the entries of `directory` older than a day, except `kept`.
+pub(crate) fn remove_entries_older_than_a_day(directory: &Path, kept: Option<&Path>) {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return;
     };
@@ -437,7 +440,7 @@ fn remove_old_opened_files(directory: &Path, kept: &Path) {
             .ok()
             .and_then(|modified| now.duration_since(modified).ok())
             .is_some_and(|age| age > OPENED_FILES_LIFETIME);
-        if is_old && path != kept {
+        if is_old && kept != Some(path.as_path()) {
             // An app may still hold it (Windows): it goes next time.
             let _ = std::fs::remove_dir_all(&path);
         }

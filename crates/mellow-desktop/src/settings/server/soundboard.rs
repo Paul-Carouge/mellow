@@ -14,11 +14,11 @@ use mellow_client_core::shared_logic::server_settings::focus_after_removal;
 use mellow_client_core::shared_logic::soundboard::MAXIMUM_SOUNDS_PER_GUILD;
 use mellow_protocol::{Snowflake, SoundboardSound};
 
-use super::list_rows::{empty_sentence, list_row, secondary_line, text_column};
+use super::list_rows::{empty_sentence, list_row, pill_list, secondary_line, text_column};
 use super::sound_form::{OpenSoundDialog, SoundForm, SoundSaved};
 use crate::components::{
     Button, ButtonVariant, IconButton, IconButtonTone, ModalDialog, ModalDialogEvent,
-    polite_live_region, with_type,
+    polite_live_region, settings_rule, with_type,
 };
 use crate::i18n::strings;
 use crate::session::Session;
@@ -30,8 +30,9 @@ use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE, COMPONENT_CUSTOM_EMOJI_SETTINGS_PICTURE_RADIUS,
     COMPONENT_CUSTOM_EMOJI_SETTINGS_PICTURE_SIZE, COMPONENT_EMOJI_PICKER_EMOJI_SIZE,
-    COMPONENT_SERVER_SETTINGS_TEXT_GAP, COMPONENT_SERVER_SETTINGS_TOOLBAR_GAP, SIZE_HIT_WEB_MIN,
-    SPACE_2XS, SPACE_SM, TYPE_BODY_LG, TYPE_CATEGORY,
+    COMPONENT_SERVER_SETTINGS_NAV_GROUP_GAP, COMPONENT_SERVER_SETTINGS_PILL_GAP,
+    COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE, COMPONENT_SERVER_SETTINGS_TEXT_GAP,
+    COMPONENT_SERVER_SETTINGS_TOOLBAR_GAP, SIZE_HIT_WEB_MIN, TYPE_BODY_LG, TYPE_BUTTON,
 };
 use crate::theme::{color, length, theme};
 
@@ -317,7 +318,7 @@ impl ServerSoundboardPage {
         let delete_page = page.clone();
         let edited = sound.clone();
         let deleted = sound.clone();
-        list_row(cx)
+        list_row(window, cx)
             .id(("sound", sound.id.raw()))
             .role(Role::ListItem)
             .child(
@@ -418,7 +419,7 @@ impl Render for ServerSoundboardPage {
         let maximum = i64::try_from(MAXIMUM_SOUNDS_PER_GUILD).unwrap_or(i64::MAX);
         let upload_page = cx.entity().downgrade();
         let list = if sounds.is_empty() {
-            empty_sentence(words.empty(), cx).into_any_element()
+            empty_sentence("sounds-melli", words.empty(), window, cx).into_any_element()
         } else {
             let count = if is_full {
                 format!("{} · {}", words.count(used, maximum), words.full())
@@ -431,7 +432,7 @@ impl Render for ServerSoundboardPage {
                 .collect();
             div()
                 .child(
-                    with_type(div(), TYPE_CATEGORY)
+                    with_type(div(), TYPE_BUTTON)
                         .id("sounds-heading")
                         .role(Role::Heading)
                         .aria_label(format!(
@@ -440,14 +441,17 @@ impl Render for ServerSoundboardPage {
                             words.count_label(used, maximum)
                         ))
                         .flex()
-                        .items_baseline()
-                        .justify_between()
-                        .gap(length(SPACE_SM))
-                        .pb(length(SPACE_2XS))
-                        .border_b_1()
-                        .border_color(color(tokens.component_server_settings_row_divider))
-                        .text_color(color(tokens.component_settings_nav_section_text))
+                        .items_center()
+                        .gap(length(COMPONENT_SERVER_SETTINGS_NAV_GROUP_GAP))
+                        .mb(length(COMPONENT_SERVER_SETTINGS_PILL_GAP))
+                        .text_color(color(tokens.component_server_settings_nav_group_text))
                         .child(words.list_label())
+                        .child(
+                            settings_rule(cx)
+                                .flex_1()
+                                .min_w_0()
+                                .h(length(COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE)),
+                        )
                         .child(
                             div()
                                 .when(is_full, |count| {
@@ -459,7 +463,7 @@ impl Render for ServerSoundboardPage {
                         ),
                 )
                 .child(
-                    div()
+                    pill_list()
                         .id("sounds-list")
                         .role(Role::List)
                         .aria_label(words.list_label())

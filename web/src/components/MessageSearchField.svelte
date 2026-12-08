@@ -10,6 +10,7 @@
   import { conversationDisplayName } from "./group-conversations";
   import Icon, { type IconName } from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import type { MessageSearch } from "./message-search.svelte";
   import {
     type SearchCaretContext,
@@ -257,8 +258,8 @@
 >
   <div
     class={[
-      "group flex items-center gap-xs rounded-sm bg-surface-input ps-xs pe-3xs has-[input:focus-visible]:focus-ring",
-      placement === "header" ? "h-(--mw-component-chat-header-button-size) pointer-coarse:h-(--mw-size-hit-web-min)" : "h-(--mw-size-hit-web-min)",
+      "mw-sunken-pill group flex items-center gap-xs ps-(--mw-component-search-field-padding-start) pe-(--mw-component-search-field-padding-end) has-[input:focus-visible]:focus-ring",
+      placement === "header" ? "h-(--mw-component-search-field-height) pointer-coarse:h-(--mw-size-hit-web-min)" : "h-(--mw-size-hit-web-min)",
     ]}
   >
     <Icon
@@ -289,6 +290,12 @@
         }
       }}
       onclick={noteCaret}
+      onpointerdown={() => {
+        // A tap when the pointer brings focus; clicks that only move the caret stay silent.
+        if (document.activeElement !== input) {
+          playInterfaceSound("press");
+        }
+      }}
       onfocus={() => {
         onfocus?.();
         hasFocus = true;
@@ -300,12 +307,14 @@
       <IconButton
         icon="x"
         label={strings.search.clear}
-        class="size-[calc(var(--mw-component-chat-header-button-size)_-_2*var(--mw-space-2xs))] shrink-0 text-text-muted hover:bg-state-hover hover:text-text-normal pointer-coarse:size-(--mw-size-hit-web-min)"
+        class="size-[calc(var(--mw-component-search-field-height)_-_2*var(--mw-space-2xs))] shrink-0 text-text-muted pointer-coarse:size-(--mw-size-hit-web-min)"
         iconClass="size-(--mw-component-search-field-icon-size)"
         onclick={clear}
       />
     {:else if placement === "header" && !hasFocus}
-      <kbd class="me-2xs rounded-xs border border-border-divider px-2xs font-sans type-body-sm whitespace-nowrap text-text-muted pointer-coarse:hidden">Ctrl F</kbd>
+      <span class="flex gap-(--mw-component-search-key-gap) pointer-coarse:hidden">
+        <kbd class="mw-keycap font-sans type-badge">Ctrl</kbd><kbd class="mw-keycap font-sans type-badge">F</kbd>
+      </span>
     {/if}
   </div>
 

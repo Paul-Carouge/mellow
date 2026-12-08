@@ -20,7 +20,7 @@ use mellow_client_core::shared_logic::invites::{
 use mellow_protocol::{CreateInviteRequest, GuildInvite, Snowflake};
 
 use super::list_rows::{
-    empty_sentence, list_row, list_status, person_avatar, secondary_line, status_notice,
+    empty_sentence, list_row, list_status, person_avatar, pill_list, secondary_line, status_notice,
     text_column,
 };
 use crate::components::{
@@ -453,7 +453,7 @@ impl ServerInvitesPage {
             .into_any_element();
         };
         if invites.is_empty() {
-            return empty_sentence(words.empty(), cx).into_any_element();
+            return empty_sentence("invites-melli", words.empty(), window, cx).into_any_element();
         }
         let code_color = color(theme(cx).component_server_settings_code_text);
         let rows = invites.iter().enumerate().map(|(index, invite)| {
@@ -466,7 +466,7 @@ impl ServerInvitesPage {
             );
             let row_id = ElementId::from(("invite", index));
             let is_row_pointed_at = is_picture_row_pointed_at(&row_id, cx);
-            track_picture_row_pointer(list_row(cx).id(row_id.clone()), row_id, window)
+            track_picture_row_pointer(list_row(window, cx).id(row_id.clone()), row_id, window)
                 .role(Role::ListItem)
                 .aria_position_in_set(index + 1)
                 .aria_size_of_set(invites.len())
@@ -502,7 +502,7 @@ impl ServerInvitesPage {
                         }),
                 )
         });
-        div()
+        pill_list()
             .id("invites-list")
             .role(Role::List)
             .aria_label(catalogue.server_settings().sections().invites())

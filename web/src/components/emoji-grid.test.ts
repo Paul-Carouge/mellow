@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { nextEmojiCell, sectionAtScrollTop } from "./emoji-grid";
+import { emojiPreviewOf, nextEmojiCell, readableShortcode, sectionAtScrollTop } from "./emoji-grid";
 
 // Two sections of 4 columns: recent (6 cells: a full row and a row of 2), people (9 cells).
 //   recent  0  1  2  3      people   6  7  8  9
@@ -74,5 +74,28 @@ describe("sectionAtScrollTop", () => {
   it("names the last section at the end of the list, even when its top cannot reach the top", () => {
     expect(sectionAtScrollTop([0, 120, 480], 400, true)).toBe(2);
     expect(sectionAtScrollTop([], 0, true)).toBe(0);
+  });
+});
+
+describe("emojiPreviewOf", () => {
+  it("names a built-in emoji by its readable shortcode, whole", () => {
+    expect(emojiPreviewOf("👍")).toEqual({ name: "Thumbs up yes like", shortcode: "thumbs_up_yes_like" });
+    expect(emojiPreviewOf("🗽")).toEqual({ name: "Statue of liberty", shortcode: "statue_of_liberty" });
+  });
+
+  it("names a server's own emoji by its name", () => {
+    expect(emojiPreviewOf({ id: "501", name: "party_parrot", is_animated: true })).toEqual({
+      name: "Party parrot",
+      shortcode: "party_parrot",
+    });
+  });
+
+  it("has nothing to say about an emoji outside the catalogue", () => {
+    expect(emojiPreviewOf("🦖")).toBeNull();
+  });
+
+  it("reads a shortcode with spaces and a capital, keeping the rest as written", () => {
+    expect(readableShortcode("WaveHello")).toBe("WaveHello");
+    expect(readableShortcode("ok_button")).toBe("Ok button");
   });
 });

@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, StatusCode};
 use mellow_protocol::{
     AuditLogEntry, AuditLogQuery, Ban, Channel, CreateBanRequest, CreateChannelRequest,
     CreateGuildRequest, CreateInviteRequest, CreateRoleRequest, Guild, GuildInvite, GuildSummary,
-    Invite, Member, ReorderChannelsRequest, ReorderRolesRequest, Role,
+    Invite, InvitePreview, Member, ReorderChannelsRequest, ReorderRolesRequest, Role,
     SetPermissionOverwriteRequest, Snowflake, UpdateChannelRequest, UpdateGuildRequest,
     UpdateRoleRequest,
 };
@@ -169,7 +169,62 @@ pub(crate) async fn delete_invite(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Rate limited per address and per user so invite codes cannot be guessed by brute force.
+/// What an invite attempt does: each has its own per-user budget, so the preview a client shows
+/// before joining never uses up the joins (a join behind its preview would count twice).
+#[derive(Clone, Copy)]
+enum InviteAttempt {
+    Preview,
+    Join,
+}
+
+/// Rate limited per address and per user so invite codes cannot be guessed by brute force. The
+/// address budget is shared by previews and joins; a 12-symbol base-32 code stays out of reach
+/// of the extra per-user previews.
+fn record_invite_attempt(
+    state: &AppState,
+    peer: SocketAddr,
+    headers: &HeaderMap,
+    user_id: Snowflake,
+    attempt: InviteAttempt,
+) -> Result<(), ApiError> {
+    let address = client_address_key(peer, headers, &state.trusted_proxy_networks);
+    let now = Instant::now();
+    let is_allowed = state.rate_limiter.record_event(
+        &format!("invite:{address}"),
+        INVITE_ATTEMPTS_PER_ADDRESS,
+        now,
+    ) && state.rate_limiter.record_event(
+        &match attempt {
+            InviteAttempt::Preview => format!("invite-preview-user:{user_id}"),
+            InviteAttempt::Join => format!("invite-user:{user_id}"),
+        },
+        INVITE_ATTEMPTS_PER_USER,
+        now,
+    );
+    if is_allowed {
+        Ok(())
+    } else {
+        Err(ApiError::rate_limited())
+    }
+}
+
+/// `GET /api/v1/invites/{code}`: the guild an invite opens, before joining it.
+pub(crate) async fn preview_invite(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath(code): ApiPath<String>,
+) -> Result<Json<InvitePreview>, ApiError> {
+    record_invite_attempt(&state, peer, &headers, user.id, InviteAttempt::Preview)?;
+    Ok(Json(
+        state
+            .guilds
+            .preview_invite(user.id, &code, now_unix_milliseconds())
+            .await?,
+    ))
+}
+
 pub(crate) async fn join_with_invite(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -177,20 +232,7 @@ pub(crate) async fn join_with_invite(
     AuthenticatedUser(user): AuthenticatedUser,
     ApiPath(code): ApiPath<String>,
 ) -> Result<Json<Guild>, ApiError> {
-    let address = client_address_key(peer, &headers, &state.trusted_proxy_networks);
-    let now = Instant::now();
-    let is_allowed = state.rate_limiter.record_event(
-        &format!("invite:{address}"),
-        INVITE_ATTEMPTS_PER_ADDRESS,
-        now,
-    ) && state.rate_limiter.record_event(
-        &format!("invite-user:{}", user.id),
-        INVITE_ATTEMPTS_PER_USER,
-        now,
-    );
-    if !is_allowed {
-        return Err(ApiError::rate_limited());
-    }
+    record_invite_attempt(&state, peer, &headers, user.id, InviteAttempt::Join)?;
     Ok(Json(
         state
             .guilds

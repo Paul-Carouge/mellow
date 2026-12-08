@@ -8,7 +8,7 @@ use std::future::Future;
 use gpui::{App, Context};
 use mellow_client_core::{ClientError, RestClient};
 use mellow_protocol::{
-    Channel, CreateChannelRequest, GatewayEvent, Guild, InitialCategory, Snowflake,
+    Channel, CreateChannelRequest, GatewayEvent, Guild, InitialCategory, InvitePreview, Snowflake,
 };
 
 use super::{AfterSignOut, Session, StateChanged, now_unix_milliseconds};
@@ -71,6 +71,30 @@ impl Session {
             failure_summary,
             cx,
             on_done,
+        );
+    }
+
+    /// The server an invite code opens, before joining it; `on_done` gets it, or the failure in
+    /// words. A refused code is not the session's trouble: nothing is reported.
+    pub fn preview_invite(
+        &mut self,
+        code: String,
+        failure_summary: String,
+        cx: &mut Context<Self>,
+        on_done: impl FnOnce(Result<InvitePreview, String>, &mut App) + 'static,
+    ) {
+        let Some(rest) = self.rest_client().cloned() else {
+            cx.defer(move |cx| on_done(Err(failure_summary), cx));
+            return;
+        };
+        self.run_request(
+            cx,
+            async move { rest.preview_invite(&code).await },
+            move |_, answer, cx| {
+                let outcome =
+                    answer.map_err(|error| describe_error(&error, &failure_summary, strings(cx)));
+                cx.defer(move |cx| on_done(outcome, cx));
+            },
         );
     }
 

@@ -51,7 +51,7 @@ pub use camera::{
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     App, AppContext as _, Context, Entity, Global, Modifiers, SharedString, Subscription, Task,
@@ -118,6 +118,9 @@ struct Call {
     /// `None` in a conversation's call.
     guild_id: Option<Snowflake>,
     phase: CallPhase,
+    /// When media first flowed in this channel, on the monotonic clock: the call's length
+    /// counts from here.
+    joined_at: Option<Instant>,
     round_trip: Option<Duration>,
     is_self_speaking: bool,
     devices: DeviceNotices,
@@ -506,6 +509,12 @@ impl Voice {
     pub fn connected_place(&self) -> Option<(Snowflake, Snowflake)> {
         let call = self.call.as_ref()?;
         call.guild_id.map(|guild_id| (guild_id, call.channel_id))
+    }
+
+    /// When media first flowed in the joined channel; `None` until then.
+    #[must_use]
+    pub fn joined_at(&self) -> Option<Instant> {
+        self.call.as_ref().and_then(|call| call.joined_at)
     }
 
     /// The conversation whose call this is (ADR-0062), also while connecting.
@@ -898,6 +907,7 @@ impl Voice {
             channel_id,
             guild_id,
             phase: CallPhase::Connecting,
+            joined_at: None,
             round_trip: None,
             is_self_speaking: false,
             devices: DeviceNotices::default(),
@@ -1028,6 +1038,7 @@ impl Voice {
         match event {
             VoiceSessionEvent::Connected => {
                 call.phase = CallPhase::Connected;
+                call.joined_at.get_or_insert_with(Instant::now);
                 self.play_own_join(cx);
             }
             VoiceSessionEvent::PhaseChanged(phase) => {

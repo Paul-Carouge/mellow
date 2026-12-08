@@ -254,6 +254,7 @@ impl ComponentGallery {
                 entries.push(SettingsNavEntry::Separator);
             }
             entries.push(SettingsNavEntry::Item(SettingsNavItem {
+                icon: None,
                 label: (*label).into(),
                 focus_handle: focus_handle.clone(),
                 is_selected: index == section,

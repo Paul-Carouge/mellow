@@ -130,7 +130,9 @@ pub fn generate_rust_tokens(tokens: &DesignTokens) -> Result<String> {
     let mut output = String::from(GENERATED_FILE_HEADER);
     writeln!(
         output,
-        "\n/// Colours and shadows, the values that differ per theme.\n#[derive(Debug, Clone, Copy, PartialEq)]\npub struct ThemeTokens {{\n{theme_fields}}}"
+        // The derived `Debug` lists every field in one array, past clippy's stack limit once the
+        // theme holds more than 1024 values; it is only read when a test fails.
+        "\n/// Colours and shadows, the values that differ per theme.\n#[allow(clippy::large_stack_arrays)]\n#[derive(Debug, Clone, Copy, PartialEq)]\npub struct ThemeTokens {{\n{theme_fields}}}"
     )?;
     writeln!(
         output,

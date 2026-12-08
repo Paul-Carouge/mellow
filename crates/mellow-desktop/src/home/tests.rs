@@ -149,6 +149,24 @@ fn the_people_picker_picks_by_search_and_takes_back_with_backspace(cx: &mut Test
 }
 
 #[gpui::test]
+fn the_new_message_footer_shares_a_narrow_window_s_width(cx: &mut TestAppContext) {
+    let (shell, cx) = open_home(cx, 360.0);
+    shell.update_in(cx, DuskShell::open_new_message);
+    cx.run_until_parked();
+    let footer = cx.debug_bounds("dialog-footer").expect("the framed footer");
+    let cancel = cx.debug_bounds("dialog-frame-cancel").expect("Cancel");
+    let submit = cx.debug_bounds("dialog-frame-submit").expect("the action");
+    // Cancel and the action fill the row between them: no gap left beside either.
+    let filled = submit.right() - cancel.left();
+    let room = footer.size.width
+        - px(2.0 * crate::theme::tokens::COMPONENT_DIALOG_FRAME_FOOTER_PADDING_INLINE);
+    assert!(
+        (filled - room).abs() < px(1.0),
+        "filled {filled:?} of {room:?} (Cancel {cancel:?}, action {submit:?})"
+    );
+}
+
+#[gpui::test]
 fn a_group_shows_its_members_in_the_side_sheet(cx: &mut TestAppContext) {
     let (shell, cx) = open_home(cx, 1280.0);
     shell.update_in(cx, |shell, window, cx| {

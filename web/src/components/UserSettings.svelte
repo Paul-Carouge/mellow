@@ -124,6 +124,7 @@
   <div class="flex shrink-0 flex-col items-center gap-(--mw-component-settings-close-label-gap)">
     <IconButton
       icon="x"
+      isClose
       label={strings.settings.closeSettings}
       aria-keyshortcuts="Escape"
       class="size-(--mw-component-settings-close-button-size) border-(length:--mw-component-settings-close-border-width) border-(--mw-component-settings-close-border) text-(--mw-component-settings-close-icon) hover:border-(--mw-component-settings-close-border-hover) hover:bg-(--mw-component-settings-close-background-hover) hover:text-(--mw-component-settings-close-icon-hover)"

@@ -400,6 +400,7 @@ impl Voice {
             person_settings: std::sync::Arc::new(InMemoryPersonVoiceSettings::default()),
             engine: None,
             event_pump: None,
+            joined_at: None,
         });
     }
 

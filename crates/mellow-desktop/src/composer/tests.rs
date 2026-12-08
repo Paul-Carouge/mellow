@@ -10,8 +10,8 @@ use mellow_protocol::{PublicUser, Snowflake};
 
 use super::{
     Cancelled, ComposedMessage, Composer, ComposerEvent, DRAFT_WRITE_DELAY,
-    MAXIMUM_ATTACHMENTS_PER_MESSAGE, ReplyTarget, SavedDraftsFile, TrayItemStatus,
-    bind_composer_keys, read_file_within, typing_sound,
+    MAXIMUM_ATTACHMENTS_PER_MESSAGE, PasteAction, ReplyTarget, SavedDraftsFile, TrayItemStatus,
+    bind_composer_keys, paste_action, read_file_within, typing_sound,
 };
 use crate::components::bind_tab_navigation;
 use crate::theme::ActiveTheme;
@@ -798,9 +798,7 @@ fn a_picker_opens_from_the_composers_top_edge_above_its_button() {
 }
 
 #[gpui::test]
-fn the_ring_shows_when_the_keyboard_brings_focus_and_never_while_typing_in_a_clicked_field(
-    cx: &mut TestAppContext,
-) {
+fn the_apricot_ring_shows_while_the_field_has_focus_and_goes_with_it(cx: &mut TestAppContext) {
     let (harness, cx) = open_composer(cx);
     let composer = composer_of(&harness, cx);
     let card = cx
@@ -810,28 +808,22 @@ fn the_ring_shows_when_the_keyboard_brings_focus_and_never_while_typing_in_a_cli
     cx.simulate_input("bonjour");
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    assert_eq!(
-        cx.debug_bounds("composer-focus-ring"),
-        None,
-        "typing in a clicked field draws no ring"
+    assert!(
+        cx.debug_bounds("composer-focus-ring").is_some(),
+        "a clicked field shows the ring too (owner's mockup, 2026-12-07)"
     );
 
-    // Focus leaves, then comes back while the keyboard was the last input (as after Tab, F6
-    // or Esc in the list).
     cx.update(|window, cx| {
         let elsewhere = cx.focus_handle();
         window.focus(&elsewhere, cx);
     });
     cx.run_until_parked();
-    cx.simulate_keystrokes("shift");
-    cx.update(|window, cx| composer.update(cx, |composer, cx| composer.focus(window, cx)));
-    cx.run_until_parked();
-    // The focus change is seen while a frame draws; the ring comes with the next one.
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    assert!(
-        cx.debug_bounds("composer-focus-ring").is_some(),
-        "focus brought back by the keyboard shows the ring"
+    assert_eq!(
+        cx.debug_bounds("composer-focus-ring"),
+        None,
+        "the ring goes with focus"
     );
 }
 
@@ -864,4 +856,81 @@ fn a_shorter_text_sounds_as_a_deletion_and_a_longer_one_as_a_key() {
     assert_eq!(typing_sound(4, 5), InterfaceSound::Type);
     // Replacing a selection with as many characters is still typing.
     assert_eq!(typing_sound(5, 5), InterfaceSound::Type);
+}
+
+#[test]
+fn copied_cells_paste_as_text_though_the_spreadsheet_adds_a_picture_of_them() {
+    use gpui::{ClipboardEntry, ClipboardString, Image, ImageFormat};
+    // Excel and LibreOffice put the cells as text and as a picture on the clipboard.
+    let cells = [
+        ClipboardEntry::Image(Image::from_bytes(ImageFormat::Png, vec![1, 2, 3])),
+        ClipboardEntry::String(ClipboardString::new("12	34".to_owned())),
+    ];
+    assert_eq!(paste_action(&cells), PasteAction::Text);
+    // A screenshot alone attaches.
+    let screenshot = Image::from_bytes(ImageFormat::Png, vec![1, 2, 3]);
+    assert_eq!(
+        paste_action(&[ClipboardEntry::Image(screenshot.clone())]),
+        PasteAction::Picture(screenshot)
+    );
+    // Empty text beside a screenshot does not stop it.
+    let beside_empty_text = Image::from_bytes(ImageFormat::Png, vec![4]);
+    assert_eq!(
+        paste_action(&[
+            ClipboardEntry::String(ClipboardString::new(String::new())),
+            ClipboardEntry::Image(beside_empty_text.clone()),
+        ]),
+        PasteAction::Picture(beside_empty_text)
+    );
+    // A vector picture alone cannot be attached: the paste is not swallowed.
+    let svg = Image::from_bytes(ImageFormat::Svg, b"<svg/>".to_vec());
+    assert_eq!(
+        paste_action(&[ClipboardEntry::Image(svg)]),
+        PasteAction::Text
+    );
+}
+
+#[gpui::test]
+fn the_buttons_move_to_the_bubble_from_the_second_line_and_back(cx: &mut TestAppContext) {
+    let (harness, cx) = open_composer(cx);
+    let composer = composer_of(&harness, cx);
+    let is_multiline = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.update(|_, cx| composer.read(cx).is_multiline)
+    };
+    cx.simulate_input("bonjour");
+    assert!(!is_multiline(cx), "one line keeps the buttons on the row");
+
+    cx.simulate_keystrokes("shift-enter");
+    cx.simulate_input("deux");
+    assert!(is_multiline(cx), "a line break moves them to the bubble");
+
+    cx.update(|window, cx| {
+        composer.update(cx, |composer, cx| {
+            composer.set_text(String::new(), window, cx);
+        });
+    });
+    assert!(!is_multiline(cx), "an empty field brings them home");
+
+    cx.simulate_input(&"mot ".repeat(200));
+    assert!(
+        is_multiline(cx),
+        "text wider than one line wraps, without a line break"
+    );
+    let card = cx
+        .update(|_, cx| *composer.read(cx).card_bounds.read(cx))
+        .expect("the composer is drawn");
+    // The bubble grows on its spring, frame after frame.
+    for _ in 0..60 {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(16));
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    let room = cx.update(|_, cx| composer.read(cx).bubble_room());
+    assert!(
+        room > 0.0 && room < f32::from(card.size.width) / 2.0,
+        "the typing line leaves the bubble room at its end, {room}"
+    );
 }

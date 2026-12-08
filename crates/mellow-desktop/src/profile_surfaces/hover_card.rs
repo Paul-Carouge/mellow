@@ -18,8 +18,8 @@ use super::ProfileSurfaces;
 use super::facts::profile_facts;
 use super::modal::card_pictures;
 use crate::components::{
-    Button, ButtonVariant, ProfileCardParts, bullet_heading, easing, presence_pill, profile_card,
-    profile_tile, with_type,
+    Button, ProfileCardParts, bullet_heading, easing, presence_pill, profile_card, profile_tile,
+    with_type,
 };
 use crate::home::{presence_name, shown_presence};
 use crate::i18n::strings;
@@ -131,6 +131,7 @@ fn glance_body(body: &MessageBody) -> MessageBody {
             .collect(),
         is_jumbo: false,
         names_reader: false,
+        reader_id: None,
     }
 }
 
@@ -272,8 +273,8 @@ impl ProfileSurfaces {
                 "profile-hover-card-view",
                 catalogue.profile_card().view_profile(),
             )
-            .variant(ButtonVariant::Primary)
             .full_width()
+            .pointer_only()
             .on_click(move |window, cx| {
                 let user = user.clone();
                 let opener = opener.clone();

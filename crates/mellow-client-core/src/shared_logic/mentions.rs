@@ -198,6 +198,41 @@ pub fn split_mentions(
     segments
 }
 
+/// The people a draft mentions outside code, with where each mention runs ("@" to the name's end,
+/// bytes): shown in the composer as the chips the message will show
+/// (`composer-mention-chips.ts`).
+#[must_use]
+pub fn composer_mention_chips(
+    text: &str,
+    people: &MentionablePeople,
+) -> Vec<(std::ops::Range<usize>, PublicUser)> {
+    let mut chips = Vec::new();
+    if !text.contains('@') || people.is_empty() {
+        return chips;
+    }
+    let mut add_chips_of = |from: usize, to: usize| {
+        let mut offset = from;
+        for segment in split_mentions(text.get(from..to).unwrap_or_default(), people, false) {
+            match segment {
+                MentionSegment::Mention { text, user } => {
+                    chips.push((offset..offset + text.len(), user));
+                    offset += text.len();
+                }
+                MentionSegment::Text(text) | MentionSegment::EveryoneMention { text } => {
+                    offset += text.len();
+                }
+            }
+        }
+    };
+    let mut read_up_to = 0;
+    for (start, span) in super::markdown::find_code_spans(text) {
+        add_chips_of(read_up_to, start);
+        read_up_to = span.end;
+    }
+    add_chips_of(read_up_to, text.len());
+    chips
+}
+
 // --- Suggestions while typing "@na" (DESIGN.md §5.5) -----------------------------------------
 
 /// The "@" and the name being typed before the caret, which a chosen person replaces (bytes).
@@ -344,6 +379,22 @@ mod tests {
     }
     fn people() -> MentionablePeople {
         mentionable_people(&[paul(), zoe(), dotted()])
+    }
+
+    #[test]
+    fn finds_the_chips_of_a_draft_outside_code() {
+        let chips = composer_mention_chips("`@paul` hi @paul and @zoe", &people());
+        let found: Vec<(std::ops::Range<usize>, Snowflake)> = chips
+            .into_iter()
+            .map(|(range, user)| (range, user.id))
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                (11..16, Snowflake::from_raw(1)),
+                (21..25, Snowflake::from_raw(2))
+            ]
+        );
     }
 
     #[test]

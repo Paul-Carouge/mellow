@@ -206,7 +206,9 @@ fn menu_labels(
                     .into_iter()
                     .filter_map(|entry| match entry {
                         MenuEntry::Item(item) => Some(item.label.to_string()),
-                        MenuEntry::Separator => None,
+                        MenuEntry::Separator | MenuEntry::Note { .. } | MenuEntry::Header(_) => {
+                            None
+                        }
                     })
                     .collect()
             })

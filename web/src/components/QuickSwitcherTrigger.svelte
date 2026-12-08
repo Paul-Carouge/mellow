@@ -49,8 +49,8 @@
       label={strings.chat.goToLabel}
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+K"
-      class="size-(--mw-component-chat-header-button-size) text-(--mw-component-chat-header-icon) hover:bg-state-hover hover:text-text-normal"
-      iconClass="size-(--mw-component-chat-header-icon-size)"
+      class="mw-round size-(--mw-component-chat-header-round-size)"
+      iconClass="size-(--mw-component-chat-header-round-icon-size)"
       onclick={onopen}
     />
   {:else}
@@ -59,7 +59,7 @@
       aria-label={strings.chat.goToLabel}
       aria-keyshortcuts="Control+K"
       class={[
-        "group flex h-(--mw-component-chat-header-button-size) min-w-max items-center gap-xs rounded-sm bg-surface-input ps-xs pe-2xs type-body text-text-secondary transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:text-text-heading pointer-coarse:h-(--mw-size-hit-web-min)",
+        "mw-sunken-pill group flex h-(--mw-component-search-field-height) min-w-max items-center gap-xs ps-(--mw-component-search-field-padding-start) pe-(--mw-component-search-field-padding-end) type-body text-text-secondary transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:text-text-heading focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min)",
         isBesideSearchField ? "shrink-0" : "flex-[0_1_var(--mw-component-quick-switcher-trigger-width)]",
       ]}
       onclick={onopen}
@@ -69,7 +69,9 @@
         class="size-(--mw-component-quick-switcher-trigger-icon-size) text-(--mw-component-quick-switcher-trigger-icon) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) group-hover:text-(--mw-component-quick-switcher-trigger-icon-hover)"
       />
       <span class="me-auto">{strings.chat.goTo}</span>
-      <kbd class="rounded-xs border border-border-divider px-2xs font-sans type-body-sm text-text-muted">Ctrl K</kbd>
+      <span class="flex gap-(--mw-component-search-key-gap)">
+        <kbd class="mw-keycap font-sans type-badge">Ctrl</kbd><kbd class="mw-keycap font-sans type-badge">K</kbd>
+      </span>
     </button>
   {/if}
 </span>

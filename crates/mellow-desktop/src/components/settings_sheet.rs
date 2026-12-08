@@ -19,13 +19,20 @@ use gpui_base::motion::{Spring, spring};
 use mellow_client_core::interface_sounds::InterfaceSound;
 
 use super::{
-    ActivationHandler, FocusNextControl, FocusPreviousControl, IconButton, child_id,
-    colour_transition, focus_next_inside, focus_previous_inside, inset_focus_ring,
-    is_focus_visible, next_menu_item_index, remembered_hover, with_type,
+    ActivationHandler, DiskTone, FocusNextControl, FocusPreviousControl, IconButton, child_id,
+    colour_transition, focus_next_inside, focus_previous_inside, icon_disk, inset_focus_ring,
+    is_focus_visible, next_menu_item_index, remembered_hover, settings_rule, with_type,
 };
 use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
+    COMPONENT_SERVER_SETTINGS_HEADER_DISK_SIZE, COMPONENT_SERVER_SETTINGS_HEADER_GAP,
+    COMPONENT_SERVER_SETTINGS_HEADER_ICON_SIZE, COMPONENT_SERVER_SETTINGS_HEADER_LIP_HEIGHT,
+    COMPONENT_SERVER_SETTINGS_HEADER_TEXT_GAP, COMPONENT_SERVER_SETTINGS_NAV_DISK_SIZE,
+    COMPONENT_SERVER_SETTINGS_NAV_GROUP_GAP, COMPONENT_SERVER_SETTINGS_NAV_GROUP_MARGIN_TOP,
+    COMPONENT_SERVER_SETTINGS_NAV_ICON_SIZE, COMPONENT_SERVER_SETTINGS_NAV_ROW_GAP,
+    COMPONENT_SERVER_SETTINGS_NAV_ROW_HEIGHT, COMPONENT_SERVER_SETTINGS_NAV_ROW_PADDING_END,
+    COMPONENT_SERVER_SETTINGS_NAV_ROW_PADDING_START, COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE,
     COMPONENT_SETTINGS_CLOSE_BORDER_WIDTH, COMPONENT_SETTINGS_CLOSE_BUTTON_SIZE,
     COMPONENT_SETTINGS_CLOSE_GAP, COMPONENT_SETTINGS_CLOSE_ICON_SIZE,
     COMPONENT_SETTINGS_CLOSE_LABEL_GAP, COMPONENT_SETTINGS_CONTENT_MAX_WIDTH,
@@ -41,7 +48,8 @@ use crate::theme::tokens::{
     COMPONENT_SETTINGS_NAV_TAB_STRIP_INSET, COMPONENT_SETTINGS_NAV_TAB_STRIP_WIDTH,
     COMPONENT_SETTINGS_NAV_WIDTH, COMPONENT_SETTINGS_PAGE_TITLE_GAP, COMPONENT_SHEET_RADIUS,
     MOTION_DURATION_SPRING, MOTION_SPRING_SETTLE_DAMPING_RATIO, SIZE_HIT_WEB_MIN, SIZE_SHEET_INSET,
-    SPACE_LG, SPACE_XS, TYPE_CATEGORY, TYPE_CHANNEL_NAME, TYPE_HEADING_LG, TYPE_HEADING_MD,
+    SPACE_2XS, SPACE_3XS, SPACE_LG, SPACE_XS, TYPE_BODY, TYPE_BUTTON, TYPE_CATEGORY,
+    TYPE_CHANNEL_NAME, TYPE_HEADING_LG, TYPE_HEADING_MD, TYPE_HEADING_XL,
 };
 use crate::theme::{animation_duration, color, length, theme};
 use crate::window_chrome::TITLE_BAR_BAND_HEIGHT;
@@ -58,6 +66,9 @@ type ChooseHandler = Arc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
 pub enum SettingsNavEntry {
     /// A group's title: the server's name, "Moderation".
     Heading(SharedString),
+    /// A group's title in Baloo 2 followed by a dotted rule (server settings, owner's mockup
+    /// 2026-12-08); empty, the rule alone.
+    RuledHeading(SharedString),
     Item(SettingsNavItem),
     Separator,
 }
@@ -66,6 +77,8 @@ pub enum SettingsNavEntry {
 #[derive(Debug)]
 pub struct SettingsNavItem {
     pub label: SharedString,
+    /// In a disk before the label, which turns apricot for the open section; no accent strip then.
+    pub icon: Option<IconName>,
     /// The host's, so it can focus the item (when the sheet opens, after Back).
     pub focus_handle: FocusHandle,
     pub is_selected: bool,
@@ -94,7 +107,11 @@ pub struct SettingsSheet {
     entries: Vec<SettingsNavEntry>,
     /// The shown section's title, or `None` while there is none.
     page_title: Option<SharedString>,
+    /// The shown section's icon and the sentence under its title (server settings).
+    page_header: Option<(IconName, SharedString)>,
     page: Option<AnyElement>,
+    /// Above the navigation's items: the server's card.
+    navigation_header: Option<AnyElement>,
     /// Holds focus inside the sheet; Tab and Shift+Tab go round it.
     container_focus: FocusHandle,
     /// The page's section, focused by the host when it replaces the navigation.
@@ -121,7 +138,9 @@ impl SettingsSheet {
             is_page_shown_when_narrow: false,
             entries: Vec::new(),
             page_title: None,
+            page_header: None,
             page: None,
+            navigation_header: None,
             container_focus,
             page_focus,
             on_choose: Arc::new(|_, _, _| {}),
@@ -149,6 +168,20 @@ impl SettingsSheet {
     pub fn page(mut self, title: impl Into<SharedString>, page: AnyElement) -> Self {
         self.page_title = Some(title.into());
         self.page = Some(page);
+        self
+    }
+
+    /// The page's title in Baloo 2 after its icon in an apricot disk, with a sentence under it.
+    #[must_use]
+    pub fn page_header(mut self, icon: IconName, description: impl Into<SharedString>) -> Self {
+        self.page_header = Some((icon, description.into()));
+        self
+    }
+
+    /// Shown above the navigation's items.
+    #[must_use]
+    pub fn navigation_header(mut self, header: AnyElement) -> Self {
+        self.navigation_header = Some(header);
         self
     }
 
@@ -215,7 +248,7 @@ fn close_button(
                 .size(length(SIZE_HIT_WEB_MIN))
                 .child(ring)
                 .child(
-                    IconButton::new(child_id(id, "close"), IconName::X, labels.close.clone())
+                    IconButton::close(child_id(id, "close"), labels.close.clone())
                         .sizes(SIZE_HIT_WEB_MIN, COMPONENT_SETTINGS_CLOSE_ICON_SIZE)
                         .key_shortcuts("Escape")
                         .on_click(move |window, cx| on_request_close(window, cx)),
@@ -230,6 +263,7 @@ fn close_button(
         })
 }
 
+#[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
 fn nav_item(
     item_id: ElementId,
     item: SettingsNavItem,
@@ -264,7 +298,11 @@ fn nav_item(
     } else if is_hovered {
         (
             tokens.component_settings_nav_item_text_hover,
-            Some(tokens.component_settings_nav_item_background_hover),
+            Some(if item.icon.is_some() {
+                tokens.component_server_settings_nav_row_background_hover
+            } else {
+                tokens.component_settings_nav_item_background_hover
+            }),
         )
     } else {
         (tokens.component_settings_nav_item_text, None)
@@ -277,7 +315,26 @@ fn nav_item(
     );
     let fill = colour_transition(child_id(&item_id, "fill"), fill_target, window, cx);
     let (is_selected, is_danger) = (item.is_selected, item.is_danger);
-    let has_strip = is_selected && !is_danger;
+    let disk = item.icon.map(|name| {
+        let tone = if is_danger {
+            DiskTone::Danger
+        } else if is_selected {
+            DiskTone::Accent
+        } else {
+            DiskTone::Plain
+        };
+        icon_disk(
+            name,
+            COMPONENT_SERVER_SETTINGS_NAV_DISK_SIZE,
+            COMPONENT_SERVER_SETTINGS_NAV_ICON_SIZE,
+            tone,
+            None,
+            window,
+            cx,
+        )
+    });
+    let has_disk = disk.is_some();
+    let has_strip = is_selected && !is_danger && !has_disk;
     let label_shift = spring(
         child_id(&item_id, "label-shift"),
         if has_strip {
@@ -304,8 +361,18 @@ fn nav_item(
         .items_center()
         // Stretched by the navigation's column: a full width would push its margin past the page.
         // The pointer size (DESIGN.md §7.4); the web grows it to 44 px only under a coarse pointer.
-        .h(length(COMPONENT_SETTINGS_NAV_ITEM_HEIGHT))
-        .px(length(COMPONENT_SETTINGS_NAV_ITEM_PADDING_INLINE))
+        .when(!has_disk, |row| {
+            row.min_h(length(COMPONENT_SETTINGS_NAV_ITEM_HEIGHT))
+                .py(length(SPACE_2XS))
+                .px(length(COMPONENT_SETTINGS_NAV_ITEM_PADDING_INLINE))
+        })
+        .when(has_disk, |row| {
+            row.min_h(length(COMPONENT_SERVER_SETTINGS_NAV_ROW_HEIGHT))
+                .py(length(SPACE_3XS))
+                .pl(length(COMPONENT_SERVER_SETTINGS_NAV_ROW_PADDING_START))
+                .pr(length(COMPONENT_SERVER_SETTINGS_NAV_ROW_PADDING_END))
+                .gap(length(COMPONENT_SERVER_SETTINGS_NAV_ROW_GAP))
+        })
         .when(joins_page && !is_tab, |row| row.mr(length(NAV_GAP_TO_PAGE)))
         .when(is_tab, |row| {
             row.rounded_l(length(COMPONENT_SETTINGS_NAV_ITEM_RADIUS))
@@ -332,10 +399,11 @@ fn nav_item(
             on_choose(index, window, cx);
         })
         .when(has_strip, |row| row.child(tab_strip(strip)))
+        .children(disk)
         .child(
             div()
+                // A long label wraps: nothing in the navigation is cut short.
                 .min_w_0()
-                .truncate()
                 .ml(length(label_shift))
                 .child(item.label),
         )
@@ -377,6 +445,60 @@ fn hollow_corner(is_above: bool, fill: Hsla, sidebar: Hsla) -> impl IntoElement 
         })
 }
 
+/// The page's title, or with an icon (server settings) the apricot disk on its lip, the title in
+/// Baloo 2 and the sentence saying what the section is for.
+fn page_title(
+    id: &ElementId,
+    title: SharedString,
+    header: Option<(IconName, SharedString)>,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let tokens = theme(cx);
+    let title_color = color(tokens.component_settings_page_title_text);
+    let Some((name, description)) = header else {
+        return with_type(div(), TYPE_HEADING_LG)
+            .id(child_id(id, "page-title"))
+            .role(Role::Heading)
+            .text_color(title_color)
+            .child(title)
+            .into_any_element();
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(length(COMPONENT_SERVER_SETTINGS_HEADER_GAP))
+        .child(icon_disk(
+            name,
+            COMPONENT_SERVER_SETTINGS_HEADER_DISK_SIZE,
+            COMPONENT_SERVER_SETTINGS_HEADER_ICON_SIZE,
+            DiskTone::Accent,
+            Some(COMPONENT_SERVER_SETTINGS_HEADER_LIP_HEIGHT),
+            window,
+            cx,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .gap(length(COMPONENT_SERVER_SETTINGS_HEADER_TEXT_GAP))
+                .child(
+                    with_type(div(), TYPE_HEADING_XL)
+                        .id(child_id(id, "page-title"))
+                        .role(Role::Heading)
+                        .text_color(title_color)
+                        .child(title),
+                )
+                .child(
+                    with_type(div(), TYPE_BODY)
+                        .text_color(color(tokens.component_settings_section_label_text))
+                        .child(description),
+                ),
+        )
+        .into_any_element()
+}
+
 impl RenderOnce for SettingsSheet {
     #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -409,12 +531,42 @@ impl RenderOnce for SettingsSheet {
                             SharedString::from(format!("heading-{}", rows.len())),
                         ))
                         .role(Role::Heading)
-                        .truncate()
                         .when(is_wide, |heading| heading.mr(length(NAV_GAP_TO_PAGE)))
                         .px(length(COMPONENT_SETTINGS_NAV_SECTION_PADDING_INLINE))
                         .py(length(COMPONENT_SETTINGS_NAV_SECTION_PADDING_BLOCK))
                         .text_color(color(tokens.component_settings_nav_section_text))
                         .child(heading)
+                        .into_any_element(),
+                ),
+                SettingsNavEntry::RuledHeading(heading) => rows.push(
+                    div()
+                        .id(ElementId::NamedChild(
+                            Arc::new(self.id.clone()),
+                            SharedString::from(format!("heading-{}", rows.len())),
+                        ))
+                        .when(!heading.is_empty(), |row| row.role(Role::Heading))
+                        .when(is_wide, |row| row.mr(length(NAV_GAP_TO_PAGE)))
+                        .mt(length(COMPONENT_SERVER_SETTINGS_NAV_GROUP_MARGIN_TOP))
+                        .px(length(COMPONENT_SETTINGS_NAV_SECTION_PADDING_INLINE))
+                        .py(length(COMPONENT_SETTINGS_NAV_SECTION_PADDING_BLOCK))
+                        .flex()
+                        .items_center()
+                        .gap(length(COMPONENT_SERVER_SETTINGS_NAV_GROUP_GAP))
+                        .when(!heading.is_empty(), |row| {
+                            row.child(
+                                with_type(div(), TYPE_BUTTON)
+                                    .text_color(color(
+                                        tokens.component_server_settings_nav_group_text,
+                                    ))
+                                    .child(heading),
+                            )
+                        })
+                        .child(
+                            settings_rule(cx)
+                                .flex_1()
+                                .min_w_0()
+                                .h(length(COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE)),
+                        )
                         .into_any_element(),
                 ),
                 SettingsNavEntry::Separator => rows.push(
@@ -476,7 +628,6 @@ impl RenderOnce for SettingsSheet {
                                     .id(child_id(&self.id, "title"))
                                     .role(Role::Heading)
                                     .min_w_0()
-                                    .truncate()
                                     .text_color(color(tokens.component_settings_page_title_text))
                                     .child(self.labels.title.clone()),
                             )
@@ -497,6 +648,11 @@ impl RenderOnce for SettingsSheet {
                                 .pl(length(COMPONENT_SETTINGS_NAV_PADDING_LEADING))
                         })
                         .when(!is_wide, |nav| nav.px(narrow_inline).py(length(SPACE_XS)))
+                        .children(self.navigation_header.map(|header| {
+                            div()
+                                .when(is_wide, |row| row.mr(length(NAV_GAP_TO_PAGE)))
+                                .child(header)
+                        }))
                         .on_key_down(move |event: &KeyDownEvent, window, cx| {
                             if event.keystroke.modifiers.modified() {
                                 return;
@@ -589,15 +745,13 @@ impl RenderOnce for SettingsSheet {
                                     .flex_1()
                                     .min_w_0()
                                     .max_w(length(COMPONENT_SETTINGS_CONTENT_MAX_WIDTH))
-                                    .child(
-                                        with_type(div(), TYPE_HEADING_LG)
-                                            .id(child_id(&self.id, "page-title"))
-                                            .role(Role::Heading)
-                                            .text_color(color(
-                                                tokens.component_settings_page_title_text,
-                                            ))
-                                            .child(title),
-                                    )
+                                    .child(page_title(
+                                        &self.id,
+                                        title,
+                                        self.page_header,
+                                        window,
+                                        cx,
+                                    ))
                                     .child(
                                         div()
                                             .mt(length(COMPONENT_SETTINGS_PAGE_TITLE_GAP))

@@ -42,6 +42,9 @@ pub struct CatalogueEmoji {
     pub category: EmojiCategory,
     /// Lowercase English and French words, searched together whatever the interface language.
     pub keywords: Vec<&'static str>,
+    /// Its English words joined by underscores (`thumbs_up_yes_like`), shown as `:shortcode:` in
+    /// the picker's preview; typed after a ":" in the composer, it suggests this emoji.
+    pub shortcode: String,
 }
 
 /// Every built-in emoji, in category order.
@@ -69,6 +72,7 @@ static FOLDED_KEYWORDS: LazyLock<Vec<Vec<String>>> = LazyLock::new(|| {
 /// `emoji english words|mots français`.
 fn parse_entry(category: EmojiCategory, entry: &'static str) -> CatalogueEmoji {
     let (emoji, words) = entry.split_once(' ').unwrap_or((entry, ""));
+    let english = words.split('|').next().unwrap_or_default();
     CatalogueEmoji {
         emoji,
         category,
@@ -76,6 +80,7 @@ fn parse_entry(category: EmojiCategory, entry: &'static str) -> CatalogueEmoji {
             .split([' ', '|'])
             .filter(|word| !word.is_empty())
             .collect(),
+        shortcode: english.split_whitespace().collect::<Vec<_>>().join("_"),
     }
 }
 
@@ -496,6 +501,29 @@ mod tests {
         for entry in EMOJI_CATALOGUE.iter() {
             assert!(entry.keywords.len() >= 2, "{}", entry.emoji);
         }
+    }
+
+    #[test]
+    fn shortcodes_are_the_english_words_and_bring_their_emoji_up_in_the_composer() {
+        // Not unique: the animal and the computer mouse are both "mouse".
+        for entry in EMOJI_CATALOGUE.iter() {
+            // The composer's ":" suggestions take 2 to 32 of [A-Za-z0-9_].
+            assert!(
+                (2..=32).contains(&entry.shortcode.len())
+                    && entry
+                        .shortcode
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'),
+                "{}",
+                entry.shortcode
+            );
+            assert!(found(&entry.shortcode.replace('_', " ")).contains(&entry.emoji));
+        }
+        let thumbs_up = EMOJI_CATALOGUE.iter().find(|entry| entry.emoji == "👍");
+        assert_eq!(
+            thumbs_up.map(|entry| entry.shortcode.as_str()),
+            Some("thumbs_up_yes_like")
+        );
     }
 
     #[test]

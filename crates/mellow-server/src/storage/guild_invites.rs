@@ -151,6 +151,60 @@ pub(crate) async fn find_invite_guild_id(
     Ok(guild_id.map(to_snowflake).transpose()?)
 }
 
+/// What a usable invite's guild shows before joining, and where `user_id` stands in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UsableInviteGuild {
+    pub(crate) guild_id: Snowflake,
+    pub(crate) name: String,
+    pub(crate) member_count: u32,
+    pub(crate) is_member: bool,
+    pub(crate) is_banned: bool,
+}
+
+/// The guild of a usable invite (known, not expired, not used up) as `user_id` would join it;
+/// `None` otherwise, as `join_with_invite` refuses it. One read, nothing written.
+///
+/// # Errors
+/// Fails on database errors.
+pub(crate) async fn find_usable_invite_guild(
+    database: &Database,
+    code: &str,
+    user_id: Snowflake,
+    now_unix_milliseconds: u64,
+) -> Result<Option<UsableInviteGuild>, GuildStorageError> {
+    let user_id = to_sqlite_integer(user_id.raw())?;
+    let now = to_sqlite_integer(now_unix_milliseconds)?;
+    let row: Option<(i64, String, i64, bool, bool)> = sqlx::query_as(
+        "SELECT guilds.id, guilds.name, \
+         (SELECT COUNT(*) FROM guild_members WHERE guild_members.guild_id = guilds.id), \
+         EXISTS (SELECT 1 FROM guild_members WHERE guild_members.guild_id = guilds.id \
+         AND guild_members.user_id = ?), \
+         EXISTS (SELECT 1 FROM bans WHERE bans.guild_id = guilds.id AND bans.user_id = ?) \
+         FROM invites JOIN guilds ON guilds.id = invites.guild_id WHERE invites.code = ? \
+         AND (invites.max_uses IS NULL OR invites.uses < invites.max_uses) \
+         AND (invites.expires_at_unix_milliseconds IS NULL \
+         OR invites.expires_at_unix_milliseconds > ?)",
+    )
+    .bind(user_id)
+    .bind(user_id)
+    .bind(code)
+    .bind(now)
+    .fetch_optional(database.readers())
+    .await?;
+    row.map(
+        |(guild_id, name, member_count, is_member, is_banned)| -> Result<_, GuildStorageError> {
+            Ok(UsableInviteGuild {
+                guild_id: to_snowflake(guild_id)?,
+                name,
+                member_count: convert_integer(member_count)?,
+                is_member,
+                is_banned,
+            })
+        },
+    )
+    .transpose()
+}
+
 /// Deletes the invite and records `audit`, in one transaction. Returns whether it existed in
 /// that guild.
 ///

@@ -389,6 +389,16 @@ describe("VoiceSession", () => {
     expect(session.roundTripMilliseconds).toBe(42);
   });
 
+  it("starts the call's clock when media first flows, and stops it on leaving", async () => {
+    const { session, connect } = harness();
+    await session.join(CHANNEL);
+    expect(session.joinedAt).toBeNull();
+    await connect();
+    expect(session.joinedAt).toEqual(expect.any(Number));
+    session.leave();
+    expect(session.joinedAt).toBeNull();
+  });
+
   it("ignores an answer for another channel or with no offer waiting", async () => {
     const { session, lastPeer } = harness();
     await session.join(CHANNEL);

@@ -17,6 +17,7 @@ use mellow_client_core::shared_logic::server_settings::{
 };
 use mellow_protocol::{CreateBanRequest, Member, Snowflake};
 
+use super::list_rows::{list_row, pill_list};
 use super::manage_member::{ConfirmMemberRemoval, ManageMemberBody, MemberRemoval};
 use crate::components::{
     Avatar, AvatarPerson, Button, LiveRegion as _, ModalDialog, ModalDialogEvent, RoleChip,
@@ -29,9 +30,8 @@ use crate::settings::{SettingsPage, SettingsPageEvent};
 use crate::shell::profile_picture;
 use crate::theme::tokens::{
     COMPONENT_DIALOG_WIDTH, COMPONENT_SERVER_SETTINGS_AVATAR_SIZE,
-    COMPONENT_SERVER_SETTINGS_ROW_GAP, COMPONENT_SERVER_SETTINGS_ROW_MIN_HEIGHT,
-    COMPONENT_SERVER_SETTINGS_ROW_PADDING_BLOCK, COMPONENT_SERVER_SETTINGS_TEXT_GAP,
-    COMPONENT_SERVER_SETTINGS_TOOLBAR_GAP, TYPE_BODY, TYPE_MEMBER_NAME,
+    COMPONENT_SERVER_SETTINGS_TEXT_GAP, COMPONENT_SERVER_SETTINGS_TOOLBAR_GAP, TYPE_BODY,
+    TYPE_MEMBER_NAME,
 };
 use crate::theme::{color, length, theme};
 
@@ -416,14 +416,7 @@ impl MembersPage {
         });
         let user_id = member.user.id;
         let page = cx.entity().downgrade();
-        track_picture_row_pointer(div().id(row_id.clone()), row_id, window)
-            .flex()
-            .items_center()
-            .min_h(length(COMPONENT_SERVER_SETTINGS_ROW_MIN_HEIGHT))
-            .gap(length(COMPONENT_SERVER_SETTINGS_ROW_GAP))
-            .py(length(COMPONENT_SERVER_SETTINGS_ROW_PADDING_BLOCK))
-            .border_b_1()
-            .border_color(color(tokens.component_server_settings_row_divider))
+        track_picture_row_pointer(list_row(window, cx).id(row_id.clone()), row_id, window)
             .child(Avatar::new(
                 AvatarPerson::from_user(&member.user, picture),
                 COMPONENT_SERVER_SETTINGS_AVATAR_SIZE,
@@ -517,7 +510,7 @@ impl Render for MembersPage {
                 .iter()
                 .map(|member| self.member_row(member, window, cx).into_any_element())
                 .collect();
-            div()
+            pill_list()
                 .id("members-list")
                 .role(AccessRole::List)
                 .aria_label(SharedString::from(

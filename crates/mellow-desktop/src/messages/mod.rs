@@ -46,7 +46,8 @@ pub use item::{MessageAuthor, MessageItem, MessageItemContent, ShownRoleIcon};
 pub use link_previews::MessageLinkPreviews;
 pub use markdown_view::{EditedMarker, MessageMarkdown};
 pub use reactions::{
-    AddReactionButton, MessageReactions, ReactionPill, ReactionTooltipBuilder, reaction_pills,
+    AddReactionButton, MessageReactions, ReactionPill, ReactionTooltipBuilder, add_reaction_glyph,
+    reaction_pills,
 };
 pub use reply::{ReplyLine, ReplyReference, reply_reference};
 pub(crate) use time::locale;

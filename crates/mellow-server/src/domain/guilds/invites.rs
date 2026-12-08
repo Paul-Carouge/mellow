@@ -2,7 +2,7 @@
 
 use mellow_protocol::{
     AuditAction, AuditChange, AuditChangeKey, CreateInviteRequest, GatewayEvent, Guild,
-    GuildInvite, Invite, Permissions, PublicUser, Snowflake,
+    GuildInvite, Invite, InvitePreview, Permissions, PublicUser, Snowflake,
 };
 
 use super::{GuildError, Guilds, limit_reached, member_from_stored};
@@ -143,6 +143,36 @@ impl Guilds {
         } else {
             Err(GuildError::NotFound)
         }
+    }
+
+    /// The guild a usable invite opens, before joining: refused as joining would be, so it tells
+    /// nothing more than a join attempt does.
+    pub(crate) async fn preview_invite(
+        &self,
+        user_id: Snowflake,
+        code: &str,
+        now_unix_milliseconds: u64,
+    ) -> Result<InvitePreview, GuildError> {
+        let code = normalize_invite_code(code);
+        let guild = invite_storage::find_usable_invite_guild(
+            &self.database,
+            &code,
+            user_id,
+            now_unix_milliseconds,
+        )
+        .await?
+        .ok_or(GuildError::InvalidInvite)?;
+        if guild.is_banned {
+            return Err(GuildError::Banned);
+        }
+        let online_count = self.events.visible_presence_count_of_guild(guild.guild_id);
+        Ok(InvitePreview {
+            guild_id: guild.guild_id,
+            guild_name: guild.name,
+            member_count: guild.member_count,
+            online_count: u32::try_from(online_count).unwrap_or(u32::MAX),
+            is_member: guild.is_member,
+        })
     }
 
     /// Joins (or, for an existing member, simply opens) the guild an invite points to.

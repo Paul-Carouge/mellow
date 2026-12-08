@@ -3,10 +3,12 @@
 
   import { strings } from "../i18n";
   import type { MellowClient } from "../lib/client.svelte";
-  import type { Snowflake } from "../lib/protocol";
+  import { type Guild, type Snowflake, iconUrl } from "../lib/protocol";
   import BanSettings from "./BanSettings.svelte";
   import DeleteServerDialog from "./DeleteServerDialog.svelte";
   import EmojiSettings from "./EmojiSettings.svelte";
+  import { serverInitials } from "./format";
+  import type { IconName } from "./Icon.svelte";
   import InviteSettings from "./InviteSettings.svelte";
   import MemberSettings from "./MemberSettings.svelte";
   import ModerationLogSettings from "./ModerationLogSettings.svelte";
@@ -34,12 +36,23 @@
   let { client, guildId, isWide, initialSection = null, onclose }: Props = $props();
 
   const MODERATION_SECTIONS: readonly ServerSettingsSection[] = ["members", "bans", "moderation-log"];
+  const SECTION_ICONS: Record<ServerSettingsSection, IconName> = {
+    overview: "info",
+    roles: "shield",
+    emoji: "smiley",
+    soundboard: "speaker-high",
+    invites: "envelope-simple",
+    members: "user",
+    bans: "prohibit",
+    "moderation-log": "scroll",
+  };
 
   const id = $props.id();
   let isDeleteDialogOpen = $state(false);
   /** The page holding unsaved changes, if any; see `mustStayOnPage`. */
   let unsavedSection = $state<ServerSettingsSection | null>(null);
   let attention = $state(0);
+  let hasIconFailed = $state(false);
 
   const guild = $derived(client.guilds.find((candidate) => candidate.id === guildId) ?? null);
   const sections = $derived(guild ? visibleSections(guild) : []);
@@ -111,17 +124,16 @@
   }
 </script>
 
-{#snippet navGroup(label: string, targets: ServerSettingsSection[])}
+{#snippet navGroup(label: string | null, targets: ServerSettingsSection[])}
   {#if targets.length > 0}
-    <h2
-      class="truncate px-(--mw-component-settings-nav-section-padding-inline) py-(--mw-component-settings-nav-section-padding-block) type-category text-(--mw-component-settings-nav-section-text)"
-    >
-      {label}
-    </h2>
+    {#if label !== null}
+      {@render groupTitle(label)}
+    {/if}
     {#each targets as target (target)}
       <SettingsNavItem
         id={navItemId(target)}
         label={strings.serverSettings.sections[target]}
+        icon={SECTION_ICONS[target]}
         isSelected={section === target}
         joinsPage={isWide}
         onclick={() => choose(target)}
@@ -130,10 +142,44 @@
   {/if}
 {/snippet}
 
-{#snippet separator()}
-  <hr
-    class="mx-(--mw-component-settings-nav-separator-margin-inline) my-(--mw-component-settings-nav-separator-margin-block) border-0 border-t border-(--mw-component-settings-nav-separator)"
-  />
+<!-- A group's title in Baloo 2 followed by a dotted rule; without words, the rule alone. -->
+{#snippet groupTitle(label: string)}
+  <div
+    class="mt-(--mw-component-server-settings-nav-group-margin-top) flex items-center gap-(--mw-component-server-settings-nav-group-gap) px-(--mw-component-settings-nav-section-padding-inline) py-(--mw-component-settings-nav-section-padding-block)"
+  >
+    {#if label}
+      <h2 class="type-button text-(--mw-component-server-settings-nav-group-text)">{label}</h2>
+    {/if}
+    <span aria-hidden="true" class="mw-settings-rule min-w-0 flex-1"></span>
+  </div>
+{/snippet}
+
+<!-- The server at the head of the navigation: its pebble icon, its name and what this is. -->
+{#snippet serverCard(name: string, icon: Guild["icon"])}
+  <div
+    class="mw-settings-card mb-(--mw-component-server-settings-nav-card-margin-bottom) flex items-center gap-(--mw-component-server-settings-nav-card-gap) rounded-(--mw-component-server-settings-nav-card-radius) p-(--mw-component-server-settings-nav-card-padding)"
+  >
+    <span
+      aria-hidden="true"
+      class="mw-pebble-shape relative grid size-(--mw-component-server-settings-nav-card-icon-size) shrink-0 place-items-center overflow-hidden bg-(--mw-component-server-settings-disk-accent-background) type-heading-md text-(--mw-component-server-settings-disk-accent-icon)"
+    >
+      {#if icon && !hasIconFailed}
+        <img
+          src={iconUrl(icon, false)}
+          alt=""
+          draggable="false"
+          class="absolute inset-0 size-full object-cover select-none"
+          onerror={() => (hasIconFailed = true)}
+        />
+      {:else}
+        {serverInitials(name)}
+      {/if}
+    </span>
+    <div class="flex min-w-0 flex-col">
+      <p class="break-words type-heading-md text-(--mw-component-settings-page-title-text)">{name}</p>
+      <p class="type-body-sm text-(--mw-component-settings-section-label-text)">{strings.serverSettings.serverSettings}</p>
+    </div>
+  </div>
 {/snippet}
 
 {#if guild}
@@ -144,28 +190,27 @@
     {isWide}
     isPageShownOnPhone={isSectionShownOnPhone}
     pageTitle={section ? strings.serverSettings.sections[section] : null}
+    pageIcon={section ? SECTION_ICONS[section] : undefined}
+    pageDescription={section ? strings.serverSettings.descriptions[section] : undefined}
     initialFocusId={section ? navItemId(section) : null}
     onrequestclose={requestClose}
     onback={() => void backToNavigation()}
   >
     {#snippet navigation()}
+      {@render serverCard(guild.name, guild.icon)}
       {@render navGroup(
-        guild.name,
+        null,
         sections.filter((candidate) => !MODERATION_SECTIONS.includes(candidate)),
       )}
-      {#if sections.some((candidate) => MODERATION_SECTIONS.includes(candidate))}
-        {#if sections.some((candidate) => !MODERATION_SECTIONS.includes(candidate))}
-          {@render separator()}
-        {/if}
-        {@render navGroup(
-          strings.serverSettings.moderation,
-          sections.filter((candidate) => MODERATION_SECTIONS.includes(candidate)),
-        )}
-      {/if}
+      {@render navGroup(
+        strings.serverSettings.moderation,
+        sections.filter((candidate) => MODERATION_SECTIONS.includes(candidate)),
+      )}
       {#if canDeleteServer}
-        {@render separator()}
+        {@render groupTitle("")}
         <SettingsNavItem
           label={strings.serverSettings.deleteServer}
+          icon="trash"
           isDanger
           onclick={() => {
             if (canLeavePage()) {

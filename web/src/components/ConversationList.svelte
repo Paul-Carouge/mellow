@@ -51,7 +51,8 @@
 
 <!-- Friends sits above the conversations, as on Discord (ADR-0025); its badge counts the
      requests waiting for an answer. -->
-<div class="mt-xs me-(--mw-component-channel-row-margin-inline)">
+<div class="relative mt-xs me-(--mw-component-channel-row-margin-inline)">
+  {@render rowNotch(client.isFriendsSpaceOpen, false)}
   <button
     type="button"
     aria-current={client.isFriendsSpaceOpen ? "page" : undefined}
@@ -59,19 +60,34 @@
     class={[sidebarRowClasses(client.isFriendsSpaceOpen, false), "h-(--mw-component-member-row-height) gap-sm pointer-coarse:h-(--mw-size-hit-web-min)"]}
     onclick={() => selectConversation(null)}
   >
-    <span class="grid size-(--mw-component-member-row-avatar-size) shrink-0 place-items-center">
+    <!-- Its icon in a round, apricot while Friends is open (owner's mockup, 2026-12-07). -->
+    <span
+      class={[
+        "grid size-(--mw-component-member-row-avatar-size) shrink-0 place-items-center rounded-full transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard)",
+        client.isFriendsSpaceOpen
+          ? "bg-(--mw-component-conversation-row-friends-icon-background-selected) text-(--mw-component-conversation-row-friends-icon-selected)"
+          : "bg-(--mw-component-conversation-row-friends-icon-background) text-(--mw-component-conversation-row-friends-icon)",
+      ]}
+    >
       <Icon name="users" class="size-(--mw-component-channel-row-icon-size)" />
     </span>
-    <span class="min-w-0 flex-1 truncate type-channel-name">{strings.sidebar.friends}</span>
+    <span class="min-w-0 flex-1 type-channel-name [overflow-wrap:anywhere]">{strings.sidebar.friends}</span>
     {#if incomingRequests > 0}<MentionBadge mentionCount={incomingRequests} />{/if}
   </button>
 </div>
 {#if client.conversations.length === 0}
   <!-- DESIGN.md §5: a short title, one sentence, one action (the header's "+" opens the same picker). -->
-  <div class="mt-md me-(--mw-component-channel-row-margin-inline) flex flex-col items-start gap-xs px-(--mw-component-channel-row-padding-inline)">
-    <h3 class="type-channel-name text-text-heading">{strings.sidebar.noConversationsTitle}</h3>
+  <!-- A rounded well with a quiet star, its bulleted title, one sentence and the whole-width action. -->
+  <div
+    class="relative mt-md me-(--mw-component-channel-row-margin-inline) flex flex-col gap-(--mw-component-conversation-row-empty-gap) rounded-(--mw-component-conversation-row-empty-radius) bg-(--mw-component-conversation-row-empty-background) p-(--mw-component-conversation-row-empty-padding)"
+  >
+    <Icon
+      name="star"
+      class="absolute end-(--mw-component-conversation-row-empty-padding) top-(--mw-component-conversation-row-empty-padding) size-(--mw-component-conversation-row-empty-star-size) text-(--mw-component-conversation-row-empty-star) opacity-(--mw-component-conversation-row-empty-star-opacity)"
+    />
+    <h3 class="mw-bullet-heading pe-[calc(var(--mw-component-conversation-row-empty-star-size)+var(--mw-component-conversation-row-empty-gap))] type-category text-text-muted">{strings.sidebar.noConversationsTitle}</h3>
     <p class="type-body-sm text-text-secondary">{strings.sidebar.noConversations}</p>
-    <Button icon="chat-circle" aria-haspopup="dialog" onclick={onnewmessage}>{strings.groups.newMessage}</Button>
+    <Button variant="primary" icon="chat-circle" isFullWidth aria-haspopup="dialog" onclick={onnewmessage}>{strings.groups.newMessage}</Button>
   </div>
 {:else}
   <ul class="mt-xs">

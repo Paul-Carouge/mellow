@@ -195,6 +195,7 @@ impl MessageSearchView {
                     blocks,
                     is_jumbo: false,
                     names_reader: false,
+                    reader_id: None,
                 }),
             );
         }
@@ -525,7 +526,7 @@ impl MessageSearchView {
                             .child(title),
                     )
                     .child(
-                        IconButton::new("close-search", IconName::X, catalogue.common().close())
+                        IconButton::close("close-search", catalogue.common().close())
                             .sizes(
                                 COMPONENT_CHAT_HEADER_BUTTON_SIZE,
                                 COMPONENT_CHAT_HEADER_ICON_SIZE,

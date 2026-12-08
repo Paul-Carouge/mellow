@@ -803,6 +803,18 @@ export interface Invite {
   expires_at_unix_milliseconds: number | null;
 }
 
+/** `GET /invites/{code}`: the guild a usable invite opens, shown before joining. No icon: icons are
+ * served to members only. */
+export interface InvitePreview {
+  guild_id: Snowflake;
+  guild_name: string;
+  member_count: number;
+  /** Members online now, invisible ones left out. */
+  online_count: number;
+  /** Joining then only opens the guild. */
+  is_member: boolean;
+}
+
 /** Entry of `GET /guilds/{id}/invites`: a usable invite, newest first. */
 export interface GuildInvite {
   code: string;

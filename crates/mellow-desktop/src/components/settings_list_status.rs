@@ -7,13 +7,13 @@ use gpui::{
     SharedString, Styled as _, Window, div, relative,
 };
 
-use super::{ActivationHandler, Button, LiveRegion as _, child_id, icon, with_type};
+use super::{ActivationHandler, Button, LiveRegion as _, child_id, icon, pill_row, with_type};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_SERVER_SETTINGS_AVATAR_SIZE, COMPONENT_SERVER_SETTINGS_ROW_GAP,
-    COMPONENT_SERVER_SETTINGS_ROW_MIN_HEIGHT, COMPONENT_SERVER_SETTINGS_SKELETON_BAR_HEIGHT,
-    COMPONENT_SETTINGS_ACTION_GAP, COMPONENT_SETTINGS_ERROR_ICON_GAP,
-    COMPONENT_SETTINGS_ERROR_ICON_SIZE, TYPE_BODY,
+    COMPONENT_SERVER_SETTINGS_AVATAR_SIZE, COMPONENT_SERVER_SETTINGS_PILL_GAP,
+    COMPONENT_SERVER_SETTINGS_ROW_GAP, COMPONENT_SERVER_SETTINGS_ROW_MIN_HEIGHT,
+    COMPONENT_SERVER_SETTINGS_SKELETON_BAR_HEIGHT, COMPONENT_SETTINGS_ACTION_GAP,
+    COMPONENT_SETTINGS_ERROR_ICON_GAP, COMPONENT_SETTINGS_ERROR_ICON_SIZE, TYPE_BODY,
 };
 use crate::theme::{color, length, theme};
 
@@ -48,7 +48,7 @@ impl SettingsListStatus {
 }
 
 impl RenderOnce for SettingsListStatus {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = theme(cx);
         match self.kind {
             SettingsListStatusKind::Loading { label } => {
@@ -58,14 +58,13 @@ impl RenderOnce for SettingsListStatus {
                     .live_polite(label)
                     .flex()
                     .flex_col()
+                    .gap(length(COMPONENT_SERVER_SETTINGS_PILL_GAP))
                     .children(SKELETON_TEXT_SHARES.iter().map(|share| {
-                        div()
+                        pill_row(window, cx)
                             .flex()
                             .items_center()
                             .gap(length(COMPONENT_SERVER_SETTINGS_ROW_GAP))
                             .min_h(length(COMPONENT_SERVER_SETTINGS_ROW_MIN_HEIGHT))
-                            .border_b_1()
-                            .border_color(color(tokens.component_server_settings_row_divider))
                             .child(
                                 div()
                                     .flex_none()

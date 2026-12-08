@@ -44,6 +44,11 @@ export function colorTokenValue(name: string): string {
   return tokenValue(name).trim();
 }
 
+/** An easing token as CSS writes it, for example "cubic-bezier(0.2, 0, 0, 1)". */
+export function easingTokenValue(name: string): string {
+  return tokenValue(name).trim();
+}
+
 /** Reduced motion already maps these tokens to 0 ms. */
 export function durationTokenInMilliseconds(name: string): number {
   return parseDurationInMilliseconds(tokenValue(name));

@@ -2,6 +2,9 @@
 // `columns` cells, the last row often short, and the keys move as in one grid that runs on from
 // section to section, keeping the column where it can.
 
+import { EMOJI_CATALOGUE } from "../lib/emoji-catalogue";
+import type { CustomEmoji } from "../lib/protocol";
+
 /** Where a key moves focus: a cell's index over all sections, "search" above the first row, or nowhere. */
 export type EmojiGridMove = number | "search" | null;
 
@@ -106,4 +109,28 @@ export function sectionAtScrollTop(sectionTops: readonly number[], scrollTop: nu
   }
   // A pixel of slack: scrolling to a section lands on fractional offsets.
   return sectionTops.reduce((reached, top, index) => (top <= scrollTop + 1 ? index : reached), 0);
+}
+
+/** What the picker's preview strip says about an emoji: its whole name and its `:shortcode:`. */
+export interface EmojiPreview {
+  name: string;
+  shortcode: string;
+}
+
+const CATALOGUE_SHORTCODES = new Map(EMOJI_CATALOGUE.map((entry) => [entry.emoji, entry.shortcode]));
+
+/** A shortcode read aloud: underscores as spaces, the first letter capital ("thumbs_up" → "Thumbs up"). */
+export function readableShortcode(shortcode: string): string {
+  const words = shortcode.replaceAll("_", " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * The preview of a built-in emoji (null if the catalogue lacks it) or of a server's own, by its
+ * name. shortcut: the catalogue holds no proper names, so the name is the readable shortcode;
+ * show Unicode's names once the catalogue carries them in both languages.
+ */
+export function emojiPreviewOf(emoji: string | CustomEmoji): EmojiPreview | null {
+  const shortcode = typeof emoji === "string" ? CATALOGUE_SHORTCODES.get(emoji) : emoji.name;
+  return shortcode === undefined ? null : { name: readableShortcode(shortcode), shortcode };
 }

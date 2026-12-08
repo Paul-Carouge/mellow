@@ -14,6 +14,7 @@ import {
   mustStayOnPage,
   outranksMember,
   rebaseRoleEdit,
+  roleIdsAfterDrop,
   roleIdsAfterMove,
   roleManagerOf,
   roleUpdateBody,
@@ -130,6 +131,15 @@ describe("roles", () => {
     expect(roleIdsAfterMove(guild(0n), owner, ADMIN.id, "up")).toBeNull();
     expect(roleIdsAfterMove(guild(0n), owner, HELPER.id, "down")).toBeNull();
     expect(roleIdsAfterMove(moderatorGuild, moderator, HELPER.id, "up")).toBeNull();
+  });
+
+  it("drops a role in another's place, only when every role it passes is manageable", () => {
+    const owner = roleManagerOf(guild(BigInt.asUintN(64, -1n)), OWNER);
+    expect(roleIdsAfterDrop(guild(0n), owner, HELPER.id, ADMIN.id)).toEqual(["202", "203", "201"]);
+    expect(roleIdsAfterDrop(guild(0n), owner, ADMIN.id, HELPER.id)).toEqual(["203", "201", "202"]);
+    expect(roleIdsAfterDrop(guild(0n), owner, HELPER.id, HELPER.id)).toBeNull();
+    expect(roleIdsAfterDrop(guild(0n), owner, HELPER.id, GUILD)).toBeNull();
+    expect(roleIdsAfterDrop(moderatorGuild, moderator, HELPER.id, ADMIN.id)).toBeNull();
   });
 
   it("offers the move hint only when two neighbouring roles may swap", () => {

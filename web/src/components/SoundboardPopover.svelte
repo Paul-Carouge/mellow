@@ -11,7 +11,7 @@
   import { nextEmojiCell } from "./emoji-grid";
   import IconButton from "./IconButton.svelte";
   import type { MenuOrigin } from "./menu-placement";
-  import { holds } from "./server-settings";
+  import { holds } from "./server-access";
   import SoundEmoji from "./SoundEmoji.svelte";
   import { previewSound } from "./soundboard-audio";
 

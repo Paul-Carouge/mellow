@@ -25,8 +25,9 @@ use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_DIALOG_COPIED_LABEL_DURATION, COMPONENT_STATUS_SIZE_MENU,
     COMPONENT_USER_PANEL_AVATAR_SIZE, COMPONENT_USER_PANEL_BUTTON_ICON_SIZE,
-    COMPONENT_USER_PANEL_BUTTON_SIZE, COMPONENT_USER_PANEL_RADIUS, RADIUS_SM, SIZE_DOCK_HEIGHT,
-    SIZE_DOCK_MARGIN, SPACE_2XS, SPACE_XS, TYPE_BODY_SM, TYPE_USER_PANEL_NAME,
+    COMPONENT_USER_PANEL_BUTTON_SIZE, COMPONENT_USER_PANEL_IDENTITY_PADDING_END,
+    COMPONENT_USER_PANEL_IDENTITY_RADIUS, COMPONENT_USER_PANEL_RADIUS, SIZE_DOCK_HEIGHT,
+    SIZE_DOCK_MARGIN, SPACE_2XS, SPACE_3XS, SPACE_XS, TYPE_BODY_SM, TYPE_USER_PANEL_NAME,
 };
 use crate::theme::{color, delay, length, theme};
 
@@ -73,12 +74,13 @@ impl DuskShell {
             .debug_selector(|| "user-card".to_owned())
             .relative()
             .flex_none()
-            .h(length(SIZE_DOCK_HEIGHT))
+            .min_h(length(SIZE_DOCK_HEIGHT))
             .mx(length(SIZE_DOCK_MARGIN))
             .mb(length(SIZE_DOCK_MARGIN))
             .px(length(SPACE_2XS))
             .flex()
             .items_center()
+            .gap(length(SPACE_2XS))
             .rounded(length(COMPONENT_USER_PANEL_RADIUS))
             .bg(color(tokens.component_user_panel_background))
             // Records where the card is, for the status menu to open across it.
@@ -106,11 +108,12 @@ impl DuskShell {
         let is_menu_open = self.status_menu.is_some();
         let hover = remembered_hover(&"user-status-button".into(), window, cx);
         let is_active = is_menu_open || *hover.read(cx);
-        // The status shape is cut out of whatever the button shows behind it.
+        // The name sits in a pill (owner's mockup, 2026-12-07); the status shape is cut out of
+        // whatever the pill shows behind it.
         let surface = color(if is_active {
-            tokens.component_user_panel_button_background_hover
+            tokens.component_user_panel_identity_background_hover
         } else {
-            tokens.component_user_panel_background
+            tokens.component_user_panel_identity_background
         });
         let picture = user.avatar.map(|image| {
             profile_picture(
@@ -148,13 +151,14 @@ impl DuskShell {
                 .relative()
                 .flex_1()
                 .min_w_0()
-                .self_stretch()
                 .my(length(SPACE_2XS))
-                .px(length(SPACE_2XS))
+                .py(length(SPACE_3XS))
+                .pl(length(SPACE_3XS))
+                .pr(length(COMPONENT_USER_PANEL_IDENTITY_PADDING_END))
                 .flex()
                 .items_center()
                 .gap(length(SPACE_XS))
-                .rounded(length(RADIUS_SM))
+                .rounded(length(COMPONENT_USER_PANEL_IDENTITY_RADIUS))
                 .bg(surface)
                 .cursor_pointer()
                 .on_hover(move |is_hovered, _, cx| {
@@ -179,7 +183,6 @@ impl DuskShell {
                         .flex_col()
                         .child(
                             with_type(div(), TYPE_USER_PANEL_NAME)
-                                .truncate()
                                 .text_color(color(tokens.component_user_panel_name_text))
                                 .child(name),
                         )
@@ -198,7 +201,7 @@ impl DuskShell {
                                             status_line_ink,
                                         ))
                                     })
-                                    .child(div().min_w_0().truncate().child(text)),
+                                    .child(div().min_w_0().child(text)),
                             )
                         })
                         .when_some(status_error, |lines, error| {
@@ -206,14 +209,13 @@ impl DuskShell {
                                 with_type(div(), TYPE_BODY_SM)
                                     .id("status-error")
                                     .live_assertive(error.clone())
-                                    .truncate()
                                     .text_color(color(tokens.color_text_danger))
                                     .child(error),
                             )
                         }),
                 )
                 .when(is_ring_shown, |button| {
-                    button.child(focus_ring(RADIUS_SM, cx))
+                    button.child(focus_ring(COMPONENT_USER_PANEL_IDENTITY_RADIUS, cx))
                 }),
         )
         .children(self.render_voice_toggles(window, cx))
@@ -228,6 +230,7 @@ impl DuskShell {
                 COMPONENT_USER_PANEL_BUTTON_SIZE,
                 COMPONENT_USER_PANEL_BUTTON_ICON_SIZE,
             )
+            .round(false)
             .key_shortcuts(if cfg!(target_os = "macos") {
                 "Meta+,"
             } else {
@@ -274,7 +277,6 @@ impl DuskShell {
                 });
             },
         )));
-        entries.push(MenuEntry::Separator);
         entries.push(MenuEntry::Item(MenuItem::new(
             strings.user_card().copy_user_id(),
             IconName::Copy,
@@ -294,7 +296,9 @@ impl DuskShell {
         };
         let opener = Some(self.status_button_focus.clone());
         let label = strings.user_card().status_menu();
-        let menu = cx.new(|cx| ContextMenu::open(label, entries, origin, opener, window, cx));
+        let menu = cx.new(|cx| {
+            ContextMenu::open_as_bubble(label, label, entries, origin, opener, window, cx)
+        });
         let subscription = cx.subscribe(&menu, |shell, _, _: &gpui::DismissEvent, cx| {
             shell.status_menu = None;
             cx.notify();
@@ -340,8 +344,8 @@ impl DuskShell {
     }
 }
 
-/// A discreet "Restart to update" beside the settings gear once an update is ready (ADR-0057);
-/// during a call it stays, disabled, and says why.
+/// A discreet "Restart to update" beside the settings gear once an update is ready (ADR-0057):
+/// it opens the update window again; during a call its label says the update waits.
 fn update_button(cx: &App) -> Option<IconButton> {
     let self_update = crate::self_update::self_update(cx)?;
     let status = self_update.read(cx).status();
@@ -365,12 +369,8 @@ fn update_button(cx: &App) -> Option<IconButton> {
             COMPONENT_USER_PANEL_BUTTON_SIZE,
             COMPONENT_USER_PANEL_BUTTON_ICON_SIZE,
         )
-        .disabled(!crate::self_update::can_restart_to_update(
-            status, is_in_call,
-        ))
-        .on_click(move |_, cx| {
-            self_update.update(cx, crate::self_update::SelfUpdate::restart_to_update);
-        }),
+        .round(false)
+        .on_click(crate::self_update::window::open_update_window),
     )
 }
 

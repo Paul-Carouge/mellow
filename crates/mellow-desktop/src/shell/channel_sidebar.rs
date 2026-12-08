@@ -5,8 +5,8 @@
 
 use gpui::{
     AnyElement, App, Context, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-    div, prelude::FluentBuilder as _,
+    ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    StyledImage as _, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_base::motion::{Spring, spring};
 use mellow_client_core::shared_logic::call_view::{LiveBadge, Watcher, live_badge_of};
@@ -19,16 +19,18 @@ use mellow_client_core::shared_logic::group_conversations::participant_count;
 use mellow_client_core::state::ClientState;
 use mellow_protocol::{Channel, ChannelKind, DirectMessageChannel, Permissions, Snowflake};
 
+use super::channel_marks::ChannelLeadingMark;
 use super::channel_marks::{channel_leading_mark, channel_name_marks, shown_channel_marks};
 use super::place_menus::{MenuRow, PlaceMenuTarget, is_target_muted, with_place_menu};
 use super::regions::{Region, RovingTabStop};
 use super::server_rail::name_with_unread_state;
 use super::{DuskShell, profile_picture};
+use crate::components::lip_shadow;
 use crate::components::{
     Avatar, AvatarPerson, Button, ButtonVariant, GroupAvatar, IconButton, MentionBadge,
-    bounds_recorder, child_id, colour_transition, focus_ring, icon, inset_focus_ring,
-    is_focus_visible, is_row_hovered_or_focused, remembered_bounds, remembered_focus_handle,
-    remembered_hover, with_type,
+    bounds_recorder, bullet_heading, child_id, colour_transition, focus_ring, icon,
+    inset_focus_ring, is_focus_visible, is_row_hovered_or_focused, remembered_bounds,
+    remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::home::{conversation_display_name, shown_presence};
 use crate::i18n::strings;
@@ -38,8 +40,7 @@ use crate::theme::icons::IconName;
 use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_CATEGORY_ADD_ICON_SIZE, COMPONENT_CATEGORY_CHEVRON_SIZE, COMPONENT_CATEGORY_HEIGHT,
-    COMPONENT_CATEGORY_MARGIN_TOP, COMPONENT_CHANNEL_ROW_GAP, COMPONENT_CHANNEL_ROW_HEIGHT,
-    COMPONENT_CHANNEL_ROW_ICON_GAP, COMPONENT_CHANNEL_ROW_ICON_SIZE,
+    COMPONENT_CATEGORY_MARGIN_TOP, COMPONENT_CHANNEL_ROW_ICON_SIZE,
     COMPONENT_CHANNEL_ROW_MARGIN_INLINE, COMPONENT_CHANNEL_ROW_MUTED_ICON_SIZE,
     COMPONENT_CHANNEL_ROW_PADDING_INLINE, COMPONENT_CHANNEL_ROW_RADIUS,
     COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT, COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE,
@@ -47,16 +48,45 @@ use crate::theme::tokens::{
     COMPONENT_CHANNEL_ROW_UNREAD_PILL_HEIGHT, COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET,
     COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH, COMPONENT_CONVERSATION_ROW_AVATAR_GAP,
     COMPONENT_MEMBER_ROW_AVATAR_SIZE, COMPONENT_MEMBER_ROW_GAP, COMPONENT_MEMBER_ROW_HEIGHT,
-    COMPONENT_NAVIGATOR_RADIUS, COMPONENT_NAVIGATOR_STRIP_WIDTH,
-    COMPONENT_SIDEBAR_HEADER_CHEVRON_SIZE, COMPONENT_SIDEBAR_HEADER_HEIGHT,
+    COMPONENT_NAVIGATOR_RADIUS, COMPONENT_NAVIGATOR_STRIP_WIDTH, COMPONENT_SIDEBAR_HEADER_HEIGHT,
     COMPONENT_VOICE_PARTICIPANT_AVATAR_SIZE, COMPONENT_VOICE_PARTICIPANT_GAP,
     COMPONENT_VOICE_PARTICIPANT_INDENT, COMPONENT_VOICE_PARTICIPANT_ROW_HEIGHT,
     COMPONENT_VOICE_PARTICIPANT_SPEAKING_RING_GAP, COMPONENT_VOICE_PARTICIPANT_SPEAKING_RING_WIDTH,
     COMPONENT_VOICE_PARTICIPANT_STATE_ICON_SIZE, MOTION_DURATION_SPRING,
     MOTION_SPRING_SETTLE_DAMPING_RATIO, SPACE_2XS, SPACE_MD, SPACE_XS, TYPE_BODY, TYPE_BODY_SM,
-    TYPE_CATEGORY, TYPE_CHANNEL_NAME, TYPE_HEADING_MD,
+    TYPE_CHANNEL_NAME, TYPE_HEADING_MD,
+};
+use crate::theme::tokens::{
+    COMPONENT_CATEGORY_ADD_ROUND_ICON_SIZE, COMPONENT_CATEGORY_ADD_ROUND_SIZE,
+    COMPONENT_CATEGORY_RULE_DOT_SIZE, COMPONENT_CATEGORY_RULE_SPACING,
+    COMPONENT_CATEGORY_TITLE_GAP, COMPONENT_CHANNEL_ROW_DISC_GLYPH_SIZE,
+    COMPONENT_CHANNEL_ROW_DISC_SIZE, COMPONENT_CHANNEL_ROW_PILL_GAP,
+    COMPONENT_CHANNEL_ROW_PILL_HEIGHT, COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
+    COMPONENT_CHANNEL_ROW_PILL_LIP_HEIGHT, COMPONENT_CHANNEL_ROW_PILL_PADDING_END,
+    COMPONENT_CHANNEL_ROW_PILL_PADDING_START, COMPONENT_CHANNEL_ROW_PIP_LIP_HEIGHT,
+    COMPONENT_CHANNEL_ROW_PIP_PADDING_INLINE, COMPONENT_CHANNEL_ROW_PIP_SIZE,
+    COMPONENT_CHANNEL_ROW_UNREAD_DOT_SIZE, COMPONENT_SIDEBAR_HEADER_CARD_GAP,
+    COMPONENT_SIDEBAR_HEADER_CARD_PADDING, COMPONENT_SIDEBAR_HEADER_CARD_RADIUS,
+    COMPONENT_SIDEBAR_HEADER_ICON_SIZE, COMPONENT_SIDEBAR_HEADER_ROUND_ICON_SIZE,
+    COMPONENT_SIDEBAR_HEADER_ROUND_SIZE, COMPONENT_SIDEBAR_LIP_HEIGHT,
+    COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_CORE_SIZE,
+    COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_HEIGHT,
+    COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_INSET,
+    COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_TOP,
+    COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_WIDTH,
+    COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLOW_BLUR,
+    COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLOW_SPREAD, COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_SIZE,
+    COMPONENT_VOICE_PARTICIPANT_THREAD_DOT_SIZE, COMPONENT_VOICE_PARTICIPANT_THREAD_INSET,
+    COMPONENT_VOICE_PARTICIPANT_THREAD_PADDING, COMPONENT_VOICE_PARTICIPANT_THREAD_SPACING,
+    TYPE_BADGE, TYPE_BUTTON,
+};
+use crate::theme::tokens::{
+    COMPONENT_CONVERSATION_ROW_EMPTY_GAP, COMPONENT_CONVERSATION_ROW_EMPTY_PADDING,
+    COMPONENT_CONVERSATION_ROW_EMPTY_RADIUS, COMPONENT_CONVERSATION_ROW_EMPTY_STAR_OPACITY,
+    COMPONENT_CONVERSATION_ROW_EMPTY_STAR_SIZE,
 };
 use crate::theme::{animation_duration, color, length, theme};
+use mellow_client_core::shared_logic::format::server_initials;
 
 /// Whether the reader may send in a channel; a read-only one shows a lock (DESIGN.md §5.3).
 pub(super) fn can_send_in(state: &ClientState, channel_id: Snowflake) -> bool {
@@ -66,6 +96,7 @@ pub(super) fn can_send_in(state: &ClientState, channel_id: Snowflake) -> bool {
 }
 
 /// What a sidebar row shows and does.
+#[allow(clippy::struct_excessive_bools)] // Independent facts of one row, not a state machine.
 struct SidebarRow {
     id: ElementId,
     /// The accessible name, with its unread and mention state.
@@ -94,6 +125,10 @@ struct SidebarRow {
     /// The channel whose settings the trailing gear opens ("Edit channel"): shown on the
     /// selected row and on hover or focus.
     gear: Option<Snowflake>,
+    /// A server's channel as a full pill, `leading` its disc (owner's validated mockup A,
+    /// 2026-12-08): apricot on its lip when open, a pip or a dot at its end while unread, and no
+    /// notch. Conversations keep the notched row.
+    is_pill: bool,
 }
 
 /// What a voice channel's row adds (`voiceChannelRow` in `ChannelSidebar.svelte`).
@@ -158,6 +193,7 @@ impl DuskShell {
             .child(user_card)
     }
 
+    #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
     fn render_channel_sidebar(
         &mut self,
         width: f32,
@@ -184,6 +220,7 @@ impl DuskShell {
         };
         let is_home = guild.is_none();
         let guild_id = guild.as_ref().map(|guild| guild.id);
+        let guild_icon = guild.as_ref().and_then(|guild| guild.icon);
         let has_selected_row = self.navigation.selected_channel_id().is_some()
             || (guild.is_none() && self.navigation.place().is_some());
         let mut tab_stop = self
@@ -198,11 +235,14 @@ impl DuskShell {
         self.regions.channel_list.keep_rows(tab_stop, cx);
         let server_menu_guild_id =
             guild_id.filter(|guild_id| self.has_server_header_menu(*guild_id, cx));
-        let header: AnyElement = match server_menu_guild_id {
-            Some(guild_id) => self
+        let header: AnyElement = match (server_menu_guild_id, guild_id) {
+            (Some(guild_id), _) => self
                 .server_header_button(guild_id, heading.clone(), window, cx)
                 .into_any_element(),
-            None => with_type(div(), TYPE_HEADING_MD)
+            (None, Some(_)) => {
+                server_card(guild_icon, heading.clone(), false, window, cx).into_any_element()
+            }
+            (None, None) => with_type(div(), TYPE_HEADING_MD)
                 .id("sidebar-heading")
                 .role(Role::Heading)
                 .aria_level(2)
@@ -242,7 +282,14 @@ impl DuskShell {
             .child(
                 div()
                     .flex_none()
-                    .h(length(COMPONENT_SIDEBAR_HEADER_HEIGHT))
+                    // A server's header is a card on its lip, as tall as its content.
+                    .map(|slot| {
+                        if is_home {
+                            slot.h(length(COMPONENT_SIDEBAR_HEADER_HEIGHT))
+                        } else {
+                            slot.mb(length(COMPONENT_SIDEBAR_LIP_HEIGHT))
+                        }
+                    })
                     .mt(length(SPACE_XS))
                     .mr(length(SPACE_XS))
                     .child(header),
@@ -297,26 +344,19 @@ impl DuskShell {
         let is_ring_shown = is_focus_visible(&focus_handle, window);
         let bounds = self.place_menus.server_header_bounds.clone();
         let presser = cx.entity().downgrade();
-        div()
+        let guild_icon = self
+            .session
+            .read(cx)
+            .state()
+            .guild(guild_id)
+            .and_then(|guild| guild.icon);
+        let label = SharedString::from(format!("{name}, {}", strings.sidebar().server_menu()));
+        server_card(guild_icon, name, is_washed, window, cx)
             .id(id)
             .role(Role::Button)
-            .aria_label(SharedString::from(format!(
-                "{name}, {}",
-                strings.sidebar().server_menu()
-            )))
+            .aria_label(label)
             .aria_expanded(is_open)
             .track_focus(&focus_handle)
-            .relative()
-            .size_full()
-            .px(length(SPACE_XS))
-            .flex()
-            .items_center()
-            .gap(length(SPACE_XS))
-            .rounded(length(crate::theme::tokens::RADIUS_SM))
-            .when(is_washed, |button| {
-                button.bg(color(tokens.component_sidebar_header_background_hover))
-            })
-            .text_color(color(tokens.component_sidebar_header_text))
             .cursor_pointer()
             .on_hover(move |is_hovered, _, cx| {
                 hover.update(cx, |remembered, cx| {
@@ -337,27 +377,33 @@ impl DuskShell {
                     shell.toggle_server_header_menu(guild_id, window, cx);
                 }
             }))
+            // The chevron in a round on its lip; a close while the menu is open.
             .child(
-                with_type(div(), TYPE_HEADING_MD)
-                    .id("sidebar-heading")
-                    .role(Role::Heading)
-                    .aria_level(2)
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(name),
+                div()
+                    .flex_none()
+                    .size(length(COMPONENT_SIDEBAR_HEADER_ROUND_SIZE))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(color(tokens.component_chat_header_round_background))
+                    .shadow(lip_shadow(
+                        color(tokens.component_sidebar_lip),
+                        COMPONENT_SIDEBAR_LIP_HEIGHT,
+                        window.rem_size(),
+                    ))
+                    .child(icon(
+                        if is_open {
+                            IconName::X
+                        } else {
+                            IconName::CaretDown
+                        },
+                        COMPONENT_SIDEBAR_HEADER_ROUND_ICON_SIZE,
+                        color(tokens.component_chat_header_round_icon),
+                    )),
             )
-            .child(icon(
-                if is_open {
-                    IconName::X
-                } else {
-                    IconName::CaretDown
-                },
-                COMPONENT_SIDEBAR_HEADER_CHEVRON_SIZE,
-                color(tokens.color_text_secondary),
-            ))
             .when(is_ring_shown, |button| {
-                button.child(focus_ring(crate::theme::tokens::RADIUS_SM, cx))
+                button.child(focus_ring(COMPONENT_SIDEBAR_HEADER_CARD_RADIUS, cx))
             })
             // Records where the header is, for its menu to open under it.
             .child(
@@ -503,6 +549,32 @@ impl DuskShell {
                     window,
                     cx,
                 );
+                let disc_ink = pill_ink(
+                    RowLook {
+                        is_selected,
+                        has_unread,
+                        is_muted,
+                    },
+                    cx,
+                );
+                let disc_content = match marks.leading {
+                    ChannelLeadingMark::Glyph(IconName::Hash) => hash_glyph(disc_ink),
+                    ChannelLeadingMark::Glyph(glyph) => {
+                        icon(glyph, COMPONENT_CHANNEL_ROW_DISC_GLYPH_SIZE, disc_ink)
+                            .into_any_element()
+                    }
+                    ChannelLeadingMark::Picture(_) => channel_leading_mark(
+                        marks,
+                        COMPONENT_CHANNEL_ROW_ICON_SIZE,
+                        disc_ink,
+                        window,
+                    ),
+                };
+                let disc_background = if is_selected {
+                    theme(cx).component_channel_row_disc_background_selected
+                } else {
+                    theme(cx).component_channel_row_disc_background
+                };
                 rows.push(Self::sidebar_row(
                     SidebarRow {
                         id: ElementId::from(("channel-row", channel.id.raw())),
@@ -514,22 +586,10 @@ impl DuskShell {
                         ),
                         name: channel.name.clone().into(),
                         second_line: None,
-                        leading: channel_leading_mark(
-                            marks,
-                            COMPONENT_CHANNEL_ROW_ICON_SIZE,
-                            row_ink(
-                                RowLook {
-                                    is_selected,
-                                    has_unread,
-                                    is_muted,
-                                },
-                                false,
-                                cx,
-                            ),
-                            window,
-                        ),
+                        leading: channel_disc(disc_content, color(disc_background))
+                            .into_any_element(),
                         mark_after_name: marks.has_lock_after_name.then_some(IconName::Lock),
-                        height: COMPONENT_CHANNEL_ROW_HEIGHT,
+                        height: COMPONENT_CHANNEL_ROW_PILL_HEIGHT,
                         is_selected,
                         has_unread,
                         mention_count,
@@ -537,9 +597,10 @@ impl DuskShell {
                         is_muted,
                         menu: Some(PlaceMenuTarget::Channel(channel.id)),
                         voice: None,
-                        top_margin: COMPONENT_CHANNEL_ROW_GAP,
-                        icon_gap: COMPONENT_CHANNEL_ROW_ICON_GAP,
+                        top_margin: COMPONENT_CHANNEL_ROW_PILL_GAP,
+                        icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                         gear,
+                        is_pill: true,
                     },
                     (tab_stop, rows.len()),
                     window,
@@ -563,7 +624,13 @@ impl DuskShell {
             IconName::Plus,
             strings(cx).sidebar().create_channel_in(&category.name),
         )
-        .sizes(COMPONENT_CATEGORY_HEIGHT, COMPONENT_CATEGORY_ADD_ICON_SIZE)
+        // A small round on its lip (owner's validated mockup A, 2026-12-08).
+        .round(false)
+        .lip(color(theme(cx).component_sidebar_lip))
+        .sizes(
+            COMPONENT_CATEGORY_ADD_ROUND_SIZE,
+            COMPONENT_CATEGORY_ADD_ROUND_ICON_SIZE,
+        )
         .on_click(move |window, cx| {
             let _ = entity.update(cx, |shell, cx| {
                 shell.open_create_channel(
@@ -603,8 +670,9 @@ impl DuskShell {
         };
         let category_id = category.id;
         let is_ring_shown = is_focus_visible(&focus_handle, window);
+        let rule = category_rule(color(tokens.component_category_rule_color));
         let header = with_place_menu(
-            with_type(div(), TYPE_CATEGORY).id(id),
+            with_type(div(), TYPE_BUTTON).id(id),
             MenuRow {
                 target: PlaceMenuTarget::Category(category_id),
                 region: Region::ChannelList,
@@ -615,13 +683,14 @@ impl DuskShell {
         );
         let add_button =
             create_in.map(|guild_id| Self::category_add_button(guild_id, category, cx));
-        // The caret starts at the list's edge, as the web's category button has no padding.
+        // Caret, Baloo title and a thick dotted rule running on to the "+" round.
         div()
             .mt(length(COMPONENT_CATEGORY_MARGIN_TOP))
             .mr(length(COMPONENT_CHANNEL_ROW_MARGIN_INLINE))
+            .pl(length(SPACE_2XS))
             .flex()
             .items_center()
-            .gap(length(SPACE_2XS))
+            .gap(length(COMPONENT_CATEGORY_TITLE_GAP))
             .child(
                 header
                     .flex_1()
@@ -633,8 +702,8 @@ impl DuskShell {
                     .relative()
                     .flex()
                     .items_center()
-                    .gap(length(SPACE_2XS))
-                    .h(length(COMPONENT_CATEGORY_HEIGHT))
+                    .gap(length(COMPONENT_CATEGORY_TITLE_GAP))
+                    .min_h(length(COMPONENT_CATEGORY_ADD_ROUND_SIZE))
                     .rounded(length(crate::theme::tokens::RADIUS_XS))
                     .text_color(color(ink))
                     .cursor_pointer()
@@ -664,7 +733,8 @@ impl DuskShell {
                         COMPONENT_CATEGORY_CHEVRON_SIZE,
                         color(ink),
                     ))
-                    .child(div().min_w_0().truncate().child(category.name.clone()))
+                    .child(div().min_w_0().child(category.name.clone()))
+                    .child(rule)
                     .when(is_ring_shown, |row| {
                         row.child(inset_focus_ring(crate::theme::tokens::RADIUS_XS, cx))
                     }),
@@ -675,6 +745,7 @@ impl DuskShell {
 
     /// A voice channel and the people in it. Voice channels are joined, never opened: pressing
     /// the row joins, and each participant opens their volume and "Mute for me".
+    #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
     fn voice_channel_row(
         &mut self,
         channel: &Channel,
@@ -698,33 +769,49 @@ impl DuskShell {
         let label = strings
             .voice()
             .row_label(&channel.name, people, limit, is_here, can_connect);
-        let leading_ink = row_ink(
-            RowLook {
-                is_selected: false,
-                has_unread: is_here,
-                is_muted: false,
-            },
-            false,
-            cx,
-        );
+        // Where you are: an apricot disc, without the open pill (that stays for the open text
+        // channel).
+        let (disc_background, disc_ink) = if is_here {
+            (
+                theme(cx).component_channel_row_disc_background_here,
+                color(theme(cx).component_channel_row_disc_ink_here),
+            )
+        } else {
+            (
+                theme(cx).component_channel_row_disc_background,
+                pill_ink(
+                    RowLook {
+                        is_selected: false,
+                        has_unread: false,
+                        is_muted: false,
+                    },
+                    cx,
+                ),
+            )
+        };
+        let people_count = participant_ids.len();
         let row = Self::sidebar_row(
             SidebarRow {
                 id: ElementId::from(("voice-row", channel.id.raw())),
                 label,
                 name: channel.name.clone().into(),
                 second_line: None,
-                leading: icon(
-                    if can_connect {
-                        IconName::SpeakerHigh
-                    } else {
-                        IconName::Lock
-                    },
-                    COMPONENT_CHANNEL_ROW_ICON_SIZE,
-                    leading_ink,
+                leading: channel_disc(
+                    icon(
+                        if can_connect {
+                            IconName::SpeakerHigh
+                        } else {
+                            IconName::Lock
+                        },
+                        COMPONENT_CHANNEL_ROW_DISC_GLYPH_SIZE,
+                        disc_ink,
+                    )
+                    .into_any_element(),
+                    color(disc_background),
                 )
                 .into_any_element(),
                 mark_after_name: None,
-                height: COMPONENT_CHANNEL_ROW_HEIGHT,
+                height: COMPONENT_CHANNEL_ROW_PILL_HEIGHT,
                 is_selected: false,
                 has_unread: false,
                 mention_count: 0,
@@ -733,11 +820,16 @@ impl DuskShell {
                 menu: Some(PlaceMenuTarget::Channel(channel.id)),
                 voice: Some(VoiceRowLook {
                     is_here,
-                    count_and_limit: limit.map(|limit| format!("{people}/{limit}")),
+                    // The head count in a quiet pip, "2/5" under a limit.
+                    count_and_limit: match limit {
+                        Some(limit) => Some(format!("{people}/{limit}")),
+                        None => (people_count > 0).then(|| people.to_string()),
+                    },
                 }),
-                top_margin: COMPONENT_CHANNEL_ROW_GAP,
-                icon_gap: COMPONENT_CHANNEL_ROW_ICON_GAP,
+                top_margin: COMPONENT_CHANNEL_ROW_PILL_GAP,
+                icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                 gear: has_channel_settings_page_for_reader(state, channel.id).then_some(channel.id),
+                is_pill: true,
             },
             tab_stop,
             window,
@@ -750,11 +842,22 @@ impl DuskShell {
         div()
             .child(row)
             .when(!participants.is_empty(), |item| {
+                // Tied to their channel by a dotted thread running down from its disc.
                 item.child(
                     div()
                         .id(ElementId::from(("voice-participants", channel.id.raw())))
                         .role(Role::List)
                         .aria_label(strings.voice().participants_in(&channel.name))
+                        .relative()
+                        .ml(length(COMPONENT_VOICE_PARTICIPANT_THREAD_INSET))
+                        .mr(length(COMPONENT_CHANNEL_ROW_MARGIN_INLINE))
+                        .py(length(COMPONENT_CHANNEL_ROW_PILL_GAP))
+                        .pl(length(COMPONENT_VOICE_PARTICIPANT_THREAD_PADDING))
+                        .flex()
+                        .flex_col()
+                        .child(dotted_thread(color(
+                            theme(cx).component_voice_participant_thread_color,
+                        )))
                         .children(participants),
                 )
             })
@@ -929,14 +1032,19 @@ impl DuskShell {
             .aria_label(label)
             .track_focus(&focus_handle)
             .relative()
-            .mr(length(COMPONENT_CHANNEL_ROW_MARGIN_INLINE))
-            .h(length(COMPONENT_VOICE_PARTICIPANT_ROW_HEIGHT))
+            .min_h(length(COMPONENT_VOICE_PARTICIPANT_ROW_HEIGHT))
             .pl(length(COMPONENT_VOICE_PARTICIPANT_INDENT))
             .pr(length(COMPONENT_CHANNEL_ROW_PADDING_INLINE))
             .flex()
             .items_center()
             .gap(length(COMPONENT_VOICE_PARTICIPANT_GAP))
-            .rounded(length(COMPONENT_CHANNEL_ROW_RADIUS))
+            .rounded_full()
+            // Whoever talks sits on a pill, an apricot ring around their avatar.
+            .when(is_speaking, |row| {
+                row.bg(color(
+                    tokens.component_voice_participant_background_speaking,
+                ))
+            })
             .when(is_hovered, |row| {
                 row.bg(color(tokens.component_voice_participant_background_hover))
             })
@@ -995,10 +1103,9 @@ impl DuskShell {
                     }),
             )
             .child(
-                with_type(div(), TYPE_BODY_SM)
+                with_type(div(), TYPE_BODY)
                     .flex_1()
                     .min_w_0()
-                    .truncate()
                     .text_color(color(if is_speaking {
                         tokens.component_voice_participant_name_text_speaking
                     } else {
@@ -1052,15 +1159,11 @@ impl DuskShell {
                     state_ink,
                 ))
             })
-            // Shown only: your own share never loops back, and elsewhere you join first.
+            // Shown only: your own share never loops back, and elsewhere you join first. A red
+            // lamp in place of the LIVE chip (owner, 2026-12-08); the row's name says it.
             .when(
                 live_badge.is_some_and(|badge| badge != LiveBadge::Watch),
-                |row| {
-                    row.child(super::call_view::live_chip(
-                        strings.screen_share().live(),
-                        cx,
-                    ))
-                },
+                |row| row.child(live_lamp(false, cx)),
             )
             .when(is_ring_shown, |row| {
                 row.child(inset_focus_ring(COMPONENT_CHANNEL_ROW_RADIUS, cx))
@@ -1072,6 +1175,8 @@ impl DuskShell {
         let watch_id = ElementId::from(("voice-participant-watch", user_id.raw()));
         let watch_focus = remembered_focus_handle(&watch_id, window, cx);
         let is_watch_ring_shown = is_focus_visible(&watch_focus, window);
+        let watch_hover = remembered_hover(&watch_id, window, cx);
+        let is_watch_hovered = *watch_hover.read(cx);
         let voice = self.voice.clone();
         div()
             .flex()
@@ -1090,15 +1195,19 @@ impl DuskShell {
                     .flex()
                     .items_center()
                     .cursor_pointer()
+                    .on_hover(move |is_hovered, _, cx| {
+                        watch_hover.update(cx, |remembered, cx| {
+                            *remembered = *is_hovered;
+                            cx.notify();
+                        });
+                    })
                     .on_click(move |_, _, cx| {
                         if let Some(voice) = voice.as_ref() {
                             voice.update(cx, |voice, cx| voice.watch_stream(Some(user_id), cx));
                         }
                     })
-                    .child(super::call_view::live_chip(
-                        strings.screen_share().live(),
-                        cx,
-                    ))
+                    .pl(length(COMPONENT_VOICE_PARTICIPANT_GAP))
+                    .child(live_lamp(is_watch_hovered, cx))
                     .when(is_watch_ring_shown, |button| {
                         button.child(inset_focus_ring(COMPONENT_CHANNEL_ROW_RADIUS, cx))
                     }),
@@ -1132,6 +1241,30 @@ impl DuskShell {
         let selected = self.navigation.selected_channel_id();
         let is_friends_open = self.navigation.place().is_some() && selected.is_none();
         let incoming = self.session.read(cx).state().incoming_request_count();
+        // Its icon in a round, apricot while Friends is open (owner's mockup, 2026-12-07).
+        let (friends_round_target, friends_icon_ink) = if is_friends_open {
+            (
+                tokens.component_conversation_row_friends_icon_background_selected,
+                tokens.component_conversation_row_friends_icon_selected,
+            )
+        } else {
+            (
+                tokens.component_conversation_row_friends_icon_background,
+                tokens.component_conversation_row_friends_icon,
+            )
+        };
+        let friends_round = colour_transition(
+            ElementId::from("friends-row-round"),
+            color(friends_round_target),
+            window,
+            cx,
+        );
+        let friends_icon_ink = colour_transition(
+            ElementId::from("friends-row-round-ink"),
+            color(friends_icon_ink),
+            window,
+            cx,
+        );
         let mut rows = vec![Self::sidebar_row(
             SidebarRow {
                 id: ElementId::from("friends-row"),
@@ -1146,18 +1279,12 @@ impl DuskShell {
                     .flex()
                     .items_center()
                     .justify_center()
+                    .rounded_full()
+                    .bg(friends_round)
                     .child(icon(
                         IconName::Users,
                         COMPONENT_CHANNEL_ROW_ICON_SIZE,
-                        row_ink(
-                            RowLook {
-                                is_selected: is_friends_open,
-                                has_unread: false,
-                                is_muted: false,
-                            },
-                            false,
-                            cx,
-                        ),
+                        friends_icon_ink,
                     ))
                     .into_any_element(),
                 mark_after_name: None,
@@ -1173,6 +1300,7 @@ impl DuskShell {
                 top_margin: SPACE_XS,
                 icon_gap: COMPONENT_CONVERSATION_ROW_AVATAR_GAP,
                 gear: None,
+                is_pill: false,
             },
             (tab_stop, 0),
             window,
@@ -1184,19 +1312,39 @@ impl DuskShell {
         let settings = self.notification_settings(cx);
         let now = now_unix_milliseconds();
         if conversations.is_empty() {
+            // A rounded well with a quiet star, its bulleted title, one sentence and the
+            // whole-width action (owner's mockup, 2026-12-07).
             rows.push(
                 div()
+                    .relative()
                     .mt(length(SPACE_MD))
                     .mr(length(COMPONENT_CHANNEL_ROW_MARGIN_INLINE))
-                    .px(length(COMPONENT_CHANNEL_ROW_PADDING_INLINE))
+                    .p(length(COMPONENT_CONVERSATION_ROW_EMPTY_PADDING))
+                    .rounded(length(COMPONENT_CONVERSATION_ROW_EMPTY_RADIUS))
+                    .bg(color(tokens.component_conversation_row_empty_background))
                     .flex()
                     .flex_col()
-                    .items_start()
-                    .gap(length(SPACE_XS))
+                    .gap(length(COMPONENT_CONVERSATION_ROW_EMPTY_GAP))
                     .child(
-                        with_type(div(), TYPE_CHANNEL_NAME)
-                            .text_color(color(tokens.color_text_heading))
-                            .child(strings.sidebar().no_conversations_title()),
+                        div()
+                            .absolute()
+                            .top(length(COMPONENT_CONVERSATION_ROW_EMPTY_PADDING))
+                            .right(length(COMPONENT_CONVERSATION_ROW_EMPTY_PADDING))
+                            .opacity(COMPONENT_CONVERSATION_ROW_EMPTY_STAR_OPACITY)
+                            .child(icon(
+                                IconName::Star,
+                                COMPONENT_CONVERSATION_ROW_EMPTY_STAR_SIZE,
+                                color(tokens.component_conversation_row_empty_star),
+                            )),
+                    )
+                    .child(
+                        bullet_heading(strings.sidebar().no_conversations_title(), cx)
+                            // The star's width and a gap: the title never runs into it.
+                            .pr(length(
+                                COMPONENT_CONVERSATION_ROW_EMPTY_STAR_SIZE
+                                    + COMPONENT_CONVERSATION_ROW_EMPTY_GAP,
+                            ))
+                            .text_color(color(tokens.color_text_muted)),
                     )
                     .child(
                         with_type(div(), TYPE_BODY_SM)
@@ -1207,7 +1355,8 @@ impl DuskShell {
                         let entity = cx.entity();
                         Button::new("empty-new-message", strings.groups().new_message())
                             .leading_icon(IconName::ChatCircle, COMPONENT_BUTTON_ICON_SIZE_SMALL)
-                            .variant(ButtonVariant::Secondary)
+                            .variant(ButtonVariant::Primary)
+                            .full_width()
                             .on_click(move |window, cx| {
                                 entity.update(cx, |shell, cx| shell.open_new_message(window, cx));
                             })
@@ -1316,6 +1465,7 @@ impl DuskShell {
                     },
                     icon_gap: COMPONENT_CONVERSATION_ROW_AVATAR_GAP,
                     gear: None,
+                    is_pill: false,
                 },
                 (tab_stop, child_index),
                 window,
@@ -1351,24 +1501,37 @@ impl DuskShell {
         let hover = remembered_hover(&row.id, window, cx);
         let is_hovered = *hover.read(cx);
         let is_here = row.voice.as_ref().is_some_and(|voice| voice.is_here);
-        let ink = row_ink(
-            RowLook {
-                is_selected: row.is_selected,
-                has_unread: row.has_unread || is_here,
-                is_muted: row.is_muted,
-            },
-            is_hovered,
-            cx,
-        );
+        let look = RowLook {
+            is_selected: row.is_selected,
+            has_unread: row.has_unread || is_here,
+            is_muted: row.is_muted,
+        };
+        let ink = if row.is_pill && row.is_selected {
+            pill_ink(look, cx)
+        } else {
+            row_ink(look, is_hovered, cx)
+        };
+        let is_pill = row.is_pill;
         let joins_voice = row.voice.is_some();
         let count_and_limit = row.voice.and_then(|voice| voice.count_and_limit);
+        let (selected_fill, hover_fill) = if is_pill {
+            (
+                tokens.component_channel_row_pill_background_selected,
+                tokens.component_channel_row_pill_background_hover,
+            )
+        } else {
+            (
+                tokens.component_channel_row_background_selected,
+                tokens.component_channel_row_background_hover,
+            )
+        };
         let fill_target = if row.is_selected {
-            color(tokens.component_channel_row_background_selected)
+            color(selected_fill)
         } else if is_hovered {
-            color(tokens.component_channel_row_background_hover)
+            color(hover_fill)
         } else {
             // The wash fades from its own colour, never from black.
-            color(tokens.component_channel_row_background_hover).opacity(0.0)
+            color(hover_fill).opacity(0.0)
         };
         let is_ring_shown = is_focus_visible(&focus_handle, window);
         let channel_id = row.channel_id;
@@ -1377,14 +1540,19 @@ impl DuskShell {
         // the badge's (or the limit's) place while it shows.
         let item_id = child_id(&row.id, "item");
         let fill = colour_transition(child_id(&item_id, "fill"), fill_target, window, cx);
-        let notch = row_notch(
-            &item_id,
-            row.is_selected,
-            row.has_unread,
-            row.height,
-            window,
-            cx,
-        );
+        // A pill says unread at its end and open by its fill: no notch beside it.
+        let notch = (!is_pill)
+            .then(|| {
+                row_notch(
+                    &item_id,
+                    row.is_selected,
+                    row.has_unread,
+                    row.height,
+                    window,
+                    cx,
+                )
+            })
+            .flatten();
         let gear_id = child_id(&item_id, "gear");
         let gear_focus = remembered_focus_handle(&gear_id, window, cx);
         let is_gear_shown = row.gear.is_some()
@@ -1392,14 +1560,16 @@ impl DuskShell {
                 || focus_handle.is_focused(window)
                 || gear_focus.is_focused(window)
                 || (row.is_selected && !joins_voice));
-        let has_trailing_count = row.mention_count > 0 || count_and_limit.is_some();
+        let has_trailing_count =
+            row.mention_count > 0 || count_and_limit.is_some() || (is_pill && row.has_unread);
+        let is_gear_on_accent = is_pill && row.is_selected;
         let gear = row.gear.map(|gear_channel_id| {
             let entity = cx.entity().downgrade();
             div()
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .right(length(SPACE_2XS))
+                .right(length(if is_pill { SPACE_XS } else { SPACE_2XS }))
                 .flex()
                 .items_center()
                 .when(!is_gear_shown, gpui::Styled::invisible)
@@ -1414,6 +1584,11 @@ impl DuskShell {
                         COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE,
                         COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE,
                     )
+                    .when(is_gear_on_accent, |gear| {
+                        gear.icon_tint(color(
+                            tokens.component_channel_row_pill_settings_icon_selected,
+                        ))
+                    })
                     .on_click(move |window, cx| {
                         let _ = entity.update(cx, |shell, cx| {
                             shell.open_channel_settings(gear_channel_id, window, cx);
@@ -1422,9 +1597,28 @@ impl DuskShell {
                 )
         });
         // Room for the gear, so a long name never runs under it; a badge already keeps it.
-        let gear_room = (row.gear.is_some() && !has_trailing_count).then_some(
-            COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE + COMPONENT_CHANNEL_ROW_PADDING_INLINE,
-        );
+        let (padding_start, padding_end) = if is_pill {
+            (
+                COMPONENT_CHANNEL_ROW_PILL_PADDING_START,
+                COMPONENT_CHANNEL_ROW_PILL_PADDING_END,
+            )
+        } else {
+            (
+                COMPONENT_CHANNEL_ROW_PADDING_INLINE,
+                COMPONENT_CHANNEL_ROW_PADDING_INLINE,
+            )
+        };
+        let gear_room = (row.gear.is_some() && !has_trailing_count)
+            .then_some(COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE + padding_end);
+        // The open pill stands on its apricot lip.
+        let lip = (is_pill && row.is_selected).then(|| {
+            lip_shadow(
+                color(tokens.component_channel_row_pill_lip_selected),
+                COMPONENT_CHANNEL_ROW_PILL_LIP_HEIGHT,
+                window.rem_size(),
+            )
+        });
+        let is_bold = is_pill && (row.is_selected || row.has_unread || is_here);
         let button = div()
             .id(row.id)
             .role(if joins_voice {
@@ -1465,11 +1659,19 @@ impl DuskShell {
                     .flex()
                     .items_center()
                     .gap(length(row.icon_gap))
-                    .h(length(row.height))
-                    .px(length(COMPONENT_CHANNEL_ROW_PADDING_INLINE))
+                    .map(|button| {
+                        if is_pill {
+                            button.min_h(length(row.height))
+                        } else {
+                            button.h(length(row.height))
+                        }
+                    })
+                    .pl(length(padding_start))
+                    .pr(length(padding_end))
                     .when_some(gear_room, |button, room| button.pr(length(room)))
                     .rounded(length(COMPONENT_CHANNEL_ROW_RADIUS))
                     .bg(fill)
+                    .when_some(lip, gpui::Styled::shadow)
                     .children(notch)
                     .text_color(ink)
                     .cursor_pointer()
@@ -1487,7 +1689,9 @@ impl DuskShell {
                             .flex_col()
                             .child(
                                 with_type(div(), TYPE_CHANNEL_NAME)
-                                    .truncate()
+                                    // A pill's name wraps whole (owner: never cut a text).
+                                    .when(!is_pill, gpui::Styled::truncate)
+                                    .when(is_bold, |name| name.font_weight(gpui::FontWeight::BOLD))
                                     .child(row.name),
                             )
                             .when_some(row.second_line, |names, second_line| {
@@ -1511,20 +1715,32 @@ impl DuskShell {
                             color(tokens.component_channel_row_muted_icon),
                         ))
                     })
-                    .when(row.mention_count > 0, |button| {
+                    .when(!is_pill && row.mention_count > 0, |button| {
                         button.child(
                             div()
                                 .when(is_gear_shown, gpui::Styled::invisible)
                                 .child(MentionBadge::new(row.mention_count)),
                         )
                     })
+                    // Unread at the pill's end: the mention count in an apricot pip, or a dot.
+                    .when(
+                        is_pill && (row.mention_count > 0 || row.has_unread),
+                        |button| {
+                            button.child(
+                                div()
+                                    .flex_none()
+                                    .when(is_gear_shown, gpui::Styled::invisible)
+                                    .child(unread_pip(row.mention_count, window, cx)),
+                            )
+                        },
+                    )
+                    // A voice channel's head count, "2/5" under a limit.
                     .when_some(count_and_limit, |button, count_and_limit| {
                         button.child(
-                            with_type(div(), TYPE_BODY_SM)
+                            div()
                                 .flex_none()
                                 .when(is_gear_shown, gpui::Styled::invisible)
-                                .text_color(color(tokens.component_voice_participant_limit_text))
-                                .child(count_and_limit),
+                                .child(count_pip(count_and_limit, cx)),
                         )
                     })
                     .when(is_ring_shown, |button| {
@@ -1621,4 +1837,286 @@ fn row_notch(
             .rounded_full()
             .bg(ink)
     })
+}
+
+/// A pill's text and icon colour: on-accent on the open, apricot pill.
+fn pill_ink(look: RowLook, cx: &gpui::App) -> gpui::Hsla {
+    if look.is_selected {
+        color(theme(cx).component_channel_row_pill_text_selected)
+    } else {
+        row_ink(look, false, cx)
+    }
+}
+
+/// A channel's icon in its disc (owner's validated mockup A, 2026-12-08).
+fn channel_disc(content: AnyElement, background: gpui::Hsla) -> gpui::Div {
+    div()
+        .flex_none()
+        .size(length(COMPONENT_CHANNEL_ROW_DISC_SIZE))
+        .rounded_full()
+        .bg(background)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(content)
+}
+
+/// The `#` of a text channel, in Baloo 2 extra bold, as the mockup draws it.
+fn hash_glyph(ink: gpui::Hsla) -> AnyElement {
+    with_type(div(), TYPE_BUTTON)
+        .text_size(length(COMPONENT_CHANNEL_ROW_DISC_GLYPH_SIZE))
+        .line_height(length(COMPONENT_CHANNEL_ROW_DISC_GLYPH_SIZE))
+        .font_weight(gpui::FontWeight::EXTRA_BOLD)
+        .text_color(ink)
+        .child("#")
+        .into_any_element()
+}
+
+/// Unread at a pill's end: the mention count in an apricot pip on its lip, or a dot without one.
+fn unread_pip(mention_count: u32, window: &Window, cx: &gpui::App) -> AnyElement {
+    let tokens = theme(cx);
+    if mention_count == 0 {
+        return div()
+            .size(length(COMPONENT_CHANNEL_ROW_UNREAD_DOT_SIZE))
+            .rounded_full()
+            .bg(color(tokens.component_channel_row_unread_dot))
+            .into_any_element();
+    }
+    pip(mention_count.to_string())
+        .bg(color(tokens.component_channel_row_pip_background))
+        .text_color(color(tokens.component_channel_row_pip_text))
+        .shadow(lip_shadow(
+            color(tokens.component_channel_row_pip_lip),
+            COMPONENT_CHANNEL_ROW_PIP_LIP_HEIGHT,
+            window.rem_size(),
+        ))
+        .into_any_element()
+}
+
+/// A voice channel's head count in a quiet pip.
+fn count_pip(count: String, cx: &gpui::App) -> gpui::Div {
+    let tokens = theme(cx);
+    pip(count)
+        .bg(color(tokens.component_channel_row_pip_count_background))
+        .text_color(color(tokens.component_channel_row_pip_count_text))
+}
+
+fn pip(text: String) -> gpui::Div {
+    with_type(div(), TYPE_BADGE)
+        .font_weight(gpui::FontWeight::EXTRA_BOLD)
+        .min_w(length(COMPONENT_CHANNEL_ROW_PIP_SIZE))
+        .h(length(COMPONENT_CHANNEL_ROW_PIP_SIZE))
+        .px(length(COMPONENT_CHANNEL_ROW_PIP_PADDING_INLINE))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(text)
+}
+
+/// A row of round dots, `spacing` apart, `dot` across, along `bounds` (across or down).
+fn paint_dots(
+    bounds: gpui::Bounds<gpui::Pixels>,
+    dot: f32,
+    spacing: f32,
+    colour: gpui::Hsla,
+    is_vertical: bool,
+    window: &mut Window,
+) {
+    // In token pixels, scaled to the window's text size where painted.
+    let scale = crate::theme::token_pixel_scale(window);
+    let (dot, spacing) = (dot * scale, spacing * scale);
+    let run = f32::from(if is_vertical {
+        bounds.size.height
+    } else {
+        bounds.size.width
+    });
+    let mut along = 0.0;
+    while along + dot <= run {
+        let origin = if is_vertical {
+            gpui::point(bounds.origin.x, bounds.origin.y + gpui::px(along))
+        } else {
+            gpui::point(bounds.origin.x + gpui::px(along), bounds.origin.y)
+        };
+        window.paint_quad(
+            gpui::fill(
+                gpui::Bounds::new(origin, gpui::size(gpui::px(dot), gpui::px(dot))),
+                colour,
+            )
+            .corner_radii(gpui::px(dot / 2.0)),
+        );
+        along += spacing;
+    }
+}
+
+/// The thick dotted rule after a category's title.
+fn category_rule(colour: gpui::Hsla) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            paint_dots(
+                bounds,
+                COMPONENT_CATEGORY_RULE_DOT_SIZE,
+                COMPONENT_CATEGORY_RULE_SPACING,
+                colour,
+                false,
+                window,
+            );
+        },
+    )
+    .flex_1()
+    .min_w(length(COMPONENT_CATEGORY_RULE_SPACING))
+    .h(length(COMPONENT_CATEGORY_RULE_DOT_SIZE))
+}
+
+/// The dotted thread tying a voice channel's people to it, down their list's leading edge.
+fn dotted_thread(colour: gpui::Hsla) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            paint_dots(
+                bounds,
+                COMPONENT_VOICE_PARTICIPANT_THREAD_DOT_SIZE,
+                COMPONENT_VOICE_PARTICIPANT_THREAD_SPACING,
+                colour,
+                true,
+                window,
+            );
+        },
+    )
+    .absolute()
+    .left_0()
+    .top_0()
+    .bottom_0()
+    .w(length(COMPONENT_VOICE_PARTICIPANT_THREAD_DOT_SIZE))
+}
+
+/// Someone sharing their screen: a red lamp with its glow and reflection, in place of the LIVE
+/// chip (owner, 2026-12-08). It grows a little under the pointer when it is a button (watch).
+fn live_lamp(is_hovered: bool, cx: &gpui::App) -> impl IntoElement {
+    let tokens = theme(cx);
+    let size = COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_SIZE
+        * if is_hovered {
+            crate::theme::tokens::COMPONENT_ICON_BUTTON_ICON_HOVER_SCALE
+        } else {
+            1.0
+        };
+    let core = COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_CORE_SIZE * size
+        / COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_SIZE;
+    div()
+        .flex_none()
+        .relative()
+        .size(length(size))
+        .rounded_full()
+        .bg(color(tokens.component_voice_participant_live_lamp_deep))
+        .shadow(vec![gpui::BoxShadow {
+            color: color(tokens.component_voice_participant_live_lamp_glow),
+            offset: gpui::point(gpui::px(0.0), gpui::px(0.0)),
+            blur_radius: gpui::px(COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLOW_BLUR),
+            spread_radius: gpui::px(COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLOW_SPREAD),
+            inset: false,
+        }])
+        // Its lit heart a little below the middle, as the web's radial gradient draws it.
+        .child(
+            div()
+                .absolute()
+                .left(length((size - core) / 2.0))
+                .top(length((size - core) / 2.0 + (size - core) / 4.0))
+                .size(length(core))
+                .rounded_full()
+                .bg(color(tokens.component_voice_participant_live_lamp_light)),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(length(COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_INSET))
+                .top(length(COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_TOP))
+                .w(length(COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_WIDTH))
+                .h(length(COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_HEIGHT))
+                .rounded_full()
+                .bg(color(tokens.component_voice_participant_live_lamp_gleam)),
+        )
+}
+
+/// The server's header as a card on its lip (owner's validated mockup A, 2026-12-08): its icon as
+/// a pebble, its name in Baloo 2, whole. `is_washed` while hovered or its menu is open.
+fn server_card(
+    guild_icon: Option<mellow_protocol::ProfileImage>,
+    name: String,
+    is_washed: bool,
+    window: &mut Window,
+    cx: &gpui::App,
+) -> gpui::Div {
+    let tokens = theme(cx);
+    let icon_size = COMPONENT_SIDEBAR_HEADER_ICON_SIZE;
+    let corners = crate::components::pebble_corners(icon_size);
+    let pebble = div()
+        .flex_none()
+        .size(length(icon_size))
+        .rounded_tl(length(corners.top_left))
+        .rounded_tr(length(corners.top_right))
+        .rounded_br(length(corners.bottom_right))
+        .rounded_bl(length(corners.bottom_left))
+        .bg(color(tokens.component_sidebar_header_icon_background))
+        .text_color(color(tokens.component_sidebar_header_icon_text))
+        .flex()
+        .items_center()
+        .justify_center();
+    let initials = server_initials(&name);
+    let pebble = match guild_icon {
+        // Rounded itself: GPUI's `overflow_hidden` does not clip to rounded corners.
+        Some(image) => pebble.child(
+            gpui::img(super::icon_picture(
+                image,
+                icon_size,
+                crate::pictures::Animation::StillFrame,
+                window,
+            ))
+            .size_full()
+            .rounded_tl(length(corners.top_left))
+            .rounded_tr(length(corners.top_right))
+            .rounded_br(length(corners.bottom_right))
+            .rounded_bl(length(corners.bottom_left))
+            .object_fit(gpui::ObjectFit::Cover)
+            .with_fallback(move || {
+                with_type(div(), TYPE_BUTTON)
+                    .child(initials.clone())
+                    .into_any_element()
+            }),
+        ),
+        None => pebble.child(
+            with_type(div(), TYPE_BUTTON)
+                .font_weight(gpui::FontWeight::EXTRA_BOLD)
+                .child(initials),
+        ),
+    };
+    div()
+        .relative()
+        .w_full()
+        .p(length(COMPONENT_SIDEBAR_HEADER_CARD_PADDING))
+        .flex()
+        .items_center()
+        .gap(length(COMPONENT_SIDEBAR_HEADER_CARD_GAP))
+        .rounded(length(COMPONENT_SIDEBAR_HEADER_CARD_RADIUS))
+        .bg(color(if is_washed {
+            tokens.component_sidebar_header_card_background_hover
+        } else {
+            tokens.component_sidebar_header_card_background
+        }))
+        .shadow(lip_shadow(
+            color(tokens.component_sidebar_lip),
+            COMPONENT_SIDEBAR_LIP_HEIGHT,
+            window.rem_size(),
+        ))
+        .text_color(color(tokens.component_sidebar_header_text))
+        .child(pebble)
+        .child(
+            with_type(div(), TYPE_HEADING_MD)
+                .id("sidebar-heading")
+                .role(Role::Heading)
+                .aria_level(2)
+                .flex_1()
+                .min_w_0()
+                .child(name),
+        )
 }

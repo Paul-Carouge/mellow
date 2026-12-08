@@ -14,9 +14,13 @@
     class?: string;
     iconClass?: string;
     element?: HTMLButtonElement | null;
+    /** The close cross every surface uses: a pebble on its lip (`.mw-close` in app.css). */
+    isClose?: boolean;
+    /** A round instead of the pebble (the message hover bar's actions). */
+    isRound?: boolean;
   }
 
-  let { icon, label, class: className = "", iconClass = "", element = $bindable(null), onclick, ...rest }: Props = $props();
+  let { icon, label, class: className = "", iconClass = "", element = $bindable(null), isClose = false, isRound = false, onclick, ...rest }: Props = $props();
 </script>
 
 <button
@@ -33,7 +37,9 @@
   }}
   class={[
     "mw-icon-button inline-flex shrink-0 items-center justify-center pointer-coarse:size-(--mw-size-hit-web-min)",
-    iconButtonCallerClasses(className),
+    isClose && "mw-round mw-close",
+    iconButtonCallerClasses(className, isClose),
+    isRound && "rounded-full",
   ]}
 >
   <!-- Without a size from the caller, an SVG icon grows to 300 px (the Sounds page did). -->

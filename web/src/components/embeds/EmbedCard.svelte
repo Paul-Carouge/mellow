@@ -41,6 +41,7 @@
         <!-- Negative margins: the key appears on play without pushing the card's content down. -->
         <IconButton
           icon="x"
+          isClose
           label={strings.linkPreviews.closePlayer}
           class="-my-xs size-(--mw-component-button-height-small) text-(--mw-component-link-preview-close-player-icon) hover:bg-state-hover hover:text-text-heading focus-visible:focus-ring pointer-coarse:-my-sm"
           iconClass="size-(--mw-component-link-preview-action-icon-size)"

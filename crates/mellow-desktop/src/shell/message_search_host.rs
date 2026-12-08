@@ -70,9 +70,10 @@ impl DuskShell {
             strings(cx).search().open_search(),
         )
         .sizes(
-            crate::theme::tokens::COMPONENT_CHAT_HEADER_BUTTON_SIZE,
-            crate::theme::tokens::COMPONENT_CHAT_HEADER_ICON_SIZE,
+            crate::theme::tokens::COMPONENT_CHAT_HEADER_ROUND_SIZE,
+            crate::theme::tokens::COMPONENT_CHAT_HEADER_ROUND_ICON_SIZE,
         )
+        .round(is_open)
         .expanded(is_open)
         .key_shortcuts(if cfg!(target_os = "macos") {
             "Meta+F"

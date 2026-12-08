@@ -2,10 +2,10 @@
 //! as one GPUI text with highlight runs, so it wraps as one paragraph. Mentions, code, spoilers and
 //! search matches are coloured runs; links and spoilers are click ranges; a server emoji keeps
 //! room with no-break spaces and its picture is painted over them, since GPUI text holds no
-//! inline boxes. The text joins the window's text selection (gpui-base's `TextSelection`, mounted by
+//! inline boxes. A mention is a pill painted under its words, its face over the room kept before
+//! them, so the words keep the sentence's baseline and the line its height. The text joins the window's text selection (gpui-base's `TextSelection`, mounted by
 //! the main window), so it can be selected with the pointer and copied.
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
@@ -20,23 +20,30 @@ use gpui::{
 use gpui_base::{TextSelectionHandle, TextSelectionRegistration, TextSelectionRun};
 use mellow_client_core::DownloadableFile;
 use mellow_client_core::shared_logic::custom_emoji::emoji_grapheme_ranges;
+use mellow_client_core::shared_logic::format::display_name;
 use mellow_client_core::shared_logic::markdown::{
     BlockNode, InlineNode, MarkdownList, safe_http_url,
 };
-use mellow_client_core::shared_logic::role_colors::{
-    RoleMentionChipColours, role_mention_chip_colours,
-};
 use mellow_client_core::shared_logic::role_mentions::role_mention_label;
-use mellow_protocol::CustomEmoji;
+use mellow_protocol::{CustomEmoji, PublicUser};
 
 use super::picture_for_box;
-use crate::components::Tooltip;
+use crate::components::{AvatarPerson, Tooltip, avatar_tint};
 use crate::i18n::Strings;
+use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_CUSTOM_EMOJI_MISSING_BORDER_WIDTH, COMPONENT_CUSTOM_EMOJI_MISSING_RADIUS,
-    FONT_WEIGHT_BOLD, FONT_WEIGHT_MEDIUM, FONT_WEIGHT_SEMIBOLD, ThemeTokens,
+    COMPONENT_MENTION_CHIP_FACE_GAP_SHARE, COMPONENT_MENTION_CHIP_FACE_INSET_SHARE,
+    COMPONENT_MENTION_CHIP_FACE_SHARE, COMPONENT_MENTION_CHIP_GEM_SHARE,
+    COMPONENT_MENTION_CHIP_HEIGHT_SHARE, COMPONENT_MENTION_CHIP_ICON_SHARE,
+    COMPONENT_MENTION_CHIP_LIFT, COMPONENT_MENTION_CHIP_LIP_HEIGHT,
+    COMPONENT_MENTION_CHIP_PADDING_END_SHARE, COMPONENT_SERVER_SETTINGS_GEM_SHADE_RATIO,
+    COMPONENT_SERVER_SETTINGS_GEM_SHINE_HEIGHT_RATIO,
+    COMPONENT_SERVER_SETTINGS_GEM_SHINE_LEFT_RATIO, COMPONENT_SERVER_SETTINGS_GEM_SHINE_TOP_RATIO,
+    COMPONENT_SERVER_SETTINGS_GEM_SHINE_WIDTH_RATIO, FONT_WEIGHT_BOLD, FONT_WEIGHT_SEMIBOLD,
+    ThemeTokens,
 };
-use crate::theme::{MONOSPACE_FONT_FAMILY, color, length};
+use crate::theme::{MONOSPACE_FONT_FAMILY, color, length, theme};
 use mellow_protocol::Snowflake;
 
 /// What the room of a server emoji is made of: no-break spaces never wrap apart.
@@ -44,14 +51,16 @@ const PICTURE_ROOM_CHARACTER: char = '\u{00A0}';
 /// Source Code Pro's advance is 600 of its 1000 units per em; the room is set in it so its width
 /// is known before layout.
 const MONOSPACE_ADVANCE_SHARE_OF_EM: f32 = 0.6;
-/// A thin space each side of a mention chip, standing in for its inline padding (GPUI text runs
-/// have no padding).
-const CHIP_PADDING: &str = "\u{2009}";
+/// The room a mention chip keeps before its words for its start and its face, in the monospace
+/// font so its width is known before layout (1.8 em, at least the chip's 1.5625 em). The "@" is
+/// drawn clear, so a copied mention still reads "@name".
+const CHIP_FACE_ROOM: &str = "\u{00A0}\u{00A0}@";
+/// The room after the words for the chip's end (0.6 em, at least its 0.5625 em).
+const CHIP_END_ROOM: &str = "\u{00A0}";
+/// The initial on a face is set at 40 % of it, as on `Avatar`.
+const FACE_INITIAL_SHARE: f32 = 0.4;
 /// A role colour of 0 means the role has none (the web's `NO_ROLE_COLOR`).
 const NO_ROLE_COLOUR: u32 = 0;
-/// Distinct role colours worked out before the chip colour cache starts over; a server rarely has
-/// more than a few dozen.
-const MAXIMUM_CACHED_ROLE_CHIP_COLOURS: usize = 256;
 
 /// What clicking a range of the text does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +71,29 @@ pub(crate) enum InlineAction {
     /// A mention chip: the person's profile modal on a click, their hover card on a rest
     /// (DESIGN.md §5.7.3).
     OpenProfile(Box<mellow_protocol::PublicUser>),
+}
+
+/// What sits at a mention chip's start, in the face's place.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum ChipFace {
+    Person(Box<PublicUser>),
+    /// A role's colour as a round gem.
+    Gem(Hsla),
+    /// `@everyone`: the apricot disc with a speaker.
+    Everyone,
+}
+
+/// A mention chip painted under its words (owner's validated mockup A, 2026-12-08).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct InlineChip {
+    /// The words, between the face's room and the end's.
+    pub words: Range<usize>,
+    pub face: ChipFace,
+    pub background: Hsla,
+    /// A mention of the reader stands on an apricot lip.
+    pub lip: Option<Hsla>,
+    /// A person's chip opens their card, and rises under the pointer.
+    pub is_interactive: bool,
 }
 
 /// A server emoji's picture over its room in the text.
@@ -83,6 +115,7 @@ pub(crate) struct RichText {
     pub actions: Vec<(Range<usize>, InlineAction)>,
     pub tooltips: Vec<(Range<usize>, SharedString)>,
     pub pictures: Vec<InlinePicture>,
+    pub chips: Vec<InlineChip>,
     /// The emoji inside spoilers not revealed yet, with the bar's colour: a colour glyph ignores
     /// the text colour that hides the words, so the bar is painted again over them.
     pub covered_emoji: Vec<(Range<usize>, Hsla)>,
@@ -171,6 +204,8 @@ pub(crate) struct RichTextContext<'a> {
     pub picture_em: f32,
     /// The body's emoji, found once; texts outside it are searched as they come.
     pub emoji_ranges: Option<&'a EmojiRangesByText>,
+    /// A chip naming the reader fills apricot.
+    pub reader_id: Option<Snowflake>,
 }
 
 /// The style of the nodes being walked, inherited by their children.
@@ -189,6 +224,8 @@ struct InlineStyle {
     is_monospace: bool,
     /// Inside a spoiler not revealed yet: invisible, and its links inactive.
     is_hidden: bool,
+    /// Kept as room and copied, never drawn: a mention chip's "@" under its face.
+    is_clear: bool,
 }
 
 impl InlineStyle {
@@ -207,30 +244,11 @@ impl InlineStyle {
                 thickness: px(1.0),
                 color: None,
             }),
-            fade_out: None,
+            // A transparent colour would blend into the text's own; a full fade clears it.
+            fade_out: self.is_clear.then_some(1.0),
         };
         (highlight != HighlightStyle::default()).then_some(highlight)
     }
-}
-
-thread_local! {
-    /// Worked out once per colour and theme: every chip of a role in every row shares it.
-    static ROLE_CHIP_COLOURS: RefCell<HashMap<(u32, u32), RoleMentionChipColours>> =
-        RefCell::new(HashMap::new());
-}
-
-fn role_chip_colours(role_colour: u32, sheet: u32) -> RoleMentionChipColours {
-    ROLE_CHIP_COLOURS.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        if cache.len() >= MAXIMUM_CACHED_ROLE_CHIP_COLOURS
-            && !cache.contains_key(&(role_colour, sheet))
-        {
-            cache.clear();
-        }
-        *cache
-            .entry((role_colour, sheet))
-            .or_insert_with(|| role_mention_chip_colours(role_colour, sheet))
-    })
 }
 
 /// `0xRRGGBB` as an opaque GPUI colour.
@@ -324,26 +342,73 @@ impl RichText {
         }
     }
 
-    fn push_chip(&mut self, text: &str, background: Hsla, colour: Hsla, style: InlineStyle) {
-        let chip = InlineStyle {
-            weight: Some(FONT_WEIGHT_MEDIUM),
-            ..style
-        };
-        let chip = if style.is_hidden {
-            chip
+    /// A mention chip: room for its face, `label` in bold and room for its end, read out as
+    /// "mention of …". Painted only when it shows: in a hidden spoiler its room keeps the bar.
+    /// Returns the whole chip's range.
+    fn push_chip(
+        &mut self,
+        label: &str,
+        face: ChipFace,
+        is_reader: bool,
+        style: InlineStyle,
+        context: RichTextContext<'_>,
+    ) -> Range<usize> {
+        let tokens = context.tokens;
+        let (background, ink, lip) = if is_reader {
+            (
+                color(tokens.component_mention_chip_background_self),
+                color(tokens.component_mention_chip_text_self),
+                Some(color(tokens.component_mention_chip_lip_self)),
+            )
         } else {
-            InlineStyle {
-                background: Some(background),
-                colour: Some(colour),
-                ..chip
+            (
+                color(tokens.component_mention_chip_background),
+                color(tokens.component_mention_chip_text),
+                None,
+            )
+        };
+        let shown = |colour: Hsla| {
+            if style.is_hidden {
+                style
+            } else {
+                // Painted under the words: a run's own background would cover the pill.
+                InlineStyle {
+                    colour: Some(colour),
+                    background: None,
+                    ..style
+                }
             }
         };
-        self.push_run(
-            &format!("{CHIP_PADDING}{text}{CHIP_PADDING}"),
-            text,
-            chip,
+        let room = InlineStyle {
+            is_monospace: true,
+            is_clear: !style.is_hidden,
+            ..shown(ink)
+        };
+        let spoken = context.strings.messages().mention_of(label);
+        let start = self
+            .push_run(CHIP_FACE_ROOM, &spoken, room, Some(&[]))
+            .start;
+        // No-break spaces: a chip never wraps apart.
+        let words = self.push_run(
+            &label.replace(' ', "\u{00A0}"),
+            "",
+            InlineStyle {
+                weight: Some(FONT_WEIGHT_BOLD),
+                ..shown(ink)
+            },
             None,
         );
+        let end = self.push_run(CHIP_END_ROOM, "", room, Some(&[])).end;
+        if !style.is_hidden {
+            self.chips.push(InlineChip {
+                words,
+                is_interactive: matches!(face, ChipFace::Person(_)),
+                face,
+                background,
+                lip,
+            });
+        }
+        start..end
     }
 
     #[allow(clippy::too_many_lines)] // One arm per node kind, as the web's snippet.
@@ -372,53 +437,40 @@ impl RichText {
                     };
                     self.push_body_text(text, matched, context);
                 }
-                InlineNode::Mention { text, user } => {
-                    let start = self.text.len();
-                    self.push_chip(
-                        text,
-                        color(tokens.component_mention_chip_background),
-                        color(tokens.component_mention_chip_text),
+                InlineNode::Mention { user, .. } => {
+                    let chip = self.push_chip(
+                        display_name(user),
+                        ChipFace::Person(Box::new(user.clone())),
+                        context.reader_id == Some(user.id),
                         style,
+                        context,
                     );
                     if !style.is_hidden {
-                        self.actions.push((
-                            start..self.text.len(),
-                            InlineAction::OpenProfile(Box::new(user.clone())),
-                        ));
+                        self.actions
+                            .push((chip, InlineAction::OpenProfile(Box::new(user.clone()))));
                     }
                 }
-                InlineNode::EveryoneMention(text) => self.push_chip(
-                    text,
-                    color(tokens.component_mention_chip_background),
-                    color(tokens.component_mention_chip_text),
-                    style,
-                ),
-                InlineNode::RoleMention(role) => {
-                    let label = role_mention_label(
-                        role.as_ref(),
-                        context.strings.messages().deleted_role_name(),
+                InlineNode::EveryoneMention(_) => {
+                    self.push_chip(
+                        context.strings.messages().everyone_mention_chip(),
+                        ChipFace::Everyone,
+                        false,
+                        style,
+                        context,
                     );
-                    match role {
-                        None => {
-                            self.push_text(&label, style);
-                        }
-                        Some(role) if role.color == NO_ROLE_COLOUR => self.push_chip(
-                            &label,
-                            color(tokens.component_mention_chip_background),
-                            color(tokens.component_mention_chip_text),
-                            style,
-                        ),
-                        Some(role) => {
-                            let chip =
-                                role_chip_colours(role.color, tokens.color_surface_chat >> 8);
-                            self.push_chip(
-                                &label,
-                                opaque(chip.background),
-                                opaque(chip.text),
-                                style,
-                            );
-                        }
-                    }
+                }
+                InlineNode::RoleMention(None) => {
+                    let label =
+                        role_mention_label(None, context.strings.messages().deleted_role_name());
+                    self.push_text(&label, style);
+                }
+                InlineNode::RoleMention(Some(role)) => {
+                    let gem = if role.color == NO_ROLE_COLOUR {
+                        color(tokens.component_mention_chip_gem_neutral)
+                    } else {
+                        opaque(role.color)
+                    };
+                    self.push_chip(&role.name, ChipFace::Gem(gem), false, style, context);
                 }
                 InlineNode::Code(text) => {
                     let code = InlineStyle {
@@ -577,6 +629,7 @@ pub(crate) struct RichTextElement {
     uncopied: Option<Range<usize>>,
     picture_side: f32,
     missing_border: Hsla,
+    chips: Vec<InlineChip>,
     /// The mention chips' ranges and people, for their hover cards.
     mentions: Rc<[(Range<usize>, mellow_protocol::PublicUser)]>,
     mention_hover: Option<MentionHover>,
@@ -611,6 +664,7 @@ impl RichTextElement {
             actions,
             tooltips,
             pictures,
+            chips,
             covered_emoji,
             uncopied,
         } = rich_text;
@@ -693,6 +747,7 @@ impl RichTextElement {
             uncopied,
             picture_side,
             missing_border: color(tokens.component_custom_emoji_missing_border),
+            chips,
             mentions,
             mention_hover: None,
         }
@@ -854,6 +909,118 @@ impl RichTextElement {
         }
     }
 
+    /// The person chip the pointer rests on, counted among this text's person chips.
+    fn hovered_mention(&self, cx: &App) -> Option<usize> {
+        let hover = self.mention_hover.as_ref()?;
+        let (text_index, mention) = (*hover.hovered.read(cx))?;
+        (text_index == hover.text_index).then_some(mention)
+    }
+
+    /// The mention chips under their words: the pill (risen on its lip under the pointer, for a
+    /// person), then the face over the room kept before the words. Sizes are shares of the text's
+    /// size, so chips follow the chat's font size.
+    /// `are_faces` paints the faces, over the text, after the pills were painted under it.
+    fn paint_chips(
+        &self,
+        bounds: Bounds<Pixels>,
+        are_faces: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if self.chips.is_empty() {
+            return;
+        }
+        let tokens = theme(cx);
+        let em = window.text_style().font_size.to_pixels(window.rem_size());
+        let line_height = self.layout.line_height();
+        let hover_rise = if cx.reduce_motion() {
+            px(0.0)
+        } else {
+            length(COMPONENT_MENTION_CHIP_LIFT).to_pixels(window.rem_size())
+        };
+        let lip_height = length(COMPONENT_MENTION_CHIP_LIP_HEIGHT).to_pixels(window.rem_size());
+        let hovered = self.hovered_mention(cx);
+        let mut person_index = 0;
+        for chip in &self.chips {
+            let is_hovered = chip.is_interactive && hovered == Some(person_index);
+            if chip.is_interactive {
+                person_index += 1;
+            }
+            let (Some(room_start), Some(start), Some(end)) = (
+                self.layout
+                    .position_for_index(chip.words.start - CHIP_FACE_ROOM.len()),
+                self.layout.position_for_index(chip.words.start),
+                self.layout.position_for_index(chip.words.end),
+            ) else {
+                continue;
+            };
+            // shortcut: a name wider than the whole line breaks inside it and shows as bold words
+            // without a pill; paint one pill per line if people choose such names.
+            if start.y != end.y || room_start.y != start.y {
+                continue;
+            }
+            let height = em * COMPONENT_MENTION_CHIP_HEIGHT_SHARE;
+            let rise = if is_hovered { hover_rise } else { px(0.0) };
+            let top = start.y + (line_height - height) / 2.0 - rise;
+            // The chip starts where its room does, right after the sentence's space; the room is
+            // a little wider than the face and its gaps, and the face shares the rest each side.
+            let left = room_start.x.max(bounds.left());
+            let room_left_over = (start.x
+                - left
+                - em * (COMPONENT_MENTION_CHIP_FACE_INSET_SHARE
+                    + COMPONENT_MENTION_CHIP_FACE_SHARE
+                    + COMPONENT_MENTION_CHIP_FACE_GAP_SHARE))
+                .max(px(0.0));
+            let right = end.x + em * COMPONENT_MENTION_CHIP_PADDING_END_SHARE;
+            let pill = Bounds::from_corners(point(left, top), point(right, top + height));
+            if !are_faces {
+                let radius = height / 2.0;
+                let lip = chip
+                    .lip
+                    .or_else(|| is_hovered.then(|| color(tokens.component_mention_chip_lip)));
+                if let Some(lip) = lip {
+                    let mut under = pill;
+                    under.origin.y += lip_height + rise;
+                    window.paint_quad(gpui::fill(under, lip).corner_radii(radius));
+                }
+                window.paint_quad(gpui::fill(pill, chip.background).corner_radii(radius));
+                continue;
+            }
+            let face_side = em * COMPONENT_MENTION_CHIP_FACE_SHARE;
+            let face = Bounds::new(
+                point(
+                    left + em * COMPONENT_MENTION_CHIP_FACE_INSET_SHARE + room_left_over / 2.0,
+                    top + (height - face_side) / 2.0,
+                ),
+                size(face_side, face_side),
+            );
+            match &chip.face {
+                ChipFace::Person(user) => paint_person_face(user, face, tokens, window, cx),
+                ChipFace::Gem(colour) => paint_gem(*colour, face, em, tokens, window),
+                ChipFace::Everyone => {
+                    window.paint_quad(
+                        gpui::fill(face, color(tokens.component_mention_chip_disc))
+                            .corner_radii(face_side / 2.0),
+                    );
+                    let icon_side = em * COMPONENT_MENTION_CHIP_ICON_SHARE;
+                    let icon = Bounds::new(
+                        face.center() - point(icon_side / 2.0, icon_side / 2.0),
+                        size(icon_side, icon_side),
+                    );
+                    // Only fails for a window without an atlas, which draws nothing anyway.
+                    let _ = window.paint_svg(
+                        icon,
+                        IconName::SpeakerHigh.asset_path().into(),
+                        None,
+                        gpui::TransformationMatrix::unit(),
+                        color(tokens.component_mention_chip_disc_icon),
+                        cx,
+                    );
+                }
+            }
+        }
+    }
+
     /// The spoiler bar again over the colour emoji it hides, after the text is drawn.
     fn paint_spoiler_covers(&self, window: &mut Window) {
         let line_height = self.layout.line_height();
@@ -942,6 +1109,105 @@ impl RichTextElement {
             }
         }
     }
+}
+
+/// A person's face in a chip: their picture, or their initial on their own tint while it loads or
+/// when they have none (`Avatar`).
+fn paint_person_face(
+    user: &PublicUser,
+    face: Bounds<Pixels>,
+    tokens: &ThemeTokens,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let side = face.size.width;
+    let picture = user.avatar.and_then(|avatar| {
+        let source = crate::shell::profile_picture(
+            avatar,
+            f32::from(side) / f32::from(window.rem_size())
+                * crate::theme::PIXELS_PER_REM_AT_DEFAULT_ZOOM,
+            false,
+            window,
+            cx,
+        );
+        match source {
+            ImageSource::Custom(load) => load(window, cx).and_then(Result::ok),
+            _ => None,
+        }
+    });
+    if let Some(picture) = picture {
+        // Only fails for a window without an atlas, which draws nothing anyway.
+        let _ = window.paint_image(
+            face,
+            face,
+            gpui::Corners::all(side / 2.0),
+            picture,
+            0,
+            false,
+        );
+        return;
+    }
+    let person = AvatarPerson::from_user(user, None);
+    window.paint_quad(
+        gpui::fill(face, avatar_tint(tokens, person.tint_number)).corner_radii(side / 2.0),
+    );
+    let mut style = window.text_style();
+    style.font_weight = FontWeight(f32::from(FONT_WEIGHT_SEMIBOLD));
+    style.color = color(tokens.color_avatar_initial);
+    let initial = person.initial;
+    let run = style.to_run(initial.len());
+    let shaped = window
+        .text_system()
+        .shape_line(initial, side * FACE_INITIAL_SHARE, &[run], None);
+    let _ = shaped.paint(
+        point(face.center().x - shaped.width / 2.0, face.top()),
+        side,
+        gpui::TextAlign::Left,
+        None,
+        window,
+        cx,
+    );
+}
+
+/// A role's colour as a round gem centred on the face's place (`settings_parts::gem`): a shaded
+/// rim at the bottom and a small shine.
+fn paint_gem(
+    fill: Hsla,
+    face: Bounds<Pixels>,
+    em: Pixels,
+    tokens: &ThemeTokens,
+    window: &mut Window,
+) {
+    let side = em * COMPONENT_MENTION_CHIP_GEM_SHARE;
+    let gem = Bounds::new(
+        face.center() - point(side / 2.0, side / 2.0),
+        size(side, side),
+    );
+    let rim = side * COMPONENT_SERVER_SETTINGS_GEM_SHADE_RATIO;
+    window.paint_quad(gpui::fill(gem, fill).corner_radii(side / 2.0));
+    window.paint_quad(
+        gpui::fill(gem, color(tokens.component_mention_chip_gem_shade)).corner_radii(side / 2.0),
+    );
+    let lifted = Bounds::new(
+        gem.origin + point(rim / 2.0, px(0.0)),
+        size(side - rim, side - rim),
+    );
+    window.paint_quad(gpui::fill(lifted, fill).corner_radii((side - rim) / 2.0));
+    let shine = Bounds::new(
+        gem.origin
+            + point(
+                side * COMPONENT_SERVER_SETTINGS_GEM_SHINE_LEFT_RATIO,
+                side * COMPONENT_SERVER_SETTINGS_GEM_SHINE_TOP_RATIO,
+            ),
+        size(
+            side * COMPONENT_SERVER_SETTINGS_GEM_SHINE_WIDTH_RATIO,
+            side * COMPONENT_SERVER_SETTINGS_GEM_SHINE_HEIGHT_RATIO,
+        ),
+    );
+    window.paint_quad(
+        gpui::fill(shine, color(tokens.component_mention_chip_gem_shine))
+            .corner_radii(shine.size.height / 2.0),
+    );
 }
 
 /// The boxes a selection from `start` to `end` covers: the rest of the first line, the whole lines
@@ -1055,9 +1321,11 @@ impl gpui::Element for RichTextElement {
         window: &mut Window,
         cx: &mut App,
     ) {
+        self.paint_chips(bounds, false, window, cx);
         self.paint_selection(handle, bounds, window, cx);
         self.text
             .paint(id, inspector_id, bounds, &mut (), hitbox, window, cx);
+        self.paint_chips(bounds, true, window, cx);
         self.follow_mention_hover(hitbox, window, cx);
         self.paint_spoiler_covers(window);
         self.paint_pictures(window, cx);
@@ -1091,6 +1359,7 @@ mod tests {
             revealed_spoilers: revealed,
             picture_em: COMPONENT_CUSTOM_EMOJI_INLINE_SIZE / TYPE_MESSAGE.font_size,
             emoji_ranges: None,
+            reader_id: None,
         }
     }
 
@@ -1277,13 +1546,17 @@ mod tests {
         assert_eq!(
             hidden.accessible_text,
             format!(
-                "hi @everyone :party: {}",
+                "hi {} :party: {}",
+                strings.messages().mention_of("everyone"),
                 strings.messages().spoiler_hidden()
             )
         );
         let revealed = HashSet::from([0]);
         let shown = RichText::from_inlines(&nodes, context(&revealed));
-        assert_eq!(shown.accessible_text, "hi @everyone :party: the ending");
+        assert_eq!(
+            shown.accessible_text,
+            "hi mention of everyone :party: the ending"
+        );
     }
 
     #[test]
@@ -1325,7 +1598,7 @@ mod tests {
     }
 
     #[test]
-    fn role_mentions_are_chips_in_the_role_colour_or_plain_when_deleted() {
+    fn role_mentions_are_chips_with_the_role_colour_gem_or_plain_when_deleted() {
         let role = Role {
             id: Snowflake::from_raw(7),
             name: "Mods".into(),
@@ -1347,15 +1620,69 @@ mod tests {
         );
         assert!(
             rich.text
-                .starts_with(&format!("{CHIP_PADDING}@Mods{CHIP_PADDING}"))
+                .starts_with(&format!("{CHIP_FACE_ROOM}Mods{CHIP_END_ROOM}"))
         );
         assert!(rich.text.ends_with("@deleted-role"));
-        let chip = role_chip_colours(0x004F_B39A, DARK_THEME.color_surface_chat >> 8);
-        assert_eq!(rich.highlights.len(), 1, "the deleted role is plain text");
+        assert_eq!(rich.chips.len(), 1, "the deleted role is plain text");
+        assert_eq!(rich.chips[0].face, ChipFace::Gem(opaque(0x004F_B39A)));
+        assert_eq!(&rich.text[rich.chips[0].words.clone()], "Mods");
+        assert!(!rich.chips[0].is_interactive);
+    }
+
+    #[test]
+    fn a_person_chip_shows_their_name_opens_their_card_and_fills_apricot_for_the_reader() {
+        let ana = PublicUser {
+            id: Snowflake::from_raw(3),
+            username: "ana lou".into(),
+            display_name: "ana lou".into(),
+            avatar: None,
+            banner: None,
+        };
+        let mention = InlineNode::Mention {
+            text: "@ana lou".into(),
+            user: ana.clone(),
+        };
+        let revealed = HashSet::new();
+        let read_by_others =
+            RichText::from_inlines(&[text("hi "), mention.clone()], context(&revealed));
+        let chip = &read_by_others.chips[0];
+        // No-break spaces: the chip never wraps apart.
+        assert_eq!(&read_by_others.text[chip.words.clone()], "ana\u{00A0}lou");
+        assert_eq!(chip.face, ChipFace::Person(Box::new(ana.clone())));
+        assert!(chip.is_interactive && chip.lip.is_none());
+        assert_eq!(read_by_others.accessible_text, "hi mention of ana lou");
         assert_eq!(
-            rich.highlights[0].1.background_color,
-            Some(opaque(chip.background))
+            read_by_others.actions,
+            vec![(
+                3..read_by_others.text.len(),
+                InlineAction::OpenProfile(Box::new(ana.clone()))
+            )]
         );
+        // The room is wide enough for the chip's start and face, the end's for its padding.
+        let room_em = |room: &str| {
+            u16::try_from(room.chars().count()).map_or(0.0, f32::from)
+                * MONOSPACE_ADVANCE_SHARE_OF_EM
+        };
+        assert!(
+            room_em(CHIP_FACE_ROOM)
+                >= COMPONENT_MENTION_CHIP_FACE_INSET_SHARE
+                    + COMPONENT_MENTION_CHIP_FACE_SHARE
+                    + COMPONENT_MENTION_CHIP_FACE_GAP_SHARE
+        );
+        assert!(room_em(CHIP_END_ROOM) >= COMPONENT_MENTION_CHIP_PADDING_END_SHARE);
+
+        let read_by_ana = RichText::from_inlines(
+            &[mention],
+            RichTextContext {
+                reader_id: Some(ana.id),
+                ..context(&revealed)
+            },
+        );
+        assert_eq!(
+            read_by_ana.chips[0].background,
+            color(DARK_THEME.component_mention_chip_background_self)
+        );
+        assert!(read_by_ana.chips[0].lip.is_some());
     }
 
     #[test]

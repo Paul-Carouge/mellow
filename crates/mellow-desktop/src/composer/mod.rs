@@ -1,10 +1,11 @@
-//! The chat's composer (`Composer.svelte`, DESIGN.md §5.5, ADR-0022 §4): the field whose base row
+//! The chat's composer (`Composer.svelte`, DESIGN.md Â§5.5, ADR-0022 Â§4): the field whose base row
 //! is as tall as the user card, the reply or edit bar above it, the attachment tray, the ":na" and
 //! "@na" suggestions, the characters-left counter near the limit and the errors above the box.
 //!
 //! It owns its drafts and uploads and says what the person did through [`ComposerEvent`]; the
 //! chat pane places it under the message list and turns the events into requests.
 
+mod bubble;
 mod drafts;
 mod editor;
 mod emoji_button;
@@ -22,17 +23,23 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyWindowHandle, App, AppContext as _, Bounds, ClipboardEntry, Context, Entity, EventEmitter,
-    ExternalPaths, Focusable as _, InteractiveElement as _, IntoElement, KeyBinding, MouseButton,
-    MouseDownEvent, ParentElement as _, PathPromptOptions, Pixels, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, actions, deferred,
-    div, prelude::FluentBuilder as _, relative,
+    AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, ClipboardEntry, Context, Entity,
+    EventEmitter, ExternalPaths, Focusable as _, InteractiveElement as _, IntoElement, KeyBinding,
+    ParentElement as _, PathPromptOptions, Pixels, Render, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, actions, canvas,
+    deferred, div, fill, point, prelude::FluentBuilder as _, px, relative, size,
 };
-use gpui_component::input::{InputEvent, Textarea, TextareaState};
+use gpui_base::motion::{Spring, spring};
+use gpui_component::input::{
+    InlineToken, InlineTokenContext, InputContent, InputEvent, Textarea, TextareaState,
+};
 use gpui_component::{Sizable as _, Size};
 use mellow_client_core::interface_sounds::InterfaceSound;
 use mellow_client_core::shared_logic::emoji_suggestions::replace_in_draft;
-use mellow_client_core::shared_logic::format::{FileSize, FileSizeUnit, Locale, human_file_size};
+use mellow_client_core::shared_logic::format::{
+    FileSize, FileSizeUnit, Locale, display_name, human_file_size,
+};
+use mellow_client_core::shared_logic::mentions::{composer_mention_chips, mentionable_people};
 use mellow_client_core::shared_logic::message_length::{
     MAXIMUM_MESSAGE_LENGTH, MESSAGE_LENGTH_COUNTER_THRESHOLD, message_characters_left,
 };
@@ -42,30 +49,43 @@ use mellow_client_core::{ClientError, RestClient};
 use mellow_protocol::{ApiErrorCode, Attachment, PublicUser, Role as ServerRole, Snowflake};
 
 use crate::components::{
-    Button, IconButton, LiveRegion as _, bounds_recorder, focus_ring, is_focus_visible, with_type,
+    Avatar, AvatarPerson, Button, ButtonVariant, IconButton, IconButtonColours, LiveRegion as _,
+    bounds_recorder, icon, with_type,
 };
 use crate::i18n::catalogue::KbOrMbOrGb;
 use crate::i18n::{Language, Strings, strings};
 use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_COMPOSER_ATTACH_BUTTON_SIZE, COMPONENT_COMPOSER_ERROR_PADDING_BLOCK,
-    COMPONENT_COMPOSER_ICON_SIZE, COMPONENT_COMPOSER_MARGIN_INLINE, COMPONENT_COMPOSER_RADIUS,
+    COMPONENT_BUTTON_LIP_HEIGHT, COMPONENT_COMPOSER_BUBBLE_SPRING_DAMPING,
+    COMPONENT_COMPOSER_BUBBLE_SPRING_RESPONSE, COMPONENT_COMPOSER_BUTTON_SIZE,
+    COMPONENT_COMPOSER_ERROR_PADDING_BLOCK, COMPONENT_COMPOSER_FOCUS_HALO_WIDTH,
+    COMPONENT_COMPOSER_FOCUS_RING_WIDTH, COMPONENT_COMPOSER_ICON_SIZE,
+    COMPONENT_COMPOSER_LIP_HEIGHT, COMPONENT_COMPOSER_MARGIN_INLINE,
     COMPONENT_COMPOSER_REPLY_BAR_BUTTON_SIZE, COMPONENT_COMPOSER_REPLY_BAR_ICON_SIZE,
     COMPONENT_COMPOSER_REPLY_BAR_MIN_HEIGHT, COMPONENT_COMPOSER_REPLY_BAR_PADDING_INLINE,
-    COMPONENT_COMPOSER_TYPING_HEIGHT, COMPONENT_MESSAGE_EDITOR_HINT_GAP, SIZE_DOCK_HEIGHT,
-    SIZE_DOCK_MARGIN, SPACE_2XS, SPACE_SM, SPACE_XS, TYPE_BODY, TYPE_MESSAGE, TYPE_MESSAGE_SUBTEXT,
+    COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_HEIGHT, COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_MARGIN,
+    COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_SPACING, COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_WIDTH,
+    COMPONENT_COMPOSER_TYPING_HEIGHT, COMPONENT_ICON_BUTTON_ICON_SPRING_DAMPING,
+    COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE, COMPONENT_MENTION_CHIP_FACE_GAP_SHARE,
+    COMPONENT_MENTION_CHIP_FACE_INSET_SHARE, COMPONENT_MENTION_CHIP_FACE_SHARE,
+    COMPONENT_MENTION_CHIP_HEIGHT_SHARE, COMPONENT_MENTION_CHIP_PADDING_END_SHARE,
+    COMPONENT_MESSAGE_EDITOR_HINT_GAP, FONT_WEIGHT_BOLD, SIZE_DOCK_HEIGHT, SIZE_DOCK_MARGIN,
+    SPACE_2XS, SPACE_SM, SPACE_XS, TYPE_BODY, TYPE_MESSAGE, TYPE_MESSAGE_SUBTEXT, ThemeTokens,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{animation_duration, color, delay, length, theme, token_pixel_scale};
 use crate::tokio_bridge::spawn_on_network_runtime;
 
+use bubble::Tool;
 use drafts::ComposerDrafts;
 pub use drafts::{MAXIMUM_ATTACHMENTS_PER_MESSAGE, TrayItem, TrayItemStatus};
 use editor::MessageEditor;
 use saved_drafts::{SavedDraft, WriteRequest};
 pub use saved_drafts::{SavedDraftsFile, forget_saved_drafts, forget_saved_drafts_now};
 use slash_menu::{SlashMenuList, SlashMenuState, is_dialog_command};
-use suggestions::{MentionSources, Suggestion, SuggestionList, SuggestionQuery, SuggestionState};
+use suggestions::{
+    MentionSources, Suggestion, SuggestionList, SuggestionQuery, SuggestionState, lip,
+};
 
 /// Drafts are written this long after typing pauses, never on every keystroke.
 const DRAFT_WRITE_DELAY: Duration = Duration::from_secs(1);
@@ -259,10 +279,17 @@ pub struct Composer {
     is_emoji_picker_open: bool,
     /// Where the composer's card was drawn: the pickers open above its top edge.
     card_bounds: Entity<Option<Bounds<Pixels>>>,
+    /// The message spans two lines or more: the buttons sit in the bubble over the bar.
+    is_multiline: bool,
+    /// The buttons hop between the row and the bubble since this switch.
+    line_switch: Option<LineSwitch>,
+    /// Where the base row was drawn: the buttons hop from and to it.
+    row_bounds: Entity<Option<Bounds<Pixels>>>,
+    /// How far the bubble reaches from the composer's end, for the typing line to leave it room.
+    bubble_room: f32,
     /// The field took focus from the keyboard (Tab, F6) and no pointer was pressed since: only
-    /// then does its ring show, as the web's input modality does (DESIGN.md §7.2). Typing in a
+    /// then does its ring show, as the web's input modality does (DESIGN.md Â§7.2). Typing in a
     /// clicked field draws no ring.
-    is_field_focus_from_keyboard: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -287,10 +314,9 @@ impl Composer {
         let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 1));
         let input_focus = input.read(cx).focus_handle(cx);
         let subscriptions = vec![
-            cx.on_focus_in(&input_focus, window, |composer, window, cx| {
-                composer.is_field_focus_from_keyboard = window.last_input_was_keyboard();
-                cx.notify();
-            }),
+            // The ring and halo follow the field's focus.
+            cx.on_focus_in(&input_focus, window, |_, _, cx| cx.notify()),
+            cx.on_blur(&input_focus, window, |_, _, cx| cx.notify()),
             cx.subscribe_in(&input, window, Self::on_input_event),
             // Caret moves (arrows, clicks) change the word the suggestions read.
             cx.observe(&input, |composer, _, cx| composer.refresh_suggestions(cx)),
@@ -351,7 +377,10 @@ impl Composer {
             emoji_button_bounds: cx.new(|_| None),
             is_emoji_picker_open: false,
             card_bounds: cx.new(|_| None),
-            is_field_focus_from_keyboard: false,
+            is_multiline: false,
+            line_switch: None,
+            row_bounds: cx.new(|_| None),
+            bubble_room: 0.0,
             _subscriptions: subscriptions,
         }
     }
@@ -386,7 +415,7 @@ impl Composer {
         cx.notify();
     }
 
-    /// Starts or ends a reply; starting one gives the field focus (DESIGN.md §5.5).
+    /// Starts or ends a reply; starting one gives the field focus (DESIGN.md Â§5.5).
     pub fn set_reply_target(
         &mut self,
         reply_target: Option<ReplyTarget>,
@@ -783,12 +812,15 @@ impl Composer {
         self.input.read(cx).value().to_string()
     }
 
-    /// Writes `text` without an input event: no typing notice, suggestions closed.
+    /// Writes `text` without an input event: no typing notice, suggestions closed. The people it
+    /// mentions show as chips, each one editing unit that Backspace takes whole; the text keeps
+    /// "@name" as sent.
     fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let end = text.len();
         self.text_length = end;
+        let content = mention_chip_content(text, &self.mention_candidates);
         self.input.update(cx, |input, cx| {
-            input.set_value(text, window, cx);
+            input.set_value(content, window, cx);
             input.set_selected_range(end..end, cx);
         });
         self.suggestions.close();
@@ -919,8 +951,28 @@ impl Composer {
         }
     }
 
+    /// Moves the "/" menu's or the suggestions' highlight with `key` (`"up"` or `"down"`), with a
+    /// soft tick when it lands on another row; false when neither list shows.
+    fn move_highlight(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        let before = (
+            self.slash_menu.active_index(),
+            self.suggestions.active_index(),
+        );
+        let has_moved = self.slash_menu.move_active(key) || self.suggestions.move_active(key);
+        if has_moved
+            && before
+                != (
+                    self.slash_menu.active_index(),
+                    self.suggestions.active_index(),
+                )
+        {
+            play_interface_sound(InterfaceSound::Navigate, cx);
+        }
+        has_moved
+    }
+
     fn up(&mut self, _: &UpInComposer, _: &mut Window, cx: &mut Context<Self>) {
-        if self.slash_menu.move_active("up") || self.suggestions.move_active("up") {
+        if self.move_highlight("up", cx) {
             cx.notify();
         } else if self.edit_session.is_none() && self.text(cx).is_empty() {
             cx.emit(ComposerEvent::EditLast);
@@ -930,7 +982,7 @@ impl Composer {
     }
 
     fn down(&mut self, _: &DownInComposer, _: &mut Window, cx: &mut Context<Self>) {
-        if self.slash_menu.move_active("down") || self.suggestions.move_active("down") {
+        if self.move_highlight("down", cx) {
             cx.notify();
         } else {
             cx.propagate();
@@ -1267,24 +1319,13 @@ impl Composer {
         if !self.can_attach_files {
             return false;
         }
-        let paths: Vec<PathBuf> = item
-            .entries()
-            .iter()
-            .filter_map(|entry| match entry {
-                ClipboardEntry::ExternalPaths(paths) => Some(paths.paths().to_vec()),
-                ClipboardEntry::String(_) | ClipboardEntry::Image(_) => None,
-            })
-            .flatten()
-            .collect();
-        if !paths.is_empty() {
-            self.attach_files(paths, window, cx);
-            return true;
-        }
-        let Some(image) = item.entries().iter().find_map(|entry| match entry {
-            ClipboardEntry::Image(image) => Some(image.clone()),
-            ClipboardEntry::String(_) | ClipboardEntry::ExternalPaths(_) => None,
-        }) else {
-            return false;
+        let image = match paste_action(item.entries()) {
+            PasteAction::Text => return false,
+            PasteAction::Files(paths) => {
+                self.attach_files(paths, window, cx);
+                return true;
+            }
+            PasteAction::Picture(image) => image,
         };
         let channel_id = self.drafts.open_channel_id();
         // Encoding a large screenshot and writing it stays off the UI thread.
@@ -1307,21 +1348,9 @@ impl Composer {
         true
     }
 
-    fn end_keyboard_modality(
-        &mut self,
-        _: &MouseDownEvent,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.is_field_focus_from_keyboard {
-            self.is_field_focus_from_keyboard = false;
-            cx.notify();
-        }
-    }
-
     /// Where a picker opened from the button at `button` is anchored: the button's columns, from
     /// the composer's top edge down, so the picker opens above the composer (its own gap away)
-    /// and never over it (DESIGN.md §5.5). The button alone until the composer is drawn.
+    /// and never over it (DESIGN.md Â§5.5). The button alone until the composer is drawn.
     pub(crate) fn picker_anchor(&self, button: Bounds<Pixels>, cx: &App) -> Bounds<Pixels> {
         picker_anchor_on_composer_edge(button, *self.card_bounds.read(cx))
     }
@@ -1360,6 +1389,50 @@ fn picker_anchor_on_composer_edge(
 
 /// The file's bytes, or `None` when it holds more than `maximum_bytes`: reads at most one byte
 /// past the limit, even from a file that grew since its size was read.
+/// What a paste into the field does.
+#[derive(Debug, PartialEq)]
+enum PasteAction {
+    /// Left to the field, which pastes the text.
+    Text,
+    Files(Vec<PathBuf>),
+    Picture(gpui::Image),
+}
+
+/// Copied files attach. A copied picture attaches only when the clipboard holds no text
+/// (spreadsheets put copied cells there as text and as a picture of them) and its format can be
+/// attached; otherwise the field pastes the text, so a paste is never swallowed.
+fn paste_action(entries: &[ClipboardEntry]) -> PasteAction {
+    let paths: Vec<PathBuf> = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            ClipboardEntry::ExternalPaths(paths) => Some(paths.paths().to_vec()),
+            ClipboardEntry::String(_) | ClipboardEntry::Image(_) => None,
+        })
+        .flatten()
+        .collect();
+    if !paths.is_empty() {
+        return PasteAction::Files(paths);
+    }
+    let has_text = entries.iter().any(|entry| match entry {
+        ClipboardEntry::String(text) => !text.text().trim().is_empty(),
+        ClipboardEntry::Image(_) | ClipboardEntry::ExternalPaths(_) => false,
+    });
+    if has_text {
+        return PasteAction::Text;
+    }
+    entries
+        .iter()
+        .find_map(|entry| match entry {
+            ClipboardEntry::Image(image) if pasted_picture::is_attachable(image.format) => {
+                Some(PasteAction::Picture(image.clone()))
+            }
+            ClipboardEntry::String(_)
+            | ClipboardEntry::Image(_)
+            | ClipboardEntry::ExternalPaths(_) => None,
+        })
+        .unwrap_or(PasteAction::Text)
+}
+
 pub(crate) fn read_file_within(
     path: &Path,
     maximum_bytes: u64,
@@ -1372,7 +1445,7 @@ pub(crate) fn read_file_within(
     Ok(is_within.then_some(bytes))
 }
 
-/// Why a file did not upload, naming it (DESIGN.md §8): the size and the instance for a file too
+/// Why a file did not upload, naming it (DESIGN.md Â§8): the size and the instance for a file too
 /// large, otherwise the instance's reason, never its own text.
 fn upload_error_sentence(
     error: &ClientError,
@@ -1408,7 +1481,7 @@ fn upload_error_sentence(
         .with_reason(&catalogue.chat().upload_failed(file_name), reason)
 }
 
-/// "48 MB", « 48 Mo », as the web's `humanFileSize`.
+/// "48 MB", Â« 48 Mo Â», as the web's `humanFileSize`.
 fn written_file_size(bytes: u64, catalogue: Strings) -> String {
     let locale = match catalogue.language() {
         Language::English => Locale::English,
@@ -1434,6 +1507,7 @@ impl Composer {
     fn render_slash_menu(
         &self,
         entity: Entity<Self>,
+        list_lift: f32,
         cx: &App,
     ) -> Option<impl IntoElement + use<>> {
         let commands = self.slash_menu.visible().to_vec();
@@ -1454,7 +1528,7 @@ impl Composer {
                 .left_0()
                 .right_0()
                 .bottom(relative(1.0))
-                .pb(length(COMPONENT_COMPOSER_TYPING_HEIGHT))
+                .pb(length(list_lift))
                 .child(SlashMenuList {
                     title: chat.slash_command_suggestions_title(&query).into(),
                     count_sentence: chat.slash_command_suggestions_count(count).into(),
@@ -1470,6 +1544,7 @@ impl Composer {
                         hover.update(cx, |composer, cx| {
                             if composer.slash_menu.active_index() != index {
                                 composer.slash_menu.hover(index);
+                                play_interface_sound(InterfaceSound::Navigate, cx);
                                 cx.notify();
                             }
                         });
@@ -1479,9 +1554,425 @@ impl Composer {
     }
 }
 
+/// The base row is as tall as the user card. Its round buttons, lip included, sit centred on it
+/// with this inset above and below, which is also the row's inset at its ends: one line of text is
+/// centred with them, and with more lines they stay on the first one, as Discord's do (owner,
+/// 2026-12-08).
+const ROUND_BUTTON_INSET: f32 =
+    (SIZE_DOCK_HEIGHT - COMPONENT_COMPOSER_BUTTON_SIZE - COMPONENT_BUTTON_LIP_HEIGHT) / 2.0;
+
+/// The slot of a round button on the base row: its face, then its lip, inside the inset.
+fn round_button_slot() -> gpui::Div {
+    div()
+        .flex_none()
+        .mt(length(ROUND_BUTTON_INSET))
+        .mb(length(ROUND_BUTTON_INSET + COMPONENT_BUTTON_LIP_HEIGHT))
+}
+
+/// The toolbar's quiet buttons (variant A, owner's choice of 2026-12-08): the icon alone in `ink`,
+/// on an apricot wash under the pointer or while the picker it opens is open.
+pub(super) fn toolbar_colours(ink: u32, is_open: bool, cx: &App) -> IconButtonColours {
+    let tokens = theme(cx);
+    let wash = color(tokens.component_composer_toolbar_wash);
+    let active = color(tokens.component_composer_toolbar_icon_active);
+    IconButtonColours {
+        fill: if is_open {
+            wash
+        } else {
+            gpui::Hsla::transparent_black()
+        },
+        fill_hover: wash,
+        icon: if is_open { active } else { color(ink) },
+        icon_hover: active,
+    }
+}
+
+/// A switch between one line and more, and when it began: the bubble grows or shrinks and the
+/// buttons hop, one after the other.
+#[derive(Debug, Clone, Copy)]
+struct LineSwitch {
+    started_at: Instant,
+    is_going_up: bool,
+}
+
+/// The switch in progress and how long ago it began, in milliseconds.
+type SwitchClock = Option<(LineSwitch, f32)>;
+
+/// Which of `tools` leaves `order`-th: up to the bubble the one nearest its end goes first, home
+/// the first one does.
+fn hop_order(tool: Tool, tools: &[Tool], is_going_up: bool) -> usize {
+    let index = tools.iter().position(|&other| other == tool).unwrap_or(0);
+    if is_going_up {
+        tools.len().saturating_sub(index + 1)
+    } else {
+        index
+    }
+}
+
+/// How much of `tool` shows in its new place: nothing until it lands, a short fade under reduced
+/// motion.
+fn tool_opacity(tool: Tool, tools: &[Tool], clock: SwitchClock, is_reduced_motion: bool) -> f32 {
+    let Some((switch, elapsed)) = clock else {
+        return 1.0;
+    };
+    if is_reduced_motion {
+        return (elapsed / bubble::reduced_hop_milliseconds()).clamp(0.0, 1.0);
+    }
+    let lands_at = bubble::hop_start_milliseconds(hop_order(tool, tools, switch.is_going_up))
+        + bubble::hop_duration_milliseconds();
+    if elapsed >= lands_at { 1.0 } else { 0.0 }
+}
+
+/// A toolbar button's place in the bubble.
+fn toolbar_place(tool: Tool, tools: &[Tool]) -> gpui::Div {
+    div()
+        .absolute()
+        .top(length(bubble::TOOLBAR_TOP))
+        .right(length(bubble::toolbar_right(tool, tools)))
+}
+
+/// The text's width on one line in `type.message`, in token pixels.
+fn single_line_text_width(text: &str, window: &Window) -> f32 {
+    let scale = token_pixel_scale(window);
+    let family = TYPE_MESSAGE
+        .font_family
+        .first()
+        .copied()
+        .unwrap_or_default();
+    let run = gpui::TextRun {
+        len: text.len(),
+        font: gpui::Font {
+            weight: gpui::FontWeight(f32::from(TYPE_MESSAGE.font_weight)),
+            ..gpui::font(family)
+        },
+        color: gpui::Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window.text_system().shape_line(
+        SharedString::from(text.to_owned()),
+        px(TYPE_MESSAGE.font_size * scale),
+        &[run],
+        None,
+    );
+    f32::from(line.width) / scale
+}
+
+impl Composer {
+    /// The buttons on the row or in the bubble, in toolbar order.
+    fn tools(&self, is_editing: bool, has_something_to_send: bool) -> Vec<Tool> {
+        if !self.can_send_messages {
+            return Vec::new();
+        }
+        let mut tools = Vec::with_capacity(4);
+        if self.can_attach_files {
+            tools.push(Tool::Attach);
+        }
+        if self.shows_gif_button(is_editing) {
+            tools.push(Tool::Gif);
+        }
+        tools.push(Tool::Emoji);
+        if has_something_to_send {
+            tools.push(Tool::Send);
+        }
+        tools
+    }
+
+    /// How far the bubble reaches from the composer's end, in token pixels (0 without it): the
+    /// typing line ends before it.
+    #[must_use]
+    pub fn bubble_room(&self) -> f32 {
+        self.bubble_room
+    }
+
+    /// Follows the message from one line to more and back. The text's width on one line is
+    /// weighed against the field's with the buttons on the row, never read from the field's own
+    /// wrapping: with the bubble out the field is wider, and it would flip back and forth at the
+    /// edge. The card's width is last frame's, so the switch comes a frame after the change.
+    fn follow_line_count(
+        &mut self,
+        text: &str,
+        tools: &[Tool],
+        now: Instant,
+        window: &Window,
+        cx: &App,
+    ) {
+        let is_multiline = !tools.is_empty()
+            && !text.is_empty()
+            && self.card_bounds.read(cx).is_some_and(|card| {
+                let width = f32::from(card.size.width) / token_pixel_scale(window);
+                let buttons: f32 = tools.iter().map(|_| bubble::TOOL_STEP).sum();
+                // The field's own padding, `space.2xs` each side (its extra-small size).
+                let single_line_width =
+                    width - 2.0 * ROUND_BUTTON_INSET - buttons - 2.0 * SPACE_2XS;
+                text.contains('\n')
+                    || !bubble::fits_on_one_line(
+                        text,
+                        single_line_text_width(text, window),
+                        single_line_width,
+                    )
+            });
+        if is_multiline == self.is_multiline {
+            return;
+        }
+        self.is_multiline = is_multiline;
+        // Without buttons (a channel turned read-only) there is nothing to move.
+        self.line_switch = (!tools.is_empty()).then_some(LineSwitch {
+            started_at: now,
+            is_going_up: is_multiline,
+        });
+    }
+
+    /// The send button, popping in on the icon spring once there is something to send (owner's
+    /// mockup, 2026-12-07): GPUI cannot scale an element, so on the row its slot's width and
+    /// opacity spring from nothing; in the bubble (`toolbar_right`) only its opacity does. Enter
+    /// still sends; editing saves with Enter alone.
+    fn render_send_button(
+        has_something_to_send: bool,
+        toolbar_right: Option<f32>,
+        opacity: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let shown = spring(
+            gpui::ElementId::Name("composer-send-presence".into()),
+            if has_something_to_send { 1.0_f32 } else { 0.0 },
+            Spring::new(animation_duration(
+                COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE,
+                cx,
+            ))
+            .with_damping(COMPONENT_ICON_BUTTON_ICON_SPRING_DAMPING),
+            window,
+            cx,
+        )
+        .max(0.0);
+        if shown < 0.01 {
+            return None;
+        }
+        let send = cx.entity().downgrade();
+        let button = Button::new("composer-send", strings(cx).chat().send_message())
+            .icon_only(IconName::PaperPlaneRight, COMPONENT_COMPOSER_ICON_SIZE)
+            .variant(ButtonVariant::Primary)
+            .on_click(move |window, cx| {
+                let _ = send.update(cx, |composer, cx| {
+                    composer.send(window, cx);
+                    composer.focus(window, cx);
+                });
+            });
+        if let Some(right) = toolbar_right {
+            return Some(
+                div()
+                    .absolute()
+                    .top(length(bubble::TOOLBAR_TOP))
+                    .right(length(right))
+                    .opacity(shown.min(1.0) * opacity)
+                    .child(button)
+                    .into_any_element(),
+            );
+        }
+        let is_settled = (shown - 1.0).abs() < 0.001;
+        // The row's gap is inside the slot, so nothing jumps as it opens.
+        Some(
+            div()
+                .flex_none()
+                .ml(-length(SPACE_2XS))
+                .pl(length(SPACE_2XS))
+                .w(length((COMPONENT_COMPOSER_BUTTON_SIZE + SPACE_2XS) * shown))
+                .opacity(shown.min(1.0) * opacity)
+                // Clipped only while it opens or closes: at rest its focus ring shows whole.
+                .when(!is_settled, gpui::Styled::overflow_hidden)
+                .child(round_button_slot().child(button))
+                .into_any_element(),
+        )
+    }
+
+    /// The buttons in flight while they hop between the row and the bubble, drawn over the bar
+    /// (GPUI cannot scale an element: each is a disc whose size squashes and stretches). The
+    /// disc fades into the toolbar's quiet look on the way up and back on the way home; the send
+    /// button keeps it.
+    fn render_hops(
+        &self,
+        tools: &[Tool],
+        clock: SwitchClock,
+        window: &Window,
+        cx: &App,
+    ) -> Vec<AnyElement> {
+        let (Some((switch, elapsed)), Some(card), Some(row)) =
+            (clock, *self.card_bounds.read(cx), *self.row_bounds.read(cx))
+        else {
+            return Vec::new();
+        };
+        if cx.reduce_motion() {
+            return Vec::new();
+        }
+        let tokens = theme(cx);
+        let scale = token_pixel_scale(window);
+        let width = f32::from(card.size.width) / scale;
+        let row_top = f32::from(row.top() - card.top()) / scale;
+        let easing = bubble::hop_easing();
+        let duration = bubble::hop_duration_milliseconds();
+        let is_going_up = switch.is_going_up;
+        tools
+            .iter()
+            .filter_map(|&tool| {
+                let start = bubble::hop_start_milliseconds(hop_order(tool, tools, is_going_up));
+                let progress = (elapsed - start) / duration;
+                if progress >= 1.0 {
+                    return None;
+                }
+                let progress = progress.max(0.0);
+                let on_row = bubble::row_place(tool, tools, width, row_top, ROUND_BUTTON_INSET);
+                let in_bubble = bubble::bubble_place(tool, tools, width);
+                let (from, to) = if is_going_up {
+                    (on_row, in_bubble)
+                } else {
+                    (in_bubble, on_row)
+                };
+                let pose = bubble::hop_pose(
+                    from,
+                    to,
+                    bubble::hop_lift(is_going_up),
+                    easing.sample(progress),
+                );
+                let is_open = match tool {
+                    Tool::Gif => self.is_gif_picker_open(),
+                    Tool::Emoji => self.is_emoji_picker_open,
+                    Tool::Attach | Tool::Send => false,
+                };
+                let shown = if tool == Tool::Send {
+                    1.0
+                } else {
+                    bubble::disc_share(progress, is_going_up)
+                };
+                Some(hop_disc(tool, pose, shown, is_open, tokens))
+            })
+            .collect()
+    }
+}
+
+/// A button in flight: its disc `shown` (0 for the toolbar's quiet look), squashed or stretched
+/// about its centre as `pose` says.
+fn hop_disc(
+    tool: Tool,
+    pose: bubble::HopPose,
+    shown: f32,
+    is_open: bool,
+    tokens: &ThemeTokens,
+) -> AnyElement {
+    let is_primary = matches!(tool, Tool::Attach | Tool::Send) || is_open;
+    let (disc, disc_ink, disc_lip) = if is_primary {
+        (
+            tokens.component_button_primary_background,
+            tokens.component_button_primary_text,
+            tokens.component_button_primary_lip,
+        )
+    } else {
+        (
+            tokens.component_button_secondary_background,
+            tokens.component_button_secondary_text,
+            tokens.component_button_secondary_lip,
+        )
+    };
+    let quiet_ink = match tool {
+        Tool::Attach => tokens.component_composer_toolbar_icon_attach,
+        _ if is_open => tokens.component_composer_toolbar_icon_active,
+        _ => tokens.component_composer_toolbar_icon,
+    };
+    let ink = color(quiet_ink).blend(color(disc_ink).opacity(shown));
+    let icon_name = match tool {
+        Tool::Attach => IconName::Plus,
+        Tool::Gif => IconName::Gif,
+        Tool::Emoji => IconName::Smiley,
+        Tool::Send => IconName::PaperPlaneRight,
+    };
+    let (disc_width, disc_height) = (
+        COMPONENT_COMPOSER_BUTTON_SIZE * pose.scale_x,
+        COMPONENT_COMPOSER_BUTTON_SIZE * pose.scale_y,
+    );
+    div()
+        .absolute()
+        .left(length(
+            pose.x + (COMPONENT_COMPOSER_BUTTON_SIZE - disc_width) / 2.0,
+        ))
+        .top(length(
+            pose.y + (COMPONENT_COMPOSER_BUTTON_SIZE - disc_height) / 2.0,
+        ))
+        .w(length(disc_width))
+        .h(length(disc_height))
+        .rounded_full()
+        .bg(color(disc).opacity(shown))
+        .shadow(vec![lip(
+            color(disc_lip).opacity(shown),
+            COMPONENT_BUTTON_LIP_HEIGHT,
+        )])
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(icon(icon_name, COMPONENT_COMPOSER_ICON_SIZE, ink))
+        .into_any_element()
+}
+
+/// The dotted rule after the attach button in the bubble's toolbar, `shown` as the bubble grows.
+fn toolbar_rule(tools: &[Tool], shown: f32, cx: &App) -> Option<impl IntoElement + use<>> {
+    if !tools.contains(&Tool::Attach) || tools.len() < 2 {
+        return None;
+    }
+    let dot = color(theme(cx).component_composer_toolbar_separator_dot).opacity(shown);
+    Some(
+        canvas(
+            |_, _, _| {},
+            move |bounds, (), window, _| {
+                let scale = token_pixel_scale(window);
+                let diameter = COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_WIDTH * scale;
+                let height = f32::from(bounds.size.height);
+                let mut y = 0.0;
+                while y + diameter <= height + 0.5 {
+                    window.paint_quad(
+                        fill(
+                            Bounds::new(
+                                bounds.origin + point(px(0.0), px(y)),
+                                size(px(diameter), px(diameter)),
+                            ),
+                            dot,
+                        )
+                        .corner_radii(px(diameter / 2.0)),
+                    );
+                    y += COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_SPACING * scale;
+                }
+            },
+        )
+        .absolute()
+        .top(length(
+            bubble::TOOLBAR_TOP
+                + (COMPONENT_COMPOSER_BUTTON_SIZE - COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_HEIGHT)
+                    / 2.0,
+        ))
+        .right(length(
+            bubble::toolbar_right(Tool::Attach, tools) - bubble::RULE_ROOM
+                + COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_MARGIN,
+        ))
+        .w(length(COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_WIDTH))
+        .h(length(COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_HEIGHT)),
+    )
+}
+
 impl Render for Composer {
     #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The people whose chips show in the field, for their faces.
+        let chip_people: Vec<PublicUser> = self
+            .input
+            .read(cx)
+            .tokens()
+            .iter()
+            .filter_map(|span| {
+                self.mention_candidates
+                    .iter()
+                    .find(|person| person.id.to_string() == span.token().id().as_ref())
+                    .cloned()
+            })
+            .collect();
         self.follow_window_height(window, cx);
         if self.is_field_focus_pending && self.can_send_messages {
             self.is_field_focus_pending = false;
@@ -1502,8 +1993,66 @@ impl Render for Composer {
         };
         let is_counter_shown = characters_left <= MESSAGE_LENGTH_COUNTER_THRESHOLD;
         let input_focus = self.input.read(cx).focus_handle(cx);
-        let is_ring_shown =
-            self.is_field_focus_from_keyboard && is_focus_visible(&input_focus, window);
+        // The apricot ring and halo while the field has focus (owner's mockup, 2026-12-07).
+        let is_ring_shown = input_focus.is_focused(window);
+
+        // One line keeps the buttons on the row; from two, they hop into the bubble (DESIGN.md
+        // Â§5.5, owner's mockup of 2026-12-08).
+        let has_something_to_send = self.can_send_messages
+            && !is_editing
+            && (!text.trim().is_empty() || !self.drafts.tray().is_empty());
+        let tools = self.tools(is_editing, has_something_to_send);
+        let now = cx.background_executor().now();
+        self.follow_line_count(&text, &tools, now, window, cx);
+        let is_multiline = self.is_multiline;
+        let is_reduced_motion = cx.reduce_motion();
+        let clock: SwitchClock = self.line_switch.map(|switch| {
+            let elapsed = now.saturating_duration_since(switch.started_at);
+            (switch, elapsed.as_secs_f32() * 1000.0)
+        });
+        if let Some((_, elapsed)) = clock {
+            if elapsed < bubble::switch_milliseconds(tools.len(), is_reduced_motion) {
+                window.request_animation_frame();
+            } else {
+                self.line_switch = None;
+            }
+        }
+        let bubble_target = if is_multiline { 1.0_f32 } else { 0.0 };
+        let bubble_progress = if is_reduced_motion {
+            // No bounce: a short straight change, as the buttons' fade.
+            clock.map_or(bubble_target, |(switch, elapsed)| {
+                let grown = (elapsed / bubble::reduced_hop_milliseconds()).clamp(0.0, 1.0);
+                if switch.is_going_up {
+                    grown
+                } else {
+                    1.0 - grown
+                }
+            })
+        } else {
+            spring(
+                gpui::ElementId::Name("composer-bubble".into()),
+                bubble_target,
+                Spring::new(delay(COMPONENT_COMPOSER_BUBBLE_SPRING_RESPONSE))
+                    .with_damping(COMPONENT_COMPOSER_BUBBLE_SPRING_DAMPING),
+                window,
+                cx,
+            )
+        };
+        let grown = bubble_progress.clamp(0.0, 1.0);
+        let bar_radius = bubble::bar_radius_at_progress(bubble_progress);
+        self.bubble_room = self
+            .card_bounds
+            .read(cx)
+            .and_then(|card| {
+                let width = f32::from(card.size.width) / token_pixel_scale(window);
+                let size = bubble::bubble_size(&tools, width)?;
+                let shape = bubble::bubble_at_progress(size, bubble_progress)?;
+                Some(COMPONENT_COMPOSER_MARGIN_INLINE + width - shape.start + SPACE_XS)
+            })
+            .unwrap_or(0.0);
+        // The lists open above the bubble, never over it.
+        let list_lift = COMPONENT_COMPOSER_TYPING_HEIGHT.max(bubble::BUBBLE_RISE * bubble_progress);
+        let opacity_of = |tool: Tool| tool_opacity(tool, &tools, clock, is_reduced_motion);
 
         // The field's name, then what describes it: the reply and the characters left.
         let mut field_label = self.channel_label.to_string();
@@ -1566,7 +2115,7 @@ impl Render for Composer {
                     .left_0()
                     .right_0()
                     .bottom(relative(1.0))
-                    .pb(length(COMPONENT_COMPOSER_TYPING_HEIGHT))
+                    .pb(length(list_lift))
                     .child(SuggestionList {
                         title: title.into(),
                         suggestions: suggestion_rows,
@@ -1580,6 +2129,7 @@ impl Render for Composer {
                             hover.update(cx, |composer, cx| {
                                 if composer.suggestions.active_index() != index {
                                     composer.suggestions.hover(index);
+                                    play_interface_sound(InterfaceSound::Navigate, cx);
                                     cx.notify();
                                 }
                             });
@@ -1588,7 +2138,7 @@ impl Render for Composer {
             )
         });
 
-        let command_list = self.render_slash_menu(entity.clone(), cx);
+        let command_list = self.render_slash_menu(entity.clone(), list_lift, cx);
 
         let bar = |content: gpui::Div| {
             with_type(div(), TYPE_BODY)
@@ -1598,7 +2148,10 @@ impl Render for Composer {
                 .min_h(length(COMPONENT_COMPOSER_REPLY_BAR_MIN_HEIGHT))
                 .pl(length(COMPONENT_COMPOSER_REPLY_BAR_PADDING_INLINE))
                 .pr(length(SPACE_2XS))
-                .bg(color(tokens.component_composer_reply_bar_background))
+                // With the bubble out, the bar and the reply are one surface under its outline.
+                .when(!is_multiline, |bar| {
+                    bar.bg(color(tokens.component_composer_reply_bar_background))
+                })
                 .text_color(color(tokens.component_composer_reply_bar_text))
                 .child(content.min_w_0().flex_1().truncate())
         };
@@ -1687,41 +2240,92 @@ impl Render for Composer {
                 })
         };
 
-        let emoji_button = self.emoji_button(cx);
-
-        // The base row is as tall as the user card; buttons sit centred on it.
-        let button_margin = (SIZE_DOCK_HEIGHT - COMPONENT_COMPOSER_ATTACH_BUTTON_SIZE) / 2.0;
-        let gif_button = self.render_gif_button(button_margin, is_editing, cx);
+        let emoji_button = self.emoji_button(is_multiline, cx);
+        let send_button = Self::render_send_button(
+            has_something_to_send,
+            is_multiline.then(|| bubble::toolbar_right(Tool::Send, &tools)),
+            opacity_of(Tool::Send),
+            window,
+            cx,
+        );
+        let gif_button = self
+            .shows_gif_button(is_editing)
+            .then(|| self.render_gif_button(is_multiline, cx));
+        let attach = entity.clone();
+        let attach_button = self.can_attach_files.then(|| {
+            let open_file_picker = move |window: &mut Window, cx: &mut App| {
+                attach.update(cx, |composer, cx| composer.open_file_picker(window, cx));
+            };
+            if is_multiline {
+                IconButton::new("composer-attach", IconName::Plus, chat.attach_files())
+                    .sizes(COMPONENT_COMPOSER_BUTTON_SIZE, COMPONENT_COMPOSER_ICON_SIZE)
+                    .colours(toolbar_colours(
+                        tokens.component_composer_toolbar_icon_attach,
+                        false,
+                        cx,
+                    ))
+                    .on_click(open_file_picker)
+                    .into_any_element()
+            } else {
+                Button::new("composer-attach", chat.attach_files())
+                    .icon_only(IconName::Plus, COMPONENT_COMPOSER_ICON_SIZE)
+                    .variant(ButtonVariant::Primary)
+                    .on_click(open_file_picker)
+                    .into_any_element()
+            }
+        });
+        // In the bubble, the attach button comes before the field and the others after it, so
+        // Tab still goes "+", the text, GIF, emoji, send.
+        let place = |tool: Tool, button: AnyElement| {
+            if is_multiline {
+                toolbar_place(tool, &tools)
+                    .opacity(opacity_of(tool))
+                    .child(button)
+                    .into_any_element()
+            } else {
+                round_button_slot()
+                    .opacity(opacity_of(tool))
+                    .child(button)
+                    .into_any_element()
+            }
+        };
+        let attach_button = attach_button.map(|button| place(Tool::Attach, button));
+        let gif_button = gif_button.map(|button| place(Tool::Gif, button));
+        let emoji_button = place(Tool::Emoji, emoji_button);
+        let (row_attach, toolbar_attach) = if is_multiline {
+            (None, attach_button)
+        } else {
+            (attach_button, None)
+        };
+        let (row_tools, toolbar_tools) = {
+            let after_field = gif_button
+                .into_iter()
+                .chain(Some(emoji_button))
+                .chain(send_button)
+                .collect::<Vec<_>>();
+            if is_multiline {
+                (Vec::new(), after_field)
+            } else {
+                (after_field, Vec::new())
+            }
+        };
+        let hops = self.render_hops(&tools, clock, window, cx);
+        let rule = is_multiline
+            .then(|| toolbar_rule(&tools, grown, cx))
+            .flatten();
         let tray = (self.can_send_messages && !self.drafts.tray().is_empty())
             .then(|| tray::tray(self.drafts.tray(), &entity, catalogue, window, cx));
         let base_row = if self.can_send_messages {
-            let attach = entity.clone();
             let paste = entity.clone();
             div()
+                .relative()
                 .flex()
-                .items_end()
+                .items_start()
                 .gap(length(SPACE_2XS))
-                .px(length(SPACE_XS))
-                .when(self.can_attach_files, |row| {
-                    row.child(
-                        div().my(length(button_margin)).child(
-                            IconButton::new(
-                                "composer-attach",
-                                IconName::PlusCircle,
-                                chat.attach_files(),
-                            )
-                            .sizes(
-                                COMPONENT_COMPOSER_ATTACH_BUTTON_SIZE,
-                                COMPONENT_COMPOSER_ICON_SIZE,
-                            )
-                            .on_click(move |window, cx| {
-                                attach.update(cx, |composer, cx| {
-                                    composer.open_file_picker(window, cx);
-                                });
-                            }),
-                        ),
-                    )
-                })
+                .px(length(ROUND_BUTTON_INSET))
+                // First, so its static place is the row's corner.
+                .child(bounds_recorder(self.row_bounds.clone()))
+                .children(row_attach)
                 .child(
                     with_type(div(), TYPE_MESSAGE)
                         .flex_1()
@@ -1737,7 +2341,17 @@ impl Render for Composer {
                             with_type(
                                 Textarea::new(&self.input)
                                     .appearance(false)
-                                    .with_size(Size::XSmall),
+                                    .with_size(Size::XSmall)
+                                    .token(move |token, window, cx| {
+                                        mention_chip_in_field(
+                                            token,
+                                            chip_people.iter().find(|person| {
+                                                person.id.to_string() == token.token().id().as_ref()
+                                            }),
+                                            window,
+                                            cx,
+                                        )
+                                    }),
                                 TYPE_MESSAGE,
                             )
                             .aria_label(SharedString::from(field_label))
@@ -1765,8 +2379,7 @@ impl Render for Composer {
                             .child(characters_left.to_string()),
                     )
                 })
-                .children(gif_button)
-                .child(emoji_button)
+                .children(row_tools)
         } else if let Some(recipient) = self.blocked_recipient.clone() {
             // `Composer.svelte`: the sentence, then "Unblock", wrapping below it when narrow.
             let unblock = entity.clone();
@@ -1812,38 +2425,119 @@ impl Render for Composer {
         let can_drop = self.can_send_messages && self.can_attach_files;
         let drop_target = entity.clone();
         let hover_wash = color(tokens.color_state_hover);
+        // One outline for the bar and its bubble: a pill on its lip and, while the field has
+        // focus, the apricot ring with a soft halo outside it (owner's mockups, 2026-12-07 and
+        // 2026-12-08), all following the bubble as it grows. Drawn as the web's: halo, lip, ring,
+        // then the fill over them.
+        let outline_tools = tools.clone();
+        let surface = color(tokens.component_composer_background);
+        let lip_colour = color(tokens.component_composer_lip);
+        let ring = color(tokens.component_composer_focus_ring);
+        let halo = color(tokens.component_composer_focus_halo);
+        let outline = canvas(
+            |_, _, _| {},
+            move |bounds, (), window, _| {
+                let scale = token_pixel_scale(window);
+                let width = f32::from(bounds.size.width) / scale;
+                let height = f32::from(bounds.size.height) / scale;
+                let shape = bubble::bubble_size(&outline_tools, width)
+                    .and_then(|size| bubble::bubble_at_progress(size, bubble_progress));
+                let mut paint = |distance: f32, drop: f32, colour: gpui::Hsla| {
+                    let (size, radius, shape) =
+                        bubble::outset((width, height), bar_radius, shape, distance);
+                    let origin =
+                        bounds.origin + point(px(-distance * scale), px((drop - distance) * scale));
+                    let builder = bubble::outline(
+                        gpui::PathBuilder::fill(),
+                        origin,
+                        scale,
+                        size,
+                        radius,
+                        shape,
+                    );
+                    // A malformed path cannot come from the tokens; drawing nothing is harmless.
+                    if let Ok(path) = builder.build() {
+                        window.paint_path(path, colour);
+                    }
+                };
+                if is_ring_shown {
+                    paint(
+                        COMPONENT_COMPOSER_FOCUS_RING_WIDTH + COMPONENT_COMPOSER_FOCUS_HALO_WIDTH,
+                        0.0,
+                        halo,
+                    );
+                    // The ring goes over the lip, unbroken along the bottom too, and the lip
+                    // sits below it (owner, 2026-12-08).
+                    paint(
+                        0.0,
+                        COMPONENT_COMPOSER_LIP_HEIGHT + COMPONENT_COMPOSER_FOCUS_RING_WIDTH,
+                        lip_colour,
+                    );
+                    paint(COMPONENT_COMPOSER_FOCUS_RING_WIDTH, 0.0, ring);
+                } else {
+                    paint(0.0, COMPONENT_COMPOSER_LIP_HEIGHT, lip_colour);
+                }
+                paint(0.0, 0.0, surface);
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
         let composer_box = div()
             .id("composer-box")
             .debug_selector(|| "composer".to_owned())
             .relative()
-            .rounded(length(COMPONENT_COMPOSER_RADIUS))
-            .bg(color(tokens.component_composer_background))
+            // The bubble's room above the bar, past the typing line it rises beside.
+            .mt(length(
+                (bubble::BUBBLE_RISE * grown - COMPONENT_COMPOSER_TYPING_HEIGHT).max(0.0),
+            ))
             .can_drop(move |dragged, _, _| can_drop && dragged.is::<ExternalPaths>())
-            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(hover_wash))
             .on_drop(move |paths: &ExternalPaths, window, cx| {
                 drop_target.update(cx, |composer, cx| {
                     composer.attach_files(paths.paths().to_vec(), window, cx);
                 });
             })
+            .child(outline)
             .child(
-                // The field's top corners square off under the bar (DESIGN.md §5.5).
+                // Files dragged over the bar wash it, under its content.
                 div()
-                    .rounded(length(COMPONENT_COMPOSER_RADIUS))
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .rounded(length(bar_radius))
+                    .when(can_drop, |wash| {
+                        wash.drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(hover_wash))
+                    }),
+            )
+            .children(toolbar_attach)
+            .child(
+                // The field's top corners square off under the bar (DESIGN.md Â§5.5).
+                div()
+                    .rounded(length(bar_radius))
                     .overflow_hidden()
                     .children(top_bar)
                     .children(tray)
                     .child(base_row),
             )
+            .children(rule)
+            .children(toolbar_tools)
+            .children(hops)
             .children(suggestion_list)
             .children(command_list)
             .child(bounds_recorder(self.card_bounds.clone()))
             .when(is_ring_shown, |composer_box| {
+                // The ring's frame, which the outline draws: nothing to paint here.
+                let outside = -length(COMPONENT_COMPOSER_FOCUS_RING_WIDTH);
                 composer_box.child(
                     div()
                         .debug_selector(|| "composer-focus-ring".to_owned())
                         .absolute()
-                        .inset_0()
-                        .child(focus_ring(COMPONENT_COMPOSER_RADIUS, cx)),
+                        .top(outside)
+                        .left(outside)
+                        .right(outside)
+                        .bottom(outside),
                 )
             });
 
@@ -1857,9 +2551,6 @@ impl Render for Composer {
             .on_action(|_: &ShiftTabInComposer, window, cx| window.focus_prev(cx))
             .on_action(cx.listener(Self::escape))
             .on_action(cx.listener(Self::open_emoji_picker))
-            // Any pointer press, here or elsewhere, ends keyboard modality: the ring goes.
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::end_keyboard_modality))
-            .on_mouse_down_out(cx.listener(Self::end_keyboard_modality))
             .flex_none()
             .flex()
             .flex_col()
@@ -1886,6 +2577,76 @@ impl std::fmt::Debug for Composer {
             .field("editing", &self.editor.message_id())
             .finish_non_exhaustive()
     }
+}
+
+/// `text` with each person it mentions outside code as a chip token: the person's id, "@name" as
+/// written, their shown name as its label.
+fn mention_chip_content(text: String, people: &[PublicUser]) -> InputContent {
+    let chips = composer_mention_chips(&text, &mentionable_people(people));
+    let mut content = InputContent::new(text);
+    for (range, person) in chips {
+        let Some(written) = content.text().get(range.clone()).map(str::to_owned) else {
+            continue;
+        };
+        let token = InlineToken::new(person.id.to_string(), written)
+            .with_label(display_name(&person).to_owned());
+        // A name the field would refuse as a token stays plain text.
+        if let Ok(with_chip) = content.clone().with_token(range, token) {
+            content = with_chip;
+        }
+    }
+    content
+}
+
+/// A chip in the field (owner's validated mockup, 2026-12-08): the face, then the name in bold,
+/// on the message's chip; apricot while selected. It stands in the line's height, centred, so its
+/// name keeps the line's baseline.
+fn mention_chip_in_field(
+    token: &InlineTokenContext,
+    person: Option<&PublicUser>,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::AnyElement {
+    let tokens = theme(cx);
+    let em = window.text_style().font_size.to_pixels(window.rem_size());
+    let face_side = TYPE_MESSAGE.font_size * COMPONENT_MENTION_CHIP_FACE_SHARE;
+    let (background, ink) = if token.is_selected() {
+        (
+            tokens.component_mention_chip_background_self,
+            tokens.component_mention_chip_text_self,
+        )
+    } else {
+        (
+            tokens.component_mention_chip_background,
+            tokens.component_mention_chip_text,
+        )
+    };
+    let face = person.map(|person| {
+        let picture = person
+            .avatar
+            .map(|avatar| crate::shell::profile_picture(avatar, face_side, false, window, cx));
+        Avatar::new(AvatarPerson::from_user(person, picture), face_side)
+    });
+    div()
+        .h(token.line_height())
+        .flex()
+        .items_center()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .h(em * COMPONENT_MENTION_CHIP_HEIGHT_SHARE)
+                .pl(em * COMPONENT_MENTION_CHIP_FACE_INSET_SHARE)
+                .pr(em * COMPONENT_MENTION_CHIP_PADDING_END_SHARE)
+                .gap(em * COMPONENT_MENTION_CHIP_FACE_GAP_SHARE)
+                .rounded_full()
+                .bg(color(background))
+                .text_color(color(ink))
+                .font_weight(gpui::FontWeight(f32::from(FONT_WEIGHT_BOLD)))
+                .children(face)
+                .child(token.token().label().clone()),
+        )
+        .into_any_element()
 }
 
 #[cfg(test)]

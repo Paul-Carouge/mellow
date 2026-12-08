@@ -194,6 +194,7 @@
       {#if isPlaying}
         <IconButton
           icon="x"
+          isClose
           label={strings.linkPreviews.closePlayer}
           class="-me-2xs size-(--mw-component-button-height-small) shrink-0 text-(--mw-component-link-preview-screen-control-icon) hover:bg-(--mw-component-link-preview-screen-control-background-hover) hover:text-(--mw-component-link-preview-screen-control-icon-hover) focus-visible:focus-ring pointer-coarse:size-(--mw-size-hit-web-min)"
           iconClass="size-(--mw-component-link-preview-action-icon-size)"

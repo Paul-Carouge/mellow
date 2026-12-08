@@ -27,6 +27,7 @@
   import IconButton from "./IconButton.svelte";
   import ModalDialog from "./ModalDialog.svelte";
   import { focusAfterRemoval } from "./server-settings";
+  import SettingsEmpty from "./SettingsEmpty.svelte";
 
   // Server settings → Emoji (DESIGN.md §5.8, §6.58, ADR-0028). Pictures upload as soon as they are
   // chosen, one after another, named after their file; each is renamed in place (Enter or leaving
@@ -298,10 +299,10 @@
   </div>
 
   {#if uploads.length > 0}
-    <ul aria-label={strings.serverSettings.emoji.upload}>
+    <ul aria-label={strings.serverSettings.emoji.upload} class="mw-pill-list">
       {#each uploads as upload (upload.key)}
         <li
-          class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) border-b border-(--mw-component-server-settings-row-divider) py-(--mw-component-server-settings-row-padding-block)"
+          class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) mw-pill-row py-(--mw-component-server-settings-row-padding-block)"
         >
           <span
             class={[
@@ -317,7 +318,7 @@
           </span>
           <!-- Inset like the name fields below, so names line up. -->
           <div class="flex min-w-0 flex-1 flex-col gap-(--mw-component-server-settings-text-gap) px-(--mw-component-text-field-padding-inline)">
-            <p class="truncate type-body-lg text-(--mw-component-server-settings-code-text)">{upload.name}</p>
+            <p class="break-words type-body-lg text-(--mw-component-server-settings-code-text)">{upload.name}</p>
             {#if upload.status === "failed"}
               <p class="type-body-sm text-(--mw-component-settings-error-text)">{upload.error}</p>
             {:else}
@@ -335,6 +336,7 @@
             <IconButton
               id="{id}-upload-{upload.key}"
               icon="x"
+      isClose
               label={strings.serverSettings.emoji.dismiss(upload.file.name)}
               class="size-(--mw-size-hit-web-min) text-(--mw-component-server-settings-secondary-text) hover:bg-state-hover hover:text-text-normal"
               iconClass="size-(--mw-component-context-menu-item-icon-size)"
@@ -347,14 +349,15 @@
   {/if}
 
   {#if emojis.length === 0}
-    <p class="type-body-lg text-(--mw-component-settings-body-text)">{strings.serverSettings.emoji.empty}</p>
+    <SettingsEmpty text={strings.serverSettings.emoji.empty} />
   {:else}
     {#each kinds as kind (kind.key)}
       <section aria-labelledby="{id}-{kind.key}">
         <h3
-          class="flex items-baseline justify-between gap-sm border-b border-(--mw-component-server-settings-row-divider) pb-2xs type-category text-(--mw-component-settings-nav-section-text)"
+          class="mb-(--mw-component-server-settings-pill-gap) flex items-center gap-(--mw-component-server-settings-nav-group-gap) type-button text-(--mw-component-server-settings-nav-group-text)"
         >
           <span id="{id}-{kind.key}">{kind.title}</span>
+          <span aria-hidden="true" class="mw-settings-rule min-w-0 flex-1"></span>
           <span
             class={[
               "tabular-nums",
@@ -371,11 +374,11 @@
             {kind.empty}
           </p>
         {:else}
-          <ul aria-labelledby="{id}-{kind.key}">
+          <ul aria-labelledby="{id}-{kind.key}" class="mw-pill-list">
             {#each kind.list as emoji (emoji.id)}
               {@const error = renameErrors.get(emoji.id)}
               <li
-                class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) border-b border-(--mw-component-server-settings-row-divider) py-(--mw-component-server-settings-row-padding-block)"
+                class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) mw-pill-row py-(--mw-component-server-settings-row-padding-block)"
               >
                 {@render picture(emoji)}
                 <div class="flex min-w-0 flex-1 flex-col gap-(--mw-component-server-settings-text-gap)">

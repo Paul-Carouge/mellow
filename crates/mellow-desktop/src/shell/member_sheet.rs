@@ -34,7 +34,6 @@ use crate::profile_surfaces::{
     follow_keyboard_focus, leave_profile_trigger, open_profile_modal,
 };
 use crate::session::MembersLoad;
-use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_CHAT_HEADER_BUTTON_SIZE, COMPONENT_CHAT_HEADER_HEIGHT,
     COMPONENT_CHAT_HEADER_ICON_SIZE, COMPONENT_MEMBER_LIST_GROUP_HEIGHT,
@@ -566,18 +565,14 @@ impl DuskShell {
                             .child(heading),
                     )
                     .child(
-                        IconButton::new(
-                            "close-member-sheet",
-                            IconName::X,
-                            strings.common().close(),
-                        )
-                        .sizes(
-                            COMPONENT_CHAT_HEADER_BUTTON_SIZE,
-                            COMPONENT_CHAT_HEADER_ICON_SIZE,
-                        )
-                        .on_click(move |window, cx| {
-                            entity.update(cx, |shell, cx| shell.close_member_sheet(window, cx));
-                        }),
+                        IconButton::close("close-member-sheet", strings.common().close())
+                            .sizes(
+                                COMPONENT_CHAT_HEADER_BUTTON_SIZE,
+                                COMPONENT_CHAT_HEADER_ICON_SIZE,
+                            )
+                            .on_click(move |window, cx| {
+                                entity.update(cx, |shell, cx| shell.close_member_sheet(window, cx));
+                            }),
                     ),
             )
             .child(

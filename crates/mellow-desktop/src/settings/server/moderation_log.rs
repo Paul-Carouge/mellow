@@ -18,7 +18,7 @@ use mellow_client_core::shared_logic::server_settings::{PermissionKey, holds};
 use mellow_protocol::{AuditLogEntry, AuditLogQuery, Permissions, PublicUser, Snowflake};
 
 use super::list_rows::{
-    empty_sentence, list_row, list_status, person_avatar, secondary_line, text_column,
+    empty_sentence, list_row, list_status, person_avatar, pill_list, secondary_line, text_column,
 };
 use crate::components::{Button, is_picture_row_pointed_at, track_picture_row_pointer, with_type};
 use crate::i18n::catalogue::PermissionsOrAllowOrDeny;
@@ -301,7 +301,8 @@ impl Render for ServerModerationLogPage {
             .into_any_element();
         };
         if entries.is_empty() {
-            return empty_sentence(words.empty(), cx).into_any_element();
+            return empty_sentence("moderation-log-melli", words.empty(), window, cx)
+                .into_any_element();
         }
         let state = self.session.read(cx).state();
         let Some(guild) = state.guild(self.guild_id) else {
@@ -354,7 +355,7 @@ impl Render for ServerModerationLogPage {
                 })
                 .collect();
             rows.push(
-                track_picture_row_pointer(list_row(cx).id(row_id.clone()), row_id, window)
+                track_picture_row_pointer(list_row(window, cx).id(row_id.clone()), row_id, window)
                     .items_start()
                     .role(Role::ListItem)
                     .aria_position_in_set(index + 1)
@@ -386,7 +387,7 @@ impl Render for ServerModerationLogPage {
             .flex()
             .flex_col()
             .child(
-                div()
+                pill_list()
                     .id("moderation-log-list")
                     .role(Role::List)
                     .aria_label(catalogue.server_settings().sections().moderation_log())

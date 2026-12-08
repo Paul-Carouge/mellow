@@ -29,8 +29,8 @@ const PRECOMPRESSED_EXTENSIONS = [".js", ".css", ".html", ".svg", ".json", ".web
 /** A sibling is kept only when it saves more than this share of the original's bytes. */
 const MAXIMUM_PRECOMPRESSED_SIZE_RATIO = 0.9;
 const GZIP_MAXIMUM_LEVEL = 9;
-/** The only face the first screen renders; the italic loads when a message needs it. */
-const PRELOADED_FONT_SOURCE_NAME = "Figtree[wght].ttf";
+/** The face most of the first screen renders; the other weights, the italics and Baloo 2 load when shown. */
+const PRELOADED_FONT_SOURCE_NAME = "MPLUSRounded1c-Regular.ttf";
 
 function listFilesRecursively(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -124,7 +124,7 @@ export default defineConfig({
         configure: (proxy) => proxy.on("proxyReqWs", presentDevelopmentPagesAsTheInstance),
       },
     },
-    // Figtree and the Phosphor icons are bundled with the desktop client; the web client reads the same
+    // The fonts and the Phosphor icons are bundled with the desktop client; the web client reads the same
     // files, the brand marks of design/brands (DESIGN.md 5.4, Link cards) and the ringtones of
     // design/sounds (ADR-0062).
     fs: { allow: [".", "../design/fonts", "../design/icons", "../design/brands", "../design/sounds"] },

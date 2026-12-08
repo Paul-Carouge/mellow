@@ -13,8 +13,9 @@ use gpui::{
     EventEmitter, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement, KeyDownEvent,
     MouseButton, MouseDownEvent, ParentElement as _, Pixels, Render, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas, div,
-    prelude::FluentBuilder as _,
+    prelude::FluentBuilder as _, px,
 };
+use gpui_base::motion::{Spring, spring};
 use gpui_component::input::{Input, InputEvent, InputState};
 use mellow_client_core::ClientError;
 use mellow_client_core::shared_logic::format::display_name;
@@ -36,27 +37,31 @@ use crate::components::{
     remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::i18n::{Strings, strings};
+use crate::message_search::sunken_pill_shadow;
 use crate::session::Session;
-use crate::shell::profile_picture;
+use crate::shell::{profile_picture, solid_lip};
 use crate::sign_in_form::describe_error;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
     COMPONENT_FRIENDS_ACTION_GAP, COMPONENT_FRIENDS_ACTION_ICON_SIZE,
-    COMPONENT_FRIENDS_ACTION_SIZE, COMPONENT_FRIENDS_AVATAR_SIZE,
+    COMPONENT_FRIENDS_ACTION_SIZE, COMPONENT_FRIENDS_ADD_TAB_HEIGHT,
+    COMPONENT_FRIENDS_ADD_TAB_ICON_SIZE, COMPONENT_FRIENDS_ADD_TAB_PADDING_END,
+    COMPONENT_FRIENDS_ADD_TAB_PADDING_START, COMPONENT_FRIENDS_AVATAR_SIZE,
     COMPONENT_FRIENDS_CONTENT_MAX_WIDTH, COMPONENT_FRIENDS_EMPTY_GAP,
     COMPONENT_FRIENDS_EMPTY_MELLI_SIZE, COMPONENT_FRIENDS_EMPTY_TEXT_MAX_WIDTH,
     COMPONENT_FRIENDS_GROUP_HEIGHT, COMPONENT_FRIENDS_LIST_PADDING_INLINE,
-    COMPONENT_FRIENDS_RESULT_ICON_SIZE, COMPONENT_FRIENDS_ROW_GAP, COMPONENT_FRIENDS_ROW_HEIGHT,
-    COMPONENT_FRIENDS_ROW_PADDING_INLINE, COMPONENT_FRIENDS_ROW_RADIUS, COMPONENT_FRIENDS_TAB_GAP,
-    COMPONENT_FRIENDS_TAB_HEIGHT, COMPONENT_FRIENDS_TAB_PADDING_INLINE,
-    COMPONENT_FRIENDS_TAB_RADIUS, COMPONENT_FRIENDS_USERNAME_MIN_WIDTH,
-    COMPONENT_TEXT_FIELD_BORDER_WIDTH, COMPONENT_TEXT_FIELD_PADDING_INLINE,
-    COMPONENT_TEXT_FIELD_RADIUS, SPACE_2XS, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XL, SPACE_XS,
-    TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM, TYPE_BUTTON, TYPE_CATEGORY, TYPE_HEADING_LG,
+    COMPONENT_FRIENDS_RAIL_PADDING, COMPONENT_FRIENDS_RESULT_ICON_SIZE, COMPONENT_FRIENDS_ROW_GAP,
+    COMPONENT_FRIENDS_ROW_HEIGHT, COMPONENT_FRIENDS_ROW_PADDING_INLINE,
+    COMPONENT_FRIENDS_ROW_RADIUS, COMPONENT_FRIENDS_TAB_GAP, COMPONENT_FRIENDS_TAB_HEIGHT,
+    COMPONENT_FRIENDS_TAB_LIP_HEIGHT, COMPONENT_FRIENDS_TAB_PADDING_INLINE,
+    COMPONENT_FRIENDS_USERNAME_MIN_WIDTH, COMPONENT_TEXT_FIELD_BORDER_WIDTH,
+    COMPONENT_TEXT_FIELD_PADDING_INLINE, COMPONENT_TEXT_FIELD_RADIUS, MOTION_DURATION_SPRING,
+    MOTION_SPRING_SETTLE_DAMPING_RATIO, SPACE_2XS, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XL,
+    SPACE_XS, TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM, TYPE_BUTTON, TYPE_CATEGORY, TYPE_HEADING_LG,
     TYPE_MEMBER_NAME,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{animation_duration, color, length, theme};
 
 /// What the pane asks of its host.
 #[derive(Debug, Clone, PartialEq)]
@@ -614,93 +619,177 @@ impl FriendsPane {
         let is_invitation_shown = !has_friends
             && matches!(selected, FriendsTab::Online | FriendsTab::All)
             && friends_groups_in(pane.read(cx).session.read(cx).state(), selected).is_empty();
-        let tabs: Vec<AnyElement> = FriendsTab::ALL
-            .iter()
-            .zip(focus_handles.iter())
-            .map(|(&candidate, focus_handle)| {
-                let id = ElementId::from(("friends-tab", tab_index(candidate)));
-                let focus_handle = focus_handle.clone().tab_stop(candidate == selected);
-                let hover = remembered_hover(&id, window, cx);
-                let is_hovered = *hover.read(cx);
-                let is_selected = candidate == selected;
-                let (fill, ink) = if candidate == FriendsTab::Add {
-                    if is_selected || is_invitation_shown {
-                        (
-                            is_hovered.then_some(tokens.component_friends_tab_background_hover),
-                            tokens.component_friends_add_tab_text_selected,
-                        )
+        // The list tabs sit in a sunken rail; the open one is an apricot button that springs
+        // along it, placed from where each tab was drawn last (owner's mockup, 2026-12-07).
+        let rail_bounds = remembered_bounds(&ElementId::from("friends-rail"), window, cx);
+        let mut thumb_target = None;
+        let mut list_tabs = Vec::new();
+        let mut add_tab = None;
+        for (&candidate, focus_handle) in FriendsTab::ALL.iter().zip(focus_handles.iter()) {
+            let id = ElementId::from(("friends-tab", tab_index(candidate)));
+            let focus_handle = focus_handle.clone().tab_stop(candidate == selected);
+            let hover = remembered_hover(&id, window, cx);
+            let is_hovered = *hover.read(cx);
+            let is_selected = candidate == selected;
+            let is_add = candidate == FriendsTab::Add;
+            let tab_bounds = remembered_bounds(&id, window, cx);
+            if is_selected && !is_add {
+                thumb_target = tab_bounds.read(cx).zip(*rail_bounds.read(cx));
+            }
+            let (fill, ink, lip) = if is_add {
+                if is_selected || is_invitation_shown {
+                    (
+                        Some(tokens.component_friends_add_tab_background_selected),
+                        tokens.component_friends_add_tab_text_selected,
+                        None,
+                    )
+                } else {
+                    (
+                        Some(if is_hovered {
+                            tokens.component_friends_add_tab_background_hover
+                        } else {
+                            tokens.component_friends_add_tab_background
+                        }),
+                        tokens.component_friends_add_tab_text,
+                        Some(tokens.component_friends_add_tab_lip),
+                    )
+                }
+            } else if is_selected {
+                (None, tokens.component_friends_tab_text_selected, None)
+            } else if is_hovered {
+                (
+                    Some(tokens.component_friends_tab_background_hover),
+                    tokens.component_friends_tab_text_hover,
+                    None,
+                )
+            } else {
+                (None, tokens.component_friends_tab_text, None)
+            };
+            let label = tab_label(catalogue, candidate);
+            let accessible_label = if candidate == FriendsTab::Pending && incoming > 0 {
+                words.pending_with_count(i64::try_from(incoming).unwrap_or(i64::MAX))
+            } else {
+                label.to_owned()
+            };
+            let is_ring_shown = is_focus_visible(&focus_handle, window);
+            let pane = pane.clone();
+            let height = if is_add {
+                COMPONENT_FRIENDS_ADD_TAB_HEIGHT
+            } else {
+                COMPONENT_FRIENDS_TAB_HEIGHT
+            };
+            let tab = with_type(div(), TYPE_BUTTON)
+                .id(id)
+                .role(Role::Tab)
+                .aria_label(accessible_label)
+                .aria_selected(is_selected)
+                .aria_position_in_set(tab_index(candidate) + 1)
+                .aria_size_of_set(FriendsTab::ALL.len())
+                .track_focus(&focus_handle)
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .gap(length(SPACE_2XS))
+                .h(length(height))
+                .map(|tab| {
+                    if is_add {
+                        tab.pl(length(COMPONENT_FRIENDS_ADD_TAB_PADDING_START))
+                            .pr(length(COMPONENT_FRIENDS_ADD_TAB_PADDING_END))
                     } else {
-                        (
-                            Some(if is_hovered {
-                                tokens.component_friends_add_tab_background_hover
-                            } else {
-                                tokens.component_friends_add_tab_background
-                            }),
-                            tokens.component_friends_add_tab_text,
-                        )
+                        tab.px(length(COMPONENT_FRIENDS_TAB_PADDING_INLINE))
                     }
-                } else if is_selected {
-                    (
-                        Some(tokens.component_friends_tab_background_selected),
-                        tokens.component_friends_tab_text_selected,
-                    )
-                } else if is_hovered {
-                    (
-                        Some(tokens.component_friends_tab_background_hover),
-                        tokens.component_friends_tab_text_hover,
-                    )
-                } else {
-                    (None, tokens.component_friends_tab_text)
-                };
-                let label = tab_label(catalogue, candidate);
-                let accessible_label = if candidate == FriendsTab::Pending && incoming > 0 {
-                    words.pending_with_count(i64::try_from(incoming).unwrap_or(i64::MAX))
-                } else {
-                    label.to_owned()
-                };
-                let is_ring_shown = is_focus_visible(&focus_handle, window);
-                let pane = pane.clone();
-                with_type(div(), TYPE_BUTTON)
-                    .id(id)
-                    .role(Role::Tab)
-                    .aria_label(accessible_label)
-                    .aria_selected(is_selected)
-                    .aria_position_in_set(tab_index(candidate) + 1)
-                    .aria_size_of_set(FriendsTab::ALL.len())
-                    .track_focus(&focus_handle)
-                    .relative()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .gap(length(SPACE_2XS))
-                    .h(length(COMPONENT_FRIENDS_TAB_HEIGHT))
-                    .px(length(COMPONENT_FRIENDS_TAB_PADDING_INLINE))
-                    .rounded(length(COMPONENT_FRIENDS_TAB_RADIUS))
-                    .when_some(fill, |tab, fill| tab.bg(color(fill)))
-                    .text_color(color(ink))
-                    .cursor_pointer()
-                    .on_hover(move |is_hovered, _, cx| {
-                        hover.update(cx, |remembered, cx| {
-                            *remembered = *is_hovered;
-                            cx.notify();
-                        });
-                    })
-                    .on_click(move |_, window, cx| {
-                        pane.update(cx, |pane, cx| pane.choose_tab(candidate, true, window, cx));
-                    })
-                    .child(label)
-                    .when(candidate == FriendsTab::Pending && incoming > 0, |tab| {
-                        tab.child(MentionBadge::new(
-                            u32::try_from(incoming).unwrap_or(u32::MAX),
-                        ))
-                    })
-                    .when(is_ring_shown, |tab| {
-                        tab.child(focus_ring(COMPONENT_FRIENDS_TAB_RADIUS, cx))
-                    })
-                    .into_any_element()
-            })
-            .collect();
+                })
+                .rounded(length(height / 2.0))
+                .when_some(fill, |tab, fill| tab.bg(color(fill)))
+                .when_some(lip, |tab, lip| {
+                    tab.shadow(solid_lip(
+                        color(lip),
+                        COMPONENT_FRIENDS_TAB_LIP_HEIGHT,
+                        window,
+                    ))
+                })
+                .text_color(color(ink))
+                .cursor_pointer()
+                .on_hover(move |is_hovered, _, cx| {
+                    hover.update(cx, |remembered, cx| {
+                        *remembered = *is_hovered;
+                        cx.notify();
+                    });
+                })
+                .on_click(move |_, window, cx| {
+                    pane.update(cx, |pane, cx| pane.choose_tab(candidate, true, window, cx));
+                })
+                .when(is_add, |tab| {
+                    tab.child(icon(
+                        IconName::Plus,
+                        COMPONENT_FRIENDS_ADD_TAB_ICON_SIZE,
+                        color(ink),
+                    ))
+                })
+                .child(label)
+                .when(candidate == FriendsTab::Pending && incoming > 0, |tab| {
+                    tab.child(MentionBadge::new(
+                        u32::try_from(incoming).unwrap_or(u32::MAX),
+                    ))
+                })
+                .when(!is_add, |tab| {
+                    tab.child(noticing_bounds_recorder(tab_bounds))
+                })
+                .when(is_ring_shown, |tab| tab.child(focus_ring(height / 2.0, cx)))
+                .into_any_element();
+            if is_add {
+                add_tab = Some(tab);
+            } else {
+                list_tabs.push(tab);
+            }
+        }
+        // Each edge on the settle spring; the first placement lands at once (a spring starts
+        // where it is first asked to be), and reduced motion makes every move instant.
+        let thumb = thumb_target.map(|(tab, rail)| {
+            let mut spring_to = |edge: usize, target: Pixels| {
+                spring(
+                    ElementId::from(("friends-thumb", edge)),
+                    f32::from(target),
+                    Spring::new(animation_duration(MOTION_DURATION_SPRING, cx))
+                        .with_damping(MOTION_SPRING_SETTLE_DAMPING_RATIO),
+                    window,
+                    cx,
+                )
+            };
+            let left = spring_to(0usize, tab.origin.x - rail.origin.x);
+            let top = spring_to(1usize, tab.origin.y - rail.origin.y);
+            let width = spring_to(2usize, tab.size.width);
+            let height = spring_to(3usize, tab.size.height);
+            div()
+                .absolute()
+                .left(px(left))
+                .top(px(top))
+                .w(px(width))
+                .h(px(height))
+                .rounded_full()
+                .bg(color(tokens.component_friends_tab_background_selected))
+                .shadow(solid_lip(
+                    color(tokens.component_friends_tab_lip),
+                    COMPONENT_FRIENDS_TAB_LIP_HEIGHT,
+                    window,
+                ))
+        });
+        let rail = div()
+            .relative()
+            .flex()
+            .flex_wrap()
+            .gap(length(COMPONENT_FRIENDS_TAB_GAP))
+            .p(length(COMPONENT_FRIENDS_RAIL_PADDING))
+            .rounded(length(
+                COMPONENT_FRIENDS_TAB_HEIGHT / 2.0 + COMPONENT_FRIENDS_RAIL_PADDING,
+            ))
+            .bg(color(tokens.component_friends_rail_background))
+            .shadow(sunken_pill_shadow(cx))
+            .children(thumb)
+            .children(list_tabs)
+            .child(noticing_bounds_recorder(rail_bounds));
         let key_pane = pane.clone();
         div()
             .id("friends-tabs")
@@ -710,7 +799,7 @@ impl FriendsPane {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(length(COMPONENT_FRIENDS_TAB_GAP))
+            .gap(length(SPACE_XS))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if event.keystroke.modifiers.modified() {
                     return;
@@ -727,7 +816,8 @@ impl FriendsPane {
                     pane.focus_selected_tab(window, cx);
                 });
             })
-            .children(tabs)
+            .child(rail)
+            .children(add_tab)
             .into_any_element()
     }
 
@@ -1551,4 +1641,26 @@ impl Render for FriendsPane {
                 pane.child(menu.clone())
             })
     }
+}
+
+/// Fills its `relative` parent and remembers where it was drawn, redrawing when that moved, so
+/// the Friends rail's thumb follows a tab that wrapped or grew.
+fn noticing_bounds_recorder(bounds: Entity<Option<Bounds<Pixels>>>) -> impl IntoElement {
+    canvas(
+        move |drawn, window, cx| {
+            let has_moved = bounds.update(cx, |remembered, _| {
+                let has_moved = *remembered != Some(drawn);
+                *remembered = Some(drawn);
+                has_moved
+            });
+            if has_moved {
+                window.refresh();
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }

@@ -52,6 +52,7 @@ import {
   type InitialCategory,
   type GatewayEvent,
   type Invite,
+  type InvitePreview,
   type Member,
   type Message,
   type MessageSearchQuery,
@@ -2349,6 +2350,11 @@ export class MellowClient {
     this.upsertGuild(guild);
     this.selectGuild(guild.id, null);
     return guild;
+  }
+
+  /** The guild a code opens, shown before joining; refused as joining would be. */
+  async previewInvite(code: string): Promise<InvitePreview> {
+    return await this.rest.previewInvite(code);
   }
 
   async joinServer(code: string): Promise<void> {

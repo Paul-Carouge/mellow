@@ -228,7 +228,7 @@
           </p>
         {/if}
 
-        <div class="mt-xs flex flex-col gap-(--mw-component-profile-modal-action-gap)">
+        <div class="flex flex-col gap-(--mw-component-profile-modal-action-gap)">
           <div class="flex gap-(--mw-component-profile-modal-action-gap) [&>button:first-child]:flex-1">
             {#if isSelf}
               <Button data-initial-focus icon="pencil-simple" onclick={oneditprofile}>{strings.profileCard.editProfile}</Button>
@@ -369,12 +369,13 @@
 
   <IconButton
     icon="x"
+    isClose
     label={strings.common.close}
     class={[
-      "absolute top-(--mw-component-profile-modal-close-inset) right-(--mw-component-profile-modal-close-inset)",
+      "absolute",
       isWide.current
-        ? "size-(--mw-component-profile-modal-close-size) text-(--mw-component-profile-modal-close-icon) hover:bg-(--mw-component-profile-modal-close-background-hover) hover:text-(--mw-component-profile-modal-close-icon-hover)"
-        : "size-(--mw-size-hit-web-min) bg-(--mw-component-profile-modal-close-on-picture-background) text-(--mw-component-profile-modal-close-on-picture-icon)",
+        ? "top-(--mw-component-profile-modal-identity-padding) right-(--mw-component-profile-modal-identity-padding) size-(--mw-component-profile-modal-close-size) text-(--mw-component-profile-modal-close-icon) hover:bg-(--mw-component-profile-modal-close-background-hover) hover:text-(--mw-component-profile-modal-close-icon-hover)"
+        : "top-(--mw-component-profile-modal-close-inset) right-(--mw-component-profile-modal-close-inset) size-(--mw-size-hit-web-min) bg-(--mw-component-profile-modal-close-on-picture-background) text-(--mw-component-profile-modal-close-on-picture-icon)",
     ].join(" ")}
     iconClass="size-(--mw-component-user-panel-button-icon-size)"
     onclick={onclose}

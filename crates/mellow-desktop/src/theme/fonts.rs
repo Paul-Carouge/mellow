@@ -1,27 +1,31 @@
-//! Figtree and Source Code Pro, embedded from `design/fonts` (their single source) so the app
-//! looks the same on every machine (DESIGN.md §2.4).
+//! M PLUS Rounded 1c, Baloo 2 and Source Code Pro, embedded from `design/fonts` (their single
+//! source) so the app looks the same on every machine (DESIGN.md §2.4, ADR-0064).
 
 use std::borrow::Cow;
 
 use anyhow::{Context as _, Result};
 use gpui::{App, Font, font};
 
-/// The family names inside the font files, as `font.family.sans` and `font.family.mono` list them.
-pub const SANS_FONT_FAMILY: &str = "Figtree";
+/// The family names inside the font files, as `font.family.sans`, `font.family.heading` and
+/// `font.family.mono` list them.
+pub const SANS_FONT_FAMILY: &str = "M PLUS Rounded 1c";
+pub const HEADING_FONT_FAMILY: &str = "Baloo 2";
 pub const MONOSPACE_FONT_FAMILY: &str = "Source Code Pro";
 
 /// Static faces, one per weight the tokens use: GPUI's Linux text system registers a variable
-/// font as a single face at its default weight (300 for Figtree, 200 for Source Code Pro), so
-/// the web's variable files would render every weight thin (`design/fonts/README.md`).
-const EMBEDDED_FONT_FILES: [&[u8]; 12] = [
-    include_bytes!("../../../../design/fonts/desktop/Figtree-Regular.ttf"),
-    include_bytes!("../../../../design/fonts/desktop/Figtree-Medium.ttf"),
-    include_bytes!("../../../../design/fonts/desktop/Figtree-SemiBold.ttf"),
-    include_bytes!("../../../../design/fonts/desktop/Figtree-Bold.ttf"),
-    include_bytes!("../../../../design/fonts/desktop/Figtree-ExtraBold.ttf"),
-    include_bytes!("../../../../design/fonts/desktop/Figtree-Italic.ttf"),
-    include_bytes!("../../../../design/fonts/desktop/Figtree-SemiBoldItalic.ttf"),
-    include_bytes!("../../../../design/fonts/desktop/Figtree-BoldItalic.ttf"),
+/// font as a single face at its default weight (400 for Baloo 2, 200 for Source Code Pro), so
+/// the web's variable files would render every weight alike (`design/fonts/README.md`). M PLUS's
+/// italics are slanted copies, and its 600 is its 700 (it has no 600).
+const EMBEDDED_FONT_FILES: [&[u8]; 13] = [
+    include_bytes!("../../../../design/fonts/MPLUSRounded1c-Regular.ttf"),
+    include_bytes!("../../../../design/fonts/MPLUSRounded1c-Medium.ttf"),
+    include_bytes!("../../../../design/fonts/desktop/MPLUSRounded1c-SemiBold.ttf"),
+    include_bytes!("../../../../design/fonts/MPLUSRounded1c-Bold.ttf"),
+    include_bytes!("../../../../design/fonts/MPLUSRounded1c-ExtraBold.ttf"),
+    include_bytes!("../../../../design/fonts/MPLUSRounded1c-Italic.ttf"),
+    include_bytes!("../../../../design/fonts/MPLUSRounded1c-BoldItalic.ttf"),
+    include_bytes!("../../../../design/fonts/desktop/Baloo2-Bold.ttf"),
+    include_bytes!("../../../../design/fonts/desktop/Baloo2-ExtraBold.ttf"),
     include_bytes!("../../../../design/fonts/desktop/SourceCodePro-Regular.ttf"),
     include_bytes!("../../../../design/fonts/desktop/SourceCodePro-It.ttf"),
     include_bytes!("../../../../design/fonts/desktop/SourceCodePro-Semibold.ttf"),
@@ -35,7 +39,7 @@ const EMBEDDED_FONT_FILES: [&[u8]; 12] = [
 #[cfg(target_os = "linux")]
 const EMOJI_FONT_FAMILY: &str = "Noto Color Emoji";
 
-/// Figtree, with the colour emoji font as its fallback. Set on the main window's root, so every text
+/// M PLUS Rounded 1c, with the colour emoji font as its fallback. Set on the main window's root, so every text
 /// below it inherits the fallback, the composer's input included.
 #[cfg(target_os = "linux")]
 #[must_use]
@@ -48,7 +52,7 @@ pub fn interface_font() -> Font {
     }
 }
 
-/// Figtree.
+/// M PLUS Rounded 1c.
 #[cfg(not(target_os = "linux"))]
 #[must_use]
 pub fn interface_font() -> Font {
@@ -127,19 +131,44 @@ mod tests {
             faces.contains(&(family.to_owned(), weight, is_italic))
         };
         for token in [
+            tokens::TYPE_BADGE,
             tokens::TYPE_BODY,
+            tokens::TYPE_BODY_LG,
+            tokens::TYPE_BODY_SM,
             tokens::TYPE_BUTTON,
             tokens::TYPE_CATEGORY,
-            tokens::TYPE_HEADING_LG,
+            tokens::TYPE_CHANNEL_NAME,
             tokens::TYPE_DISPLAY,
+            tokens::TYPE_HEADING_LG,
+            tokens::TYPE_HEADING_MD,
+            tokens::TYPE_HEADING_XL,
+            tokens::TYPE_INVITE_CODE,
+            tokens::TYPE_MEMBER_NAME,
+            tokens::TYPE_MENU_ITEM,
+            tokens::TYPE_MESSAGE,
+            tokens::TYPE_MESSAGE_AUTHOR,
+            tokens::TYPE_MESSAGE_H1,
+            tokens::TYPE_MESSAGE_H2,
+            tokens::TYPE_MESSAGE_H3,
+            tokens::TYPE_MESSAGE_SUBTEXT,
+            tokens::TYPE_MESSAGE_TIMESTAMP,
+            tokens::TYPE_TOOLTIP,
+            tokens::TYPE_TYPING,
+            tokens::TYPE_USER_PANEL_NAME,
         ] {
+            let family = token.font_family[0];
             assert!(
-                has_face(SANS_FONT_FAMILY, token.font_weight, false),
-                "no {SANS_FONT_FAMILY} face at {}",
+                [SANS_FONT_FAMILY, HEADING_FONT_FAMILY].contains(&family),
+                "{family} is not embedded"
+            );
+            assert!(
+                has_face(family, token.font_weight, false),
+                "no {family} face at {}",
                 token.font_weight
             );
         }
-        for weight in [400, 600, 700] {
+        // Message text is regular or bold, and either may be italic.
+        for weight in [400, 700] {
             assert!(
                 has_face(SANS_FONT_FAMILY, weight, true),
                 "no italic at {weight}"

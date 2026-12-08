@@ -47,12 +47,13 @@
   // Not lazy: Ctrl+K is followed by typing at once, and keys typed before a chunk arrived would
   // land in the composer.
   import QuickSwitcherTrigger from "./QuickSwitcherTrigger.svelte";
-  import type { ServerSettingsSection } from "./server-settings";
+  import type { ServerSettingsSection } from "./server-access";
   import { lengthTokenInPixels, minimumWidthQueryForPanes } from "./tokens";
   import { prepareChimeSound } from "./chime-sound";
   import { listenForPushToTalk } from "./push-to-talk-keys";
   import { playVoiceSoundsWhileMounted } from "./voice-sound-playback.svelte";
   import { incomingCallAnnouncement } from "./call-announcement.svelte";
+  import { serverMenuFactsOf } from "./context-menus";
 
   // The signed-in shell (ADR-0022 §1): cards on the dusk ground. The navigator card and the
   // conversation sheet sit side by side inside the inset; the members side sheet opens on demand,
@@ -101,7 +102,7 @@
   let announcement = $state("");
   let isUserSettingsOpen = $state(false);
   /** The page User settings open on; "Edit profile" in your profile modal asks for Profile. */
-  let userSettingsSection = $state<"profile" | undefined>(undefined);
+  let userSettingsSection = $state<"profile" | "voice" | undefined>(undefined);
   let isQuickSwitcherOpen = $state(false);
   /** The server the invite, settings or leave dialog is about, kept from the menu that opened it
    * (the strip's menu works on any server): a deleted server must not hand its settings to the next. */
@@ -227,6 +228,23 @@
   const group = $derived(
     client.selectedConversation && isGroupConversation(client.selectedConversation) ? client.selectedConversation : null,
   );
+  /** "Invite someone" in a call nobody else is in: the server's invite dialog where the reader may
+   * invite, a group's "Add friends" for a group's call (the call view shows over its conversation);
+   * `null` for a one-to-one call or without the permission. */
+  const callInvite = $derived.by((): (() => void) | null => {
+    const place = client.voiceChannel;
+    if (place) {
+      const guildId = place.guild.id;
+      return serverMenuFactsOf(place.guild, client.user?.id, false).canInvitePeople
+        ? () => {
+            dialogGuildId = guildId;
+            openDialog = "invite-people";
+          }
+        : null;
+    }
+    const conversation = client.callConversation;
+    return conversation && group?.id === conversation.id ? () => (openDialog = "add-to-group") : null;
+  });
   /** The server or the group whose members the side sheet shows. */
   const memberSheetPlaceId = $derived(guild && client.selectedChannel ? guild.id : (group?.id ?? null));
   const hasMemberSheet = $derived(memberSheetPlaceId !== null);
@@ -659,8 +677,9 @@
       aria-haspopup="dialog"
       aria-expanded={messageSearch.isPanelOpen}
       aria-keyshortcuts="Control+F"
-      class="size-(--mw-component-chat-header-button-size) text-(--mw-component-chat-header-icon) hover:bg-state-hover hover:text-text-normal"
-      iconClass="size-(--mw-component-chat-header-icon-size)"
+      data-on={messageSearch.isPanelOpen || undefined}
+      class="mw-round size-(--mw-component-chat-header-round-size)"
+      iconClass="size-(--mw-component-chat-header-round-icon-size)"
       onclick={() => void openSearchSheet()}
     />
   {/if}
@@ -800,7 +819,16 @@
         <!-- While a screen is watched the call view steps aside (unmounted, so it asks for no picture) and comes back when the screen closes. -->
         <LazyComponent load={() => import("./CallView.svelte")} onclose={() => client.voice.closeCallView()}>
           {#snippet children({ default: CallView })}
-            <CallView {client} hasNavigationDrawer={!hasRoomForNavigator.current} onopennavigation={() => (isNavigationDrawerOpen = true)} />
+            <CallView
+              {client}
+              hasNavigationDrawer={!hasRoomForNavigator.current}
+              onopennavigation={() => (isNavigationDrawerOpen = true)}
+              oninvite={callInvite}
+              onopenvoicesettings={() => {
+                userSettingsSection = "voice";
+                isUserSettingsOpen = true;
+              }}
+            />
           {/snippet}
         </LazyComponent>
       {/if}

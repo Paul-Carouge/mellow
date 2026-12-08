@@ -21,6 +21,7 @@ import {
   type Guild,
   type GuildInvite,
   type Invite,
+  type InvitePreview,
   type Member,
   type Message,
   type NameAvailability,
@@ -221,6 +222,15 @@ export class RestClient {
   /** Without `initialCategories`, the instance adds an English "Text channels" with "general". */
   createGuild(name: string, initialCategories?: readonly InitialCategory[]): Promise<Guild> {
     return this.request("POST", "guilds", { name, initial_categories: initialCategories });
+  }
+
+  /** The guild a code opens, before joining it: refused (`INVALID_INVITE`, `BANNED`) as joining is. */
+  previewInvite(typedCode: string): Promise<InvitePreview> {
+    const code = typedCode.replace(/\s+/g, "");
+    if (!/^[A-Za-z0-9-]+$/.test(code)) {
+      return Promise.reject(new ApiError(404, "INVALID_INVITE"));
+    }
+    return this.request("GET", `invites/${code}`);
   }
 
   /** The instance reads `ae8c 78a9` as `AE8C-78A9`; spaces are dropped here, dashes kept. */

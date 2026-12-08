@@ -3,6 +3,7 @@
   import { prefersReducedMotion } from "../lib/motion.svelte";
   import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { durationTokenInMilliseconds, lengthTokenInPixels } from "./tokens";
 
   // DESIGN.md §5.8: slides up at the bottom of the settings page while a form differs from what is
@@ -41,29 +42,44 @@
   });
 </script>
 
-<div class="sticky bottom-0 pb-(--mw-component-unsaved-bar-margin-bottom)">
+<!-- A dark floating pill on its lip (owner's validated mockup, 2026-12-08). Narrow, the buttons take
+     a line of their own and share its whole width (`.mw-unsaved-bar` in app.css). -->
+<div class="mw-unsaved-bar sticky bottom-0 pb-(--mw-component-unsaved-bar-margin-bottom)">
   <div
     bind:this={bar}
     class={[
-      "flex flex-wrap items-center justify-end gap-(--mw-component-unsaved-bar-button-gap) rounded-(--mw-component-unsaved-bar-radius) bg-(--mw-component-unsaved-bar-background) py-(--mw-component-unsaved-bar-padding-block) ps-(--mw-component-unsaved-bar-padding-leading) pe-(--mw-component-unsaved-bar-padding-trailing) shadow-high motion-safe:animate-[mw-rise_var(--mw-component-unsaved-bar-slide-duration)_var(--mw-motion-easing-enter)_both]",
-      attention > 0
-        ? "outline-(length:--mw-component-unsaved-bar-border-attention-width) outline-(--mw-component-unsaved-bar-border-attention) outline-solid"
-        : "outline-(length:--mw-component-unsaved-bar-border-width) outline-(--mw-component-unsaved-bar-border) outline-solid",
+      "flex min-h-(--mw-component-unsaved-bar-min-height) flex-wrap items-center gap-x-(--mw-component-unsaved-bar-column-gap) gap-y-(--mw-component-unsaved-bar-row-gap) rounded-(--mw-component-unsaved-bar-radius) bg-(--mw-component-unsaved-bar-background) py-(--mw-component-unsaved-bar-padding-block) ps-(--mw-component-unsaved-bar-padding-leading) pe-(--mw-component-unsaved-bar-padding-trailing) shadow-[0_var(--mw-component-unsaved-bar-lip-height)_0_0_var(--mw-component-unsaved-bar-lip)] motion-safe:animate-[mw-rise_var(--mw-component-unsaved-bar-slide-duration)_var(--mw-motion-easing-enter)_both]",
+      attention > 0 &&
+        "outline-(length:--mw-component-unsaved-bar-border-attention-width) outline-(--mw-component-unsaved-bar-border-attention) outline-solid",
     ]}
   >
-    <p role="alert" class="me-auto min-w-0 flex-[1_1_var(--mw-component-roles-list-width)] type-body text-(--mw-component-unsaved-bar-text)">
+    <p
+      role="alert"
+      class="flex min-w-0 flex-[1_1_var(--mw-component-roles-list-width)] items-center gap-(--mw-component-unsaved-bar-icon-gap) type-body font-bold text-(--mw-component-unsaved-bar-text)"
+    >
       {#if errorMessage}
-        <span class="flex gap-(--mw-component-settings-error-icon-gap) text-(--mw-component-settings-error-text)">
-          <Icon name="warning-circle" class="size-(--mw-component-settings-error-icon-size) shrink-0" />
-          <span>{errorMessage}</span>
-        </span>
+        <Icon name="warning-circle" class="size-(--mw-component-unsaved-bar-icon-size) shrink-0 text-(--mw-component-unsaved-bar-error-text)" />
+        <span class="text-(--mw-component-unsaved-bar-error-text)">{errorMessage}</span>
       {:else}
-        {attention > 0 ? strings.serverSettings.unsaved.saveOrReset : strings.serverSettings.unsaved.careful}
+        <Icon name="warning-circle" class="size-(--mw-component-unsaved-bar-icon-size) shrink-0 text-(--mw-component-unsaved-bar-icon)" />
+        <span>{attention > 0 ? strings.serverSettings.unsaved.saveOrReset : strings.serverSettings.unsaved.careful}</span>
       {/if}
     </p>
-    <Button variant="ghost" isDisabled={isSaving} onclick={onreset}>{strings.serverSettings.unsaved.reset}</Button>
-    <Button variant="primary" isDisabled={isSaving || !isSaveEnabled} onclick={onsave}>
-      {isSaving ? strings.serverSettings.unsaved.saving : strings.serverSettings.unsaved.saveChanges}
-    </Button>
+    <div class="mw-unsaved-actions ms-auto flex items-center gap-(--mw-component-unsaved-bar-button-gap)">
+      <button
+        type="button"
+        disabled={isSaving}
+        class="mw-unsaved-reset grid h-(--mw-component-unsaved-bar-button-height) place-items-center rounded-full px-(--mw-component-unsaved-bar-ghost-padding-inline) type-button whitespace-nowrap text-(--mw-component-unsaved-bar-ghost-text) transition-colors duration-(--mw-motion-duration-fast) hover:bg-(--mw-component-unsaved-bar-ghost-background-hover) hover:text-(--mw-component-unsaved-bar-ghost-text-hover) disabled:cursor-not-allowed"
+        onclick={() => {
+          playInterfaceSound("press");
+          onreset();
+        }}
+      >
+        {strings.serverSettings.unsaved.reset}
+      </button>
+      <Button variant="primary" icon="check" isIconInDisk class="mw-unsaved-save" isDisabled={isSaving || !isSaveEnabled} onclick={onsave}>
+        {isSaving ? strings.serverSettings.unsaved.saving : strings.serverSettings.unsaved.saveChanges}
+      </Button>
+    </div>
   </div>
 </div>

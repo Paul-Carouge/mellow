@@ -9,10 +9,15 @@ use mellow_update::{Release, UpdateClient, UpdateError};
 use semver::Version;
 
 use super::UpdateProblem;
+use super::release_notes::{ReleaseNotes, parse_release_notes};
 
 /// A universal app zipped, or a Linux build in a tarball, is tens of megabytes; this bounds what
 /// a broken or hostile release host can make the app hold in memory.
 const MAXIMUM_PACKAGE_BYTES: usize = 512 * 1024 * 1024;
+/// A CHANGELOG section is a few kilobytes.
+const MAXIMUM_RELEASE_NOTES_BYTES: usize = 64 * 1024;
+/// The notes only add to a ready update: they never hold it back long.
+const RELEASE_NOTES_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// Every staging directory, in the app's folder (macOS) or the user's cache (Linux), starts with
 /// this, so one a quit or a crash left behind is recognised and removed.
 const STAGING_PREFIX: &str = ".mellow-update-";
@@ -450,6 +455,34 @@ pub async fn download_verified_package(
         .download_verified_asset(release, asset_name, MAXIMUM_PACKAGE_BYTES)
         .await
         .map_err(|error| problem_of(&error))
+}
+
+/// The release's signed notes (its CHANGELOG section). Optional: a release from before they were
+/// published, a network failure or a bad signature only leaves them out. Logs never hold them.
+pub async fn download_release_notes(
+    client: &UpdateClient,
+    release: &Release,
+) -> Option<ReleaseNotes> {
+    let name = mellow_update::release_notes_asset_name(&release.version);
+    let download = client.download_verified_asset(release, &name, MAXIMUM_RELEASE_NOTES_BYTES);
+    let text = match tokio::time::timeout(RELEASE_NOTES_TIMEOUT, download).await {
+        Ok(Ok(bytes)) => String::from_utf8(bytes).ok(),
+        Ok(Err(UpdateError::MissingAsset { .. })) => {
+            tracing::info!("the release publishes no notes");
+            return None;
+        }
+        Ok(Err(error)) => {
+            tracing::info!(problem = ?problem_of(&error), "the release notes were left out");
+            return None;
+        }
+        Err(_) => None,
+    };
+    let notes = text.map(|text| parse_release_notes(&text));
+    if notes.as_ref().is_none_or(ReleaseNotes::is_empty) {
+        tracing::info!("the release notes were left out: too slow, not text or empty");
+        return None;
+    }
+    notes
 }
 
 fn problem_of(error: &UpdateError) -> UpdateProblem {

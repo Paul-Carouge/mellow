@@ -3,19 +3,63 @@
 /* The development gallery is not part of the app. */
 @source not "./dev";
 
+/* M PLUS Rounded 1c has no 600: the browser draws font.weight.semibold with the 700. Its italics are
+   slanted copies made by design/fonts/make-fonts.py, the same the desktop draws. */
+
 @font-face {
-  font-family: "Figtree";
-  src: url("../../design/fonts/Figtree[wght].ttf") format("truetype");
-  font-weight: 300 900;
+  font-family: "M PLUS Rounded 1c";
+  src: url("../../design/fonts/MPLUSRounded1c-Regular.ttf") format("truetype");
+  font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Figtree";
-  src: url("../../design/fonts/Figtree-Italic[wght].ttf") format("truetype");
-  font-weight: 300 900;
+  font-family: "M PLUS Rounded 1c";
+  src: url("../../design/fonts/MPLUSRounded1c-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  src: url("../../design/fonts/MPLUSRounded1c-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  src: url("../../design/fonts/MPLUSRounded1c-ExtraBold.ttf") format("truetype");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  src: url("../../design/fonts/MPLUSRounded1c-Italic.ttf") format("truetype");
+  font-weight: 400;
   font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  src: url("../../design/fonts/MPLUSRounded1c-BoldItalic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* Titles and buttons (font.family.heading). */
+@font-face {
+  font-family: "Baloo 2";
+  src: url("../../design/fonts/Baloo2[wght].ttf") format("truetype");
+  font-weight: 400 800;
+  font-style: normal;
   font-display: swap;
 }
 
@@ -363,6 +407,13 @@ body {
   width: var(--mw-component-settings-nav-tab-corner-radius);
   height: var(--mw-component-settings-nav-tab-corner-radius);
   pointer-events: none;
+  /* The tab's background eases in (`transition-colors`); its corners come with it, not before. */
+  animation: mw-settings-tab-corner-in var(--mw-motion-duration-fast) var(--mw-motion-easing-standard) both;
+}
+@keyframes mw-settings-tab-corner-in {
+  from {
+    opacity: 0;
+  }
 }
 .mw-settings-tab::before {
   bottom: 100%;
@@ -512,13 +563,22 @@ body {
   .mw-profile-avatar {
     animation: mw-profile-avatar-pop calc(2 * var(--mw-component-icon-button-icon-spring-response)) var(--mw-icon-spring) both;
   }
+  /* After the card has grown, the large star first, then the small one. */
   .mw-profile-star {
-    animation: mw-profile-star-twinkle calc(3 * var(--mw-motion-duration-base)) var(--mw-motion-easing-standard) both;
+    animation: mw-profile-star-twinkle calc(3 * var(--mw-motion-duration-base)) var(--mw-motion-easing-standard)
+      var(--mw-component-profile-card-star-delay) both;
+  }
+  .mw-profile-star + .mw-profile-star {
+    animation-delay: calc(var(--mw-component-profile-card-star-delay) + var(--mw-component-profile-card-star-stagger));
   }
 
   /* A choice's knob dot springs in when its card is chosen. */
   .mw-choice-dot {
     transition: scale calc(2 * var(--mw-component-icon-button-icon-spring-response)) var(--mw-icon-spring);
+  }
+  /* Out without the spring: its overshoot would turn the dot inside out for a few frames. */
+  .mw-choice-dot.scale-0 {
+    transition: scale var(--mw-motion-duration-fast) var(--mw-motion-easing-exit);
   }
 
   .mw-settings-label {
@@ -561,8 +621,12 @@ body {
   }
 }
 @keyframes mw-profile-star-twinkle {
-  /* The same wake-up as a pointed icon. */
+  /* The same wake-up as a pointed icon, with a glint. */
+  0% {
+    opacity: 0.6;
+  }
   40% {
+    opacity: 1;
     scale: var(--mw-component-icon-button-icon-hover-scale);
     rotate: calc(var(--mw-component-icon-button-icon-hover-rotation) * 1deg);
   }
@@ -575,5 +639,369 @@ body {
   to {
     opacity: 1;
     background-position: 0% 0;
+  }
+}
+
+/* The chrome (owner's validated mockup, 2026-12-07): header keys, the user card's and the voice
+   panel's keys are rounds standing on a lip; a shortcut's keys are raised keycaps in a sunken pill;
+   "Voice connected" breathes; the status menu's rule is dotted. Reduced motion stills them all. */
+@layer components {
+  .mw-icon-button.mw-round {
+    border-radius: 9999px;
+    background-color: var(--mw-round-fill, var(--mw-component-chat-header-round-background));
+    color: var(--mw-round-ink, var(--mw-component-chat-header-round-icon));
+    box-shadow: 0 var(--mw-component-chat-header-round-lip-height) 0 0 var(--mw-round-lip, var(--mw-component-chat-header-round-lip));
+    transition-property: color, background-color, transform, box-shadow;
+  }
+  .mw-icon-button.mw-round:not(:disabled):not([aria-disabled="true"]):hover {
+    background-color: var(--mw-round-fill-hover, var(--mw-component-chat-header-round-background-hover));
+    color: var(--mw-round-ink-hover, var(--mw-component-chat-header-round-icon-hover));
+  }
+  .mw-icon-button.mw-round:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(
+      calc(var(--mw-component-chat-header-round-lip-height) - var(--mw-component-chat-header-round-lip-height-pressed))
+    );
+    box-shadow: 0 var(--mw-component-chat-header-round-lip-height-pressed) 0 0
+      var(--mw-round-lip, var(--mw-component-chat-header-round-lip));
+  }
+  /* A close cross: the round's well and lip on the pebble's uneven corners (owner, 2026-12-08). */
+  .mw-icon-button.mw-round.mw-close {
+    border-radius: calc(var(--mw-component-icon-button-radius-top-left) * 100%)
+      calc(var(--mw-component-icon-button-radius-top-right) * 100%)
+      calc(var(--mw-component-icon-button-radius-bottom-right) * 100%)
+      calc(var(--mw-component-icon-button-radius-bottom-left) * 100%);
+  }
+  /* Its panel is open: apricot on the deeper lip. */
+  .mw-icon-button.mw-round[data-on] {
+    --mw-round-fill: var(--mw-component-chat-header-round-on-background);
+    --mw-round-fill-hover: var(--mw-component-chat-header-round-on-background-hover);
+    --mw-round-ink: var(--mw-component-chat-header-round-on-icon);
+    --mw-round-ink-hover: var(--mw-component-chat-header-round-on-icon);
+    --mw-round-lip: var(--mw-component-chat-header-round-on-lip);
+  }
+
+  .mw-sunken-pill {
+    border-radius: 9999px;
+    background-color: var(--mw-component-search-field-background);
+    box-shadow: inset 0 var(--mw-component-search-field-inset-height) 0 0 var(--mw-component-search-field-inset);
+  }
+  .mw-keycap {
+    display: grid;
+    place-items: center;
+    min-width: var(--mw-component-search-key-min-width);
+    height: var(--mw-component-search-key-height);
+    padding-inline: var(--mw-component-search-key-padding-inline);
+    border-radius: var(--mw-component-search-key-radius);
+    background-color: var(--mw-component-search-key-background);
+    color: var(--mw-component-search-key-text);
+    box-shadow: 0 var(--mw-component-search-key-lip-height) 0 0 var(--mw-component-search-key-lip);
+    white-space: nowrap;
+  }
+
+  .mw-live-dot {
+    width: var(--mw-component-voice-panel-live-dot-size);
+    height: var(--mw-component-voice-panel-live-dot-size);
+    flex: none;
+    border-radius: 9999px;
+    background-color: var(--mw-live-dot, var(--mw-component-voice-panel-live-dot));
+    box-shadow: 0 0 0 var(--mw-component-voice-panel-live-halo-width)
+      color-mix(in srgb, var(--mw-live-dot, var(--mw-component-voice-panel-live-dot)) calc(var(--mw-component-voice-panel-live-halo-opacity) * 100%), transparent);
+  }
+  .mw-live-dot[data-breathing] {
+    animation: mw-live-breath var(--mw-component-voice-panel-live-breath-duration) var(--mw-motion-easing-standard) infinite;
+  }
+
+  .mw-dot-rule {
+    height: var(--mw-component-user-panel-menu-rule-height);
+    background: radial-gradient(
+        circle,
+        var(--mw-component-user-panel-menu-rule) calc(var(--mw-component-user-panel-menu-rule-dot-size) / 2),
+        transparent calc(var(--mw-component-user-panel-menu-rule-dot-size) / 2 + 0.5px)
+      )
+      0 50% / var(--mw-component-user-panel-menu-rule-spacing) 100% repeat-x;
+  }
+
+  /* The open Friends tab's apricot button springs along its rail. */
+  .mw-rail-thumb {
+    transition:
+      translate calc(2 * var(--mw-motion-duration-spring)) var(--mw-settle-spring),
+      width calc(2 * var(--mw-motion-duration-spring)) var(--mw-settle-spring),
+      height calc(2 * var(--mw-motion-duration-spring)) var(--mw-settle-spring),
+      opacity var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mw-icon-button.mw-round:not(:disabled):not([aria-disabled="true"]):active {
+      transform: none;
+      box-shadow: 0 var(--mw-component-chat-header-round-lip-height) 0 0 var(--mw-round-lip, var(--mw-component-chat-header-round-lip));
+    }
+    .mw-live-dot[data-breathing] {
+      animation: none;
+    }
+    .mw-rail-thumb {
+      transition: none;
+    }
+  }
+}
+@keyframes mw-live-breath {
+  50% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* Voice panel v2 (owner's validated mockup, 2026-12-08): its keys are pebbles standing on their
+   lip; sharing turns the share pill apricot, a red dot beating in it and a slow light sweeping it.
+   Reduced motion stills both. */
+@layer components {
+  .mw-icon-button.mw-round.mw-pebble,
+  .mw-pebble-shape {
+    border-radius: calc(var(--mw-component-icon-button-radius-top-left) * 100%)
+      calc(var(--mw-component-icon-button-radius-top-right) * 100%)
+      calc(var(--mw-component-icon-button-radius-bottom-right) * 100%)
+      calc(var(--mw-component-icon-button-radius-bottom-left) * 100%);
+  }
+
+  .mw-share-pill {
+    position: relative;
+    border-radius: 9999px;
+    background-color: var(--mw-component-voice-panel-pill-background);
+    color: var(--mw-component-voice-panel-pill-text);
+    box-shadow: 0 var(--mw-component-chat-header-round-lip-height) 0 0 var(--mw-component-voice-panel-pill-lip);
+    transition-property: color, background-color, transform, box-shadow;
+    transition-duration: var(--mw-motion-duration-fast);
+    transition-timing-function: var(--mw-motion-easing-standard);
+  }
+  .mw-share-pill:not(:disabled):hover {
+    background-color: var(--mw-component-voice-panel-pill-background-hover);
+  }
+  .mw-share-pill:not(:disabled):active {
+    transform: translateY(
+      calc(var(--mw-component-chat-header-round-lip-height) - var(--mw-component-chat-header-round-lip-height-pressed))
+    );
+    box-shadow: 0 var(--mw-component-chat-header-round-lip-height-pressed) 0 0 var(--mw-component-voice-panel-pill-lip);
+  }
+  .mw-share-pill[data-live] {
+    background-color: var(--mw-component-voice-panel-pill-live-background);
+    color: var(--mw-component-voice-panel-pill-live-text);
+    box-shadow:
+      0 var(--mw-component-chat-header-round-lip-height) 0 0 var(--mw-component-voice-panel-pill-live-lip),
+      0 0 0 var(--mw-component-voice-panel-pill-live-halo-width) var(--mw-component-voice-panel-pill-live-halo);
+  }
+  .mw-share-pill[data-live]:not(:disabled):hover {
+    background-color: var(--mw-component-voice-panel-pill-live-background-hover);
+  }
+  .mw-share-pill[data-live]:not(:disabled):active {
+    box-shadow:
+      0 var(--mw-component-chat-header-round-lip-height-pressed) 0 0 var(--mw-component-voice-panel-pill-live-lip),
+      0 0 0 var(--mw-component-voice-panel-pill-live-halo-width) var(--mw-component-voice-panel-pill-live-halo);
+  }
+  /* The sweep runs inside its own clipped layer, so the pill's warning dot can sit on its edge. */
+  .mw-share-sweep {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .mw-share-sweep::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 35%, var(--mw-component-voice-panel-sweep) 50%, transparent 65%);
+    translate: -120% 0;
+    animation: mw-share-sweep var(--mw-component-voice-panel-sweep-duration) var(--mw-motion-easing-standard) infinite;
+  }
+  .mw-share-chip {
+    border-radius: 9999px;
+    padding-inline: var(--mw-component-voice-panel-chip-padding-inline);
+    background-color: color-mix(in srgb, currentColor calc(var(--mw-component-voice-panel-chip-opacity) * 100%), transparent);
+    font-variant-numeric: tabular-nums;
+  }
+  .mw-share-warning {
+    position: absolute;
+    top: calc(-1 * var(--mw-component-voice-panel-warning-dot-ring-width));
+    right: var(--mw-component-voice-panel-pill-padding-inline);
+    width: var(--mw-component-voice-panel-warning-dot-size);
+    height: var(--mw-component-voice-panel-warning-dot-size);
+    border-radius: 9999px;
+    background-color: var(--mw-component-voice-panel-warning-dot);
+    box-shadow: 0 0 0 var(--mw-component-voice-panel-warning-dot-ring-width) var(--mw-component-voice-panel-warning-dot-ring);
+  }
+
+  /* The red dot that beats while the screen is shared, emitting a ring. */
+  .mw-beat {
+    position: relative;
+    flex: none;
+    width: var(--mw-component-voice-panel-beat-size);
+    height: var(--mw-component-voice-panel-beat-size);
+    border-radius: 9999px;
+    background-color: var(--mw-component-voice-panel-beat);
+    box-shadow: 0 0 0 var(--mw-component-voice-panel-beat-outline-width)
+      color-mix(
+        in srgb,
+        var(--mw-component-voice-panel-beat-outline) calc(var(--mw-component-voice-panel-beat-outline-opacity) * 100%),
+        transparent
+      );
+  }
+  .mw-beat::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--mw-component-voice-panel-beat-ring-width));
+    border-radius: 9999px;
+    border: var(--mw-component-voice-panel-beat-ring-width) solid var(--mw-component-voice-panel-beat);
+    opacity: 0;
+    animation: mw-beat-ring var(--mw-component-voice-panel-beat-duration) var(--mw-motion-easing-enter) infinite;
+  }
+
+  .mw-stop-pill {
+    border-radius: 9999px;
+    background-color: var(--mw-component-voice-panel-stop-background);
+    color: var(--mw-component-voice-panel-stop-text);
+    box-shadow: 0 var(--mw-component-chat-header-round-lip-height) 0 0 var(--mw-component-voice-panel-stop-lip);
+  }
+  .mw-stop-pill:hover,
+  .mw-stop-pill:focus-visible {
+    background-color: var(--mw-component-voice-panel-stop-background-hover);
+    color: var(--mw-component-voice-panel-stop-text-hover);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mw-share-sweep::after,
+    .mw-beat::after {
+      animation: none;
+    }
+    .mw-share-pill:not(:disabled):active {
+      transform: none;
+    }
+  }
+}
+@keyframes mw-share-sweep {
+  0% {
+    translate: -120% 0;
+  }
+  55%,
+  100% {
+    translate: 120% 0;
+  }
+}
+@keyframes mw-beat-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(var(--mw-component-voice-panel-beat-ring-scale));
+    opacity: 0;
+  }
+}
+
+/* Server settings (owner's validated mockup server_da3, 2026-12-08): cards and pill rows standing
+   on their lip, dotted rules, round colour gems with their shine, and the track tabs whose bar and
+   bead spring under the chosen word. Reduced motion stills the springs. */
+@layer components {
+  .mw-settings-card {
+    border-radius: var(--mw-component-server-settings-card-radius);
+    background-color: var(--mw-component-server-settings-card-background);
+    box-shadow: 0 var(--mw-component-server-settings-card-lip-height) 0 0 var(--mw-component-server-settings-card-lip);
+  }
+  .mw-pill-row {
+    border-radius: var(--mw-component-server-settings-pill-radius);
+    background-color: var(--mw-component-server-settings-pill-background);
+    box-shadow: 0 var(--mw-component-server-settings-card-lip-height) 0 0 var(--mw-component-server-settings-card-lip);
+    padding-inline: var(--mw-component-server-settings-pill-padding-start) var(--mw-component-server-settings-pill-padding-end);
+  }
+  .mw-pill-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mw-component-server-settings-pill-gap);
+    /* The last row's lip stays inside the list. */
+    padding-bottom: var(--mw-component-server-settings-card-lip-height);
+  }
+  /* Small round dots across the row. */
+  .mw-settings-rule {
+    height: var(--mw-component-server-settings-rule-dot-size);
+    background: radial-gradient(
+        circle,
+        var(--mw-component-server-settings-rule) calc(var(--mw-component-server-settings-rule-dot-size) / 2),
+        transparent calc(var(--mw-component-server-settings-rule-dot-size) / 2 + 0.5px)
+      )
+      0 50% / var(--mw-component-server-settings-rule-spacing) 100% repeat-x;
+  }
+  /* A disk holding an icon; `.mw-disk-accent` is the open section's apricot one on its lip. */
+  .mw-disk {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 9999px;
+    background-color: var(--mw-component-server-settings-disk-background);
+    color: var(--mw-component-server-settings-disk-icon);
+    transition:
+      background-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard),
+      color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+  .mw-disk-accent {
+    background-color: var(--mw-component-server-settings-disk-accent-background);
+    color: var(--mw-component-server-settings-disk-accent-icon);
+    box-shadow: 0 var(--mw-component-server-settings-disk-lip-height) 0 0 var(--mw-component-server-settings-disk-accent-lip);
+  }
+  /* A role's colour as a round gem: a shaded rim at the bottom and a small shine. */
+  .mw-gem {
+    --mw-gem-size: var(--mw-component-server-settings-gem-size);
+    position: relative;
+    flex-shrink: 0;
+    width: var(--mw-gem-size);
+    height: var(--mw-gem-size);
+    border-radius: 9999px;
+  }
+  .mw-gem-large {
+    --mw-gem-size: var(--mw-component-server-settings-gem-size-large);
+  }
+  .mw-gem::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 calc(-1 * var(--mw-gem-size) * var(--mw-component-server-settings-gem-shade-ratio)) 0 0
+      var(--mw-component-server-settings-gem-shade);
+  }
+  .mw-gem::after {
+    content: "";
+    position: absolute;
+    left: calc(var(--mw-component-server-settings-gem-shine-left-ratio) * 100%);
+    top: calc(var(--mw-component-server-settings-gem-shine-top-ratio) * 100%);
+    width: calc(var(--mw-component-server-settings-gem-shine-width-ratio) * 100%);
+    height: calc(var(--mw-component-server-settings-gem-shine-height-ratio) * 100%);
+    border-radius: 50%;
+    background-color: var(--mw-component-server-settings-gem-shine);
+  }
+  .mw-track-indicator {
+    transition:
+      left calc(2 * var(--mw-motion-duration-spring)) var(--mw-settle-spring),
+      width calc(2 * var(--mw-motion-duration-spring)) var(--mw-settle-spring);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mw-track-indicator {
+      transition: none;
+    }
+  }
+}
+
+/* The unsaved changes bar: narrower than `component.unsaved-bar.wrap-width` (520 px; a container
+   query cannot read a custom property), its buttons take their own line and share all of it. */
+@layer components {
+  .mw-unsaved-bar {
+    container-type: inline-size;
+  }
+  @container (max-width: 520px) {
+    .mw-unsaved-actions {
+      flex: 1 1 100%;
+    }
+    .mw-unsaved-reset {
+      flex: 1;
+      background-color: var(--mw-component-unsaved-bar-ghost-background-wrapped);
+    }
+    .mw-unsaved-actions .mw-unsaved-save {
+      flex: var(--mw-component-unsaved-bar-save-grow);
+    }
   }
 }

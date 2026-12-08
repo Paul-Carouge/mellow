@@ -1,15 +1,16 @@
 //! `Button.svelte`, `button-variants.ts` and `IconButton.svelte` (DESIGN.md §6.1, §6.2).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use mellow_client_core::interface_sounds::InterfaceSound;
 
 use gpui::{
-    App, BoxShadow, Corners, Div, ElementId, Entity, FocusHandle, Hsla, InteractiveElement as _,
-    IntoElement, MouseButton, ParentElement as _, RenderOnce, Role, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Toggled, Transformation, Window, div,
-    linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px, radians, relative,
-    size,
+    Animation, AnimationExt as _, App, BoxShadow, Corners, Div, ElementId, Entity, FocusHandle,
+    Hsla, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels,
+    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
+    Toggled, Transformation, Window, div, linear_color_stop, linear_gradient, point,
+    prelude::FluentBuilder as _, px, radians, relative, size,
 };
 use gpui_base::motion::{Spring, Transition, spring, transition};
 
@@ -20,20 +21,22 @@ use super::{
 use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_BUTTON_DISABLED_OPACITY, COMPONENT_BUTTON_GLEAM_DURATION,
+    COMPONENT_BUTTON_DISABLED_OPACITY, COMPONENT_BUTTON_DISK_INSET, COMPONENT_BUTTON_DISK_SIZE,
+    COMPONENT_BUTTON_GLEAM_DURATION, COMPONENT_BUTTON_GLEAM_LOOP_PERIOD,
     COMPONENT_BUTTON_GLEAM_WIDTH, COMPONENT_BUTTON_HEIGHT, COMPONENT_BUTTON_HEIGHT_LARGE,
     COMPONENT_BUTTON_HEIGHT_SMALL, COMPONENT_BUTTON_LIFT_SPRING_DAMPING,
     COMPONENT_BUTTON_LIFT_SPRING_RESPONSE, COMPONENT_BUTTON_LIP_HEIGHT,
     COMPONENT_BUTTON_LIP_HEIGHT_HOVER, COMPONENT_BUTTON_LIP_HEIGHT_PRESSED,
     COMPONENT_BUTTON_PADDING_INLINE, COMPONENT_BUTTON_RADIUS,
+    COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT, COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT_PRESSED,
     COMPONENT_ICON_BUTTON_ICON_HOVER_ROTATION, COMPONENT_ICON_BUTTON_ICON_HOVER_SCALE,
     COMPONENT_ICON_BUTTON_ICON_PRESSED_SCALE, COMPONENT_ICON_BUTTON_ICON_SPRING_DAMPING,
     COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE, COMPONENT_ICON_BUTTON_RADIUS_BOTTOM_LEFT,
     COMPONENT_ICON_BUTTON_RADIUS_BOTTOM_RIGHT, COMPONENT_ICON_BUTTON_RADIUS_TOP_LEFT,
     COMPONENT_ICON_BUTTON_RADIUS_TOP_RIGHT, DARK_THEME, MOTION_EASING_ENTER, MOTION_PRESS_OFFSET,
-    SPACE_2XS, TYPE_BUTTON, ThemeTokens,
+    SPACE_2XS, SPACE_XS, TYPE_BUTTON, ThemeTokens,
 };
-use crate::theme::{animation_duration, color, length, theme};
+use crate::theme::{animation_duration, color, delay, length, theme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonVariant {
@@ -44,6 +47,8 @@ pub enum ButtonVariant {
     Ghost,
     /// Standing on an accent bar (the jump bar): a cream pill on its own lip.
     OnAccent,
+    /// Cancel in a framed dialog (owner's mockups, 2026-12-08): a dark pebble pill on a black lip.
+    Dark,
 }
 
 /// 40 px is the desktop default; 44 px is the web's touch size; 32 px fits dense rows (§6.1).
@@ -126,6 +131,13 @@ pub(crate) fn button_colours(
             tokens.component_button_on_accent_text,
             tokens.component_button_on_accent_lip,
         ),
+        ButtonVariant::Dark => (
+            tokens.component_button_dark_background,
+            tokens.component_button_dark_background_hover,
+            tokens.component_button_dark_background_hover,
+            tokens.component_button_dark_text,
+            tokens.component_button_dark_lip,
+        ),
         ButtonVariant::Ghost => {
             // Under the pointer, the accent's soft wash and ink, as an icon button's.
             let hover = if is_disabled {
@@ -159,6 +171,14 @@ pub(crate) fn button_colours(
     }
 }
 
+/// When a filled button's gleam sweeps across it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Gleam {
+    UnderPointer,
+    /// On its own now and then too, not only under the pointer.
+    Looping,
+}
+
 /// A text button. Disabled and busy buttons stay focusable (`aria-disabled`), so focus is not lost
 /// while an action runs; activating them does nothing.
 #[derive(IntoElement)]
@@ -178,9 +198,16 @@ pub struct Button {
     is_full_width: bool,
     /// Shown instead of the label, which then names it (a square button, as the profile's More).
     icon: Option<(IconName, f32)>,
-    /// Shown before the label (Answer's phone).
-    leading_icon: Option<(IconName, f32)>,
+    /// Shown before the label (Answer's phone); with `true`, in a round disk at the button's start
+    /// ("Save", owner's mockups 2026-12-08).
+    leading_icon: Option<(IconName, f32, bool)>,
+    /// At least this wide, its label centred in what the disk leaves (a framed dialog's action).
+    min_width: Option<f32>,
+    /// Instead of the variant's: a quiet button on a surface of its own (the unsaved bar's pill).
+    colours: Option<ButtonColours>,
     focus_handle: Option<FocusHandle>,
+    is_pointer_only: bool,
+    gleam: Gleam,
     on_click: Option<ActivationHandler>,
 }
 
@@ -200,15 +227,57 @@ impl Button {
             is_full_width: false,
             icon: None,
             leading_icon: None,
+            min_width: None,
+            colours: None,
             focus_handle: None,
+            is_pointer_only: false,
+            gleam: Gleam::UnderPointer,
             on_click: None,
         }
+    }
+
+    /// The gleam sweeps across it once per `component.button.gleam-loop-period`, inviting a
+    /// click (the update window's Update and restart); a filled, enabled button only.
+    #[must_use]
+    pub fn looping_gleam(mut self) -> Self {
+        self.gleam = Gleam::Looping;
+        self
+    }
+
+    /// Leaves it out of the Tab order: it sits on a surface only the pointer opens (the hover card).
+    #[must_use]
+    pub fn pointer_only(mut self) -> Self {
+        self.is_pointer_only = true;
+        self
     }
 
     /// `icon` at `icon_size` before the label.
     #[must_use]
     pub fn leading_icon(mut self, icon: IconName, icon_size: f32) -> Self {
-        self.leading_icon = Some((icon, icon_size));
+        self.leading_icon = Some((icon, icon_size, false));
+        self
+    }
+
+    /// At least `width` wide, the label centred in the room beside the leading icon.
+    #[must_use]
+    pub fn min_width(mut self, width: f32) -> Self {
+        self.min_width = Some(width);
+        self
+    }
+
+    /// Puts the leading icon (set before) in a round disk at the button's start.
+    #[must_use]
+    pub fn icon_in_disk(mut self) -> Self {
+        if let Some((_, _, in_disk)) = self.leading_icon.as_mut() {
+            *in_disk = true;
+        }
+        self
+    }
+
+    /// Colours of its own instead of the variant's.
+    #[must_use]
+    pub(crate) fn colours(mut self, colours: ButtonColours) -> Self {
+        self.colours = Some(colours);
         self
     }
 
@@ -286,9 +355,12 @@ impl Button {
 }
 
 impl RenderOnce for Button {
+    #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = theme(cx);
-        let colours = button_colours(self.variant, self.is_disabled, tokens);
+        let colours = self
+            .colours
+            .unwrap_or_else(|| button_colours(self.variant, self.is_disabled, tokens));
         let focus_handle = match self.focus_handle {
             Some(focus_handle) => focus_handle.tab_stop(true),
             None => remembered_focus_handle(&self.id, window, cx),
@@ -300,6 +372,11 @@ impl RenderOnce for Button {
             .filter(|_| !cx.reduce_motion())
             .and_then(|_| gleam_progress(&self.id, window, cx));
         let gleam_colour = color(tokens.component_button_gleam);
+        let looping_gleam_id = (self.gleam == Gleam::Looping
+            && lip.is_some()
+            && gleam_progress.is_none()
+            && !cx.reduce_motion())
+        .then(|| child_id(&self.id, "looping-gleam"));
         let (background, label_colour) =
             eased_colours(&self.id, colours, is_hovered, is_pressed, window, cx);
         let lift = lift(
@@ -310,7 +387,7 @@ impl RenderOnce for Button {
             cx,
         );
         let icon_wake = icon_wake(&self.id, is_hovered, is_pressed, window, cx);
-        let is_ring_shown = is_focus_visible(&focus_handle, window);
+        let is_ring_shown = !self.is_pointer_only && is_focus_visible(&focus_handle, window);
         let is_disabled = self.is_disabled;
         let on_click = self.on_click;
         let height = self.size.height();
@@ -329,7 +406,9 @@ impl RenderOnce for Button {
             .when_some(self.debug_selector, |button, selector| {
                 button.debug_selector(move || selector.to_owned())
             })
-            .track_focus(&focus_handle)
+            .when(!self.is_pointer_only, |button| {
+                button.track_focus(&focus_handle)
+            })
             .relative()
             .flex()
             .flex_none()
@@ -353,10 +432,10 @@ impl RenderOnce for Button {
                 Some(lip) => {
                     let lip_height = lip_height(lift);
                     button
-                        .top(px(COMPONENT_BUTTON_LIP_HEIGHT - lip_height))
-                        .shadow(lip_shadow(lip, lip_height))
+                        .top(length(COMPONENT_BUTTON_LIP_HEIGHT - lip_height))
+                        .shadow(lip_shadow(lip, lip_height, window.rem_size()))
                 }
-                None => button.top(px(MOTION_PRESS_OFFSET * (-lift).max(0.0))),
+                None => button.top(length(MOTION_PRESS_OFFSET * (-lift).max(0.0))),
             })
             .when(!is_disabled, gpui::Styled::cursor_pointer)
             .on_click(move |_, window, cx| {
@@ -369,6 +448,9 @@ impl RenderOnce for Button {
                 // Before the label, so the light passes under the words.
                 button.child(gleam(progress, height, gleam_colour))
             })
+            .when_some(looping_gleam_id, |button, id| {
+                button.child(looping_gleam(id, height, gleam_colour))
+            })
             .map(|button| match self.icon {
                 Some((glyph, icon_size)) => button
                     .w(length(height))
@@ -377,12 +459,37 @@ impl RenderOnce for Button {
                     .tooltip_show_delay(Tooltip::show_delay())
                     .child(icon(glyph, icon_size, label_colour).with_transformation(icon_wake)),
                 None => button
-                    .when_some(self.leading_icon, |button, (glyph, icon_size)| {
-                        button.gap(length(SPACE_2XS)).child(
-                            icon(glyph, icon_size, label_colour).with_transformation(icon_wake),
-                        )
-                    })
-                    .child(self.label),
+                    .when_some(
+                        self.leading_icon,
+                        |button, (glyph, icon_size, is_in_disk)| {
+                            let glyph =
+                                icon(glyph, icon_size, label_colour).with_transformation(icon_wake);
+                            if is_in_disk {
+                                button
+                                    .gap(length(SPACE_XS))
+                                    .pl(length(COMPONENT_BUTTON_DISK_INSET))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_none()
+                                            .items_center()
+                                            .justify_center()
+                                            .size(length(COMPONENT_BUTTON_DISK_SIZE))
+                                            .rounded_full()
+                                            .bg(color(tokens.component_button_disk_background))
+                                            .child(glyph),
+                                    )
+                            } else {
+                                button.gap(length(SPACE_2XS)).child(glyph)
+                            }
+                        },
+                    )
+                    .map(|button| match self.min_width {
+                        Some(width) => button
+                            .min_w(length(width))
+                            .child(div().flex_1().text_center().child(self.label)),
+                        None => button.child(self.label),
+                    }),
             })
             .when(is_ring_shown, |button| {
                 button.child(focus_ring(COMPONENT_BUTTON_RADIUS, cx))
@@ -528,11 +635,12 @@ fn lip_height(lift: f32) -> f32 {
     (COMPONENT_BUTTON_LIP_HEIGHT + travel * lift).max(0.0)
 }
 
-/// The solid lip under a filled button: a shadow without blur, `height` below it.
-fn lip_shadow(colour: Hsla, height: f32) -> Vec<BoxShadow> {
+/// The solid lip under a filled button: a shadow without blur, `height` below it, scaled with the
+/// text size like the rest of the layout.
+pub(crate) fn lip_shadow(colour: Hsla, height: f32, rem_size: Pixels) -> Vec<BoxShadow> {
     vec![BoxShadow {
         color: colour,
-        offset: point(px(0.0), px(height)),
+        offset: point(px(0.0), length(height).to_pixels(rem_size)),
         blur_radius: px(0.0),
         spread_radius: px(0.0),
         inset: false,
@@ -557,6 +665,32 @@ fn gleam_progress(id: &ElementId, window: &mut Window, cx: &mut App) -> Option<f
     let swept = transition(child_id(id, "gleam"), arrivals, policy, window, cx);
     let progress = swept - (arrivals - 1.0);
     (arrivals >= 1.0 && progress < 1.0).then_some(progress)
+}
+
+/// Frames per second of an endless loop (the gleam, the update window's progress), as the call
+/// view's breath and the live share's sweep.
+pub(crate) const LOOPING_ANIMATION_FRAMES_PER_SECOND: f32 = 30.0;
+
+/// The gleam again and again: one sweep (`gleam-duration`) at the start of each
+/// `gleam-loop-period`, then rest.
+fn looping_gleam(id: ElementId, height: f32, colour: Hsla) -> impl IntoElement {
+    let period = delay(COMPONENT_BUTTON_GLEAM_LOOP_PERIOD);
+    let sweep_share = Duration::from_millis(COMPONENT_BUTTON_GLEAM_DURATION.0).as_secs_f32()
+        / period.as_secs_f32();
+    let sweep_easing = easing(MOTION_EASING_ENTER);
+    div().absolute().inset_0().with_animation(
+        id,
+        // Capped as the app's other endless loops: it may run for hours behind an open window.
+        Animation::new(period)
+            .repeat()
+            .with_max_fps(LOOPING_ANIMATION_FRAMES_PER_SECOND),
+        move |band, elapsed| {
+            let progress = elapsed / sweep_share;
+            band.when(progress < 1.0, |band| {
+                band.child(gleam(sweep_easing.sample(progress), height, colour))
+            })
+        },
+    )
 }
 
 /// The light sweeping across a filled button, end to end: a soft band as tall as the button and
@@ -649,7 +783,22 @@ pub struct IconButton {
     tooltip: Option<SharedString>,
     /// For the pointer only: no Tab stop, as it repeats a control beside it.
     is_pointer_only: bool,
+    /// A round standing on its lip (the chrome's keys), apricot while `Some(true)`.
+    round: Option<bool>,
+    /// With `round`: its outline, a circle (the chrome's keys) or the pebble (a close cross).
+    raised_shape: RaisedShape,
+    /// With `round`: the lip's own colour (the voice panel's hang up stands on a red lip).
+    lip_colour: Option<Hsla>,
+    /// Its outline without a lip: the pebble, or a circle (the message hover bar's actions).
+    flat_shape: RaisedShape,
     on_click: Option<ActivationHandler>,
+}
+
+/// The outline of an icon button standing on its lip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RaisedShape {
+    Circle,
+    Pebble,
 }
 
 /// A filled icon button's fill and icon, at rest and under the pointer.
@@ -687,8 +836,55 @@ impl IconButton {
             debug_selector: None,
             tooltip: None,
             is_pointer_only: false,
+            round: None,
+            raised_shape: RaisedShape::Circle,
+            lip_colour: None,
+            flat_shape: RaisedShape::Pebble,
             on_click: None,
         }
+    }
+
+    /// A flat circle instead of the pebble, without a lip (the message hover bar's actions).
+    #[must_use]
+    pub fn circle(mut self) -> Self {
+        self.flat_shape = RaisedShape::Circle;
+        self
+    }
+
+    /// The close cross every surface uses (owner, 2026-12-08): a pebble standing on its lip,
+    /// in the header rounds' colours.
+    #[must_use]
+    pub fn close(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            round: Some(false),
+            raised_shape: RaisedShape::Pebble,
+            ..Self::new(id, IconName::X, label)
+        }
+    }
+
+    /// A round on its lip, as the header, user card and voice panel keys are (owner's mockup,
+    /// 2026-12-07); apricot on its deeper lip while `is_on` (its panel open). `colours` still
+    /// wins for the fill and icon (Disconnect's soft red).
+    #[must_use]
+    pub fn round(mut self, is_on: bool) -> Self {
+        self.round = Some(is_on);
+        self
+    }
+
+    /// A pebble standing on its lip, its uneven corners kept (the voice panel's keys, owner's
+    /// mockup 2026-12-08); apricot while `is_on`.
+    #[must_use]
+    pub fn raised_pebble(mut self, is_on: bool) -> Self {
+        self.round = Some(is_on);
+        self.raised_shape = RaisedShape::Pebble;
+        self
+    }
+
+    /// A raised key's lip in the host's colour, beside `colours`.
+    #[must_use]
+    pub fn lip(mut self, colour: Hsla) -> Self {
+        self.lip_colour = Some(colour);
+        self
     }
 
     /// A filled pebble in the host's own colours instead of the quiet wash.
@@ -795,6 +991,26 @@ impl IconButton {
 }
 
 impl IconButton {
+    /// Round for a circle, raised (`round`) or flat (`circle`); otherwise the uneven pebble.
+    fn corners(&self) -> Corners<f32> {
+        let shape = if self.round.is_some() {
+            self.raised_shape
+        } else {
+            self.flat_shape
+        };
+        if shape == RaisedShape::Circle {
+            let radius = self.size / 2.0;
+            Corners {
+                top_left: radius,
+                top_right: radius,
+                bottom_right: radius,
+                bottom_left: radius,
+            }
+        } else {
+            pebble_corners(self.size)
+        }
+    }
+
     /// The fill and icon colours the button eases towards.
     fn target_colours(&self, tokens: &ThemeTokens, is_hovered: bool) -> (Hsla, Hsla) {
         let is_on = self.toggled == Some(true);
@@ -805,6 +1021,13 @@ impl IconButton {
             } else {
                 colours.fill
             }
+        } else if let Some(is_round_on) = self.round {
+            color(match (is_round_on, is_hovered) {
+                (true, false) => tokens.component_chat_header_round_on_background,
+                (true, true) => tokens.component_chat_header_round_on_background_hover,
+                (false, false) => tokens.component_chat_header_round_background,
+                (false, true) => tokens.component_chat_header_round_background_hover,
+            })
         } else if is_on {
             color(tokens.color_state_selected)
         } else if is_hovered {
@@ -824,6 +1047,15 @@ impl IconButton {
                     } else {
                         colours.icon
                     }
+                })
+            })
+            .or_else(|| {
+                self.round.map(|is_round_on| {
+                    color(match (is_round_on, is_hovered) {
+                        (true, _) => tokens.component_chat_header_round_on_icon,
+                        (false, false) => tokens.component_chat_header_round_icon,
+                        (false, true) => tokens.component_chat_header_round_icon_hover,
+                    })
                 })
             })
             .unwrap_or_else(|| match (self.tone, is_hovered || is_on) {
@@ -854,10 +1086,26 @@ impl RenderOnce for IconButton {
         let is_ring_shown = !self.is_pointer_only && is_focus_visible(&focus_handle, window);
         let label = self.tooltip.clone().unwrap_or_else(|| self.label.clone());
         let is_disabled = self.is_disabled;
+        let corners = self.corners();
         let on_click = self.on_click;
         let lift = lift(&self.id, false, is_pressed, window, cx);
         let icon_wake = icon_wake(&self.id, is_hovered, is_pressed, window, cx);
-        let corners = pebble_corners(self.size);
+        // A round sinks onto a thinner lip when pressed, its lower edge staying put.
+        let round_lip = self.round.map(|is_round_on| {
+            let lip = self.lip_colour.unwrap_or_else(|| {
+                color(if is_round_on {
+                    tokens.component_chat_header_round_on_lip
+                } else {
+                    tokens.component_chat_header_round_lip
+                })
+            });
+            let pressed = (-lift).max(0.0);
+            let height = COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT
+                - (COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT
+                    - COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT_PRESSED)
+                    * pressed;
+            (lip, height)
+        });
 
         let button = div()
             .id(self.id)
@@ -889,7 +1137,12 @@ impl RenderOnce for IconButton {
             .when(is_disabled, |button| {
                 button.opacity(COMPONENT_BUTTON_DISABLED_OPACITY)
             })
-            .top(px(MOTION_PRESS_OFFSET * (-lift).max(0.0)))
+            .map(|button| match round_lip {
+                Some((lip, height)) => button
+                    .top(length(COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT - height))
+                    .shadow(lip_shadow(lip, height, window.rem_size())),
+                None => button.top(length(MOTION_PRESS_OFFSET * (-lift).max(0.0))),
+            })
             .when(!is_disabled, gpui::Styled::cursor_pointer)
             .tooltip(move |_, cx| Tooltip::view(label.clone(), cx))
             .tooltip_show_delay(Tooltip::show_delay())
@@ -914,7 +1167,7 @@ impl RenderOnce for IconButton {
 /// The icon waking up under the pointer: it grows and turns on a spring that passes its mark
 /// once, then settles back; held down, it squeezes and springs back on release. Still under
 /// reduced motion.
-fn icon_wake(
+pub(crate) fn icon_wake(
     id: &ElementId,
     is_hovered: bool,
     is_pressed: bool,
@@ -948,7 +1201,7 @@ fn icon_wake(
 }
 
 /// An icon button's corners: a slightly uneven pebble rather than a circle.
-fn pebble_corners(button_size: f32) -> Corners<f32> {
+pub(crate) fn pebble_corners(button_size: f32) -> Corners<f32> {
     Corners {
         top_left: button_size * COMPONENT_ICON_BUTTON_RADIUS_TOP_LEFT,
         top_right: button_size * COMPONENT_ICON_BUTTON_RADIUS_TOP_RIGHT,

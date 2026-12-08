@@ -88,6 +88,7 @@
     </h2>
     <IconButton
       icon="x"
+      isClose
       label={strings.common.close}
       class="size-(--mw-component-chat-header-button-size) text-(--mw-component-chat-header-icon) hover:bg-state-hover hover:text-text-normal"
       iconClass="size-(--mw-component-chat-header-icon-size)"

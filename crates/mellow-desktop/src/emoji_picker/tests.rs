@@ -34,6 +34,22 @@ fn sections_are_laid_out_as_a_heading_then_rows_of_columns() {
     assert_eq!(EMOJI_PICKER_COLUMNS, 8);
 }
 
+#[test]
+fn the_preview_names_an_emoji_by_its_readable_shortcode_whole() {
+    let thumbs_up = emoji_preview(&PickerEmoji::Unicode("👍".to_owned()));
+    assert_eq!(
+        thumbs_up,
+        Some(EmojiPreview {
+            name: "Thumbs up yes like".to_owned(),
+            shortcode: "thumbs_up_yes_like".to_owned(),
+        })
+    );
+    assert_eq!(emoji_preview(&PickerEmoji::Unicode("🦖".to_owned())), None);
+    assert_eq!(readable_shortcode("party_parrot"), "Party parrot");
+    assert_eq!(readable_shortcode("WaveHello"), "WaveHello");
+    assert_eq!(readable_shortcode(""), "");
+}
+
 /// Shows the picker and keeps what it reported.
 struct Host {
     picker: Entity<EmojiPicker>,

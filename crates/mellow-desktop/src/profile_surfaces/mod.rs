@@ -559,6 +559,7 @@ impl ProfileSurfaces {
                 blocks: parse_inline_markdown(about_me),
                 is_jumbo: false,
                 names_reader: false,
+                reader_id: None,
             };
             self.parsed_about_me = Some((about_me.to_owned(), Rc::new(body)));
         }

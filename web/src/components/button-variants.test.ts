@@ -54,4 +54,13 @@ describe("iconButtonCallerClasses", () => {
       ),
     ).toBe("hover:text-(--mw-component-call-view-hang-up-text-hover) hover:bg-(--mw-y)");
   });
+
+  it("leaves a close cross only its size and place: the pebble on its lip gives the rest", () => {
+    expect(
+      iconButtonCallerClasses(
+        "absolute top-(--mw-a) size-(--mw-b) border-(length:--mw-c) border-(--mw-d) text-(--mw-e) hover:bg-(--mw-f) hover:text-(--mw-g) focus-visible:focus-ring",
+        true,
+      ),
+    ).toBe("absolute top-(--mw-a) size-(--mw-b) focus-visible:focus-ring");
+  });
 });

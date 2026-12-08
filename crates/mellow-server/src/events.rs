@@ -707,6 +707,27 @@ impl EventHub {
             .collect()
     }
 
+    /// How many users of `guild_id` show as online (invisible ones left out), counted under the
+    /// lock without copying a presence: an invite's preview needs only the number.
+    pub(crate) fn visible_presence_count_of_guild(&self, guild_id: Snowflake) -> usize {
+        let state = self.state();
+        let user_ids: HashSet<Snowflake> = state
+            .keys_of_guild(guild_id)
+            .into_iter()
+            .filter_map(|key| state.sessions.get(&key).map(|entry| entry.user_id))
+            .collect();
+        user_ids
+            .into_iter()
+            .filter(|user_id| {
+                state
+                    .chosen_presences
+                    .get(user_id)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|chosen| chosen.status != ChosenStatus::Invisible)
+            })
+            .count()
+    }
+
     /// Users with at least one live session subscribed to `guild_id`, invisible ones included.
     pub(crate) fn online_user_ids_of_guild(&self, guild_id: Snowflake) -> HashSet<Snowflake> {
         let state = self.state();

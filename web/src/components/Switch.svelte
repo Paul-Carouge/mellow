@@ -23,12 +23,14 @@
   aria-disabled={isLocked || undefined}
   aria-labelledby={labelledBy}
   aria-describedby={describedBy}
-  class={["grid size-(--mw-size-hit-web-min) shrink-0 place-items-center rounded-sm", isLocked && "cursor-not-allowed"]}
+  class={["grid h-(--mw-size-hit-web-min) min-w-(--mw-size-hit-web-min) shrink-0 place-items-center rounded-full", isLocked && "cursor-not-allowed"]}
   onclick={() => {
     if (!isLocked) {
-      onchange(!isOn);
+      // Read before the change: a parent that updates `isOn` at once would flip the sound.
+      const isTurningOn = !isOn;
+      onchange(isTurningOn);
       // After the change: turning interface sounds on is heard, turning them off not.
-      playInterfaceSound(isOn ? "switchOff" : "switchOn");
+      playInterfaceSound(isTurningOn ? "switchOn" : "switchOff");
     }
   }}
 >

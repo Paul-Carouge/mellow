@@ -9,63 +9,84 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Hsla,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render,
     Role as AccessRole, SharedString, StatefulInteractiveElement as _, Styled, Subscription,
     Toggled, Window, div, prelude::FluentBuilder as _, rgb,
 };
 use gpui_component::input::{InputEvent, InputState};
-use mellow_client_core::shared_logic::role_colors::readable_role_colour;
 use mellow_client_core::shared_logic::server_settings::{
     MAXIMUM_ROLE_NAME_LENGTH, MoveDirection, NO_ROLE_COLOR, PERMISSION_GROUPS, ROLE_COLOR_PRESETS,
     RoleDraft, RoleEdit, RoleManager, can_manage_role, can_move_any_role, can_toggle_permission,
-    draft_of, is_role_edit_pending, rebase_role_edit, role_color_hex, role_ids_after_move,
-    role_manager_of, role_member_count, role_update_body, roles_highest_first, toggle_permission,
+    draft_of, is_role_edit_pending, rebase_role_edit, role_color_hex, role_ids_after_drop,
+    role_ids_after_move, role_manager_of, role_member_count, role_update_body, roles_highest_first,
+    toggle_permission,
 };
 use mellow_protocol::{
-    CreateRoleRequest, Guild, Permissions, ReorderRolesRequest, Role, Snowflake,
+    CreateRoleRequest, Guild, Member, Permissions, ReorderRolesRequest, Role, Snowflake,
 };
 
+use super::list_rows::{person_avatar, pill_list};
 use super::role_icon_editor::RoleIconEditor;
 use crate::components::{
-    Button, ButtonVariant, ModalDialog, ModalDialogEvent, Switch, Tabs, TextField,
-    UnsavedChangesBar, child_id, colour_transition, focus_ring, icon, inset_focus_ring,
-    is_focus_visible, next_choice_index, remembered_hover, with_type,
+    Button, ButtonVariant, DiskTone, IconButton, ModalDialog, ModalDialogEvent, Switch, TextField,
+    TrackTab, TrackTabs, UnsavedChangesBar, child_id, colour_transition, focus_ring, gem, icon,
+    icon_disk, inset_focus_ring, is_focus_visible, lip_shadow, next_choice_index, pill_row,
+    remembered_focus_handle, remembered_hover, settings_card, settings_empty, settings_rule,
+    with_type,
 };
 use crate::i18n::strings;
+use crate::interface_sounds::play_interface_sound;
 use crate::session::Session;
-use crate::settings::permission_words::{permission_group_label, permission_words};
+use crate::settings::permission_words::{
+    permission_group_label, permission_icon, permission_words,
+};
 use crate::settings::{
     SettingsPage, SettingsPageEvent, error_alert, is_wide, saved_notice, unsaved_changes_labels,
 };
 use crate::theme::icons::IconName;
-use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
-    COMPONENT_DIALOG_WIDTH, COMPONENT_PERMISSION_BADGE_GAP, COMPONENT_PERMISSION_BADGE_HEIGHT,
+    COMPONENT_BUTTON_ICON_SIZE_SMALL, COMPONENT_DIALOG_WIDTH, COMPONENT_PERMISSION_BADGE_DISK_SIZE,
+    COMPONENT_PERMISSION_BADGE_GAP, COMPONENT_PERMISSION_BADGE_HEIGHT,
     COMPONENT_PERMISSION_BADGE_ICON_SIZE, COMPONENT_PERMISSION_BADGE_PADDING_INLINE,
-    COMPONENT_PERMISSION_BADGE_RADIUS, COMPONENT_PROFILE_POPOVER_WIDTH, COMPONENT_ROLES_EDITOR_GAP,
-    COMPONENT_ROLES_LIST_GAP, COMPONENT_ROLES_LIST_WIDTH, COMPONENT_ROLES_PERMISSION_GAP,
-    COMPONENT_ROLES_PERMISSION_GROUP_GAP, COMPONENT_ROLES_PERMISSION_PADDING_BLOCK,
-    COMPONENT_ROLES_ROW_DOT_SIZE, COMPONENT_ROLES_ROW_GAP, COMPONENT_ROLES_ROW_HEIGHT,
+    COMPONENT_PERMISSION_BADGE_PADDING_START, COMPONENT_PROFILE_POPOVER_WIDTH,
+    COMPONENT_ROLES_EDITOR_GAP, COMPONENT_ROLES_LIST_GAP, COMPONENT_ROLES_LIST_WIDTH,
     COMPONENT_ROLES_ROW_ICON_GAP, COMPONENT_ROLES_ROW_LOCK_ICON_SIZE,
-    COMPONENT_ROLES_ROW_PADDING_INLINE, COMPONENT_ROLES_ROW_RADIUS, COMPONENT_ROLES_SENSITIVE_GAP,
-    COMPONENT_ROLES_SWATCH_CHECK_PLATE_SIZE, COMPONENT_ROLES_SWATCH_CHECK_SIZE,
-    COMPONENT_ROLES_SWATCH_GAP, COMPONENT_ROLES_SWATCH_RADIUS, COMPONENT_ROLES_SWATCH_RING_OFFSET,
-    COMPONENT_ROLES_SWATCH_RING_WIDTH, COMPONENT_ROLES_SWATCH_SIZE,
-    COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP, COMPONENT_SETTINGS_ACTION_GAP,
+    COMPONENT_ROLES_SENSITIVE_GAP, COMPONENT_SERVER_SETTINGS_CARD_LIP_HEIGHT,
+    COMPONENT_SERVER_SETTINGS_CARD_PADDING, COMPONENT_SERVER_SETTINGS_CARD_PADDING_INLINE,
+    COMPONENT_SERVER_SETTINGS_COUNT_HEIGHT, COMPONENT_SERVER_SETTINGS_COUNT_PADDING_INLINE,
+    COMPONENT_SERVER_SETTINGS_CREATE_DISK_SIZE, COMPONENT_SERVER_SETTINGS_CREATE_ICON_SIZE,
+    COMPONENT_SERVER_SETTINGS_DASHED_WIDTH, COMPONENT_SERVER_SETTINGS_GEM_SIZE,
+    COMPONENT_SERVER_SETTINGS_GEM_SIZE_LARGE, COMPONENT_SERVER_SETTINGS_GRIP_DOT_SIZE,
+    COMPONENT_SERVER_SETTINGS_GRIP_GAP, COMPONENT_SERVER_SETTINGS_GRIP_OPACITY,
+    COMPONENT_SERVER_SETTINGS_PERMISSION_DISK_SIZE, COMPONENT_SERVER_SETTINGS_PERMISSION_GAP,
+    COMPONENT_SERVER_SETTINGS_PERMISSION_GROUP_TITLE_MARGIN_TOP,
+    COMPONENT_SERVER_SETTINGS_PERMISSION_ICON_SIZE,
+    COMPONENT_SERVER_SETTINGS_PERMISSION_PADDING_BLOCK, COMPONENT_SERVER_SETTINGS_PILL_GAP,
+    COMPONENT_SERVER_SETTINGS_PILL_PADDING_END, COMPONENT_SERVER_SETTINGS_ROLE_ROW_HEIGHT,
+    COMPONENT_SERVER_SETTINGS_ROLE_ROW_PADDING_END,
+    COMPONENT_SERVER_SETTINGS_ROLE_ROW_PADDING_START, COMPONENT_SERVER_SETTINGS_ROW_GAP,
+    COMPONENT_SERVER_SETTINGS_ROW_PADDING_BLOCK, COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE,
+    COMPONENT_SERVER_SETTINGS_SWATCH_GAP, COMPONENT_SERVER_SETTINGS_SWATCH_HIT_SIZE,
+    COMPONENT_SERVER_SETTINGS_SWATCH_RING_OFFSET, COMPONENT_SERVER_SETTINGS_SWATCH_RING_WIDTH,
+    COMPONENT_SERVER_SETTINGS_SWATCH_SIZE, COMPONENT_SETTINGS_ACTION_GAP,
     COMPONENT_SETTINGS_ERROR_ICON_GAP, COMPONENT_SETTINGS_ERROR_ICON_SIZE,
-    COMPONENT_SETTINGS_PAGE_TITLE_GAP, COMPONENT_SETTINGS_SECTION_LABEL_GAP, SIZE_HIT_WEB_MIN,
-    TYPE_BODY, TYPE_BODY_SM, TYPE_CATEGORY, TYPE_CHANNEL_NAME, TYPE_HEADING_MD, TYPE_MEMBER_NAME,
+    COMPONENT_SETTINGS_SECTION_LABEL_GAP, SPACE_SM, SPACE_XS, TYPE_BADGE, TYPE_BODY, TYPE_BODY_SM,
+    TYPE_BUTTON, TYPE_CHANNEL_NAME, TYPE_HEADING_LG, TYPE_HEADING_MD, TYPE_MEMBER_NAME,
 };
 use crate::theme::{color, length, theme};
+use mellow_client_core::interface_sounds::InterfaceSound;
+use mellow_client_core::shared_logic::format::display_name;
+use mellow_client_core::shared_logic::member_order::members_sorted_by_display_name;
 
-/// The colour grid is ten hit targets wide, as the web's ten-wide grid.
-const SWATCH_GRID_COLUMNS: f32 = 10.0;
+/// "No colour" and the twenty presets in three whole rows, as the web's seven-column grid.
+const SWATCH_COLUMNS: usize = 7;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RoleTab {
     Display,
     Permissions,
+    Members,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -511,14 +532,25 @@ impl RolesPage {
     }
 
     fn move_role(&mut self, role_id: Snowflake, direction: MoveDirection, cx: &mut Context<Self>) {
+        let role_ids = self
+            .view(cx)
+            .and_then(|view| role_ids_after_move(&view.guild, &view.manager, role_id, direction));
+        self.reorder(role_ids, cx);
+    }
+
+    /// A role dragged by its grip onto another's place; refused where moving step by step would be.
+    fn drop_role(&mut self, role_id: Snowflake, target_role_id: Snowflake, cx: &mut Context<Self>) {
+        let role_ids = self.view(cx).and_then(|view| {
+            role_ids_after_drop(&view.guild, &view.manager, role_id, target_role_id)
+        });
+        self.reorder(role_ids, cx);
+    }
+
+    fn reorder(&mut self, role_ids: Option<Vec<Snowflake>>, cx: &mut Context<Self>) {
         if self.busy.is_some() {
             return;
         }
-        let Some(view) = self.view(cx) else {
-            return;
-        };
-        let Some(role_ids) = role_ids_after_move(&view.guild, &view.manager, role_id, direction)
-        else {
+        let Some(role_ids) = role_ids else {
             return;
         };
         self.busy = Some(RolesBusy::Move);
@@ -678,7 +710,70 @@ pub(super) fn role_dot(colour: u32, size: f32, cx: &App) -> impl IntoElement {
         .bg(role_fill(colour, cx))
 }
 
+/// A role carried by its grip: what follows the pointer while it moves in the hierarchy.
+#[derive(Clone)]
+struct DraggedRole {
+    role_id: Snowflake,
+    name: SharedString,
+    colour: Hsla,
+}
+
+impl Render for DraggedRole {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tokens = theme(cx);
+        with_type(div(), TYPE_CHANNEL_NAME)
+            .flex()
+            .items_center()
+            .gap(length(COMPONENT_ROLES_ROW_ICON_GAP))
+            .h(length(COMPONENT_SERVER_SETTINGS_ROLE_ROW_HEIGHT))
+            .pl(length(COMPONENT_SERVER_SETTINGS_ROLE_ROW_PADDING_START))
+            .pr(length(COMPONENT_SERVER_SETTINGS_PILL_PADDING_END))
+            .rounded_full()
+            .bg(color(tokens.component_server_settings_selected_background))
+            .text_color(color(tokens.component_server_settings_selected_text))
+            .font_weight(FontWeight::BOLD)
+            .shadow(lip_shadow(
+                color(tokens.component_server_settings_selected_lip),
+                COMPONENT_SERVER_SETTINGS_CARD_LIP_HEIGHT,
+                window.rem_size(),
+            ))
+            .child(gem(self.colour, COMPONENT_SERVER_SETTINGS_GEM_SIZE, cx))
+            .child(self.name.clone())
+    }
+}
+
+/// The grip's six dots, hidden (but keeping their place) on a role that cannot move.
+fn grip(ink: Hsla, is_shown: bool) -> impl IntoElement {
+    let dot = || {
+        div()
+            .size(length(COMPONENT_SERVER_SETTINGS_GRIP_DOT_SIZE))
+            .rounded_full()
+            .bg(ink)
+    };
+    let column = || {
+        div()
+            .flex()
+            .flex_col()
+            .gap(length(COMPONENT_SERVER_SETTINGS_GRIP_GAP))
+            .child(dot())
+            .child(dot())
+            .child(dot())
+    };
+    div()
+        .flex()
+        .flex_none()
+        .gap(length(COMPONENT_SERVER_SETTINGS_GRIP_GAP))
+        .opacity(if is_shown {
+            COMPONENT_SERVER_SETTINGS_GRIP_OPACITY
+        } else {
+            0.0
+        })
+        .child(column())
+        .child(column())
+}
+
 impl RolesPage {
+    #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
     fn role_row(
         &mut self,
         role: &Role,
@@ -690,30 +785,34 @@ impl RolesPage {
         let tokens = theme(cx);
         let words = strings(cx).server_settings().roles();
         let is_locked = !can_manage_role(&view.manager, role, view.guild.id);
+        let can_drag = role.id != view.guild.id && !is_locked && self.busy.is_none();
         let focus = self.row_focus(role.id, cx);
         let row_id = gpui::ElementId::from(("role-row", role.id.raw()));
         let hover = remembered_hover(&row_id, window, cx);
         let is_hovered = *hover.read(cx);
-        let (text, background, count) = if is_selected {
+        let (text, background, lip, count_background, grip_ink) = if is_selected {
             (
-                tokens.component_roles_row_text_selected,
-                Some(tokens.component_roles_row_background_selected),
-                tokens.component_roles_row_count_text_selected,
-            )
-        } else if is_hovered {
-            (
-                tokens.component_roles_row_text_hover,
-                Some(tokens.component_roles_row_background_hover),
-                tokens.component_roles_row_count_text,
+                tokens.component_server_settings_selected_text,
+                tokens.component_server_settings_selected_background,
+                tokens.component_server_settings_selected_lip,
+                tokens.component_server_settings_selected_count_background,
+                tokens.component_server_settings_selected_text,
             )
         } else {
             (
-                tokens.component_roles_row_text,
-                None,
-                tokens.component_roles_row_count_text,
+                tokens.color_text_heading,
+                if is_hovered {
+                    tokens.component_server_settings_pill_background_hover
+                } else {
+                    tokens.component_server_settings_pill_background
+                },
+                tokens.component_server_settings_card_lip,
+                tokens.component_server_settings_count_background,
+                tokens.component_server_settings_grip,
             )
         };
         let text = colour_transition(child_id(&row_id, "text"), color(text), window, cx);
+        let fill = colour_transition(child_id(&row_id, "fill"), color(background), window, cx);
         let member_count = view
             .member_count_by_role
             .get(&role.id)
@@ -729,11 +828,19 @@ impl RolesPage {
         let role_id = role.id;
         let page = cx.entity().downgrade();
         let move_page = page.clone();
+        let drop_page = page.clone();
+        let accent = color(tokens.component_server_settings_selected_background);
+        let dragged = DraggedRole {
+            role_id,
+            name: role.name.clone().into(),
+            colour: role_fill(role.color, cx),
+        };
+        let can_drop_page = page.clone();
         with_type(div(), TYPE_CHANNEL_NAME)
             .id(row_id)
             .role(AccessRole::Button)
             .aria_label(SharedString::from(name))
-            .aria_description(SharedString::from(count_text.clone()))
+            .aria_description(SharedString::from(count_text))
             .when(is_selected, |row| row.aria_selected(true))
             .track_focus(&focus)
             .relative()
@@ -741,11 +848,18 @@ impl RolesPage {
             .items_center()
             .gap(length(COMPONENT_ROLES_ROW_ICON_GAP))
             .w_full()
-            .min_h(length(COMPONENT_ROLES_ROW_HEIGHT))
-            .px(length(COMPONENT_ROLES_ROW_PADDING_INLINE))
-            .rounded(length(COMPONENT_ROLES_ROW_RADIUS))
-            .when_some(background, |row, background| row.bg(color(background)))
+            .min_h(length(COMPONENT_SERVER_SETTINGS_ROLE_ROW_HEIGHT))
+            .pl(length(COMPONENT_SERVER_SETTINGS_ROLE_ROW_PADDING_START))
+            .pr(length(COMPONENT_SERVER_SETTINGS_ROLE_ROW_PADDING_END))
+            .rounded_full()
+            .bg(fill)
+            .shadow(lip_shadow(
+                color(lip),
+                COMPONENT_SERVER_SETTINGS_CARD_LIP_HEIGHT,
+                window.rem_size(),
+            ))
             .text_color(text)
+            .font_weight(FontWeight::BOLD)
             .cursor_pointer()
             .on_hover(move |is_hovered, _, cx| {
                 hover.update(cx, |remembered, cx| {
@@ -762,13 +876,55 @@ impl RolesPage {
                     let _ = move_page.update(cx, |page, cx| page.move_role(role_id, direction, cx));
                 }
             })
-            .child(role_dot(role.color, COMPONENT_ROLES_ROW_DOT_SIZE, cx))
-            .child(div().min_w_0().flex_1().truncate().child(role.name.clone()))
+            .when(can_drag, |row| {
+                row.on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            })
+            // A drop lands only where every role passed is the reader's to move.
+            .can_drop(move |dragged, _, cx| {
+                dragged
+                    .downcast_ref::<DraggedRole>()
+                    .is_some_and(|dragged| {
+                        // Asked of every row on every frame of a drag: the guild as stored,
+                        // without the page's view (a clone and a member count per role).
+                        can_drop_page.upgrade().is_some_and(|page| {
+                            let page = page.read(cx);
+                            let state = page.session.read(cx).state();
+                            state.guild(page.guild_id).is_some_and(|guild| {
+                                let manager = role_manager_of(
+                                    guild,
+                                    state.current_user().map(|user| user.id),
+                                );
+                                role_ids_after_drop(guild, &manager, dragged.role_id, role_id)
+                                    .is_some()
+                            })
+                        })
+                    })
+            })
+            .drag_over::<DraggedRole>(move |style, _, _, _| {
+                style.border_2().border_color(accent).border_dashed()
+            })
+            .on_drop(move |dragged: &DraggedRole, _, cx| {
+                let _ =
+                    drop_page.update(cx, |page, cx| page.drop_role(dragged.role_id, role_id, cx));
+            })
+            .child(grip(color(grip_ink), can_drag))
+            .child(gem(
+                role_fill(role.color, cx),
+                COMPONENT_SERVER_SETTINGS_GEM_SIZE,
+                cx,
+            ))
+            // A long name wraps: nothing in the list is cut short.
+            .child(div().min_w_0().flex_1().child(role.name.clone()))
             .child(
-                with_type(div(), TYPE_BODY_SM)
+                with_type(div(), TYPE_BADGE)
+                    .flex()
                     .flex_none()
-                    .text_color(color(count))
-                    .child(count_text),
+                    .items_center()
+                    .h(length(COMPONENT_SERVER_SETTINGS_COUNT_HEIGHT))
+                    .px(length(COMPONENT_SERVER_SETTINGS_COUNT_PADDING_INLINE))
+                    .rounded_full()
+                    .bg(color(count_background))
+                    .child(member_count.to_string()),
             )
             .when(is_locked, |row| {
                 row.child(icon(
@@ -778,7 +934,78 @@ impl RolesPage {
                 ))
             })
             .when(is_ring_shown, |row| {
-                row.child(inset_focus_ring(COMPONENT_ROLES_ROW_RADIUS, cx))
+                row.child(inset_focus_ring(
+                    COMPONENT_SERVER_SETTINGS_ROLE_ROW_HEIGHT / 2.0,
+                    cx,
+                ))
+            })
+    }
+
+    /// "Create role" as a pill with a dashed edge, under the hierarchy.
+    fn create_role_button(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tokens = theme(cx);
+        let words = strings(cx).server_settings().roles();
+        let id = gpui::ElementId::from("role-create");
+        let focus = remembered_focus_handle(&id, window, cx);
+        let hover = remembered_hover(&id, window, cx);
+        let is_disabled = self.busy.is_some();
+        let ink = if *hover.read(cx) && !is_disabled {
+            tokens.component_server_settings_dashed_text_hover
+        } else {
+            tokens.component_server_settings_dashed_text
+        };
+        let ink = colour_transition(child_id(&id, "ink"), color(ink), window, cx);
+        let is_ring_shown = is_focus_visible(&focus, window);
+        let page = cx.entity().downgrade();
+        let label = if self.busy == Some(RolesBusy::Create) {
+            words.creating()
+        } else {
+            words.create_role()
+        };
+        with_type(div(), TYPE_BUTTON)
+            .id(id)
+            .role(AccessRole::Button)
+            .aria_label(SharedString::from(label))
+            .track_focus(&focus)
+            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(length(SPACE_XS))
+            .min_h(length(COMPONENT_SERVER_SETTINGS_ROLE_ROW_HEIGHT))
+            .rounded_full()
+            .border(length(COMPONENT_SERVER_SETTINGS_DASHED_WIDTH))
+            .border_dashed()
+            .border_color(color(tokens.component_server_settings_dashed))
+            .text_color(ink)
+            .when(!is_disabled, gpui::Styled::cursor_pointer)
+            .on_hover(move |is_hovered, _, cx| {
+                hover.update(cx, |remembered, cx| {
+                    *remembered = *is_hovered;
+                    cx.notify();
+                });
+            })
+            .on_click(move |_, window, cx| {
+                if !is_disabled {
+                    play_interface_sound(InterfaceSound::Press, cx);
+                    let _ = page.update(cx, |page, cx| page.create_role(window, cx));
+                }
+            })
+            .child(icon_disk(
+                IconName::Plus,
+                COMPONENT_SERVER_SETTINGS_CREATE_DISK_SIZE,
+                COMPONENT_SERVER_SETTINGS_CREATE_ICON_SIZE,
+                DiskTone::Plain,
+                None,
+                window,
+                cx,
+            ))
+            .child(label)
+            .when(is_ring_shown, |button| {
+                button.child(inset_focus_ring(
+                    COMPONENT_SERVER_SETTINGS_ROLE_ROW_HEIGHT / 2.0,
+                    cx,
+                ))
             })
     }
 
@@ -797,112 +1024,115 @@ impl RolesPage {
         let checked_index = choices.iter().position(|choice| *choice == shown.color);
         let tab_stop_index = checked_index.unwrap_or(0);
         let page = cx.entity().downgrade();
-        let swatch = |index: usize, colour: u32, window: &mut Window, cx: &mut Context<Self>| {
-            let is_checked = Some(index) == checked_index;
-            let focus = self.swatch_focus[index]
-                .clone()
-                .tab_stop(index == tab_stop_index);
-            let label: SharedString = if colour == NO_ROLE_COLOR {
-                words.no_color().into()
-            } else {
-                words.color_option(&role_color_hex(colour)).into()
-            };
-            let is_ring_shown = is_focus_visible(&focus, window);
-            let page = page.clone();
-            let shown = shown.clone();
-            let fill = role_fill(colour, cx);
-            div()
-                .id(("role-colour", index))
-                .role(AccessRole::RadioButton)
-                .aria_label(label)
-                .aria_toggled(if is_checked {
-                    Toggled::True
-                } else {
-                    Toggled::False
-                })
-                .aria_position_in_set(index + 1)
-                .aria_size_of_set(choices_len())
-                .track_focus(&focus)
-                .relative()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(length(SIZE_HIT_WEB_MIN))
-                .rounded(length(COMPONENT_ROLES_SWATCH_RADIUS))
-                .when(is_editable, Styled::cursor_pointer)
-                .on_click(move |_, _, cx| {
-                    if is_editable {
-                        let _ = page.update(cx, |page, cx| {
-                            page.change(
-                                RoleDraft {
-                                    color: colour,
-                                    ..shown.clone()
-                                },
-                                cx,
-                            );
-                        });
-                    }
-                })
-                .child(
-                    div()
-                        .relative()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(length(COMPONENT_ROLES_SWATCH_SIZE))
-                        .rounded(length(COMPONENT_ROLES_SWATCH_RADIUS))
-                        .bg(fill)
-                        .when(is_checked, |tile| {
-                            let ring_distance = COMPONENT_ROLES_SWATCH_RING_OFFSET
-                                + COMPONENT_ROLES_SWATCH_RING_WIDTH;
-                            tile.child(
-                                div()
-                                    .absolute()
-                                    .top(-length(ring_distance))
-                                    .left(-length(ring_distance))
-                                    .right(-length(ring_distance))
-                                    .bottom(-length(ring_distance))
-                                    .rounded(length(COMPONENT_ROLES_SWATCH_RADIUS + ring_distance))
-                                    .border(length(COMPONENT_ROLES_SWATCH_RING_WIDTH))
-                                    .border_color(color(tokens.component_roles_swatch_ring)),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .size(length(COMPONENT_ROLES_SWATCH_CHECK_PLATE_SIZE))
-                                    .rounded_full()
-                                    .bg(color(tokens.component_roles_swatch_check_plate))
-                                    .child(icon(
-                                        IconName::Check,
-                                        COMPONENT_ROLES_SWATCH_CHECK_SIZE,
-                                        color(tokens.component_roles_swatch_check),
-                                    )),
-                            )
-                        }),
-                )
-                .when(is_ring_shown, |swatch| {
-                    swatch.child(focus_ring(COMPONENT_ROLES_SWATCH_RADIUS, cx))
-                })
-        };
-        let no_colour = swatch(0, NO_ROLE_COLOR, window, cx);
-        let presets: Vec<_> = ROLE_COLOR_PRESETS
+        let ring = COMPONENT_SERVER_SETTINGS_SWATCH_RING_OFFSET
+            + COMPONENT_SERVER_SETTINGS_SWATCH_RING_WIDTH;
+        let swatches: Vec<_> = choices
             .iter()
             .enumerate()
-            .map(|(offset, colour)| swatch(offset + 1, *colour, window, cx))
+            .map(|(index, &colour)| {
+                let is_checked = Some(index) == checked_index;
+                let focus = self.swatch_focus[index]
+                    .clone()
+                    .tab_stop(index == tab_stop_index);
+                let label: SharedString = if colour == NO_ROLE_COLOR {
+                    words.no_color().into()
+                } else {
+                    words.color_option(&role_color_hex(colour)).into()
+                };
+                let is_ring_shown = is_focus_visible(&focus, window);
+                let page = page.clone();
+                let shown = shown.clone();
+                div()
+                    .id(("role-colour", index))
+                    .role(AccessRole::RadioButton)
+                    .aria_label(label)
+                    .aria_toggled(if is_checked {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
+                    .aria_position_in_set(index + 1)
+                    .aria_size_of_set(choices_len())
+                    .track_focus(&focus)
+                    .relative()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(length(COMPONENT_SERVER_SETTINGS_SWATCH_HIT_SIZE))
+                    .rounded_full()
+                    .when(is_editable, Styled::cursor_pointer)
+                    .on_click(move |_, _, cx| {
+                        if is_editable {
+                            let _ = page.update(cx, |page, cx| {
+                                page.change(
+                                    RoleDraft {
+                                        color: colour,
+                                        ..shown.clone()
+                                    },
+                                    cx,
+                                );
+                            });
+                        }
+                    })
+                    .child(
+                        div()
+                            .relative()
+                            .child(gem(
+                                role_fill(colour, cx),
+                                COMPONENT_SERVER_SETTINGS_SWATCH_SIZE,
+                                cx,
+                            ))
+                            .when(is_checked, |swatch| {
+                                swatch.child(
+                                    div()
+                                        .absolute()
+                                        .top(-length(ring))
+                                        .left(-length(ring))
+                                        .size(length(
+                                            COMPONENT_SERVER_SETTINGS_SWATCH_SIZE + 2.0 * ring,
+                                        ))
+                                        .rounded_full()
+                                        .border(length(COMPONENT_SERVER_SETTINGS_SWATCH_RING_WIDTH))
+                                        .border_color(color(
+                                            tokens.component_server_settings_swatch_ring,
+                                        )),
+                                )
+                            }),
+                    )
+                    .when(is_ring_shown, |swatch| {
+                        swatch.child(focus_ring(
+                            COMPONENT_SERVER_SETTINGS_SWATCH_HIT_SIZE / 2.0,
+                            cx,
+                        ))
+                    })
+                    .into_any_element()
+            })
             .collect();
         let focus_handles = self.swatch_focus.clone();
         let key_page = cx.entity().downgrade();
         let shown = shown.clone();
+        // Seven columns: "No colour" and the twenty presets fill three whole rows.
+        let rows: Vec<_> = {
+            let mut swatches = swatches.into_iter();
+            std::iter::from_fn(|| {
+                let row: Vec<_> = swatches.by_ref().take(SWATCH_COLUMNS).collect();
+                (!row.is_empty()).then(|| {
+                    div()
+                        .flex()
+                        .gap(length(COMPONENT_SERVER_SETTINGS_SWATCH_GAP))
+                        .children(row)
+                })
+            })
+            .collect()
+        };
         div()
             .id("role-colours")
             .role(AccessRole::RadioGroup)
             .aria_label(SharedString::from(words.color()))
             .flex()
             .flex_col()
-            .gap(length(COMPONENT_SETTINGS_SECTION_LABEL_GAP))
+            .gap(length(COMPONENT_SERVER_SETTINGS_SWATCH_GAP))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let Some(next) =
                     next_choice_index(&event.keystroke.key, tab_stop_index, choices.len())
@@ -926,43 +1156,27 @@ impl RolesPage {
                     });
                 }
             })
-            .child(
-                with_type(div(), TYPE_CATEGORY)
-                    .text_color(color(tokens.component_settings_section_label_text))
-                    .child(words.color()),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(length(COMPONENT_ROLES_SWATCH_GAP))
-                    .child(no_colour)
-                    .child(
-                        with_type(div(), TYPE_BODY)
-                            .text_color(color(tokens.component_settings_body_text))
-                            .child(words.no_color()),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .max_w(length(SWATCH_GRID_COLUMNS * SIZE_HIT_WEB_MIN))
-                    .children(presets),
-            )
+            .children(rows)
     }
 
-    /// A row of the Display tab or of a permission group: words on the leading side, a switch.
+    /// A switch row in a card: the icon in a disk (apricot-washed when on), the name in Baloo 2,
+    /// the "Sensitive" tag on the name's line, the description, the switch; a dotted rule above
+    /// every row but the first.
+    #[allow(clippy::too_many_arguments)] // The row's words, its state and its switch.
     fn switch_row(
         id: impl Into<gpui::ElementId>,
+        icon_name: IconName,
         label: &'static str,
         description: &'static str,
         badge: Option<&'static str>,
+        is_on: bool,
+        is_first: bool,
         switch: Switch,
+        window: &Window,
         cx: &App,
     ) -> impl IntoElement {
         let tokens = theme(cx);
-        let mut title = with_type(div(), TYPE_CHANNEL_NAME)
+        let mut title = with_type(div(), TYPE_HEADING_MD)
             .flex()
             .flex_wrap()
             .items_center()
@@ -971,31 +1185,65 @@ impl RolesPage {
             .child(label);
         if let Some(badge) = badge {
             title = title.child(
-                with_type(div(), TYPE_CATEGORY)
+                with_type(div(), TYPE_BADGE)
                     .flex()
+                    .flex_none()
                     .items_center()
                     .gap(length(COMPONENT_PERMISSION_BADGE_GAP))
                     .h(length(COMPONENT_PERMISSION_BADGE_HEIGHT))
-                    .px(length(COMPONENT_PERMISSION_BADGE_PADDING_INLINE))
-                    .rounded(length(COMPONENT_PERMISSION_BADGE_RADIUS))
+                    .pl(length(COMPONENT_PERMISSION_BADGE_PADDING_START))
+                    .pr(length(COMPONENT_PERMISSION_BADGE_PADDING_INLINE))
+                    .rounded_full()
                     .bg(color(tokens.component_permission_badge_background))
                     .text_color(color(tokens.component_permission_badge_text))
-                    .child(icon(
-                        IconName::ShieldWarning,
-                        COMPONENT_PERMISSION_BADGE_ICON_SIZE,
-                        color(tokens.component_permission_badge_text),
-                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(length(COMPONENT_PERMISSION_BADGE_DISK_SIZE))
+                            .rounded_full()
+                            .bg(color(tokens.component_permission_badge_disk))
+                            .child(icon(
+                                IconName::Shield,
+                                COMPONENT_PERMISSION_BADGE_ICON_SIZE,
+                                color(tokens.component_permission_badge_disk_icon),
+                            )),
+                    )
                     .child(badge),
             );
         }
         div()
             .id(id.into())
+            .relative()
             .flex()
             .items_center()
-            .gap(length(COMPONENT_ROLES_PERMISSION_GAP))
-            .py(length(COMPONENT_ROLES_PERMISSION_PADDING_BLOCK))
-            .border_b_1()
-            .border_color(color(tokens.component_roles_permission_divider))
+            .gap(length(COMPONENT_SERVER_SETTINGS_PERMISSION_GAP))
+            .py(length(COMPONENT_SERVER_SETTINGS_PERMISSION_PADDING_BLOCK))
+            .when(!is_first, |row| {
+                row.child(
+                    settings_rule(cx)
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(length(COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE)),
+                )
+            })
+            .child(icon_disk(
+                icon_name,
+                COMPONENT_SERVER_SETTINGS_PERMISSION_DISK_SIZE,
+                COMPONENT_SERVER_SETTINGS_PERMISSION_ICON_SIZE,
+                if is_on {
+                    DiskTone::Tint
+                } else {
+                    DiskTone::Plain
+                },
+                None,
+                window,
+                cx,
+            ))
             .child(
                 div().min_w_0().flex_1().child(title).child(
                     with_type(div(), TYPE_BODY)
@@ -1029,58 +1277,23 @@ impl RolesPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<gpui::AnyElement> {
-        let tokens = theme(cx);
         let words = strings(cx).server_settings().roles();
         let page = cx.entity().downgrade();
-        let preview_name = if shown.name.trim().is_empty() {
-            role.name.clone()
-        } else {
-            shown.name.trim().to_owned()
-        };
-        let preview_color = if shown.color == NO_ROLE_COLOR {
-            color(tokens.color_text_heading)
-        } else {
-            let readable = readable_role_colour(shown.color, tokens.color_surface_chat >> 8);
-            color((readable << 8) | 0xFF)
-        };
-        let colours = self.swatches(shown, is_editable, window, cx);
         let separately_page = page.clone();
         let separately_shown = shown.clone();
         let mentionable_page = page.clone();
         let mentionable_shown = shown.clone();
         let icon_editor = self.icon_editor(role.id, cx);
-        let mut parts = vec![
-            div()
-                .max_w(length(COMPONENT_DIALOG_WIDTH))
-                .child(
-                    TextField::new("role-name", words.role_name(), &self.name_input)
-                        .read_only(!is_editable),
-                )
-                .into_any_element(),
-            div()
-                .flex()
-                .flex_col()
-                .gap(length(COMPONENT_SETTINGS_SECTION_LABEL_GAP))
-                .child(colours)
-                .child(
-                    with_type(div(), TYPE_BODY)
-                        .flex()
-                        .flex_wrap()
-                        .gap(length(COMPONENT_ROLES_SENSITIVE_GAP))
-                        .text_color(color(tokens.component_roles_note_text))
-                        .child(words.color_preview())
-                        .child(
-                            with_type(div(), TYPE_MEMBER_NAME)
-                                .text_color(preview_color)
-                                .child(preview_name),
-                        ),
-                )
-                .into_any_element(),
-            Self::switch_row(
+        let switches = settings_card(window, cx)
+            .px(length(COMPONENT_SERVER_SETTINGS_CARD_PADDING_INLINE))
+            .child(Self::switch_row(
                 "role-displayed-separately",
+                IconName::Users,
                 words.displayed_separately(),
                 words.displayed_separately_description(),
                 None,
+                shown.is_displayed_separately,
+                true,
                 Switch::new(
                     "role-displayed-separately-switch",
                     shown.is_displayed_separately,
@@ -1100,15 +1313,18 @@ impl RolesPage {
                         );
                     });
                 }),
+                window,
                 cx,
-            )
-            .into_any_element(),
+            ))
             // ADR-0040: on the Display tab, which @everyone never shows.
-            Self::switch_row(
+            .child(Self::switch_row(
                 "role-mentionable",
+                IconName::At,
                 words.mentionable(),
                 words.mentionable_description(),
                 None,
+                shown.is_mentionable,
+                false,
                 Switch::new(
                     "role-mentionable-switch",
                     shown.is_mentionable,
@@ -1128,9 +1344,18 @@ impl RolesPage {
                         );
                     });
                 }),
+                window,
                 cx,
-            )
-            .into_any_element(),
+            ));
+        let mut parts = vec![
+            div()
+                .max_w(length(COMPONENT_DIALOG_WIDTH))
+                .child(
+                    TextField::new("role-name", words.role_name(), &self.name_input)
+                        .read_only(!is_editable),
+                )
+                .into_any_element(),
+            switches.into_any_element(),
             icon_editor.into_any_element(),
         ];
         if is_editable {
@@ -1156,6 +1381,7 @@ impl RolesPage {
         view: &RolesView,
         shown: &RoleDraft,
         is_editable: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<gpui::AnyElement> {
         let tokens = theme(cx);
@@ -1170,57 +1396,128 @@ impl RolesPage {
             parts.push(Self::note(words.permission_locked(), cx).into_any_element());
         }
         for (group_index, group) in PERMISSION_GROUPS.iter().enumerate() {
-            let rows = group.permissions.iter().map(|permission| {
-                let (label, description) = permission_words(permission.key, catalogue);
-                let is_locked =
-                    !is_editable || !can_toggle_permission(&view.manager, permission.bit);
-                let page = cx.entity().downgrade();
-                let shown = shown.clone();
-                let bit = permission.bit;
-                let switch_description = if is_editable && is_locked {
-                    format!("{description} {}", words.permission_locked())
-                } else {
-                    description.to_owned()
-                };
-                Self::switch_row(
-                    SharedString::from(format!("permission-{:?}", permission.key)),
-                    label,
-                    description,
-                    permission.is_sensitive.then(|| words.sensitive()),
-                    Switch::new(
-                        SharedString::from(format!("permission-switch-{:?}", permission.key)),
-                        shown.permissions.contains(bit),
+            let rows: Vec<_> = group
+                .permissions
+                .iter()
+                .enumerate()
+                .map(|(index, permission)| {
+                    let (label, description) = permission_words(permission.key, catalogue);
+                    let is_locked =
+                        !is_editable || !can_toggle_permission(&view.manager, permission.bit);
+                    let page = cx.entity().downgrade();
+                    let shown = shown.clone();
+                    let bit = permission.bit;
+                    let is_on = shown.permissions.contains(bit);
+                    let switch_description = if is_editable && is_locked {
+                        format!("{description} {}", words.permission_locked())
+                    } else {
+                        description.to_owned()
+                    };
+                    Self::switch_row(
+                        SharedString::from(format!("permission-{:?}", permission.key)),
+                        permission_icon(permission.key),
                         label,
+                        description,
+                        permission.is_sensitive.then(|| words.sensitive()),
+                        is_on,
+                        index == 0,
+                        Switch::new(
+                            SharedString::from(format!("permission-switch-{:?}", permission.key)),
+                            is_on,
+                            label,
+                        )
+                        .control_only()
+                        .description(switch_description)
+                        .locked(is_locked)
+                        .on_change(move |_, _, cx| {
+                            let _ = page.update(cx, |page, cx| {
+                                page.change(toggle_permission(&shown, bit), cx);
+                            });
+                        }),
+                        window,
+                        cx,
                     )
-                    .control_only()
-                    .description(switch_description)
-                    .locked(is_locked)
-                    .on_change(move |_, _, cx| {
-                        let _ = page.update(cx, |page, cx| {
-                            page.change(toggle_permission(&shown, bit), cx);
-                        });
-                    }),
-                    cx,
-                )
-                .into_any_element()
-            });
+                    .into_any_element()
+                })
+                .collect();
             parts.push(
-                div()
-                    .when(group_index > 0, |section| {
-                        section.mt(length(COMPONENT_ROLES_PERMISSION_GROUP_GAP))
-                    })
+                settings_card(window, cx)
+                    .px(length(COMPONENT_SERVER_SETTINGS_CARD_PADDING_INLINE))
+                    .pt(length(
+                        COMPONENT_SERVER_SETTINGS_PERMISSION_GROUP_TITLE_MARGIN_TOP,
+                    ))
                     .child(
-                        with_type(div(), TYPE_CATEGORY)
+                        with_type(div(), TYPE_BUTTON)
                             .id(("permission-group", group_index))
                             .role(AccessRole::Heading)
-                            .text_color(color(tokens.component_settings_section_label_text))
+                            .text_color(color(tokens.component_server_settings_nav_group_text))
                             .child(permission_group_label(group.group, catalogue)),
                     )
-                    .children(rows.collect::<Vec<_>>())
+                    .children(rows)
                     .into_any_element(),
             );
         }
         parts
+    }
+
+    /// The role's members, read from the list the member sheet uses.
+    fn members_tab(
+        &self,
+        role: &Role,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        let tokens = theme(cx);
+        let words = strings(cx).server_settings().roles();
+        let holders: Vec<Member> = self
+            .session
+            .read(cx)
+            .state()
+            .members(self.guild_id)
+            .iter()
+            .filter(|member| member.role_ids.contains(&role.id))
+            .cloned()
+            .collect();
+        let members = members_sorted_by_display_name(&holders);
+        let note = with_type(div(), TYPE_BODY)
+            .text_color(color(tokens.component_roles_note_text))
+            .child(words.role_members_note())
+            .into_any_element();
+        if members.is_empty() {
+            return vec![
+                note,
+                settings_empty("role-members-melli", words.role_members_empty(), window, cx)
+                    .into_any_element(),
+            ];
+        }
+        let rows: Vec<_> = members
+            .iter()
+            .map(|member| {
+                pill_row(window, cx)
+                    .flex()
+                    .items_center()
+                    .gap(length(COMPONENT_SERVER_SETTINGS_ROW_GAP))
+                    .min_h(length(COMPONENT_SERVER_SETTINGS_ROLE_ROW_HEIGHT))
+                    .py(length(COMPONENT_SERVER_SETTINGS_ROW_PADDING_BLOCK))
+                    .child(person_avatar(&member.user, false, window, cx))
+                    .child(
+                        with_type(div(), TYPE_MEMBER_NAME)
+                            .min_w_0()
+                            .text_color(color(tokens.color_text_heading))
+                            .child(display_name(&member.user).to_owned()),
+                    )
+                    .into_any_element()
+            })
+            .collect();
+        vec![
+            note,
+            pill_list()
+                .id("role-members")
+                .role(AccessRole::List)
+                .aria_label(SharedString::from(words.members()))
+                .children(rows)
+                .into_any_element(),
+        ]
     }
 
     #[allow(clippy::too_many_lines)] // The editor's element tree, in the order it is drawn.
@@ -1233,27 +1530,49 @@ impl RolesPage {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let tokens = theme(cx);
-        let words = strings(cx).server_settings().roles();
+        let catalogue = strings(cx);
+        let words = catalogue.server_settings().roles();
         let shown = self.draft(role).unwrap_or_else(|| draft_of(role));
         let is_everyone = role.id == view.guild.id;
         let page = cx.entity().downgrade();
-        let mut header = div()
+        let member_count = view
+            .member_count_by_role
+            .get(&role.id)
+            .copied()
+            .unwrap_or(0);
+        let mut subtitle = words.member_count(i64::try_from(member_count).unwrap_or(i64::MAX));
+        if !is_everyone && shown.is_displayed_separately {
+            subtitle = format!("{subtitle} · {}", words.shown_separately());
+        }
+        // The open role's card: its gem, name and members, its moves and its colours.
+        let mut head = div()
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(length(COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP))
+            .gap(length(SPACE_SM))
+            .child(gem(
+                role_fill(shown.color, cx),
+                COMPONENT_SERVER_SETTINGS_GEM_SIZE_LARGE,
+                cx,
+            ))
             .child(
-                with_type(div(), TYPE_HEADING_MD)
-                    .id("role-editor-title")
-                    .role(AccessRole::Heading)
-                    .mr_auto()
+                div()
                     .flex()
+                    .flex_col()
+                    .flex_1()
                     .min_w_0()
-                    .items_center()
-                    .gap(length(COMPONENT_ROLES_ROW_ICON_GAP))
-                    .text_color(color(tokens.component_settings_page_title_text))
-                    .child(role_dot(shown.color, COMPONENT_ROLES_ROW_DOT_SIZE, cx))
-                    .child(div().truncate().child(role.name.clone())),
+                    .child(
+                        with_type(div(), TYPE_HEADING_LG)
+                            .id("role-editor-title")
+                            .role(AccessRole::Heading)
+                            .text_color(color(tokens.component_settings_page_title_text))
+                            .child(role.name.clone()),
+                    )
+                    .child(
+                        with_type(div(), TYPE_BODY_SM)
+                            .text_color(color(tokens.component_settings_section_label_text))
+                            .child(subtitle),
+                    ),
             );
         if !is_everyone {
             let can_move_up =
@@ -1265,38 +1584,59 @@ impl RolesPage {
             let role_id = role.id;
             let up_page = page.clone();
             let down_page = page.clone();
-            header = header
-                .child(
-                    Button::new("role-move-up", words.move_up())
-                        .leading_icon(IconName::CaretUp, COMPONENT_BUTTON_ICON_SIZE_SMALL)
-                        .variant(ButtonVariant::Ghost)
-                        .disabled(!can_move_up || self.busy.is_some())
-                        .on_click(move |_, cx| {
-                            let _ = up_page.update(cx, |page, cx| {
-                                page.move_role(role_id, MoveDirection::Up, cx);
-                            });
-                        }),
-                )
-                .child(
-                    Button::new("role-move-down", words.move_down())
-                        .leading_icon(IconName::CaretDown, COMPONENT_BUTTON_ICON_SIZE_SMALL)
-                        .variant(ButtonVariant::Ghost)
-                        .disabled(!can_move_down || self.busy.is_some())
-                        .on_click(move |_, cx| {
-                            let _ = down_page.update(cx, |page, cx| {
-                                page.move_role(role_id, MoveDirection::Down, cx);
-                            });
-                        }),
-                );
+            let is_busy = self.busy.is_some();
+            head = head.child(
+                div()
+                    .flex()
+                    .gap(length(SPACE_XS))
+                    .child(
+                        IconButton::new("role-move-up", IconName::CaretUp, words.move_up())
+                            .round(false)
+                            .key_shortcuts("Control+Shift+ArrowUp")
+                            .disabled(!can_move_up || is_busy)
+                            .on_click(move |_, cx| {
+                                let _ = up_page.update(cx, |page, cx| {
+                                    page.move_role(role_id, MoveDirection::Up, cx);
+                                });
+                            }),
+                    )
+                    .child(
+                        IconButton::new("role-move-down", IconName::CaretDown, words.move_down())
+                            .round(false)
+                            .key_shortcuts("Control+Shift+ArrowDown")
+                            .disabled(!can_move_down || is_busy)
+                            .on_click(move |_, cx| {
+                                let _ = down_page.update(cx, |page, cx| {
+                                    page.move_role(role_id, MoveDirection::Down, cx);
+                                });
+                            }),
+                    ),
+            );
         }
+        let card = settings_card(window, cx)
+            .flex()
+            .flex_col()
+            .gap(length(SPACE_SM))
+            .px(length(COMPONENT_SERVER_SETTINGS_CARD_PADDING_INLINE))
+            .py(length(COMPONENT_SERVER_SETTINGS_CARD_PADDING))
+            .child(head)
+            .when(!is_everyone, |card| {
+                card.child(self.swatches(&shown, is_editable, window, cx))
+            });
         let shown_tab = if is_everyone {
             RoleTab::Permissions
         } else {
             self.tab
         };
+        let granted = PERMISSION_GROUPS
+            .iter()
+            .flat_map(|group| group.permissions)
+            .filter(|permission| shown.permissions.contains(permission.bit))
+            .count();
         let panel = match shown_tab {
             RoleTab::Display => self.display_tab(role, &shown, is_editable, window, cx),
-            RoleTab::Permissions => Self::permissions_tab(view, &shown, is_editable, cx),
+            RoleTab::Permissions => Self::permissions_tab(view, &shown, is_editable, window, cx),
+            RoleTab::Members => self.members_tab(role, window, cx),
         };
         div()
             .flex()
@@ -1306,7 +1646,7 @@ impl RolesPage {
             .flex_shrink(1.0)
             .flex_basis(length(COMPONENT_PROFILE_POPOVER_WIDTH))
             .gap(length(COMPONENT_ROLES_EDITOR_GAP))
-            .child(header)
+            .child(card)
             .when(!is_editable, |editor| {
                 editor.child(Self::note(words.locked(), cx))
             })
@@ -1320,18 +1660,31 @@ impl RolesPage {
                 } else {
                     let tab_page = page.clone();
                     editor.child(
-                        Tabs::new(
+                        TrackTabs::new(
                             "role-tabs",
                             role.name.clone(),
-                            vec![words.display().into(), words.permissions().into()],
-                            usize::from(shown_tab == RoleTab::Permissions),
+                            vec![
+                                TrackTab::new(words.display()),
+                                TrackTab::new(words.permissions()).count(
+                                    granted,
+                                    words.granted_permissions(
+                                        i64::try_from(granted).unwrap_or(i64::MAX),
+                                    ),
+                                ),
+                                TrackTab::new(words.members()),
+                            ],
+                            match shown_tab {
+                                RoleTab::Display => 0,
+                                RoleTab::Permissions => 1,
+                                RoleTab::Members => 2,
+                            },
                         )
                         .on_select(move |index, _, cx| {
                             let _ = tab_page.update(cx, |page, cx| {
-                                page.tab = if index == 0 {
-                                    RoleTab::Display
-                                } else {
-                                    RoleTab::Permissions
+                                page.tab = match index {
+                                    0 => RoleTab::Display,
+                                    1 => RoleTab::Permissions,
+                                    _ => RoleTab::Members,
                                 };
                                 cx.notify();
                             });
@@ -1380,12 +1733,7 @@ impl Render for RolesPage {
             })
             .collect();
         let is_move_hint_shown = can_move_any_role(&view.guild, &view.manager);
-        let create_label = if self.busy == Some(RolesBusy::Create) {
-            words.creating()
-        } else {
-            words.create_role()
-        };
-        let create_page = page.clone();
+        let create = self.create_role_button(window, cx);
         let list = div()
             .flex()
             .flex_col()
@@ -1393,20 +1741,25 @@ impl Render for RolesPage {
             .flex_grow(1.0)
             .flex_shrink(1.0)
             .flex_basis(length(COMPONENT_ROLES_LIST_WIDTH))
-            .gap(length(COMPONENT_ROLES_ROW_GAP))
+            .gap(length(COMPONENT_SERVER_SETTINGS_PILL_GAP))
             .child(
-                div()
+                pill_list()
                     .id("role-list")
                     .role(AccessRole::List)
                     .aria_label(SharedString::from(words.role_list()))
                     .when(is_move_hint_shown, |list| {
                         list.aria_description(SharedString::from(words.move_hint()))
                     })
-                    .flex()
-                    .flex_col()
-                    .gap(length(COMPONENT_ROLES_ROW_GAP))
                     .children(rows),
             )
+            .child(create)
+            .when(roles.len() == 1, |list| {
+                list.child(
+                    with_type(div(), TYPE_BODY)
+                        .text_color(color(tokens.component_settings_body_text))
+                        .child(words.empty()),
+                )
+            })
             .when(is_move_hint_shown, |list| {
                 list.child(
                     with_type(div(), TYPE_BODY_SM)
@@ -1426,37 +1779,13 @@ impl Render for RolesPage {
             .flex_1()
             .child(
                 div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(length(COMPONENT_SETTINGS_ACTION_GAP))
-                    .child(
-                        Button::new("role-create", create_label)
-                            .leading_icon(IconName::Plus, COMPONENT_BUTTON_ICON_SIZE_SMALL)
-                            .disabled(self.busy.is_some())
-                            .on_click(move |window, cx| {
-                                let _ =
-                                    create_page.update(cx, |page, cx| page.create_role(window, cx));
-                            }),
-                    )
-                    .when(roles.len() == 1, |row| {
-                        row.child(
-                            with_type(div(), TYPE_BODY)
-                                .text_color(color(tokens.component_settings_body_text))
-                                .child(words.empty()),
-                        )
-                    }),
-            )
-            .child(
-                div()
                     .when(self.error_message.is_some(), |alert| {
-                        alert.mt(length(COMPONENT_SETTINGS_ACTION_GAP))
+                        alert.mb(length(COMPONENT_SETTINGS_ACTION_GAP))
                     })
                     .child(error_alert("roles-error", self.error_message.clone(), cx)),
             )
             .child(
                 div()
-                    .mt(length(COMPONENT_SETTINGS_PAGE_TITLE_GAP))
                     .flex()
                     .when(is_wide(window), |body| body.flex_row().items_start())
                     .when(!is_wide(window), Styled::flex_col)

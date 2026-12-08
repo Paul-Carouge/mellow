@@ -31,7 +31,7 @@ use std::sync::Arc;
 use super::parts::{description_text, error_line, section_label};
 use crate::components::{
     AvatarPerson, Button, ButtonVariant, IconButton, ModalDialog, ModalDialogEvent,
-    ProfileCardParts, TextField, bullet_heading, focus_ring, icon, profile_card, with_type,
+    ProfileCardParts, TextField, bullet_heading, icon, profile_card, with_type,
 };
 use crate::i18n::{Strings, strings};
 use crate::messages::{file_size_label, picture_animation, picture_for_box};
@@ -50,16 +50,23 @@ use crate::strings_pending_i18n::strings as pending_strings;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
+    COMPONENT_LETTER_FIELD_COUNT_HEIGHT, COMPONENT_LETTER_FIELD_COUNT_LOW_THRESHOLD,
+    COMPONENT_LETTER_FIELD_COUNT_PADDING_INLINE, COMPONENT_LETTER_FIELD_FOCUS_HALO_WIDTH,
+    COMPONENT_LETTER_FIELD_FOCUS_RING_WIDTH, COMPONENT_LETTER_FIELD_LINE_HEIGHT,
+    COMPONENT_LETTER_FIELD_PADDING_BOTTOM, COMPONENT_LETTER_FIELD_PADDING_INLINE,
+    COMPONENT_LETTER_FIELD_PADDING_TOP, COMPONENT_LETTER_FIELD_PENCIL_SIZE,
+    COMPONENT_LETTER_FIELD_RADIUS, COMPONENT_LETTER_FIELD_ROWS,
+    COMPONENT_LETTER_FIELD_RULE_DOT_SIZE, COMPONENT_LETTER_FIELD_RULE_SPACING,
+    COMPONENT_LETTER_FIELD_TAB_HEIGHT, COMPONENT_LETTER_FIELD_TAB_INSET,
+    COMPONENT_LETTER_FIELD_TAB_PADDING_END, COMPONENT_LETTER_FIELD_TAB_PADDING_START,
     COMPONENT_PROFILE_POPOVER_AVATAR_SIZE, COMPONENT_PROFILE_POPOVER_LINK_GAP,
     COMPONENT_PROFILE_POPOVER_LINK_ICON_PLATE_SIZE, COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE,
     COMPONENT_PROFILE_POPOVER_LINK_ROW_HEIGHT, COMPONENT_PROFILE_POPOVER_SECTION_GAP,
     COMPONENT_PROFILE_POPOVER_WIDTH, COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP,
     COMPONENT_SETTINGS_PAGE_TITLE_GAP, COMPONENT_SETTINGS_SECTION_GAP,
-    COMPONENT_SETTINGS_SECTION_LABEL_GAP, COMPONENT_TEXT_FIELD_BORDER_WIDTH,
-    COMPONENT_TEXT_FIELD_FIELD_GAP, COMPONENT_TEXT_FIELD_HEIGHT, COMPONENT_TEXT_FIELD_ICON_SIZE,
-    COMPONENT_TEXT_FIELD_LABEL_GAP, COMPONENT_TEXT_FIELD_PADDING_INLINE,
-    COMPONENT_TEXT_FIELD_RADIUS, SPACE_2XS, SPACE_XS, TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM,
-    TYPE_CATEGORY, TYPE_HEADING_LG,
+    COMPONENT_SETTINGS_SECTION_LABEL_GAP, COMPONENT_TEXT_FIELD_FIELD_GAP,
+    COMPONENT_TEXT_FIELD_HEIGHT, COMPONENT_TEXT_FIELD_ICON_SIZE, SPACE_2XS, SPACE_XS, TYPE_BODY,
+    TYPE_BODY_SM, TYPE_HEADING_LG,
 };
 use crate::theme::{color, length, theme};
 
@@ -732,6 +739,9 @@ impl ProfilePage {
             .into_any_element()
     }
 
+    /// "About me" as a letter (owner's validated mockup, 2026-12-07): a sunken rounded sheet whose
+    /// title is a pill tab on its top edge, the text on dotted rules, a pencil in the corner, and
+    /// the characters left in a pill that warms up near the limit.
     fn render_about_me(input: &Entity<TextareaState>, window: &Window, cx: &App) -> AnyElement {
         let tokens = theme(cx);
         let words = strings(cx).profile_details();
@@ -739,61 +749,95 @@ impl ProfilePage {
         let is_too_long = draft_length > MAXIMUM_ABOUT_ME_LENGTH;
         let maximum = i64::try_from(MAXIMUM_ABOUT_ME_LENGTH).unwrap_or(i64::MAX);
         let left = maximum - i64::try_from(draft_length).unwrap_or(i64::MAX);
+        // A count token: a small whole number.
+        #[allow(clippy::cast_possible_truncation)]
+        let is_near_limit =
+            !is_too_long && left <= COMPONENT_LETTER_FIELD_COUNT_LOW_THRESHOLD as i64;
         let helper = words.about_me_helper(maximum);
         let remaining = words.remaining(left);
         let is_focused = input.read(cx).focus_handle(cx).is_focused(window);
+        let tab_height = COMPONENT_LETTER_FIELD_TAB_HEIGHT;
+        let letter =
+            div()
+                .relative()
+                .pt(length(COMPONENT_LETTER_FIELD_PADDING_TOP))
+                .pb(length(COMPONENT_LETTER_FIELD_PADDING_BOTTOM))
+                .pl(length(COMPONENT_LETTER_FIELD_PADDING_INLINE))
+                .pr(length(
+                    COMPONENT_LETTER_FIELD_PADDING_INLINE + COMPONENT_LETTER_FIELD_PENCIL_SIZE,
+                ))
+                .rounded(length(COMPONENT_LETTER_FIELD_RADIUS))
+                .bg(color(tokens.component_letter_field_background))
+                .map(|letter| {
+                    let rem_size = window.rem_size();
+                    if is_too_long {
+                        letter.shadow(letter_ring(tokens.color_text_danger, None, rem_size))
+                    } else if is_focused {
+                        letter.shadow(letter_ring(
+                            tokens.component_letter_field_focus_ring,
+                            Some(tokens.component_letter_field_focus_halo),
+                            rem_size,
+                        ))
+                    } else {
+                        letter
+                    }
+                })
+                .child(letter_tab(words.about_me(), cx))
+                .child(
+                    div()
+                        .absolute()
+                        .top(length(COMPONENT_LETTER_FIELD_PADDING_BOTTOM))
+                        .right(length(COMPONENT_LETTER_FIELD_PADDING_INLINE))
+                        .child(icon(
+                            IconName::PencilSimple,
+                            COMPONENT_LETTER_FIELD_PENCIL_SIZE,
+                            color(tokens.component_letter_field_pencil),
+                        )),
+                )
+                .child(
+                    with_type(div(), TYPE_BODY)
+                        .relative()
+                        .min_h(length(
+                            COMPONENT_LETTER_FIELD_LINE_HEIGHT * COMPONENT_LETTER_FIELD_ROWS,
+                        ))
+                        .line_height(length(COMPONENT_LETTER_FIELD_LINE_HEIGHT))
+                        .text_color(color(tokens.component_text_field_text))
+                        .child(letter_rules(color(
+                            tokens.component_letter_field_rule_color,
+                        )))
+                        .child(Textarea::new(input).appearance(false).aria_label(
+                            SharedString::from(format!(
+                                "{}, {helper} {remaining}",
+                                words.about_me()
+                            )),
+                        )),
+                );
+        let (count_background, count_text) = if is_too_long {
+            (tokens.color_danger_wash, tokens.color_text_danger)
+        } else if is_near_limit {
+            (
+                tokens.component_letter_field_count_low_background,
+                tokens.component_letter_field_count_low_text,
+            )
+        } else {
+            (
+                tokens.component_letter_field_count_background,
+                tokens.component_letter_field_count_text,
+            )
+        };
         div()
             .flex()
             .flex_col()
-            .gap(length(COMPONENT_TEXT_FIELD_LABEL_GAP))
-            .child(
-                with_type(div(), TYPE_CATEGORY)
-                    .text_color(color(tokens.component_text_field_label_text))
-                    .child(words.about_me()),
-            )
-            .child(
-                with_type(div(), TYPE_BODY_LG)
-                    .relative()
-                    .px(length(COMPONENT_TEXT_FIELD_PADDING_INLINE))
-                    .py(length(SPACE_XS))
-                    .rounded(length(COMPONENT_TEXT_FIELD_RADIUS))
-                    .border(length(COMPONENT_TEXT_FIELD_BORDER_WIDTH))
-                    .border_color(color(if is_too_long {
-                        tokens.color_text_danger
-                    } else {
-                        tokens.component_text_field_border
-                    }))
-                    .bg(color(tokens.component_text_field_background))
-                    .text_color(color(tokens.component_text_field_text))
-                    .child(
-                        Textarea::new(input)
-                            .appearance(false)
-                            .aria_label(SharedString::from(format!(
-                                "{}, {helper} {remaining}",
-                                words.about_me()
-                            ))),
-                    )
-                    .when(is_focused, |field| {
-                        field.child(focus_ring(COMPONENT_TEXT_FIELD_RADIUS, cx))
-                    }),
-            )
-            .child(
-                with_type(div(), TYPE_BODY_SM)
-                    .flex()
-                    .justify_between()
-                    .gap(length(SPACE_XS))
-                    .text_color(color(tokens.component_text_field_helper_text))
-                    .child(helper)
-                    .child(
-                        div()
-                            .id("profile-about-count")
-                            .flex_none()
-                            .when(is_too_long, |count| {
-                                count.text_color(color(tokens.color_text_danger))
-                            })
-                            .child(remaining),
-                    ),
-            )
+            .gap(length(SPACE_XS))
+            .pt(length(tab_height / 2.0))
+            .child(letter)
+            .child(letter_footer(
+                helper,
+                remaining,
+                count_background,
+                count_text,
+                cx,
+            ))
             .into_any_element()
     }
 
@@ -1171,6 +1215,118 @@ impl Render for ProfilePage {
                 page.child(dialog.clone())
             })
     }
+}
+
+/// The letter's title, a pill tab on its top edge.
+fn letter_tab(title: &'static str, cx: &App) -> impl IntoElement {
+    let tokens = theme(cx);
+    let tab_height = COMPONENT_LETTER_FIELD_TAB_HEIGHT;
+    div()
+        .absolute()
+        .left(length(COMPONENT_LETTER_FIELD_TAB_INSET))
+        .top(-length(tab_height / 2.0))
+        .h(length(tab_height))
+        .flex()
+        .items_center()
+        .pl(length(COMPONENT_LETTER_FIELD_TAB_PADDING_START))
+        .pr(length(COMPONENT_LETTER_FIELD_TAB_PADDING_END))
+        .rounded_full()
+        .bg(color(tokens.component_letter_field_tab_background))
+        .child(bullet_heading(title, cx).text_color(color(tokens.component_letter_field_tab_text)))
+}
+
+/// Under the letter: its helper, and the characters left in a pill coloured by how close the
+/// limit is.
+fn letter_footer(
+    helper: String,
+    remaining: String,
+    count_background: u32,
+    count_text: u32,
+    cx: &App,
+) -> impl IntoElement {
+    let tokens = theme(cx);
+    with_type(div(), TYPE_BODY_SM)
+        .flex()
+        .items_start()
+        .justify_between()
+        .gap(length(SPACE_XS))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_color(color(tokens.component_text_field_helper_text))
+                .child(helper),
+        )
+        .child(
+            div()
+                .id("profile-about-count")
+                .flex_none()
+                .h(length(COMPONENT_LETTER_FIELD_COUNT_HEIGHT))
+                .flex()
+                .items_center()
+                .px(length(COMPONENT_LETTER_FIELD_COUNT_PADDING_INLINE))
+                .rounded_full()
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .bg(color(count_background))
+                .text_color(color(count_text))
+                .child(remaining),
+        )
+}
+
+/// The letter's ring: `colour` hugging its edge, and a wider `halo` around it when focused.
+fn letter_ring(colour: u32, halo: Option<u32>, rem_size: gpui::Pixels) -> Vec<gpui::BoxShadow> {
+    let ring_width = COMPONENT_LETTER_FIELD_FOCUS_RING_WIDTH;
+    let layer = |colour: u32, width: f32| gpui::BoxShadow {
+        color: color(colour),
+        offset: gpui::point(gpui::px(0.0), gpui::px(0.0)),
+        blur_radius: gpui::px(0.0),
+        spread_radius: length(width).to_pixels(rem_size),
+        inset: false,
+    };
+    let mut layers = vec![layer(colour, ring_width)];
+    layers
+        .extend(halo.map(|halo| layer(halo, ring_width + COMPONENT_LETTER_FIELD_FOCUS_HALO_WIDTH)));
+    layers
+}
+
+/// One dotted rule under each written line of the letter, as many as the sheet holds.
+fn letter_rules(rule_colour: gpui::Hsla) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let rem = window.rem_size();
+            let line = f32::from(length(COMPONENT_LETTER_FIELD_LINE_HEIGHT).to_pixels(rem));
+            let dot = f32::from(length(COMPONENT_LETTER_FIELD_RULE_DOT_SIZE).to_pixels(rem));
+            let spacing = f32::from(length(COMPONENT_LETTER_FIELD_RULE_SPACING).to_pixels(rem));
+            let width = f32::from(bounds.size.width);
+            let height = f32::from(bounds.size.height);
+            let mut y = line - dot * 2.0;
+            while y + dot <= height {
+                let mut x = 0.0;
+                while x + dot <= width {
+                    window.paint_quad(
+                        gpui::fill(
+                            gpui::Bounds::new(
+                                gpui::point(
+                                    bounds.origin.x + gpui::px(x),
+                                    bounds.origin.y + gpui::px(y),
+                                ),
+                                gpui::size(gpui::px(dot), gpui::px(dot)),
+                            ),
+                            rule_colour,
+                        )
+                        .corner_radii(gpui::px(dot / 2.0)),
+                    );
+                    x += spacing;
+                }
+                y += line;
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 #[cfg(test)]

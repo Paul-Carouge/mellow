@@ -286,7 +286,9 @@ impl ConversationView {
             .id("typing-line")
             .flex_none()
             .h(length(COMPONENT_COMPOSER_TYPING_HEIGHT))
-            .px(length(SPACE_MD))
+            .pl(length(SPACE_MD))
+            // The composer's bubble rises beside the line's end: the sentence stops before it.
+            .pr(length(SPACE_MD.max(self.composer.read(cx).bubble_room())))
             .flex()
             .items_center()
             .overflow_hidden()

@@ -59,17 +59,43 @@ export function watchedCamerasOf(
 
 /** The column count that gives `count` 16:9 tiles the largest size in `width` × `height`, and that size. */
 export function gridShapeFor(count: number, width: number, height: number, gap: number): { columns: number; tileWidth: number } {
+  return cardGridShapeFor(count, width, height, gap, { width: 0, height: 0 });
+}
+
+/**
+ * The same for cards whose 16:9 picture sits in a frame `chrome` wide and tall (the card's padding
+ * and its caption): `tileWidth` is the card's width.
+ */
+export function cardGridShapeFor(
+  count: number,
+  width: number,
+  height: number,
+  gap: number,
+  chrome: { readonly width: number; readonly height: number },
+): { columns: number; tileWidth: number } {
   let best = { columns: 1, tileWidth: 0 };
   for (let columns = 1; columns <= Math.max(1, count); columns += 1) {
     const rows = Math.ceil(count / columns);
-    const widthPerTile = (width - gap * (columns - 1)) / columns;
-    const heightPerTile = (height - gap * (rows - 1)) / rows;
-    const tileWidth = Math.floor(Math.max(0, Math.min(widthPerTile, heightPerTile * TILE_ASPECT_RATIO)));
+    const pictureWidth = (width - gap * (columns - 1)) / columns - chrome.width;
+    const pictureHeight = (height - gap * (rows - 1)) / rows - chrome.height;
+    const pictureSide = Math.min(pictureWidth, pictureHeight * TILE_ASPECT_RATIO);
+    // No room for a picture: no card at all, rather than a frame around nothing.
+    const tileWidth = pictureSide > 0 ? Math.floor(pictureSide + chrome.width) : 0;
     if (tileWidth > best.tileWidth) {
       best = { columns, tileWidth };
     }
   }
   return best;
+}
+
+/** The call's length on its pill: `12:48`, or `1:02:05` past an hour. */
+export function formatCallDuration(milliseconds: number): string {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const twoDigits = (value: number) => String(value).padStart(2, "0");
+  return hours > 0 ? `${hours}:${twoDigits(minutes)}:${twoDigits(seconds)}` : `${twoDigits(minutes)}:${twoDigits(seconds)}`;
 }
 
 /**

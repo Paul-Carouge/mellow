@@ -8,8 +8,6 @@ const MINIMUM_NAME_CONTRAST: f64 = 4.5;
 const LIGHTNESS_STEP: f64 = 0.005;
 /// Below this relative luminance a surface counts as dark: names get lighter on it, not darker.
 const DARK_SURFACE_LUMINANCE: f64 = 0.18;
-/// How much of the role colour washes a role mention chip's background over the sheet.
-const ROLE_MENTION_WASH_WEIGHT: f64 = 0.2;
 const WHITE: u32 = 0x00FF_FFFF;
 const BLACK: u32 = 0;
 
@@ -49,30 +47,6 @@ pub fn readable_role_colour(colour: u32, surface: u32) -> u32 {
     }
     // Out of gamut before reaching the ratio: the surface's own text colour family always does.
     if direction > 0.0 { WHITE } else { BLACK }
-}
-
-/// A role mention chip's colours: its text is the role colour adjusted to 4.5:1 on its background.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RoleMentionChipColours {
-    pub background: u32,
-    pub text: u32,
-}
-
-/// The chip of a role mention on `surface` (DESIGN.md §5.4): the sheet washed with the role
-/// colour, and the role colour made readable on that wash. Hovered, the two swap, which keeps the
-/// same contrast.
-#[must_use]
-pub fn role_mention_chip_colours(colour: u32, surface: u32) -> RoleMentionChipColours {
-    let picked = rgb_of(colour);
-    let sheet = rgb_of(surface);
-    let wash = to_colour(
-        [0, 1, 2]
-            .map(|index| sheet[index] + (picked[index] - sheet[index]) * ROLE_MENTION_WASH_WEIGHT),
-    );
-    RoleMentionChipColours {
-        background: wash,
-        text: readable_role_colour(colour, wash),
-    }
 }
 
 /// The WCAG contrast ratio of two `0xRRGGBB` colours.
@@ -251,26 +225,6 @@ mod tests {
                         "{colour:06X} on {background:06X}"
                     );
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn a_chip_washes_the_sheet_and_keeps_4_5_to_1_for_its_text_in_both_themes() {
-        for sheet in [DARK_SHEET, WHITE_SHEET] {
-            for colour in [
-                0x004F_B39A,
-                0x003A_1F6B,
-                0x00F1_C40F,
-                0x00FF_FFFF,
-                0x0001_0101,
-            ] {
-                let chip = role_mention_chip_colours(colour, sheet);
-                // A role as light as the white sheet washes nothing; its text still reads.
-                if !(colour == 0x00FF_FFFF && sheet == WHITE_SHEET) {
-                    assert_ne!(chip.background, sheet, "{colour:06X} on {sheet:06X}");
-                }
-                assert!(contrast_ratio_of_colours(chip.text, chip.background) >= 4.5);
             }
         }
     }

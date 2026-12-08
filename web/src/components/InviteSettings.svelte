@@ -12,6 +12,7 @@
   import { DEFAULT_INVITE_LIMITS, expiryLabel } from "./invites";
   import ModalDialog from "./ModalDialog.svelte";
   import SettingsListStatus from "./SettingsListStatus.svelte";
+  import SettingsEmpty from "./SettingsEmpty.svelte";
 
   // Invites (DESIGN.md §5.8): the invites that still work, newest first, with their code, who
   // created them, their uses and when they expire. "Create invite" asks for the limits first, as
@@ -113,16 +114,16 @@
   {#if invites === null}
     <SettingsListStatus status={hasFailed ? "failed" : "loading"} failureText={strings.serverSettings.invites.loadFailed} onretry={() => void load()} />
   {:else if invites.length === 0}
-    <p class="type-body-lg text-(--mw-component-settings-body-text)">{strings.serverSettings.invites.empty}</p>
+    <SettingsEmpty text={strings.serverSettings.invites.empty} />
   {:else}
-    <ul aria-label={strings.serverSettings.sections.invites}>
+    <ul aria-label={strings.serverSettings.sections.invites} class="mw-pill-list">
       {#each invites as invite (invite.code)}
         <li
-          class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) border-b border-(--mw-component-server-settings-row-divider) py-(--mw-component-server-settings-row-padding-block)"
+          class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) mw-pill-row py-(--mw-component-server-settings-row-padding-block)"
         >
           <Avatar user={invite.creator} sizeToken="--mw-component-server-settings-avatar-size" />
           <div class="flex min-w-0 flex-1 flex-col gap-(--mw-component-server-settings-text-gap)">
-            <p class="truncate font-mono type-body-lg text-(--mw-component-server-settings-code-text)">{invite.code}</p>
+            <p class="break-all font-mono type-body-lg text-(--mw-component-server-settings-code-text)">{invite.code}</p>
             <p class="type-body-sm text-(--mw-component-server-settings-secondary-text)">
               {strings.serverSettings.invites.createdBy(displayName(invite.creator))}
             </p>

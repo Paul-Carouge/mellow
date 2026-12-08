@@ -23,6 +23,11 @@ export interface CatalogueEmoji {
   category: EmojiCategoryId;
   /** Lowercase English and French words, searched together whatever the interface language. */
   keywords: readonly string[];
+  /**
+   * Its English words joined by underscores ("thumbs_up_yes_like"), shown as `:shortcode:` in the
+   * picker's preview; typed after a ":" in the composer, it suggests this emoji.
+   */
+  shortcode: string;
 }
 
 /** `emoji english words|mots français`, per category. */
@@ -367,8 +372,14 @@ const RAW_CATALOGUE: Record<EmojiCategoryId, readonly string[]> = {
 function parseEntry(category: EmojiCategoryId, entry: string): CatalogueEmoji {
   const separator = entry.indexOf(" ");
   const emoji = entry.slice(0, separator);
-  const words = entry.slice(separator + 1).replace("|", " ");
-  return { emoji, category, keywords: words.split(" ").filter(Boolean) };
+  const [english = "", french = ""] = entry.slice(separator + 1).split("|");
+  const englishWords = english.split(" ").filter(Boolean);
+  return {
+    emoji,
+    category,
+    keywords: [...englishWords, ...french.split(" ").filter(Boolean)],
+    shortcode: englishWords.join("_"),
+  };
 }
 
 export const EMOJI_CATALOGUE: readonly CatalogueEmoji[] = EMOJI_CATEGORY_IDS.flatMap((category) =>

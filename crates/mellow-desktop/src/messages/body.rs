@@ -28,6 +28,8 @@ pub struct MessageBody {
     /// The text names the reader (`markdownMentionsUser`), for messages from before the server
     /// found mentions; the list adds the server's `mention_ids` and roles.
     pub names_reader: bool,
+    /// Whom the text is read by: a chip naming them fills apricot. `None` outside the chat.
+    pub reader_id: Option<Snowflake>,
 }
 
 /// One version of a message's text: an edit or `@everyone` kept or dropped parses it again.
@@ -84,6 +86,7 @@ impl MessageBodyCache {
         let body = Rc::new(MessageBody {
             is_jumbo: is_jumbo_emoji_message(&blocks),
             names_reader: reader_id.is_some_and(|id| markdown_mentions_user(&blocks, id)),
+            reader_id,
             blocks,
         });
         self.bodies.insert(key.clone(), Rc::clone(&body));

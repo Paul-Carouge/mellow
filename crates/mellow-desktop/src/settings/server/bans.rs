@@ -13,7 +13,7 @@ use mellow_client_core::shared_logic::server_settings::focus_after_removal;
 use mellow_protocol::{Ban, Snowflake};
 
 use super::list_rows::{
-    empty_sentence, list_row, list_status, person_avatar, secondary_line, status_notice,
+    empty_sentence, list_row, list_status, person_avatar, pill_list, secondary_line, status_notice,
     text_column,
 };
 use crate::components::{Button, is_picture_row_pointed_at, track_picture_row_pointer, with_type};
@@ -208,7 +208,7 @@ impl Render for ServerBansPage {
                 .unwrap_or_default();
             return div()
                 .child(
-                    empty_sentence(words.empty(&guild_name), cx)
+                    empty_sentence("bans-melli", words.empty(&guild_name), window, cx)
                         .id("bans-empty")
                         .track_focus(&self.empty_focus),
                 )
@@ -239,7 +239,7 @@ impl Render for ServerBansPage {
             let row_id = ElementId::from(("ban", index));
             let is_row_pointed_at = is_picture_row_pointed_at(&row_id, cx);
             rows.push(
-                track_picture_row_pointer(list_row(cx).id(row_id.clone()), row_id, window)
+                track_picture_row_pointer(list_row(window, cx).id(row_id.clone()), row_id, window)
                     .role(Role::ListItem)
                     .aria_position_in_set(index + 1)
                     .aria_size_of_set(bans.len())
@@ -282,7 +282,7 @@ impl Render for ServerBansPage {
             .flex_col()
             .child(error_alert("bans-error", self.error_message.clone(), cx))
             .child(
-                div()
+                pill_list()
                     .id("bans-list")
                     .role(Role::List)
                     .aria_label(catalogue.server_settings().sections().bans())

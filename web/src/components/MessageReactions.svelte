@@ -1,17 +1,19 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
 
   import { strings } from "../i18n";
   import type { CustomEmoji, PublicUser, ReactionSummary, Snowflake } from "../lib/protocol";
   import { reactionAppearance } from "./custom-emoji";
   import { displayName } from "./format";
   import ReactionEmoji from "./ReactionEmoji.svelte";
-  import Icon from "./Icon.svelte";
+  import AddReactionGlyph from "./AddReactionGlyph.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { createPopoverToggle } from "./popover-toggle";
   import { durationTokenInMilliseconds, lengthTokenInPixels } from "./tokens";
 
-  // Reaction chips under a message (DESIGN.md §5.4): emoji and count, pressed when the user is
-  // among them; a click adds or takes back their reaction. Hovering or focusing a chip names who
+  // Reaction pills under a message (DESIGN.md §5.4, owner's mockup A, 2026-12-08): the emoji in a
+  // disc and the count, each pill on its lip, yours in apricot; a click adds or takes back their
+  // reaction, and the count pops. Hovering or focusing a chip names who
   // reacted, asked from the instance only then.
   interface Props {
     reactions: readonly ReactionSummary[];
@@ -52,6 +54,39 @@
   });
 
   onDestroy(hideTooltip);
+
+  // The counts last drawn, per emoji: a count that changes, or a pill that comes after the list
+  // first drew, pops; pills drawn with the list (a message scrolled into view) stay still.
+  const drawnCountByEmoji = new Map<string, number>();
+  let hasDrawn = false;
+  onMount(() => {
+    // After this flush's attachments, which draw the first pills.
+    queueMicrotask(() => {
+      hasDrawn = true;
+    });
+  });
+  // A pill that went forgets its count, so coming back it pops.
+  $effect(() => {
+    for (const emoji of drawnCountByEmoji.keys()) {
+      if (!reactions.some((reaction) => reaction.emoji === emoji)) {
+        drawnCountByEmoji.delete(emoji);
+      }
+    }
+  });
+
+  function popWhenCountChanges(emoji: string, count: number) {
+    return (element: HTMLElement) => {
+      const drawn = drawnCountByEmoji.get(emoji);
+      drawnCountByEmoji.set(emoji, count);
+      if (drawn === count || (drawn === undefined && !hasDrawn)) {
+        return;
+      }
+      // Restarts the animation when the count changes again before it ends.
+      element.classList.remove("is-popping");
+      void element.offsetWidth;
+      element.classList.add("is-popping");
+    };
+  }
 
   /**
    * Taking back the last reaction of an emoji removes its chip, focus with it: focus moves first
@@ -124,7 +159,7 @@
   <ul
     bind:this={list}
     aria-label={strings.reactions.reactions}
-    class="mt-(--mw-component-reaction-margin-top) flex flex-wrap items-center gap-(--mw-component-reaction-row-gap)"
+    class="mt-(--mw-component-reaction-margin-top) flex flex-wrap items-center gap-(--mw-component-reaction-list-gap)"
   >
     {#each reactions as reaction (reaction.emoji)}
       {@const appearance = reactionAppearance(reaction.emoji, customEmojis)}
@@ -137,21 +172,15 @@
           aria-disabled={!isUsable}
           aria-label={strings.reactions.chip(appearance.label, reaction.count)}
           aria-describedby={tooltipEmoji === reaction.emoji ? `${id}-tooltip` : undefined}
-          class={[
-            "flex h-(--mw-component-reaction-height) items-center gap-(--mw-component-reaction-gap) rounded-(--mw-component-reaction-radius) border-(length:--mw-component-reaction-border-width) px-(--mw-component-reaction-padding-inline) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min)",
-            reaction.me
-              ? "border-(--mw-component-reaction-border-me) bg-(--mw-component-reaction-background-me) text-(--mw-component-reaction-count-text-me)"
-              : "border-(--mw-component-reaction-border) bg-(--mw-component-reaction-background) text-(--mw-component-reaction-count-text)",
-            isUsable && !reaction.me && "hover:border-(--mw-component-reaction-border-hover) hover:bg-(--mw-component-reaction-background-hover)",
-          ]}
+          class="reaction-pill type-button font-extrabold tabular-nums focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min)"
           onclick={(event) => isUsable && toggle(event.currentTarget, reaction)}
           onpointerenter={(event) => showTooltip(event.currentTarget, reaction)}
           onpointerleave={hideTooltip}
           onfocus={(event) => showTooltip(event.currentTarget, reaction)}
           onblur={hideTooltip}
         >
-          <ReactionEmoji {appearance} />
-          <span aria-hidden="true" class="type-body-sm font-semibold tabular-nums">{reaction.count}</span>
+          <span class="reaction-disc"><ReactionEmoji {appearance} /></span>
+          <span aria-hidden="true" class="reaction-count" {@attach popWhenCountChanges(reaction.emoji, reaction.count)}>{reaction.count}</span>
         </button>
       </li>
     {/each}
@@ -162,11 +191,16 @@
           data-add-reaction
           aria-label={strings.reactions.addReaction}
           title={strings.reactions.addReaction}
-          class="grid h-(--mw-component-reaction-height) place-items-center rounded-(--mw-component-reaction-radius) border-(length:--mw-component-reaction-border-width) border-(--mw-component-reaction-border) bg-(--mw-component-reaction-background) px-(--mw-component-reaction-padding-inline) text-(--mw-component-reaction-add-icon) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:border-(--mw-component-reaction-border-hover) hover:text-(--mw-component-reaction-add-icon-hover) focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min) pointer-coarse:min-w-(--mw-size-hit-web-min)"
+          class="add-pill focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min) pointer-coarse:min-w-(--mw-size-hit-web-min)"
           onpointerdown={pickerToggle.notePress}
-          onclick={(event) => pickerToggle.shouldOpenOnClick() && onopenpicker(event.currentTarget)}
+          onclick={(event) => {
+            if (pickerToggle.shouldOpenOnClick()) {
+              playInterfaceSound("press");
+              onopenpicker(event.currentTarget);
+            }
+          }}
         >
-          <Icon name="smiley" class="size-(--mw-component-reaction-emoji-size)" />
+          <AddReactionGlyph />
         </button>
       </li>
     {/if}
@@ -184,3 +218,103 @@
 >
   {tooltipText}
 </div>
+
+<style>
+  /* A pill on its lip that rises under the pointer and sinks when pressed, its lower edge staying
+     put (the filled buttons' spring, app.css). */
+  .reaction-pill {
+    --pill-lip: var(--mw-component-reaction-pill-lip);
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--mw-component-reaction-gap);
+    height: var(--mw-component-reaction-height);
+    padding-inline: var(--mw-component-reaction-padding-start) var(--mw-component-reaction-padding-end);
+    border-radius: var(--mw-component-reaction-pill-radius);
+    background-color: var(--mw-component-reaction-pill-background);
+    color: var(--mw-component-reaction-pill-text);
+    box-shadow: 0 var(--mw-component-reaction-lip-height) 0 0 var(--pill-lip);
+    white-space: nowrap;
+    transition-property: color, background-color, transform, box-shadow;
+    transition-duration: var(--mw-motion-duration-fast), var(--mw-motion-duration-fast),
+      calc(2 * var(--mw-component-button-lift-spring-response)), calc(2 * var(--mw-component-button-lift-spring-response));
+    transition-timing-function: var(--mw-motion-easing-standard), var(--mw-motion-easing-standard), var(--mw-button-spring),
+      var(--mw-button-spring);
+  }
+  .reaction-pill[aria-pressed="true"] {
+    --pill-lip: var(--mw-component-reaction-pill-lip-me);
+    background-color: var(--mw-component-reaction-pill-background-me);
+    color: var(--mw-component-reaction-pill-text-me);
+  }
+  .reaction-pill:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  .reaction-pill:not([aria-disabled="true"]):hover {
+    transform: translateY(calc(var(--mw-component-reaction-lip-height) - var(--mw-component-reaction-lip-height-hover)));
+    box-shadow: 0 var(--mw-component-reaction-lip-height-hover) 0 0 var(--pill-lip);
+  }
+  .reaction-pill:not([aria-disabled="true"]):active {
+    transform: translateY(calc(var(--mw-component-reaction-lip-height) - var(--mw-component-reaction-lip-height-pressed)));
+    box-shadow: 0 var(--mw-component-reaction-lip-height-pressed) 0 0 var(--pill-lip);
+  }
+  .reaction-disc {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--mw-component-reaction-disc-size);
+    height: var(--mw-component-reaction-disc-size);
+    border-radius: 9999px;
+    background-color: var(--mw-component-reaction-disc-background);
+  }
+  .reaction-pill[aria-pressed="true"] .reaction-disc {
+    background-color: var(--mw-component-reaction-disc-background-me);
+  }
+  .reaction-count {
+    display: inline-block;
+  }
+  .reaction-count:global(.is-popping) {
+    animation: reaction-count-pop var(--mw-component-reaction-count-pop-duration) var(--mw-motion-easing-standard);
+  }
+  @keyframes reaction-count-pop {
+    40% {
+      transform: translateY(calc(-1 * var(--mw-component-reaction-count-pop-rise))) scale(var(--mw-component-reaction-count-pop-scale));
+    }
+    70% {
+      transform: translateY(0) scale(0.94);
+    }
+  }
+  .add-pill {
+    display: grid;
+    place-items: center;
+    width: var(--mw-component-reaction-add-width);
+    height: var(--mw-component-reaction-height);
+    border: var(--mw-component-reaction-add-border-width) dashed var(--mw-component-reaction-add-border);
+    border-radius: var(--mw-component-reaction-pill-radius);
+    color: var(--mw-component-reaction-add-icon);
+    cursor: pointer;
+    transition-property: color, border-color, transform;
+    transition-duration: var(--mw-motion-duration-fast), var(--mw-motion-duration-fast),
+      calc(2 * var(--mw-component-button-lift-spring-response));
+    transition-timing-function: var(--mw-motion-easing-standard), var(--mw-motion-easing-standard), var(--mw-button-spring);
+  }
+  .add-pill:hover {
+    border-color: var(--mw-component-reaction-add-border-hover);
+    color: var(--mw-component-reaction-add-icon-hover);
+    transform: translateY(calc(var(--mw-component-reaction-lip-height) - var(--mw-component-reaction-lip-height-hover)));
+  }
+  .add-pill:active {
+    transform: translateY(var(--mw-motion-press-offset));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reaction-pill:not([aria-disabled="true"]):hover,
+    .add-pill:hover {
+      transform: none;
+    }
+    .reaction-pill:not([aria-disabled="true"]):hover {
+      box-shadow: 0 var(--mw-component-reaction-lip-height) 0 0 var(--pill-lip);
+    }
+    .reaction-count:global(.is-popping) {
+      animation: none;
+    }
+  }
+</style>

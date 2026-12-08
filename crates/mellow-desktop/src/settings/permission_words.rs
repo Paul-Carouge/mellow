@@ -4,6 +4,7 @@
 use mellow_client_core::shared_logic::server_settings::{PermissionGroupKey, PermissionKey};
 
 use crate::i18n::Strings;
+use crate::theme::icons::IconName;
 
 /// A permission's name and the sentence under it, as the role editor says them.
 #[must_use]
@@ -76,5 +77,35 @@ pub fn permission_group_label(group: PermissionGroupKey, catalogue: Strings) -> 
         PermissionGroupKey::VoiceChannels => groups.voice_channels(),
         PermissionGroupKey::Moderation => groups.moderation(),
         PermissionGroupKey::Advanced => groups.advanced(),
+    }
+}
+
+/// A permission's icon in its disk (owner's validated mockup, 2026-12-08), as the web's
+/// `PERMISSION_ICONS`.
+#[must_use]
+pub fn permission_icon(key: PermissionKey) -> IconName {
+    match key {
+        PermissionKey::ViewChannels => IconName::Eye,
+        PermissionKey::ManageChannels => IconName::List,
+        PermissionKey::ManageRoles => IconName::Shield,
+        PermissionKey::ManageServer => IconName::GearSix,
+        PermissionKey::ManageExpressions => IconName::Smiley,
+        PermissionKey::ViewModerationLog => IconName::Scroll,
+        PermissionKey::CreateInvite => IconName::EnvelopeSimple,
+        PermissionKey::SendMessages => IconName::PaperPlaneRight,
+        PermissionKey::ReadMessageHistory => IconName::Clock,
+        PermissionKey::AttachFiles => IconName::Paperclip,
+        PermissionKey::AddReactions => IconName::Heart,
+        PermissionKey::SendPolls => IconName::ChartBarHorizontal,
+        PermissionKey::SendChecklists => IconName::ListChecks,
+        PermissionKey::MentionEveryone => IconName::At,
+        PermissionKey::ManageMessages => IconName::PushPin,
+        PermissionKey::Connect => IconName::Headphones,
+        PermissionKey::Speak => IconName::Microphone,
+        PermissionKey::UseSoundboard => IconName::SpeakerHigh,
+        PermissionKey::Stream => IconName::MonitorArrowUp,
+        PermissionKey::KickMembers => IconName::UserMinus,
+        PermissionKey::BanMembers => IconName::Prohibit,
+        PermissionKey::Administrator => IconName::Crown,
     }
 }

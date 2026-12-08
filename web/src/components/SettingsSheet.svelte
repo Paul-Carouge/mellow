@@ -2,6 +2,7 @@
   import { onMount, tick, type Snippet } from "svelte";
 
   import { strings } from "../i18n";
+  import Icon, { type IconName } from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
 
   // The layout of the server and channel settings (DESIGN.md §5.8), over the whole window like the
@@ -19,6 +20,10 @@
     isPageShownOnPhone: boolean;
     /** The shown section's title, or null while there is none. */
     pageTitle: string | null;
+    /** The shown section's icon, in an apricot disk before its title (server settings). */
+    pageIcon?: IconName;
+    /** A sentence under the title saying what the section is for. */
+    pageDescription?: string;
     /** The navigation item to focus when the sheet opens. */
     initialFocusId: string | null;
     onrequestclose: () => void;
@@ -36,6 +41,8 @@
     isWide,
     isPageShownOnPhone,
     pageTitle,
+    pageIcon,
+    pageDescription,
     initialFocusId,
     onrequestclose,
     onback,
@@ -79,6 +86,7 @@
   <div class="flex shrink-0 flex-col items-center gap-(--mw-component-settings-close-label-gap)">
     <IconButton
       icon="x"
+      isClose
       label={strings.settings.closeSettings}
       aria-keyshortcuts="Escape"
       class="size-(--mw-component-settings-close-button-size) border-(length:--mw-component-settings-close-border-width) border-(--mw-component-settings-close-border) text-(--mw-component-settings-close-icon) hover:border-(--mw-component-settings-close-border-hover) hover:bg-(--mw-component-settings-close-background-hover) hover:text-(--mw-component-settings-close-icon-hover)"
@@ -178,7 +186,24 @@
               aria-label={pageTitle}
               class="flex min-w-0 max-w-(--mw-component-settings-content-max-width) flex-1 flex-col outline-none"
             >
-              <h2 class="type-heading-lg text-(--mw-component-settings-page-title-text)">{pageTitle}</h2>
+              {#if pageIcon}
+                <div class="flex items-center gap-(--mw-component-server-settings-header-gap)">
+                  <span
+                    aria-hidden="true"
+                    class="mw-disk mw-disk-accent size-(--mw-component-server-settings-header-disk-size) shadow-[0_var(--mw-component-server-settings-header-lip-height)_0_0_var(--mw-component-server-settings-disk-accent-lip)]"
+                  >
+                    <Icon name={pageIcon} class="size-(--mw-component-server-settings-header-icon-size)" />
+                  </span>
+                  <div class="flex min-w-0 flex-col gap-(--mw-component-server-settings-header-text-gap)">
+                    <h2 class="type-heading-xl text-(--mw-component-settings-page-title-text)">{pageTitle}</h2>
+                    {#if pageDescription}
+                      <p class="type-body text-(--mw-component-settings-section-label-text)">{pageDescription}</p>
+                    {/if}
+                  </div>
+                </div>
+              {:else}
+                <h2 class="type-heading-lg text-(--mw-component-settings-page-title-text)">{pageTitle}</h2>
+              {/if}
               <div class="mt-(--mw-component-settings-page-title-gap) flex flex-1 flex-col pb-(--mw-component-settings-content-padding-bottom)">
                 {@render page()}
               </div>

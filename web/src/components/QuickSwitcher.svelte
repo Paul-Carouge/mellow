@@ -5,6 +5,7 @@
   import { type MellowClient, describeError } from "../lib/client.svelte";
   import { Permission, hasPermission } from "../lib/protocol";
   import Icon from "./Icon.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { type QuickSwitcherItem, quickSwitcherResults } from "./quick-switcher";
 
   // The quick switcher (DESIGN.md §5.10): one field, results grouped by kind, arrows and Enter.
@@ -61,8 +62,10 @@
         : null;
     dialog.showModal();
     input.focus();
+    playInterfaceSound("open");
     return () => {
       dialog.close();
+      playInterfaceSound("close");
       if (hasNavigated) {
         void tick().then(onnavigated);
       } else if (opener?.isConnected) {

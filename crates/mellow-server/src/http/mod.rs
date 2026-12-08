@@ -541,7 +541,9 @@ pub(crate) fn router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/invites/{code}",
-            post(guild_routes::join_with_invite).delete(guild_routes::delete_invite),
+            get(guild_routes::preview_invite)
+                .post(guild_routes::join_with_invite)
+                .delete(guild_routes::delete_invite),
         )
         .merge(message_router(state.maximum_attachment_bytes))
         .route("/gateway", get(crate::gateway::upgrade))

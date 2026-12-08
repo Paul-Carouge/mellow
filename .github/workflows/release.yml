@@ -495,6 +495,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only the changelog, beside dist/: the release notes the desktop app shows come from it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: source
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: unsigned-*
@@ -515,6 +522,17 @@ jobs:
           expected+="mellow-desktop-${version}-universal-apple-darwin.zip"$'\n'
           expected+="mellow-desktop-${version}-x86_64-pc-windows-msvc-setup.exe"$'\n'
           diff <(printf '%s' "${expected}" | sort) <(find . -maxdepth 1 -type f -printf '%f\n' | sort)
+      # The GitHub release body is not signed, so the desktop app shows only this signed file
+      # (ADR-0057): the changelog's section for the version, between its heading and the next.
+      - name: Release notes from the changelog
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          notes="dist/mellow-${version}-release-notes.md"
+          awk -v heading="## [${version}]" '
+            index($0, "## [") == 1 { if (found) exit; found = index($0, heading) == 1; next }
+            found { print }
+          ' source/CHANGELOG.md > "${notes}"
+          grep -q '[^[:space:]]' "${notes}" || { echo "CHANGELOG.md has no notes for ${version}"; exit 1; }
       - name: Sign every asset and the digests
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}

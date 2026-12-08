@@ -51,8 +51,10 @@
   import { pendingChecklistPreview, pendingProgressBarPreview } from "./tracker-view";
   import { pollClockNow } from "./poll-clock.svelte";
   import { pendingPollPreview } from "./poll-view";
-  import { durationTokenInMilliseconds } from "./tokens";
+  import { durationTokenInMilliseconds, lengthTokenInPixels } from "./tokens";
   import RoleIcon from "./RoleIcon.svelte";
+  import AddReactionGlyph from "./AddReactionGlyph.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
 
   // One message row (DESIGN.md §5.4): group start with avatar, author and time, or a continuation
   // aligned on the gutter; the hover bar with its actions; the inline editor; outbox states.
@@ -298,6 +300,28 @@
       window.removeEventListener("blur", forgetShift);
     };
   });
+  // On the first visible row the bar would stand above the list's top edge and be cut: it moves
+  // down just enough to stay whole. Measured each time it is built (the row hovered or focused).
+  let actionBarDropInPixels = $state(0);
+  $effect(() => {
+    const row = actionBar?.parentElement;
+    if (!row) {
+      return;
+    }
+    const listTop = scrollingAncestorOf(row)?.getBoundingClientRect().top ?? 0;
+    const barTop = row.getBoundingClientRect().top + lengthTokenInPixels("component-action-bar-offset-top");
+    actionBarDropInPixels = Math.max(listTop + lengthTokenInPixels("space-2xs") - barTop, 0);
+  });
+
+  function scrollingAncestorOf(element: HTMLElement): HTMLElement | null {
+    for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      const { overflowY } = getComputedStyle(ancestor);
+      if (overflowY === "auto" || overflowY === "scroll") {
+        return ancestor;
+      }
+    }
+    return null;
+  }
   const hoverBar = $derived(
     message
       ? hoverBarActions({
@@ -367,6 +391,7 @@
       <MessageMarkdown
         blocks={contentBlocks}
         isJumbo={isJumbo}
+        currentUserId={currentUser.id}
         trailing={message?.edited_at_unix_milliseconds ? editedLabel : undefined}
       />
     {/if}
@@ -661,7 +686,7 @@
 
   {#if message && !isEditing && isActionBarBuilt}
     {@const buttonClass =
-      "size-(--mw-component-action-bar-button-size) text-(--mw-component-action-bar-icon) hover:bg-(--mw-component-action-bar-button-background-hover) hover:text-(--mw-component-action-bar-icon-hover) focus-visible:focus-ring-inset"}
+      "size-(--mw-component-action-bar-disc-size) rounded-full text-(--mw-component-action-bar-action-icon) hover:bg-(--mw-component-action-bar-action-background-hover) hover:text-(--mw-component-action-bar-action-icon-hover) focus-visible:focus-ring"}
     {@const iconClass = "size-(--mw-component-action-bar-icon-size)"}
     <!-- Hidden until the row is hovered or holds focus; hidden controls leave the Tab order. Its
          picker or menu open, it stays, so focus can come back to the button that opened them. -->
@@ -670,12 +695,13 @@
       role="toolbar"
       aria-label={strings.messages.actions}
       class={[
-        "invisible absolute top-(--mw-component-action-bar-offset-top) right-(--mw-component-action-bar-offset-trailing) z-10 flex rounded-(--mw-component-action-bar-radius) border border-(--mw-component-action-bar-border) bg-(--mw-component-action-bar-background) shadow-(--mw-component-action-bar-shadow) group-focus-within:visible group-hover:visible",
+        "hover-bar invisible absolute right-(--mw-component-action-bar-offset-trailing) z-10 flex items-center gap-(--mw-component-action-bar-pill-gap) rounded-full bg-(--mw-component-action-bar-pill-background) p-(--mw-component-action-bar-pill-padding) group-focus-within:visible group-hover:visible",
         (isMenuOpen || actions.heldMessageId === message.id) && "visible",
         // On a touch screen the menu covers the message (a sheet on phones): the bar would only
         // sit under it. Focus goes back to the message instead.
         isMenuOpen && "pointer-coarse:invisible!",
       ]}
+      style:top="calc(var(--mw-component-action-bar-offset-top) + {actionBarDropInPixels}px)"
     >
       {#if actions.canAddReactions}
         <!-- Quick reactions, as on Discord; too wide for a phone, where the picker stays. -->
@@ -685,35 +711,44 @@
             aria-label={strings.reactions.reactWith(emoji)}
             aria-pressed={reactions.some((reaction) => reaction.me && reaction.emoji === reactionKey(emoji))}
             title={strings.reactions.reactWith(emoji)}
-            class="{buttonClass} inline-flex shrink-0 items-center justify-center rounded-sm text-(length:--mw-component-action-bar-icon-size) leading-none transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) pointer-coarse:hidden"
+            class="quick-reaction inline-flex size-(--mw-component-action-bar-disc-size) shrink-0 items-center justify-center rounded-full text-(length:--mw-component-action-bar-quick-reaction-emoji-size) leading-none focus-visible:focus-ring pointer-coarse:hidden"
             onclick={() => {
               noteEmojiUsed(emoji);
               actions.toggleReaction(message, emoji);
             }}>{emoji}</button
           >
         {/each}
-        <IconButton
-          icon="smiley"
-          label={strings.reactions.addReaction}
-          class={buttonClass}
-          {iconClass}
+        <button
+          type="button"
+          aria-label={strings.reactions.addReaction}
+          title={strings.reactions.addReaction}
+          class="add-reaction mw-icon-button inline-flex shrink-0 items-center justify-center {buttonClass} pointer-coarse:size-(--mw-size-hit-web-min)"
           onpointerdown={pickerToggle.notePress}
-          onclick={(event) => pickerToggle.shouldOpenOnClick() && actions.openPicker(message, event.currentTarget)}
-        />
+          onclick={(event) => {
+            if (pickerToggle.shouldOpenOnClick()) {
+              playInterfaceSound("press");
+              actions.openPicker(message, event.currentTarget);
+            }
+          }}
+        >
+          <AddReactionGlyph />
+        </button>
+        <span aria-hidden="true" class="hover-bar-rule"></span>
       {/if}
       {#each hoverBar as action (action)}
         {#if action === "edit"}
-          <IconButton icon="pencil-simple" label={strings.common.edit} class={buttonClass} {iconClass} onclick={() => onstartedit(message)} />
+          <IconButton icon="pencil-simple" label={strings.common.edit} isRound class={buttonClass} {iconClass} onclick={() => onstartedit(message)} />
         {:else if action === "reply"}
-          <IconButton icon="arrow-bend-up-left" label={strings.messages.reply} class={buttonClass} {iconClass} onclick={() => onreply(message)} />
+          <IconButton icon="arrow-bend-up-left" label={strings.messages.reply} isRound class={buttonClass} {iconClass} onclick={() => onreply(message)} />
         {:else if action === "forward"}
-          <IconButton icon="arrow-bend-up-right" label={strings.forward.forward} class={buttonClass} {iconClass} onclick={() => onforward(message)} />
+          <IconButton icon="arrow-bend-up-right" label={strings.forward.forward} isRound class={buttonClass} {iconClass} onclick={() => onforward(message)} />
         {:else if action === "copy-text"}
-          <IconButton icon="copy" label={strings.messages.copyText} class={buttonClass} {iconClass} onclick={() => oncopy(message.content)} />
+          <IconButton icon="copy" label={strings.messages.copyText} isRound class={buttonClass} {iconClass} onclick={() => oncopy(message.content)} />
         {:else if action === "delete"}
           <IconButton
             icon="trash"
             label={strings.common.delete}
+            isRound
             class={[buttonClass, "hover:text-(--mw-component-action-bar-icon-danger-hover)"].join(" ")}
             {iconClass}
             onclick={(event) => ondelete(message, event.shiftKey)}
@@ -725,6 +760,7 @@
             label={strings.messages.more}
             aria-haspopup="menu"
             aria-expanded={isMenuOpen}
+            isRound
             class={buttonClass}
             {iconClass}
             onpointerdown={menuToggle.notePress}
@@ -743,6 +779,61 @@
 </li>
 
 <style>
+  /* The hover bar (owner's mockup A, 2026-12-08): one raised pill on its dark lip that springs up
+     into place as it appears; the quick reactions' discs rise onto a small lip under the pointer. */
+  .hover-bar {
+    box-shadow:
+      0 var(--mw-component-action-bar-pill-lip-height) 0 0 var(--mw-component-action-bar-pill-lip),
+      var(--mw-component-action-bar-shadow);
+    animation: hover-bar-in var(--mw-component-action-bar-enter-duration) var(--mw-settle-spring);
+  }
+  @keyframes hover-bar-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--mw-component-action-bar-enter-offset));
+    }
+  }
+  .quick-reaction {
+    background-color: var(--mw-component-action-bar-quick-reaction-background);
+    transition-property: background-color, transform, box-shadow;
+    transition-duration: var(--mw-motion-duration-fast), calc(2 * var(--mw-component-button-lift-spring-response)),
+      calc(2 * var(--mw-component-button-lift-spring-response));
+    transition-timing-function: var(--mw-motion-easing-standard), var(--mw-button-spring), var(--mw-button-spring);
+  }
+  .quick-reaction[aria-pressed="true"] {
+    background-color: var(--mw-component-action-bar-quick-reaction-background-given);
+  }
+  .quick-reaction:hover {
+    background-color: var(--mw-component-action-bar-quick-reaction-background-hover);
+    transform: translateY(calc(-1 * var(--mw-component-action-bar-quick-reaction-lift)));
+    box-shadow: 0 var(--mw-component-action-bar-quick-reaction-lift) 0 0 var(--mw-component-action-bar-pill-lip);
+  }
+  .quick-reaction:active {
+    transform: none;
+    box-shadow: none;
+  }
+  .hover-bar-rule {
+    flex: none;
+    width: var(--mw-component-action-bar-separator-dot-size);
+    height: var(--mw-component-action-bar-separator-height);
+    margin-inline: var(--mw-component-action-bar-separator-margin);
+    background: radial-gradient(
+        circle,
+        var(--mw-component-action-bar-separator-dot) calc(var(--mw-component-action-bar-separator-dot-size) / 2),
+        transparent calc(var(--mw-component-action-bar-separator-dot-size) / 2 + 0.5px)
+      )
+      50% 0 / var(--mw-component-action-bar-separator-dot-size) var(--mw-component-action-bar-separator-spacing) repeat-y;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hover-bar {
+      animation: none;
+    }
+    .quick-reaction:hover {
+      transform: none;
+      box-shadow: none;
+    }
+  }
+
   .reply-reference::before {
     content: "";
     position: absolute;

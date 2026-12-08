@@ -19,46 +19,16 @@ import {
 } from "../lib/protocol";
 import { displayName } from "./format";
 
-export type ServerSettingsSection =
-  | "overview"
-  | "roles"
-  | "emoji"
-  | "soundboard"
-  | "invites"
-  | "members"
-  | "bans"
-  | "moderation-log";
-
-/** Discord's order: the server's own settings, then moderation. */
-const SECTION_PERMISSIONS: readonly [ServerSettingsSection, bigint][] = [
-  ["overview", Permission.MANAGE_GUILD],
-  ["roles", Permission.MANAGE_ROLES],
-  ["emoji", Permission.MANAGE_EXPRESSIONS],
-  ["soundboard", Permission.MANAGE_EXPRESSIONS],
-  ["invites", Permission.MANAGE_GUILD],
-  ["members", Permission.KICK_MEMBERS | Permission.BAN_MEMBERS | Permission.MANAGE_ROLES],
-  ["bans", Permission.BAN_MEMBERS],
-  ["moderation-log", Permission.VIEW_AUDIT_LOG],
-];
-
-/** Holds any of `permissions` (the owner and administrators hold them all). */
-export function holds(guild: Guild, permissions: bigint): boolean {
-  const held = BigInt(guild.my_permissions);
-  return (held & Permission.ADMINISTRATOR) !== 0n || (held & permissions) !== 0n;
-}
-
-export function visibleSections(guild: Guild): ServerSettingsSection[] {
-  return SECTION_PERMISSIONS.filter(([, permissions]) => holds(guild, permissions)).map(([section]) => section);
-}
-
-export function isOwner(guild: Guild, userId: Snowflake | undefined): boolean {
-  return userId !== undefined && guild.owner_id === userId;
-}
-
-/** The owner always can: "Delete server" is theirs alone. */
-export function canOpenServerSettings(guild: Guild, userId: Snowflake | undefined): boolean {
-  return isOwner(guild, userId) || visibleSections(guild).length > 0;
-}
+export {
+  NO_ROLE_COLOR,
+  type ServerSettingsSection,
+  canOpenServerSettings,
+  holds,
+  isOwner,
+  roleColorHex,
+  visibleSections,
+} from "./server-access";
+import { isOwner } from "./server-access";
 
 /**
  * Whether leaving the shown page must wait for its unsaved changes. Only the page that holds them
@@ -87,14 +57,6 @@ export const ROLE_COLOR_PRESETS: readonly number[] = [
   0x1abc9c, 0x2ecc71, 0x3498db, 0x9b59b6, 0xe91e63, 0xf1c40f, 0xe67e22, 0xe74c3c, 0x95a5a6, 0x607d8b, 0x11806a,
   0x1f8b4c, 0x206694, 0x71368a, 0xad1457, 0xc27c0e, 0xa84300, 0x992d22, 0x979c9f, 0x546e7a,
 ];
-/** The wire value of "no colour", as on Discord. */
-export const NO_ROLE_COLOR = 0;
-
-/** `#RRGGBB` of a role colour (`0xRRGGBB`), as picked: swatches and dots, never names. */
-export function roleColorHex(color: number): string {
-  return `#${color.toString(16).padStart(6, "0").toUpperCase()}`;
-}
-
 /** What the signed-in member may do with roles; mirrors `RoleManager` in the server's domain. */
 export interface RoleManager {
   permissions: bigint;
@@ -159,6 +121,34 @@ export function roleIdsAfterMove(
   }
   named[index] = neighbour;
   named[neighbourIndex] = role;
+  return named.map((candidate) => candidate.id);
+}
+
+/**
+ * The roles' order (lowest first) after dragging `roleId` onto `targetRoleId`'s place, or null when
+ * a role it passes is out of the reader's reach: the same rule as moving one step at a time.
+ */
+export function roleIdsAfterDrop(
+  guild: Guild,
+  manager: RoleManager,
+  roleId: Snowflake,
+  targetRoleId: Snowflake,
+): Snowflake[] | null {
+  const named = guild.roles
+    .filter((role) => role.id !== guild.id)
+    .sort((left, right) => left.position - right.position || compareIds(left.id, right.id));
+  const from = named.findIndex((role) => role.id === roleId);
+  const to = named.findIndex((role) => role.id === targetRoleId);
+  const moved = named[from];
+  if (!moved || to < 0 || from === to) {
+    return null;
+  }
+  const passed = named.slice(Math.min(from, to), Math.max(from, to) + 1);
+  if (passed.some((role) => !canManageRole(manager, role, guild.id))) {
+    return null;
+  }
+  named.splice(from, 1);
+  named.splice(to, 0, moved);
   return named.map((candidate) => candidate.id);
 }
 

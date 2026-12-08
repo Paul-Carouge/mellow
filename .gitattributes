@@ -3,3 +3,4 @@
 * text=auto eol=lf
 # Kept exactly as published upstream.
 design/icons/LICENSE -text
+graphify-out/graph.json merge=graphify

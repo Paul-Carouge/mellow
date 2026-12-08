@@ -4,9 +4,9 @@
 //! the sentence a place without one opens with.
 
 use gpui::{
-    AnyElement, AnyView, Context, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled as _, Window, canvas, div, prelude::FluentBuilder as _,
+    AnyElement, AnyView, App, BoxShadow, Context, Hsla, InteractiveElement as _, IntoElement,
+    MouseButton, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled as _, Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 
 use mellow_client_core::shared_logic::format::display_name;
@@ -25,14 +25,17 @@ use crate::i18n::strings;
 use crate::navigation::Place;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE, COMPONENT_CHAT_HEADER_BUTTON_SIZE,
-    COMPONENT_CHAT_HEADER_DIVIDER_HEIGHT, COMPONENT_CHAT_HEADER_HEIGHT,
-    COMPONENT_CHAT_HEADER_ICON_SIZE, COMPONENT_CHAT_HEADER_PADDING_INLINE,
+    COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE, COMPONENT_CHAT_HEADER_DIVIDER_HEIGHT,
+    COMPONENT_CHAT_HEADER_HEIGHT, COMPONENT_CHAT_HEADER_PADDING_BLOCK,
+    COMPONENT_CHAT_HEADER_PADDING_INLINE, COMPONENT_CHAT_HEADER_PLACE_GAP,
+    COMPONENT_CHAT_HEADER_PLACE_HEIGHT, COMPONENT_CHAT_HEADER_PLACE_ICON_SIZE,
+    COMPONENT_CHAT_HEADER_PLACE_PADDING_END, COMPONENT_CHAT_HEADER_PLACE_PADDING_START,
+    COMPONENT_CHAT_HEADER_ROUND_ICON_SIZE, COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT,
+    COMPONENT_CHAT_HEADER_ROUND_SIZE, COMPONENT_CHAT_HEADER_ROW_GAP,
     COMPONENT_COMPOSER_MARGIN_BOTTOM, COMPONENT_COMPOSER_MARGIN_INLINE,
     COMPONENT_COMPOSER_MIN_HEIGHT, COMPONENT_COMPOSER_RADIUS,
-    COMPONENT_FRIENDS_LIST_PADDING_INLINE, COMPONENT_MEMBER_ROW_AVATAR_SIZE,
-    COMPONENT_SHEET_RADIUS, SPACE_2XS, SPACE_MD, SPACE_XS, TYPE_BODY, TYPE_HEADING_MD,
-    TYPE_HEADING_XL,
+    COMPONENT_FRIENDS_LIST_PADDING_INLINE, COMPONENT_SHEET_RADIUS, SPACE_2XS, SPACE_MD, SPACE_XS,
+    TYPE_BODY, TYPE_HEADING_MD, TYPE_HEADING_XL,
 };
 use crate::theme::{color, length, theme};
 
@@ -42,6 +45,54 @@ pub(super) const GO_TO_KEY_SHORTCUTS: &str = if cfg!(target_os = "macos") {
 } else {
     "Control+K"
 };
+
+/// A solid lip under a raised shape (the chrome's pills and rounds, owner's mockup 2026-12-07):
+/// a shadow without blur, `height` below it.
+pub(crate) fn solid_lip(colour: Hsla, height: f32, window: &Window) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: colour,
+        offset: point(px(0.0), length(height).to_pixels(window.rem_size())),
+        blur_radius: px(0.0),
+        spread_radius: px(0.0),
+        inset: false,
+    }]
+}
+
+/// A header's place as a raised pill: its icon in a round at its start, then its name, which wraps
+/// inside the pill rather than being cut.
+pub(crate) fn place_pill(window: &Window, cx: &App) -> gpui::Div {
+    let tokens = theme(cx);
+    div()
+        .min_w_0()
+        .min_h(length(COMPONENT_CHAT_HEADER_PLACE_HEIGHT))
+        .flex()
+        .items_center()
+        .gap(length(COMPONENT_CHAT_HEADER_PLACE_GAP))
+        .pl(length(COMPONENT_CHAT_HEADER_PLACE_PADDING_START))
+        .pr(length(COMPONENT_CHAT_HEADER_PLACE_PADDING_END))
+        .rounded(length(COMPONENT_CHAT_HEADER_PLACE_HEIGHT / 2.0))
+        .bg(color(tokens.component_chat_header_place_background))
+        .shadow(solid_lip(
+            color(tokens.component_chat_header_round_lip),
+            COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT,
+            window,
+        ))
+        .text_color(color(tokens.component_chat_header_name_text))
+}
+
+/// The round holding a place's icon at the start of its pill.
+pub(crate) fn place_icon_round(cx: &App) -> gpui::Div {
+    let tokens = theme(cx);
+    div()
+        .flex_none()
+        .size(length(COMPONENT_CHAT_HEADER_PLACE_ICON_SIZE))
+        .flex()
+        .items_center()
+        .justify_center()
+        .overflow_hidden()
+        .rounded_full()
+        .bg(color(tokens.component_chat_header_place_icon_background))
+}
 
 /// A pane drawn as a cached view at its slot's whole size. A cached view's root is laid out on
 /// its own, so a pane whose root grows with `flex_1` would shrink to its content: this root fills
@@ -274,9 +325,9 @@ impl DuskShell {
         let is_full_bleed = layout == ShellLayout::SheetAlone;
         let call_view = self.sheet_call_view(cx);
         let mut subject = self.sheet_subject(cx);
-        subject.channel_marks = subject
-            .channel_marks
-            .map(|marks| shown_channel_marks(marks, COMPONENT_CHAT_HEADER_ICON_SIZE, window, cx));
+        subject.channel_marks = subject.channel_marks.map(|marks| {
+            shown_channel_marks(marks, COMPONENT_CHAT_HEADER_ROUND_ICON_SIZE, window, cx)
+        });
         let header = self.render_chat_header(&subject, is_full_bleed, window, cx);
         let is_friends_space = self.navigation.place()
             == Some(Place::Home {
@@ -347,10 +398,12 @@ impl DuskShell {
         let strings = strings(cx);
         let entity = cx.entity();
         let header_button = |id: &'static str, icon_name: IconName, label: &'static str| {
-            IconButton::new(id, icon_name, label).sizes(
-                COMPONENT_CHAT_HEADER_BUTTON_SIZE,
-                COMPONENT_CHAT_HEADER_ICON_SIZE,
-            )
+            IconButton::new(id, icon_name, label)
+                .sizes(
+                    COMPONENT_CHAT_HEADER_ROUND_SIZE,
+                    COMPONENT_CHAT_HEADER_ROUND_ICON_SIZE,
+                )
+                .round(false)
         };
         let is_member_sheet_shown = self.is_member_sheet_shown(window, cx);
         // Message search (Ctrl+F); "Go to" has no field here, only Ctrl+K (owner, 2026-11-15).
@@ -388,12 +441,16 @@ impl DuskShell {
             .debug_selector(|| "chat-header".to_owned())
             .relative()
             .flex_none()
-            .h(length(COMPONENT_CHAT_HEADER_HEIGHT))
+            // A narrow header wraps onto a second row rather than cut the name.
+            .min_h(length(COMPONENT_CHAT_HEADER_HEIGHT))
+            .py(length(COMPONENT_CHAT_HEADER_PADDING_BLOCK))
             .pl(length(COMPONENT_CHAT_HEADER_PADDING_INLINE))
             .pr(length(SPACE_XS))
             .flex()
+            .flex_wrap()
             .items_center()
-            .gap(length(SPACE_XS))
+            .gap_x(length(SPACE_XS))
+            .gap_y(length(COMPONENT_CHAT_HEADER_ROW_GAP))
             .when(has_navigation_drawer, |header| {
                 let entity = entity.clone();
                 header.child(
@@ -408,11 +465,7 @@ impl DuskShell {
                 )
             })
             .child(
-                div()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(length(SPACE_2XS))
+                place_pill(window, cx)
                     .when(subject.topic.is_some(), |name| {
                         name.max_w(gpui::relative(0.5))
                     })
@@ -422,13 +475,12 @@ impl DuskShell {
                             Self::group_header_menu_listener(group_id, cx),
                         )
                     })
-                    .text_color(color(tokens.component_chat_header_name_text))
                     .when_some(subject.icon, |name, icon_name| {
-                        name.child(icon(
+                        name.child(place_icon_round(cx).child(icon(
                             icon_name,
-                            COMPONENT_CHAT_HEADER_ICON_SIZE,
-                            color(tokens.color_text_muted),
-                        ))
+                            COMPONENT_CHAT_HEADER_ROUND_ICON_SIZE,
+                            color(tokens.component_chat_header_place_icon),
+                        )))
                     })
                     .when_some(subject.group_people.clone(), |name, people| {
                         name.child(GroupAvatar::new(
@@ -439,7 +491,7 @@ impl DuskShell {
                                     let picture = person.avatar.map(|image| {
                                         profile_picture(
                                             image,
-                                            COMPONENT_MEMBER_ROW_AVATAR_SIZE,
+                                            COMPONENT_CHAT_HEADER_PLACE_ICON_SIZE,
                                             false,
                                             window,
                                             cx,
@@ -448,17 +500,17 @@ impl DuskShell {
                                     AvatarPerson::from_user(person, picture)
                                 })
                                 .collect(),
-                            COMPONENT_MEMBER_ROW_AVATAR_SIZE,
-                            color(tokens.color_surface_chat),
+                            COMPONENT_CHAT_HEADER_PLACE_ICON_SIZE,
+                            color(tokens.component_chat_header_place_background),
                         ))
                     })
                     .when_some(subject.channel_marks, |name, marks| {
-                        name.child(channel_leading_mark(
+                        name.child(place_icon_round(cx).child(channel_leading_mark(
                             marks,
-                            COMPONENT_CHAT_HEADER_ICON_SIZE,
-                            color(tokens.color_text_muted),
+                            COMPONENT_CHAT_HEADER_ROUND_ICON_SIZE,
+                            color(tokens.component_chat_header_place_icon),
                             window,
-                        ))
+                        )))
                     })
                     .child(
                         with_type(div(), TYPE_HEADING_MD)
@@ -467,7 +519,6 @@ impl DuskShell {
                             .aria_level(1)
                             .aria_label(SharedString::from(subject.name.clone()))
                             .min_w_0()
-                            .truncate()
                             .child(subject.name.clone()),
                     )
                     .when(
@@ -490,7 +541,6 @@ impl DuskShell {
                         with_type(div(), TYPE_BODY)
                             .flex_1()
                             .min_w_0()
-                            .truncate()
                             .text_color(color(tokens.component_chat_header_topic_text))
                             .child(topic),
                     )
@@ -498,9 +548,7 @@ impl DuskShell {
             )
             .when_some(friends_tabs, |header, tabs| {
                 // The padding keeps the tabs' focus ring clear of the header's edges.
-                header
-                    .child(divider())
-                    .child(div().flex_1().min_w_0().p(length(SPACE_2XS)).child(tabs))
+                header.child(div().flex_1().min_w_0().p(length(SPACE_2XS)).child(tabs))
             })
             .when(
                 (subject.topic.is_none() || has_navigation_drawer) && !has_friends_tabs,
@@ -538,6 +586,7 @@ impl DuskShell {
                         strings.pins().pinned_messages(),
                     )
                     .toggled(is_open)
+                    .round(is_open)
                     .on_click(move |window, cx| {
                         conversation.update(cx, |conversation, cx| {
                             conversation.toggle_pins_panel(window, cx);
@@ -554,6 +603,7 @@ impl DuskShell {
                         strings.chat().member_list(),
                     )
                     .toggled(is_member_sheet_shown)
+                    .round(is_member_sheet_shown)
                     .on_click(move |window, cx| {
                         entity.update(cx, |shell, cx| shell.toggle_member_sheet(window, cx));
                     }),
@@ -576,6 +626,7 @@ impl DuskShell {
                                 strings.chat().more_options(),
                             )
                             .expanded(is_menu_open)
+                            .round(is_menu_open)
                             .on_click(move |window, cx| {
                                 entity.update(cx, |shell, cx| {
                                     shell.toggle_chat_header_menu(window, cx);
@@ -641,9 +692,10 @@ impl DuskShell {
             label,
         )
         .sizes(
-            COMPONENT_CHAT_HEADER_BUTTON_SIZE,
-            COMPONENT_CHAT_HEADER_ICON_SIZE,
+            COMPONENT_CHAT_HEADER_ROUND_SIZE,
+            COMPONENT_CHAT_HEADER_ROUND_ICON_SIZE,
         )
+        .round(false)
         .on_click(move |_, cx| {
             entity.update(cx, |shell, cx| shell.call_conversation(conversation_id, cx));
         });

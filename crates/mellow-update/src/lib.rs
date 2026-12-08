@@ -154,6 +154,13 @@ pub fn asset_name(program: Program, version: &Version, target: &str) -> String {
     format!("{}-{version}-{target}{extension}", program.binary_name())
 }
 
+/// `mellow-0.55.0-release-notes.md`: the release's CHANGELOG section, signed like the binaries,
+/// since the GitHub release body is not.
+#[must_use]
+pub fn release_notes_asset_name(version: &Version) -> String {
+    format!("mellow-{version}-release-notes.md")
+}
+
 #[derive(Debug, Clone)]
 pub struct UpdateClient {
     http: reqwest::Client,
@@ -518,6 +525,10 @@ mod tests {
         assert_eq!(
             asset_name(Program::Server, &version, "x86_64-pc-windows-msvc"),
             "mellow-server-0.2.0-x86_64-pc-windows-msvc.exe"
+        );
+        assert_eq!(
+            release_notes_asset_name(&Version::new(0, 55, 0)),
+            "mellow-0.55.0-release-notes.md"
         );
     }
 

@@ -59,7 +59,7 @@ use crate::theme::tokens::{
     COMPONENT_ROLE_ICON_GAP, COMPONENT_ROLE_ICON_MESSAGE_SIZE, COMPONENT_STATUS_SIZE_LARGE,
     COMPONENT_USER_PANEL_BUTTON_ICON_SIZE, DARK_THEME, MOTION_DURATION_BASE, MOTION_DURATION_SLOW,
     MOTION_EASING_ENTER, MOTION_EASING_SETTLE, MOTION_EASING_STANDARD, RADIUS_SM, RADIUS_XS,
-    SIZE_HIT_WEB_MIN, SPACE_XS, TYPE_BODY, TYPE_BODY_SM, TYPE_HEADING_LG,
+    SIZE_HIT_WEB_MIN, TYPE_BODY, TYPE_BODY_SM, TYPE_HEADING_LG,
 };
 use crate::theme::{animation_duration, color, length, theme, window_width_at_default_zoom};
 
@@ -473,7 +473,6 @@ impl ProfileSurfaces {
         let call = can_call.then(|| {
             let entity = entity.clone();
             Button::new("profile-call", catalogue.calls().call_person(&person))
-                .leading_icon(IconName::Phone, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                 .icon_only(IconName::Phone, COMPONENT_CHAT_HEADER_ICON_SIZE)
                 .disabled(modal.is_opening_conversation)
                 .on_click(move |window, cx| {
@@ -569,7 +568,6 @@ impl ProfileSurfaces {
         let mut body: Vec<AnyElement> = status.into_iter().collect();
         body.push(
             div()
-                .mt(length(SPACE_XS))
                 .flex()
                 .flex_col()
                 .gap(length(COMPONENT_PROFILE_MODAL_ACTION_GAP))
@@ -800,26 +798,28 @@ impl ProfileSurfaces {
         let close_entity = entity.clone();
         let scrim_entity = entity.clone();
 
-        let close = IconButton::new(
-            "profile-modal-close",
-            IconName::X,
-            catalogue.common().close(),
-        )
-        .sizes(
-            if is_wide {
-                COMPONENT_PROFILE_MODAL_CLOSE_SIZE
-            } else {
-                SIZE_HIT_WEB_MIN
-            },
-            COMPONENT_USER_PANEL_BUTTON_ICON_SIZE,
-        )
-        .on_click(move |window, cx| {
-            close_entity.update(cx, |surfaces, cx| surfaces.close_modal(window, cx));
-        });
+        let close = IconButton::close("profile-modal-close", catalogue.common().close())
+            .sizes(
+                if is_wide {
+                    COMPONENT_PROFILE_MODAL_CLOSE_SIZE
+                } else {
+                    SIZE_HIT_WEB_MIN
+                },
+                COMPONENT_USER_PANEL_BUTTON_ICON_SIZE,
+            )
+            .on_click(move |window, cx| {
+                close_entity.update(cx, |surfaces, cx| surfaces.close_modal(window, cx));
+            });
+        // Wide, it lines up with the details column's padding; on a sheet it hugs the banner.
+        let close_inset = if is_wide {
+            COMPONENT_PROFILE_MODAL_IDENTITY_PADDING
+        } else {
+            COMPONENT_PROFILE_MODAL_CLOSE_INSET
+        };
         let close = div()
             .absolute()
-            .top(length(COMPONENT_PROFILE_MODAL_CLOSE_INSET))
-            .right(length(COMPONENT_PROFILE_MODAL_CLOSE_INSET))
+            .top(length(close_inset))
+            .right(length(close_inset))
             // On a sheet it sits on the banner: a plate reads over any picture.
             .when(!is_wide, |close| {
                 close.rounded(length(RADIUS_SM)).bg(color(
@@ -1143,7 +1143,6 @@ fn link_row(index: usize, link: ShownProfileLink, window: &mut Window, cx: &mut 
         .child(
             with_type(div(), TYPE_BODY)
                 .min_w_0()
-                .truncate()
                 .when(is_hovered, gpui::Styled::underline)
                 .child(name),
         )

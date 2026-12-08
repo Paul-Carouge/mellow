@@ -223,6 +223,7 @@
             {#if canRemoveAnswer(draft)}
               <IconButton
                 icon="x"
+      isClose
                 label={strings.polls.removeAnswer(index + 1)}
                 class="size-(--mw-size-hit-web-min) text-(--mw-component-text-field-icon) hover:bg-state-hover hover:text-(--mw-component-text-field-icon-hover) focus-visible:focus-ring"
                 iconClass="size-(--mw-component-text-field-icon-size)"

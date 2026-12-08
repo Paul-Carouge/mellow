@@ -22,9 +22,11 @@ mod test_support;
 use std::sync::Arc;
 
 use gpui::{
-    AppContext as _, Context, Entity, EventEmitter, FocusHandle, IntoElement, ParentElement as _,
-    Render, SharedString, Styled as _, Subscription, Window, div,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, IntoElement,
+    ObjectFit, ParentElement as _, Render, SharedString, Styled as _, StyledImage as _,
+    Subscription, Window, div, img,
 };
+use mellow_client_core::shared_logic::format::server_initials;
 use mellow_client_core::shared_logic::server_settings::{
     ServerSettingsSection, is_owner, visible_sections,
 };
@@ -50,10 +52,19 @@ use super::name_confirmation::{
 use super::{SettingsClosed, SettingsNavigation, ShownPage, is_wide, shown_page};
 use crate::components::{
     ModalDialog, ModalDialogEvent, SettingsNavEntry, SettingsNavItem, SettingsSheet,
-    SettingsSheetLabels,
+    SettingsSheetLabels, pebble_corners, settings_card, with_type,
 };
 use crate::i18n::{Strings, strings};
+use crate::pictures::chosen_profile_image_animation;
 use crate::session::Session;
+use crate::shell::icon_picture;
+use crate::theme::icons::IconName;
+use crate::theme::tokens::{
+    COMPONENT_SERVER_SETTINGS_NAV_CARD_GAP, COMPONENT_SERVER_SETTINGS_NAV_CARD_ICON_SIZE,
+    COMPONENT_SERVER_SETTINGS_NAV_CARD_MARGIN_BOTTOM, COMPONENT_SERVER_SETTINGS_NAV_CARD_PADDING,
+    COMPONENT_SERVER_SETTINGS_NAV_CARD_RADIUS, TYPE_BODY_SM, TYPE_HEADING_MD,
+};
+use crate::theme::{color, length, theme};
 
 /// Whether the desktop has a page for `section`: one arm per section, so a new one is decided.
 fn has_page(section: ServerSettingsSection) -> bool {
@@ -82,6 +93,101 @@ pub fn offered_sections(guild: &Guild) -> Vec<ServerSettingsSection> {
 #[must_use]
 pub fn has_server_settings_page_for_reader(guild: &Guild) -> bool {
     !offered_sections(guild).is_empty()
+}
+
+fn section_icon(section: ServerSettingsSection) -> IconName {
+    match section {
+        ServerSettingsSection::Overview => IconName::Info,
+        ServerSettingsSection::Roles => IconName::Shield,
+        ServerSettingsSection::Emoji => IconName::Smiley,
+        ServerSettingsSection::Soundboard => IconName::SpeakerHigh,
+        ServerSettingsSection::Invites => IconName::EnvelopeSimple,
+        ServerSettingsSection::Members => IconName::User,
+        ServerSettingsSection::Bans => IconName::Prohibit,
+        ServerSettingsSection::ModerationLog => IconName::Scroll,
+    }
+}
+
+fn section_description(section: ServerSettingsSection, catalogue: Strings) -> &'static str {
+    let descriptions = catalogue.server_settings().descriptions();
+    match section {
+        ServerSettingsSection::Overview => descriptions.overview(),
+        ServerSettingsSection::Roles => descriptions.roles(),
+        ServerSettingsSection::Emoji => descriptions.emoji(),
+        ServerSettingsSection::Soundboard => descriptions.soundboard(),
+        ServerSettingsSection::Invites => descriptions.invites(),
+        ServerSettingsSection::Members => descriptions.members(),
+        ServerSettingsSection::Bans => descriptions.bans(),
+        ServerSettingsSection::ModerationLog => descriptions.moderation_log(),
+    }
+}
+
+/// The server at the head of the navigation: its pebble icon, its name and "Server settings".
+fn server_card(guild: &Guild, window: &mut Window, cx: &App) -> AnyElement {
+    let tokens = theme(cx);
+    let corners = pebble_corners(COMPONENT_SERVER_SETTINGS_NAV_CARD_ICON_SIZE);
+    let initials = server_initials(&guild.name);
+    let mark = match guild.icon {
+        Some(picture) => img(icon_picture(
+            picture,
+            COMPONENT_SERVER_SETTINGS_NAV_CARD_ICON_SIZE,
+            chosen_profile_image_animation(&picture, false, cx),
+            window,
+        ))
+        .size_full()
+        .rounded_tl(length(corners.top_left))
+        .rounded_tr(length(corners.top_right))
+        .rounded_br(length(corners.bottom_right))
+        .rounded_bl(length(corners.bottom_left))
+        .object_fit(ObjectFit::Cover)
+        .with_fallback({
+            let initials = initials.clone();
+            move || div().child(initials.clone()).into_any_element()
+        })
+        .into_any_element(),
+        None => div().child(initials).into_any_element(),
+    };
+    settings_card(window, cx)
+        .rounded(length(COMPONENT_SERVER_SETTINGS_NAV_CARD_RADIUS))
+        .mb(length(COMPONENT_SERVER_SETTINGS_NAV_CARD_MARGIN_BOTTOM))
+        .p(length(COMPONENT_SERVER_SETTINGS_NAV_CARD_PADDING))
+        .flex()
+        .items_center()
+        .gap(length(COMPONENT_SERVER_SETTINGS_NAV_CARD_GAP))
+        .child(
+            with_type(div(), TYPE_HEADING_MD)
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(length(COMPONENT_SERVER_SETTINGS_NAV_CARD_ICON_SIZE))
+                .rounded_tl(length(corners.top_left))
+                .rounded_tr(length(corners.top_right))
+                .rounded_br(length(corners.bottom_right))
+                .rounded_bl(length(corners.bottom_left))
+                .bg(color(
+                    tokens.component_server_settings_disk_accent_background,
+                ))
+                .text_color(color(tokens.component_server_settings_disk_accent_icon))
+                .child(mark),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .child(
+                    with_type(div(), TYPE_HEADING_MD)
+                        .text_color(color(tokens.component_settings_page_title_text))
+                        .child(guild.name.clone()),
+                )
+                .child(
+                    with_type(div(), TYPE_BODY_SM)
+                        .text_color(color(tokens.component_settings_section_label_text))
+                        .child(strings(cx).server_settings().server_settings()),
+                ),
+        )
+        .into_any_element()
 }
 
 fn section_label(section: ServerSettingsSection, catalogue: Strings) -> &'static str {
@@ -342,9 +448,9 @@ impl Render for ServerSettings {
             .read(cx)
             .state()
             .guild(self.guild_id)
-            .map(|guild| (guild.name.clone(), offered_sections(guild)));
+            .map(|guild| (guild.clone(), offered_sections(guild)));
         // The server was deleted, or the reader left it or lost every section.
-        let Some((guild_name, offered)) = guild.filter(|(_, offered)| !offered.is_empty()) else {
+        let Some((guild, offered)) = guild.filter(|(_, offered)| !offered.is_empty()) else {
             cx.defer_in(window, |settings, _, cx| settings.close(cx));
             return div().into_any_element();
         };
@@ -355,7 +461,9 @@ impl Render for ServerSettings {
         }
         let is_wide = is_wide(window);
 
-        // The server's own sections, then "Moderation" after a separator, as on the web.
+        let guild_name = guild.name.clone();
+        // The server's own sections under its card, then "Moderation" after its dotted title, as
+        // on the web.
         let (own, moderation): (Vec<_>, Vec<_>) = offered
             .iter()
             .copied()
@@ -363,21 +471,19 @@ impl Render for ServerSettings {
         let item_sections: Vec<ServerSettingsSection> =
             own.iter().chain(&moderation).copied().collect();
         let mut entries = Vec::new();
-        let headings: [SharedString; 2] = [
-            guild_name.clone().into(),
-            catalogue.server_settings().moderation().into(),
-        ];
+        let headings: [Option<SharedString>; 2] =
+            [None, Some(catalogue.server_settings().moderation().into())];
         for (heading, group) in headings.into_iter().zip([&own, &moderation]) {
             if group.is_empty() {
                 continue;
             }
-            if !entries.is_empty() {
-                entries.push(SettingsNavEntry::Separator);
+            if let Some(heading) = heading {
+                entries.push(SettingsNavEntry::RuledHeading(heading));
             }
-            entries.push(SettingsNavEntry::Heading(heading));
             for target in group {
                 entries.push(SettingsNavEntry::Item(SettingsNavItem {
                     label: section_label(*target, catalogue).into(),
+                    icon: Some(section_icon(*target)),
                     focus_handle: self.navigation.nav_focus(*target, cx),
                     is_selected: section == Some(*target),
                     is_danger: false,
@@ -387,9 +493,10 @@ impl Render for ServerSettings {
 
         let can_delete_server = self.can_delete_server(cx);
         if can_delete_server {
-            entries.push(SettingsNavEntry::Separator);
+            entries.push(SettingsNavEntry::RuledHeading(SharedString::default()));
             entries.push(SettingsNavEntry::Item(SettingsNavItem {
                 label: catalogue.server_settings().delete_server().into(),
+                icon: Some(IconName::Trash),
                 focus_handle: self.delete_focus.clone(),
                 is_selected: false,
                 is_danger: true,
@@ -414,6 +521,7 @@ impl Render for ServerSettings {
             self.navigation.page_focus.clone(),
         )
         .wide(is_wide, self.navigation.is_page_shown_when_narrow())
+        .navigation_header(server_card(&guild, window, cx))
         .entries(entries)
         .on_choose(move |index, window, cx| {
             choose_settings.update(cx, |settings, cx| {
@@ -437,7 +545,12 @@ impl Render for ServerSettings {
             });
         });
         if let (Some(section), Some(page)) = (section, self.navigation.page_view()) {
-            sheet = sheet.page(section_label(section, catalogue), page.into_any_element());
+            sheet = sheet
+                .page(section_label(section, catalogue), page.into_any_element())
+                .page_header(
+                    section_icon(section),
+                    section_description(section, catalogue),
+                );
         }
         div()
             .absolute()
