@@ -1,18 +1,17 @@
-//! Opus as browsers use it for voice: mono 48 kHz, 20 ms packets, about 32 kbit/s, in-band FEC
-//! and DTX (ADR-0030).
+//! Opus for voice: mono 48 kHz, 20 ms packets, in-band FEC (ADR-0030), at the voice channel's
+//! bitrate (64 kbit/s by default) and without DTX, which dropped the quiet starts and ends of
+//! words (ADR-0066).
 
 use std::sync::Arc;
 
 use crate::audio_format::{MAXIMUM_SAMPLES_PER_OPUS_PACKET, SAMPLES_PER_PACKET, VOICE_SAMPLE_RATE};
 use crate::jitter_buffer::PlayoutDecision;
 
-/// What browsers send for mono speech.
-const VOICE_BITS_PER_SECOND: i32 = 32_000;
 /// The loss the encoder plans its FEC for: enough to cover a lost packet in ten.
 const EXPECTED_PACKET_LOSS_PERCENT: i32 = 10;
 /// Opus never needs more than this for one 20 ms packet at our bitrate; it is the RTP payload cap.
 const MAXIMUM_PACKET_BYTES: usize = 1_275;
-/// An encoded packet this short is a DTX frame that need not be sent (libwebrtc does the same).
+/// An encoded packet this short carries nothing to play (libwebrtc does not send them either).
 const LONGEST_DISCONTINUOUS_TRANSMISSION_PACKET: usize = 2;
 
 /// Opus failed: a bad configuration or a corrupt packet.
@@ -41,17 +40,28 @@ impl VoiceEncoder {
             opus::Channels::Mono,
             opus::Application::Voip,
         )?;
-        encoder.set_bitrate(opus::Bitrate::Bits(VOICE_BITS_PER_SECOND))?;
         encoder.set_inband_fec(true)?;
         encoder.set_packet_loss_perc(EXPECTED_PACKET_LOSS_PERCENT)?;
-        encoder.set_dtx(true)?;
-        Ok(Self {
+        encoder.set_dtx(false)?;
+        let mut voice_encoder = Self {
             encoder,
             packet: vec![0; MAXIMUM_PACKET_BYTES],
-        })
+        };
+        // Until the voice channel tells its own.
+        voice_encoder.set_bitrate(mellow_protocol::DEFAULT_VOICE_BITRATE)?;
+        Ok(voice_encoder)
     }
 
-    /// Encodes 20 ms; `None` when DTX says nothing needs sending.
+    /// The voice channel's bitrate, bits per second; Opus keeps its state, so a change mid-call
+    /// is seamless.
+    pub(crate) fn set_bitrate(&mut self, bits_per_second: u32) -> Result<(), CodecError> {
+        let bits = i32::try_from(bits_per_second).unwrap_or(i32::MAX);
+        self.encoder.set_bitrate(opus::Bitrate::Bits(bits))?;
+        Ok(())
+    }
+
+    /// Encodes 20 ms; `None` for a packet that carries nothing to play (DTX is off, ADR-0066, so
+    /// only an empty frame).
     pub(crate) fn encode(&mut self, samples: &[f32]) -> Result<Option<&[u8]>, CodecError> {
         let length = self.encoder.encode_float(samples, &mut self.packet)?;
         Ok((length > LONGEST_DISCONTINUOUS_TRANSMISSION_PACKET).then(|| &self.packet[..length]))
@@ -168,12 +178,33 @@ mod tests {
     }
 
     #[test]
-    fn silence_is_not_sent_once_discontinuous_transmission_kicks_in() {
+    fn every_packet_is_sent_without_discontinuous_transmission() {
+        // DTX dropped the quiet starts and ends of words (ADR-0066): the voice is never paused.
         let mut encoder = VoiceEncoder::new().unwrap();
         let silence = [0.0; SAMPLES_PER_PACKET];
         let sent = (0..50)
             .filter(|_| encoder.encode(&silence).unwrap().is_some())
             .count();
-        assert!(sent < 15, "{sent} of 50 silent packets sent");
+        assert_eq!(sent, 50, "{sent} of 50 silent packets sent");
+    }
+
+    #[test]
+    fn a_higher_bitrate_spends_more_bytes_on_the_same_voice() {
+        let tone: Vec<f32> = (0..SAMPLES_PER_PACKET * 25)
+            .map(|index| {
+                #[allow(clippy::cast_precision_loss)]
+                let time = index as f32 / 48_000.0;
+                0.3 * (std::f32::consts::TAU * 220.0 * time).sin()
+                    + 0.1 * (std::f32::consts::TAU * 3_100.0 * time).sin()
+            })
+            .collect();
+        let bytes_at = |bits_per_second| {
+            let mut encoder = VoiceEncoder::new().unwrap();
+            encoder.set_bitrate(bits_per_second).unwrap();
+            tone.chunks(SAMPLES_PER_PACKET)
+                .map(|packet| encoder.encode(packet).unwrap().map_or(0, <[u8]>::len))
+                .sum::<usize>()
+        };
+        assert!(bytes_at(96_000) > bytes_at(32_000));
     }
 }

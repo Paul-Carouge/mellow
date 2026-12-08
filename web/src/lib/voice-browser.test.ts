@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BROWSER_VOICE_PORTS } from "./voice-browser";
+import { BROWSER_VOICE_PORTS, limitNoiseSuppressor } from "./voice-browser";
+import { NOISE_SUPPRESSOR_ATTENUATION_LIMIT_DECIBELS, noiseSuppressorStageOf } from "./voice-processing";
 
 /** The few Web Audio and media element members playback uses. */
 class FakeAudioContext {
@@ -82,5 +83,42 @@ describe("voice playback", () => {
     expect(FakeAudioContext.created).toHaveLength(0);
     expect(FakeAudio.created[0]).toMatchObject({ muted: true, volume: 0 });
     output.stop();
+  });
+});
+
+/** A node that records where it is connected; `connect` returns its target, as Web Audio's does. */
+class FakeNode {
+  readonly targets: FakeNode[] = [];
+  readonly gain = { value: 1 };
+  readonly delayTime = { value: 0 };
+  constructor(readonly maxDelaySeconds = 0) {}
+  connect(target: FakeNode) {
+    this.targets.push(target);
+    return target;
+  }
+}
+
+describe("noise suppressor limit", () => {
+  it("sums RNNoise and its input delayed by its latency, at the limit's gains", () => {
+    const context = { createGain: () => new FakeNode(), createDelay: (maxDelaySeconds: number) => new FakeNode(maxDelaySeconds) };
+    const suppressor = new FakeNode();
+    const stage = noiseSuppressorStageOf(NOISE_SUPPRESSOR_ATTENUATION_LIMIT_DECIBELS);
+    if (stage.kind !== "noise-suppressor") {
+      throw new Error("expected the noise suppressor");
+    }
+    const stageNodes = limitNoiseSuppressor(context as unknown as BaseAudioContext, suppressor as unknown as AudioNode, stage);
+    const input = stageNodes.input as unknown as FakeNode;
+    const output = stageNodes.output as unknown as FakeNode;
+    const [toSuppressor, delay] = input.targets;
+    expect(toSuppressor).toBe(suppressor);
+    const wet = suppressor.targets[0];
+    expect(wet?.gain.value).toBe(stage.wetGain);
+    expect(wet?.targets).toEqual([output]);
+    expect(delay?.delayTime.value).toBe(stage.dryDelaySeconds);
+    expect(delay?.maxDelaySeconds).toBeGreaterThanOrEqual(stage.dryDelaySeconds);
+    const dry = delay?.targets[0];
+    expect(dry?.gain.value).toBe(stage.dryGain);
+    expect(dry?.targets).toEqual([output]);
+    expect(output.targets).toEqual([]);
   });
 });

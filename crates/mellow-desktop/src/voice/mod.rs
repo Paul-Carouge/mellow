@@ -133,6 +133,8 @@ struct Call {
     person_settings: Arc<InMemoryPersonVoiceSettings>,
     /// `None` while it starts.
     engine: Option<VoiceSession>,
+    /// The Opus bitrate last given to the engine (ADR-0066); `None` until it is claimed.
+    applied_bitrate: Option<u32>,
     /// Brings the engine's events here; dropped with the call.
     event_pump: Option<Task<()>>,
 }
@@ -837,27 +839,7 @@ impl Voice {
             self.call = self.abandoned_start.take();
         }
         if self.call.is_some() {
-            // Video never follows you into another channel, as on the web and Discord.
-            if self.camera_phase() != CameraPhase::Off {
-                self.stop_camera(cx);
-            }
-            self.stop_screen_share(cx);
-            self.close_screen_picker(cx);
-            if let Some(call) = self.call.as_mut() {
-                // Connected: move there. Still starting: the start is retargeted, and the
-                // engine moves when it is claimed.
-                if let Some(engine) = call.engine.as_mut() {
-                    engine.move_to(channel_id);
-                }
-                call.channel_id = channel_id;
-                call.guild_id = guild_id;
-                call.phase = CallPhase::Connecting;
-                call.round_trip = None;
-                call.is_self_speaking = false;
-            }
-            // Another place: the default mute of blocked people follows, both ways.
-            self.turned_up_user_ids.clear();
-            self.apply_default_mutes(cx);
+            self.move_call(channel_id, guild_id, cx);
             cx.notify();
             return;
         }
@@ -915,6 +897,7 @@ impl Voice {
             start_settings: settings,
             person_settings: store,
             engine: None,
+            applied_bitrate: None,
             event_pump: None,
         });
         self.turned_up_user_ids.clear();
@@ -975,6 +958,7 @@ impl Voice {
         if let Some(engine) = self.call.as_mut().and_then(|call| call.engine.as_mut()) {
             self.video.attach(engine, cx);
         }
+        self.apply_channel_bitrate(cx);
         // The meter now reads the call's microphone: the test's is let go.
         self.microphone_test = None;
         self.apply_settings(cx);
@@ -1214,8 +1198,62 @@ impl Voice {
                     self.apply_default_mutes(cx);
                     cx.notify();
                 }
+                // A manager may change the channel's bitrate during the call.
+                StateChange::Guilds if self.call.is_some() => self.apply_channel_bitrate(cx),
                 _ => {}
             }
+        }
+    }
+
+    /// The call goes to another place: video stays behind, and what depends on the place follows.
+    fn move_call(
+        &mut self,
+        channel_id: Snowflake,
+        guild_id: Option<Snowflake>,
+        cx: &mut Context<Self>,
+    ) {
+        // Video never follows you into another channel, as on the web and Discord.
+        if self.camera_phase() != CameraPhase::Off {
+            self.stop_camera(cx);
+        }
+        self.stop_screen_share(cx);
+        self.close_screen_picker(cx);
+        if let Some(call) = self.call.as_mut() {
+            // Connected: move there. Still starting: the start is retargeted, and the engine
+            // moves when it is claimed.
+            if let Some(engine) = call.engine.as_mut() {
+                engine.move_to(channel_id);
+            }
+            call.channel_id = channel_id;
+            call.guild_id = guild_id;
+            call.phase = CallPhase::Connecting;
+            call.round_trip = None;
+            call.is_self_speaking = false;
+        }
+        // Another place: the default mute of blocked people follows, both ways.
+        self.turned_up_user_ids.clear();
+        self.apply_default_mutes(cx);
+        self.apply_channel_bitrate(cx);
+    }
+
+    /// Gives the engine the joined channel's Opus bitrate when it changed (ADR-0066): a server
+    /// channel's own, the default in a conversation's call or from an older server.
+    fn apply_channel_bitrate(&mut self, cx: &mut Context<Self>) {
+        let bitrate = self.call.as_ref().map(|call| {
+            call.guild_id
+                .and_then(|_| self.session.read(cx).state().guild_channel(call.channel_id))
+                .and_then(|channel| channel.bitrate)
+                .unwrap_or(mellow_protocol::DEFAULT_VOICE_BITRATE)
+        });
+        let Some(call) = self.call.as_mut() else {
+            return;
+        };
+        let (Some(engine), Some(bitrate)) = (call.engine.as_ref(), bitrate) else {
+            return;
+        };
+        if call.applied_bitrate != Some(bitrate) {
+            engine.set_voice_bitrate(bitrate);
+            call.applied_bitrate = Some(bitrate);
         }
     }
 

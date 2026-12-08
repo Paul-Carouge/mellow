@@ -445,6 +445,7 @@ async fn roles_and_overwrites_round_trip(
                 name: None,
                 topic: Some("Rules first".into()),
                 user_limit: mellow_protocol::UserLimitChange::Keep,
+                bitrate: None,
             },
         )
         .await

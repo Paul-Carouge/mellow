@@ -29,6 +29,7 @@ pub(super) fn channel(
         position,
         permission_overwrites: Vec::new(),
         user_limit: None,
+        bitrate: None,
     }
 }
 
@@ -522,6 +523,7 @@ fn channel_permissions_apply_the_overwrites_of_my_roles_and_of_me() {
                     position: 0,
                     permission_overwrites: overwrites,
                     user_limit: None,
+                    bitrate: None,
                 }],
             })),
             NOW,

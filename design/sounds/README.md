@@ -14,7 +14,7 @@ Sounds the clients play, shared by the web client (imported through Vite, hashed
 ## Origin and licence of the call sounds (`ringtone*.opus`, `ringback*.opus`)
 - Made by the owner with Suno on 2026-12-08 ("Mellow ringtone", "Mellow ringback" and their remixed "(Xmas)" versions), replacing "Friendly Chime", "Jingle of the Handbells" and the pack's Success_02.
 - Prepared for Mellow: trailing silence trimmed, faded out at the end (1.2 s for the ringtones, 0.3 and 0.6 s for the waiting tones), levelled to the sounds they replace (EBU R128), encoded to Ogg Opus, metadata removed (only `encoder` remains).
-- **Licence**: the owner's, under their Suno plan's terms; not covered by the repository's AGPL-3.0 licence. Commercial use and redistribution need a paid Suno plan at generation time (owner to confirm).
+- **Licence**: the owner's. They were generated on the owner's paid Suno plan, which gives them the rights to use and distribute them commercially (owner, 2026-12-08). They are not covered by the repository's AGPL-3.0 licence: reuse outside Mellow needs the owner's permission.
 
 ## Origin and licence of the interface sounds (`ui-*.opus`, `notification.opus`)
 - From the "Cute & Cozy UI SFX Pack" by Case Portman Audio, chosen by the owner on 2026-12-07 ("Cute & Cozy, retravaillés").

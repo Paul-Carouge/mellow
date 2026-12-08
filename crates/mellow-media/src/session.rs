@@ -698,6 +698,11 @@ impl VoiceSession {
         self.command(AudioCommand::SetInputMode(mode));
     }
 
+    /// The voice channel's Opus bitrate in bits per second (`Channel::bitrate`, ADR-0066).
+    pub fn set_voice_bitrate(&self, bits_per_second: u32) {
+        self.command(AudioCommand::SetVoiceBitrate(bits_per_second));
+    }
+
     /// The push-to-talk key, read by the desktop (a global shortcut).
     pub fn set_push_to_talk_pressed(&self, is_pressed: bool) {
         self.command(AudioCommand::SetPushToTalkPressed(is_pressed));

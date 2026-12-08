@@ -8,6 +8,7 @@ import { displayEmoji } from "../lib/reactions";
 import {
   type AuditChange,
   type AuditLogEntry,
+  DEFAULT_VOICE_BITRATE,
   type Guild,
   type Member,
   Permission,
@@ -514,6 +515,9 @@ export function auditChangeLines(entry: AuditLogEntry, context: AuditContext): s
         return [change.new_value === "" ? log.topicCleared : log.topicChange(change.new_value)];
       case "color":
         return [log.colorChange];
+      case "bitrate":
+        // Empty: back to the default.
+        return [log.bitrateChange((change.new_value === "" ? DEFAULT_VOICE_BITRATE : Number(change.new_value)) / 1_000)];
       case "displayed_separately":
         return [log.displayedSeparatelyChange(change.new_value === "true")];
       case "mentionable":

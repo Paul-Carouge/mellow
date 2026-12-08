@@ -1982,6 +1982,7 @@ export const en = {
       nameChange: (before: string, after: string) => `Name: ${before} to ${after}`,
       topicChange: (topic: string) => `New topic: ${topic}`,
       topicCleared: "Topic removed",
+      bitrateChange: (kilobits: number) => `Bitrate: ${count(kilobits)} kbit/s`,
       colorChange: "Colour changed",
       displayedSeparatelyChange: (isOn: boolean): string => (isOn ? "Members now displayed separately" : "Members no longer displayed separately"),
       mentionableChange: (isOn: boolean): string => (isOn ? "Anyone can now mention this role" : "Only members allowed to mention all roles can now mention it"),
@@ -2009,6 +2010,10 @@ export const en = {
       topicHelper: "Shown at the top of the channel. Up to 1,024 characters.",
       nameRequired: "Give the channel a name.",
       saveFailed: "Couldn't save the channel",
+      bitrate: "Bitrate",
+      bitrateHelper: "Higher is clearer, but uses more data for each listener. In a browser, the change applies once you join the channel again; the desktop app follows at once.",
+      bitrateOption: (kilobits: number) => `${count(kilobits)} kbit/s`,
+      bitrateRecommended: "Recommended",
     },
 
     permissions: {

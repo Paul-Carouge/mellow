@@ -224,6 +224,35 @@ function watchNoiseSuppressor(source: AudioNode, suppressor: AudioNode, onFailur
   return stop;
 }
 
+/** One stage's nodes: where the stage before connects, and what feeds the stage after. */
+interface StageNodes {
+  readonly input: AudioNode;
+  readonly output: AudioNode;
+  readonly nodes: readonly AudioNode[];
+}
+
+/**
+ * RNNoise mixed with its own input, delayed to line up with it, so it takes off at most the
+ * stage's limit (ADR-0031, docs/voice-quality-bench.md "Iteration 2").
+ */
+export function limitNoiseSuppressor(
+  context: BaseAudioContext,
+  suppressor: AudioNode,
+  stage: Extract<ProcessingStage, { kind: "noise-suppressor" }>,
+): StageNodes {
+  const input = context.createGain();
+  const delay = context.createDelay(stage.dryDelaySeconds);
+  delay.delayTime.value = stage.dryDelaySeconds;
+  const dry = context.createGain();
+  dry.gain.value = stage.dryGain;
+  const wet = context.createGain();
+  wet.gain.value = stage.wetGain;
+  const output = context.createGain();
+  input.connect(suppressor).connect(wet).connect(output);
+  input.connect(delay).connect(dry).connect(output);
+  return { input, output, nodes: [input, suppressor, wet, delay, dry, output] };
+}
+
 /**
  * The chain in an AudioContext of its own, into a track of its own. RNNoise needs 48 kHz; Firefox
  * refuses a microphone at another rate, which rejects here and falls back to the browser's filter.
@@ -242,17 +271,23 @@ async function processMicrophone(
     const bands = new Map<EqualizerBand, BiquadFilterNode>();
     const source = context.createMediaStreamSource(new MediaStream([track]));
     const nodes: AudioNode[] = [source];
+    let last: AudioNode = source;
     for (const stage of processingStagesOf(processing)) {
       const node = await createStageNode(context, stage, bands);
+      let stageNodes: StageNodes = { input: node, output: node, nodes: [node] };
       if (stage.kind === "noise-suppressor") {
+        // Watched alone: the dry path would hide a dead worklet.
         stopWatching = watchNoiseSuppressor(source, node, onFailure);
+        stageNodes = limitNoiseSuppressor(context, node, stage);
       }
-      nodes.push(node);
+      last.connect(stageNodes.input);
+      last = stageNodes.output;
+      nodes.push(...stageNodes.nodes);
     }
     const destination = context.createMediaStreamDestination();
     destination.channelCount = 1;
+    last.connect(destination);
     nodes.push(destination);
-    nodes.reduce((from, to) => from.connect(to));
     const processedTrack = destination.stream.getAudioTracks()[0];
     if (!processedTrack) {
       throw new Error("the processing graph gave no track");

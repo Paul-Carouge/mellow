@@ -12,11 +12,27 @@ use mellow_protocol::{
     MINIMUM_MILLISECONDS_BETWEEN_SOUNDS, Snowflake,
 };
 
-/// A receive slot goes to another speaker only once its current one has been silent this long.
+/// A receive slot goes to another speaker only once its current one has been silent (no voiced
+/// packet) this long. Without DTX (ADR-0066) everyone sends packets all the time, so silence is
+/// the audio level, not the absence of packets.
 pub(crate) const SILENCE_BEFORE_SLOT_REUSE: Duration = Duration::from_millis(300);
 /// RFC 6464 audio level, in dBov (0 is the loudest, -127 silence): louder than this is a voice.
 /// Browsers measure about -30 dBov for normal speech and below -60 for a quiet room.
 pub(crate) const SPEAKING_AUDIO_LEVEL_THRESHOLD_DBOV: i8 = -50;
+/// A voice stands this far over the speaker's own background noise: the limited noise
+/// suppression leaves noise about 18 dB under the voice (ADR-0066), so a noisy room above the
+/// fixed threshold no longer counts as speech.
+const SPEAKING_MARGIN_OVER_NOISE_DECIBELS: f32 = 12.0;
+/// How fast the background estimate climbs when the level stays above it (it drops at once):
+/// slow enough that a sentence without pauses keeps counting as speech, fast enough that steady
+/// noise stops counting within seconds. Per packet of 20 ms: 2 dB a second.
+const NOISE_FLOOR_RISE_DECIBELS_PER_PACKET: f32 = 0.04;
+/// Where the background estimate starts and the lowest it goes: there the fixed threshold
+/// alone decides.
+const STARTING_NOISE_FLOOR_DBOV: f32 =
+    SPEAKING_AUDIO_LEVEL_THRESHOLD_DBOV as f32 - SPEAKING_MARGIN_OVER_NOISE_DECIBELS;
+/// RFC 6464's level for digital silence.
+const DIGITAL_SILENCE_DBOV: i8 = -127;
 /// Someone stops speaking after this long without a voiced packet, so short pauses between
 /// words do not flicker the indicator.
 pub(crate) const SPEAKING_HANGOVER: Duration = Duration::from_millis(300);
@@ -304,6 +320,8 @@ pub(crate) enum VoiceAccess {
     Allowed {
         guild_id: Snowflake,
         user_limit: Option<u8>,
+        /// The Opus bitrate its voices are asked for, bits per second (ADR-0066).
+        bitrate: u32,
         /// Holds `SPEAK`: their audio is forwarded.
         may_speak: bool,
         /// May play soundboard sounds there (`domain::permissions::may_use_soundboard`).
@@ -343,15 +361,26 @@ impl<Slot: Copy, Speaker: Copy + Eq + Hash> ReceiveSlots<Slot, Speaker> {
         self.free.push(slot);
     }
 
-    /// The slot to write `speaker`'s packet arriving at `now` on, or `None` when every slot
-    /// carries someone who spoke within `SILENCE_BEFORE_SLOT_REUSE`.
-    pub(crate) fn slot_for(&mut self, speaker: Speaker, now: Instant) -> Option<Slot> {
+    /// The slot to write `speaker`'s packet arriving at `now` on, or `None` when every slot is
+    /// taken and either this packet is not voiced or every slot carries someone who spoke within
+    /// `SILENCE_BEFORE_SLOT_REUSE`. Only voiced packets keep a slot, and only a voiced packet
+    /// takes one from a silent speaker: silence never pushes a voice out.
+    pub(crate) fn slot_for(
+        &mut self,
+        speaker: Speaker,
+        now: Instant,
+        is_voiced: bool,
+    ) -> Option<Slot> {
         if let Some(assigned) = self.assigned.get_mut(&speaker) {
-            assigned.last_packet_at = now;
+            if is_voiced {
+                assigned.last_packet_at = now;
+            }
             return Some(assigned.slot);
         }
         let slot = if let Some(slot) = self.free.pop() {
             slot
+        } else if !is_voiced {
+            return None;
         } else {
             let (silent_speaker, silent) = self
                 .assigned
@@ -389,24 +418,63 @@ impl<Slot: Copy, Speaker: Copy + Eq + Hash> ReceiveSlots<Slot, Speaker> {
 }
 
 /// Turns the audio level of someone's packets into "started" and "stopped speaking" edges.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct SpeakingDetector {
     is_speaking: bool,
     last_voiced_at: Option<Instant>,
+    /// The speaker's background noise, in dBov: the lowest recent level, climbing slowly.
+    noise_floor_dbov: f32,
+    is_last_packet_voiced: bool,
+}
+
+impl Default for SpeakingDetector {
+    fn default() -> Self {
+        Self {
+            is_speaking: false,
+            last_voiced_at: None,
+            // Where the fixed threshold alone decides, until the level tells the room's noise.
+            noise_floor_dbov: STARTING_NOISE_FLOOR_DBOV,
+            is_last_packet_voiced: false,
+        }
+    }
 }
 
 impl SpeakingDetector {
     /// A packet arrived at `now` with this audio level. A packet without the level counts as
-    /// voiced: with DTX, a client sends packets mostly while it hears a voice. Returns `Some(true)`
-    /// when this starts a speech.
+    /// voiced (a client that does not measure it). A voice is louder than both the fixed
+    /// threshold and the speaker's background noise plus a margin. Returns `Some(true)` when
+    /// this starts a speech.
     pub(crate) fn on_packet(&mut self, audio_level_dbov: Option<i8>, now: Instant) -> Option<bool> {
-        let is_voiced =
-            audio_level_dbov.is_none_or(|level| level > SPEAKING_AUDIO_LEVEL_THRESHOLD_DBOV);
+        let is_voiced = audio_level_dbov.is_none_or(|level| self.is_voice_over_noise(level));
+        self.is_last_packet_voiced = is_voiced;
         if !is_voiced {
             return None;
         }
         self.last_voiced_at = Some(now);
         (!std::mem::replace(&mut self.is_speaking, true)).then_some(true)
+    }
+
+    /// Whether the last packet carried a voice, which keeps the speaker's receive slots.
+    pub(crate) const fn is_last_packet_voiced(&self) -> bool {
+        self.is_last_packet_voiced
+    }
+
+    /// Follows the background noise with `level` and tells whether `level` stands over it.
+    fn is_voice_over_noise(&mut self, level: i8) -> bool {
+        // Digital silence (a muted or switched microphone sends -127) says nothing of the room.
+        if level <= DIGITAL_SILENCE_DBOV {
+            return false;
+        }
+        let level = f32::from(level);
+        self.noise_floor_dbov = if level < self.noise_floor_dbov {
+            // Never under where it starts: below it the fixed threshold decides anyway, and a
+            // floor left far down would let the room's noise count as speech for long after.
+            level.max(STARTING_NOISE_FLOOR_DBOV)
+        } else {
+            (self.noise_floor_dbov + NOISE_FLOOR_RISE_DECIBELS_PER_PACKET).min(level)
+        };
+        level > f32::from(SPEAKING_AUDIO_LEVEL_THRESHOLD_DBOV)
+            && level > self.noise_floor_dbov + SPEAKING_MARGIN_OVER_NOISE_DECIBELS
     }
 
     /// Time passed: returns `Some(false)` once `SPEAKING_HANGOVER` went by without a voiced packet.
@@ -692,30 +760,119 @@ mod tests {
         slots.add_free_slot(2);
 
         assert!(!slots.has_slot('a'));
-        let a = slots.slot_for('a', at(0)).unwrap();
+        let a = slots.slot_for('a', at(0), true).unwrap();
         assert!(slots.has_slot('a'), "a new assignment is visible");
-        let b = slots.slot_for('b', at(10)).unwrap();
+        let b = slots.slot_for('b', at(10), true).unwrap();
         assert_ne!(a, b);
-        assert_eq!(slots.slot_for('a', at(20)), Some(a), "a keeps its slot");
         assert_eq!(
-            slots.slot_for('c', at(200)),
+            slots.slot_for('a', at(20), true),
+            Some(a),
+            "a keeps its slot"
+        );
+        assert_eq!(
+            slots.slot_for('c', at(200), true),
             None,
             "both spoke within 300 ms"
         );
         // a spoke last at 20 ms, b at 10 ms: at 400 ms both are silent, b the longest.
-        assert_eq!(slots.slot_for('c', at(400)), Some(b));
+        assert_eq!(slots.slot_for('c', at(400), true), Some(b));
         assert_eq!(
-            slots.slot_for('a', at(401)),
+            slots.slot_for('a', at(401), true),
             Some(a),
             "a still holds its slot"
         );
-        assert_eq!(slots.slot_for('b', at(402)), None, "a and c are recent");
+        assert_eq!(
+            slots.slot_for('b', at(402), true),
+            None,
+            "a and c are recent"
+        );
         slots.release('a');
         assert_eq!(
-            slots.slot_for('b', at(403)),
+            slots.slot_for('b', at(403), true),
             Some(a),
             "a left: its slot is free"
         );
+    }
+
+    #[test]
+    fn continuous_silence_keeps_no_slot_and_never_pushes_a_voice_out() {
+        // Without DTX everyone sends 50 packets a second (ADR-0066): 17 people sending silence
+        // must not keep 16 slots from someone who speaks.
+        let start = Instant::now();
+        let at = |milliseconds| start + Duration::from_millis(milliseconds);
+        let mut slots: ReceiveSlots<u8, u8> = ReceiveSlots::default();
+        for slot in 0..16 {
+            slots.add_free_slot(slot);
+        }
+        for packet in 0..50_u64 {
+            for speaker in 0..17 {
+                // The 17th gets no free slot, and silence takes none from anyone.
+                let slot = slots.slot_for(speaker, at(packet * 20), false);
+                assert_eq!(slot.is_some(), speaker < 16, "speaker {speaker}");
+            }
+        }
+        assert!(
+            slots.slot_for(17, at(999), true).is_some(),
+            "a voice gets a silent speaker's slot"
+        );
+        assert_eq!(
+            slots.slot_for(16, at(1_000), false),
+            None,
+            "silence still takes none"
+        );
+    }
+
+    #[test]
+    fn steady_room_noise_stops_counting_as_speech_while_a_voice_over_it_counts() {
+        let start = Instant::now();
+        let at = |milliseconds| start + Duration::from_millis(milliseconds);
+        let mut detector = SpeakingDetector::default();
+        // A noisy room 18 dB under the voice, above the fixed -50 dBov threshold.
+        let mut voiced_noise_packets = 0;
+        for packet in 0..500_u64 {
+            detector.on_packet(Some(-43), at(packet * 20));
+            if detector.is_last_packet_voiced() {
+                voiced_noise_packets += 1;
+            }
+        }
+        assert!(
+            voiced_noise_packets < 250,
+            "{voiced_noise_packets} of 500 noise packets voiced"
+        );
+        assert!(
+            !detector.is_last_packet_voiced(),
+            "after 10 s, noise is not a voice"
+        );
+        // Speech over it, with the short dips between words.
+        let mut voiced_speech_packets = 0;
+        for packet in 500..750_u64 {
+            let level = if packet % 10 == 0 { -43 } else { -25 };
+            detector.on_packet(Some(level), at(packet * 20));
+            if level == -25 && detector.is_last_packet_voiced() {
+                voiced_speech_packets += 1;
+            }
+        }
+        assert_eq!(voiced_speech_packets, 225, "every word packet is voiced");
+        // Muting sends digital silence for a moment before the server stops forwarding: the
+        // room's noise must not count as speech once the microphone is back.
+        for packet in 750..752_u64 {
+            detector.on_packet(Some(-127), at(packet * 20));
+        }
+        let mut voiced_after_mute = 0;
+        for packet in 752..1_252_u64 {
+            detector.on_packet(Some(-43), at(packet * 20));
+            if detector.is_last_packet_voiced() {
+                voiced_after_mute += 1;
+            }
+        }
+        assert_eq!(voiced_after_mute, 0, "noise after a mute is still noise");
+        // A quiet room keeps the fixed threshold.
+        let mut quiet = SpeakingDetector::default();
+        quiet.on_packet(Some(-70), at(0));
+        quiet.on_packet(Some(-55), at(20));
+        assert!(!quiet.is_last_packet_voiced());
+        quiet.on_packet(Some(-30), at(40));
+        assert!(quiet.is_last_packet_voiced());
     }
 
     #[test]

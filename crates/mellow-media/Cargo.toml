@@ -18,6 +18,12 @@ nnnoiseless.workspace = true
 # decoders the server already uses for transcoding (ADR-0045).
 ogg.workspace = true
 opus.workspace = true
+# The voice bench only (`voice-lab`): the same libopus with its neural decoder features (deep
+# PLC, OSCE, DRED) compiled in, reached through raw calls the `opus` crate does not expose.
+opusic-sys = { version = "0.7.7", optional = true, features = ["dred", "osce"] }
+# The voice bench only: the FFT of its spectral gain-shaping prototype (already in the tree
+# through rubato).
+realfft = { version = "3.5.1", optional = true }
 rtrb.workspace = true
 rubato.workspace = true
 sonora.workspace = true
@@ -103,6 +109,15 @@ windows = { version = "0.62.2", features = [
 ] }
 # `windows::core::implement`'s expansion names `windows_core` (the WASAPI activation callback).
 windows-core = "0.62.2"
+
+[features]
+# The offline voice bench (`examples/voice_bench.rs`, `docs/voice-quality-bench.md`): exposes the
+# voice chain to real recordings. Never enabled by the desktop.
+voice-lab = ["dep:opusic-sys", "dep:realfft"]
+
+[[example]]
+name = "voice_bench"
+required-features = ["voice-lab"]
 
 [build-dependencies]
 cc.workspace = true

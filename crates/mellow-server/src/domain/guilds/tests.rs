@@ -1,8 +1,9 @@
 use std::collections::HashSet;
 
 use mellow_protocol::{
-    CreateBanRequest, CreateChannelRequest, CreateInviteRequest, CreateRoleRequest, GuildInvite,
-    Invite, OverwriteKind, RegisterRequest, ReorderChannelsRequest, ReorderRolesRequest,
+    CreateBanRequest, CreateChannelRequest, CreateInviteRequest, CreateRoleRequest,
+    DEFAULT_VOICE_BITRATE, GuildInvite, Invite, MAXIMUM_VOICE_BITRATE, MINIMUM_VOICE_BITRATE,
+    OverwriteKind, RegisterRequest, ReorderChannelsRequest, ReorderRolesRequest,
     SetPermissionOverwriteRequest, UpdateChannelRequest, UpdateRoleRequest, UserLimitChange,
 };
 
@@ -195,6 +196,105 @@ async fn invites_respect_max_uses_and_expiry_and_rejoining_costs_nothing() {
 }
 
 #[tokio::test]
+async fn voice_channels_tell_their_bitrate_which_managers_set_within_bounds() {
+    let fixture = fixture().await;
+    let guild = fixture
+        .guilds
+        .create_guild(fixture.owner, false, create_request("Club"), NOW)
+        .await
+        .unwrap();
+    let voice = fixture
+        .guilds
+        .create_channel(
+            fixture.owner,
+            guild.id,
+            CreateChannelRequest {
+                kind: ChannelKind::Voice,
+                name: "Lounge".into(),
+                topic: String::new(),
+                parent_id: Some(guild.channels[0].id),
+                user_limit: None,
+            },
+            NOW,
+        )
+        .await
+        .unwrap();
+    let bitrate = |bitrate| UpdateChannelRequest {
+        bitrate: Some(bitrate),
+        ..UpdateChannelRequest::default()
+    };
+    let raised = fixture
+        .guilds
+        .update_channel(fixture.owner, voice.id, bitrate(96_000))
+        .await
+        .unwrap();
+    let kept = fixture
+        .guilds
+        .update_channel(
+            fixture.owner,
+            voice.id,
+            UpdateChannelRequest {
+                name: Some("Lounge 2".into()),
+                ..UpdateChannelRequest::default()
+            },
+        )
+        .await
+        .unwrap();
+    let refusals = [
+        fixture
+            .guilds
+            .update_channel(fixture.owner, voice.id, bitrate(MINIMUM_VOICE_BITRATE - 1))
+            .await
+            .map(|_| ()),
+        fixture
+            .guilds
+            .update_channel(fixture.owner, voice.id, bitrate(MAXIMUM_VOICE_BITRATE + 1))
+            .await
+            .map(|_| ()),
+        fixture
+            .guilds
+            .update_channel(fixture.owner, guild.channels[1].id, bitrate(64_000))
+            .await
+            .map(|_| ()),
+    ];
+    let by_other = fixture
+        .guilds
+        .update_channel(fixture.other, voice.id, bitrate(32_000))
+        .await
+        .map(|_| ());
+    let stored = fixture
+        .guilds
+        .get_guild(fixture.owner, guild.id)
+        .await
+        .unwrap();
+    fixture.database.close().await;
+
+    assert_eq!(
+        voice.bitrate,
+        Some(DEFAULT_VOICE_BITRATE),
+        "the default is told"
+    );
+    assert_eq!(raised.bitrate, Some(96_000));
+    assert_eq!(kept.bitrate, Some(96_000), "an update without it keeps it");
+    for refused in refusals {
+        assert!(matches!(
+            refused,
+            Err(GuildError::InvalidInput(GuildRuleViolation::Bitrate))
+        ));
+    }
+    assert!(by_other.is_err(), "only those who manage the channel");
+    assert_eq!(stored.channels[1].bitrate, None, "text channels have none");
+    let stored_voice = stored
+        .channels
+        .iter()
+        .find(|channel| channel.id == voice.id);
+    assert_eq!(
+        stored_voice.and_then(|channel| channel.bitrate),
+        Some(96_000)
+    );
+}
+
+#[tokio::test]
 async fn voice_channels_keep_no_topic_and_take_a_user_limit_that_null_clears() {
     let fixture = fixture().await;
     let guild = fixture
@@ -244,6 +344,7 @@ async fn voice_channels_keep_no_topic_and_take_a_user_limit_that_null_clears() {
         name: None,
         topic: Some("still ignored".into()),
         user_limit,
+        bitrate: None,
     };
     let raised = fixture
         .guilds
@@ -335,6 +436,7 @@ async fn channels_are_created_under_categories_renamed_and_deleted() {
                 name: Some("Random Stuff".into()),
                 topic: Some("Anything goes".into()),
                 user_limit: mellow_protocol::UserLimitChange::Keep,
+                bitrate: None,
             },
         )
         .await
@@ -470,6 +572,7 @@ async fn every_guild_action_checks_membership_then_permission() {
         name: Some("renamed".into()),
         topic: None,
         user_limit: mellow_protocol::UserLimitChange::Keep,
+        bitrate: None,
     };
     let guilds = &fixture.guilds;
 
@@ -2524,6 +2627,7 @@ async fn unchanged_or_refused_actions_record_nothing() {
         name: Some("general".into()),
         topic: Some(String::new()),
         user_limit: mellow_protocol::UserLimitChange::Keep,
+        bitrate: None,
     };
     guilds
         .update_channel(owner, general, rename_to_same)
@@ -2574,6 +2678,7 @@ async fn every_other_audited_action_is_recorded_with_its_changes() {
                 name: Some("lobby".into()),
                 topic: None,
                 user_limit: mellow_protocol::UserLimitChange::Keep,
+                bitrate: None,
             },
         )
         .await

@@ -1085,6 +1085,61 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn existing_voice_channels_keep_the_default_bitrate_and_a_bitrate_stays_in_bounds() {
+        const LAST_VERSION_WITHOUT_BITRATE: i64 = 46;
+        let directory = tempfile::tempdir().unwrap();
+        let database = open_encrypted_database(&directory.path().join("mellow.db"), &test_key())
+            .await
+            .unwrap();
+        MIGRATOR
+            .run_to(LAST_VERSION_WITHOUT_BITRATE, database.writer())
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO users (id, username, display_name, email, password_hash, \
+             created_at_unix_milliseconds) VALUES (1, 'ada', 'Ada', 'ada@example.org', 'x', 0); \
+             INSERT INTO guilds (id, name, owner_id, created_at_unix_milliseconds) \
+             VALUES (10, 'Club', 1, 0); \
+             INSERT INTO channels (id, guild_id, kind, name, position, user_limit) \
+             VALUES (20, 10, 'text', 'general', 0, NULL), (21, 10, 'voice', 'Lounge', 1, 5);",
+        )
+        .execute(database.writer())
+        .await
+        .unwrap();
+
+        let outcome = migrate_with_backup(&database, &directory.path().join("backups"))
+            .await
+            .unwrap();
+        let bitrates: Vec<(Option<i64>, Option<i64>)> =
+            sqlx::query_as("SELECT bitrate, user_limit FROM channels ORDER BY id")
+                .fetch_all(database.writer())
+                .await
+                .unwrap();
+        let in_bounds = sqlx::query("UPDATE channels SET bitrate = 128000 WHERE id = 21")
+            .execute(database.writer())
+            .await;
+        let too_high = sqlx::query("UPDATE channels SET bitrate = 128001 WHERE id = 21")
+            .execute(database.writer())
+            .await;
+        let too_low = sqlx::query("UPDATE channels SET bitrate = 23999 WHERE id = 21")
+            .execute(database.writer())
+            .await;
+        database.close().await;
+
+        assert_eq!(
+            outcome.applied_versions.first(),
+            Some(&(LAST_VERSION_WITHOUT_BITRATE + 1))
+        );
+        assert_eq!(
+            bitrates,
+            [(None, None), (None, Some(5))],
+            "NULL is the default"
+        );
+        assert!(in_bounds.is_ok());
+        assert!(too_high.is_err() && too_low.is_err());
+    }
+
+    #[tokio::test]
     async fn existing_users_have_no_profile_images_and_theirs_go_with_them() {
         const LAST_VERSION_WITHOUT_PROFILE_IMAGES: i64 = 10;
         let directory = tempfile::tempdir().unwrap();

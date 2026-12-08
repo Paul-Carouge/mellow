@@ -6,6 +6,7 @@
 import {
   CHANNEL_SCOPED_PERMISSIONS,
   type Channel,
+  DEFAULT_VOICE_BITRATE,
   type Guild,
   MAXIMUM_VOICE_USER_LIMIT,
   MINIMUM_VOICE_USER_LIMIT,
@@ -32,6 +33,8 @@ export interface ChannelOverviewDrafts {
   topic: string | null;
   /** A voice channel's limit as chosen; absent or null when left as stored. */
   userLimit?: VoiceUserLimitChoice | null;
+  /** A voice channel's bitrate as chosen, in bits per second; absent or null when left as stored. */
+  bitrate?: number | null;
 }
 
 /** What the user limit select offers: "unlimited", or 1 to 25 people. */
@@ -50,23 +53,40 @@ export function userLimitChoiceOf(channel: Pick<Channel, "user_limit">): VoiceUs
   return channel.user_limit ?? "unlimited";
 }
 
+/** The bitrates offered (bits per second); 64 kbit/s, the default, is the recommended one. */
+const VOICE_BITRATE_PRESETS: readonly number[] = [32_000, 48_000, DEFAULT_VOICE_BITRATE, 96_000, 128_000];
+
+/** A channel's bitrate; absent or null means the default. */
+export function bitrateOf(channel: Pick<Channel, "bitrate">): number {
+  return channel.bitrate ?? DEFAULT_VOICE_BITRATE;
+}
+
+/** The presets, plus the stored bitrate when it is none of them (set elsewhere), so it still shows chosen. */
+export function voiceBitrateChoicesFor(stored: number): readonly number[] {
+  return VOICE_BITRATE_PRESETS.includes(stored)
+    ? VOICE_BITRATE_PRESETS
+    : [...VOICE_BITRATE_PRESETS, stored].sort((left, right) => left - right);
+}
+
 /**
  * The fields to send: only those typed and different from the stored channel, as the instance
  * would store them. A field someone else changed meanwhile is never sent back with its old value.
  */
 export function channelOverviewChanges(
-  stored: Pick<Channel, "name" | "topic" | "user_limit">,
+  stored: Pick<Channel, "name" | "topic" | "user_limit" | "bitrate">,
   drafts: ChannelOverviewDrafts,
-): { name?: string; topic?: string; user_limit?: number | null } {
+): { name?: string; topic?: string; user_limit?: number | null; bitrate?: number } {
   const name = drafts.name === null ? null : channelNameAsSaved(drafts.name);
   const topic = drafts.topic === null ? null : drafts.topic.trim();
   const userLimit = drafts.userLimit ?? null;
+  const bitrate = drafts.bitrate ?? null;
   return {
     ...(name !== null && name !== stored.name ? { name } : {}),
     ...(topic !== null && topic !== stored.topic ? { topic } : {}),
     ...(userLimit !== null && userLimit !== userLimitChoiceOf(stored)
       ? { user_limit: userLimit === "unlimited" ? null : userLimit }
       : {}),
+    ...(bitrate !== null && bitrate !== bitrateOf(stored) ? { bitrate } : {}),
   };
 }
 

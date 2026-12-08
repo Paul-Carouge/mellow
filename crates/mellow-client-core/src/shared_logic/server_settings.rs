@@ -688,6 +688,7 @@ pub(crate) mod tests {
             icon: None,
             permission_overwrites: Vec::new(),
             user_limit: None,
+            bitrate: None,
         };
         guild_with(
             my_permissions,

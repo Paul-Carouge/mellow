@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use crate::storage::Database;
 use mellow_protocol::{
     AuditAction, AuditChange, AuditChangeKey, AuditLogEntry, AuditLogQuery, Channel, ChannelKind,
-    CreateGuildRequest, CustomEmoji, GatewayEvent, Guild, GuildSummary, InitialCategory,
-    InitialTextChannel, Member, Permissions, PublicUser, Role, Snowflake, SoundboardSound,
-    UpdateGuildRequest,
+    CreateGuildRequest, CustomEmoji, DEFAULT_VOICE_BITRATE, GatewayEvent, Guild, GuildSummary,
+    InitialCategory, InitialTextChannel, Member, Permissions, PublicUser, Role, Snowflake,
+    SoundboardSound, UpdateGuildRequest,
 };
 
 use crate::domain::account_rules::GuildCreationPolicy;
@@ -196,6 +196,9 @@ fn channel_from_stored(channel: StoredChannel) -> Channel {
         icon: channel.icon,
         permission_overwrites: channel.permission_overwrites,
         user_limit: channel.user_limit,
+        // Every voice channel tells its bitrate, the default included, so clients need no rule.
+        bitrate: (channel.kind == ChannelKind::Voice)
+            .then(|| channel.bitrate.unwrap_or(DEFAULT_VOICE_BITRATE)),
     }
 }
 
@@ -417,6 +420,7 @@ impl Guilds {
                     icon: None,
                     permission_overwrites: Vec::new(),
                     user_limit: None,
+                    bitrate: None,
                 });
             }
         }

@@ -399,6 +399,7 @@ impl Voice {
                 mellow_client_core::shared_logic::voice_settings::VoiceSettings::DEFAULT,
             person_settings: std::sync::Arc::new(InMemoryPersonVoiceSettings::default()),
             engine: None,
+            applied_bitrate: None,
             event_pump: None,
             joined_at: None,
         });

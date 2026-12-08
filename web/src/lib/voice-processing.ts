@@ -57,6 +57,31 @@ export function silentNoiseSuppressorMilliseconds(
 /** RNNoise works on 10 ms frames at 48 kHz only. */
 export const NOISE_SUPPRESSOR_SAMPLE_RATE_HERTZ = 48_000;
 
+/**
+ * The most RNNoise may take off: its output is mixed with its own input, lined up in time.
+ * docs/voice-quality-bench.md, "Iteration 2": full RNNoise cut 8 % of speech segments and word
+ * starts by 7 dB; limited to 10 dB, cut speech falls to 1.7 % and word starts lose nothing.
+ */
+export const NOISE_SUPPRESSOR_ATTENUATION_LIMIT_DECIBELS = 10;
+
+/**
+ * How late the package's worklet gives a sample back: 512 samples of its own buffering (128-sample
+ * blocks gathered into 480-sample frames) plus RNNoise's 480-sample overlap-add. Read from its
+ * source (0.4.1) and measured by cross-correlating a voiced signal through it: 992 samples, 20.7 ms.
+ */
+const NOISE_SUPPRESSOR_LATENCY_SAMPLES = 992;
+
+/** `out = wet × RNNoise + dry × input delayed`: noise falls by at most `-20 log10(dry)` dB. */
+export function noiseSuppressorStageOf(attenuationLimitDecibels: number): ProcessingStage {
+  const dryGain = 10 ** (-attenuationLimitDecibels / 20);
+  return {
+    kind: "noise-suppressor",
+    wetGain: 1 - dryGain,
+    dryGain,
+    dryDelaySeconds: NOISE_SUPPRESSOR_LATENCY_SAMPLES / NOISE_SUPPRESSOR_SAMPLE_RATE_HERTZ,
+  };
+}
+
 /** Below the lowest voices: desk thumps, traffic and fan rumble. */
 const RUMBLE_CUTOFF_HERTZ = 90;
 /** A Butterworth slope: flat above the cutoff, no bump. */
@@ -80,7 +105,14 @@ const COMPRESSOR = { thresholdDecibels: -24, kneeDecibels: 10, ratio: 3, attackS
 const LIMITER = { thresholdDecibels: -2, kneeDecibels: 0, ratio: 20, attackSeconds: 0.001, releaseSeconds: 0.05 } as const;
 
 export type ProcessingStage =
-  | { readonly kind: "noise-suppressor" }
+  | {
+      readonly kind: "noise-suppressor";
+      /** RNNoise's share of the output. */
+      readonly wetGain: number;
+      /** The untouched input's share, delayed by `dryDelaySeconds` to line up with RNNoise's. */
+      readonly dryGain: number;
+      readonly dryDelaySeconds: number;
+    }
   | {
       readonly kind: "filter";
       /** `"rumble"`: the fixed high-pass; otherwise the slider it follows. */
@@ -150,7 +182,9 @@ function equalizerStage(band: EqualizerBand, gainDecibels: number): ProcessingSt
  * no Web Audio in the way. Noise goes first, so the equaliser and compressor never lift it.
  */
 export function processingStagesOf(processing: MicrophoneProcessing): readonly ProcessingStage[] {
-  const stages: ProcessingStage[] = processing.isNoiseSuppressorOn ? [{ kind: "noise-suppressor" }] : [];
+  const stages: ProcessingStage[] = processing.isNoiseSuppressorOn
+    ? [noiseSuppressorStageOf(NOISE_SUPPRESSOR_ATTENUATION_LIMIT_DECIBELS)]
+    : [];
   const { equalizer } = processing;
   if (equalizer === null) {
     return stages;

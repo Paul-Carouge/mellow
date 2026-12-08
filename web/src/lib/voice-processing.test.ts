@@ -5,8 +5,10 @@ import {
   microphoneChoiceOf,
   microphoneConstraintsOf,
   microphoneProcessingOf,
+  NOISE_SUPPRESSOR_ATTENUATION_LIMIT_DECIBELS,
   NOISE_SUPPRESSOR_SILENCE_LIMIT_MILLISECONDS,
   noiseSuppressorProblemOf,
+  noiseSuppressorStageOf,
   processingStagesOf,
   silentNoiseSuppressorMilliseconds,
 } from "./voice-processing";
@@ -59,6 +61,19 @@ describe("processing chain", () => {
 
   it("holds RNNoise alone when only it is on", () => {
     expect(kinds(settingsWith({ noiseSuppression: "advanced" }))).toEqual(["noise-suppressor"]);
+  });
+
+  it("limits RNNoise to 10 dB with a dry path lined up with its 992-sample latency", () => {
+    const stage = noiseSuppressorStageOf(NOISE_SUPPRESSOR_ATTENUATION_LIMIT_DECIBELS);
+    if (stage.kind !== "noise-suppressor") {
+      throw new Error("expected the noise suppressor");
+    }
+    expect(stage.dryGain).toBeCloseTo(0.316, 3);
+    expect(stage.wetGain).toBeCloseTo(0.684, 3);
+    expect(stage.wetGain + stage.dryGain).toBe(1);
+    expect(-20 * Math.log10(stage.dryGain)).toBeCloseTo(10, 9);
+    expect(stage.dryDelaySeconds * 48_000).toBeCloseTo(992, 9);
+    expect(processingStagesOf(microphoneProcessingOf(settingsWith({ noiseSuppression: "advanced" }), true))).toEqual([stage]);
   });
 
   it("runs noise first, then rumble, the three bands, the compressor and the limiter", () => {

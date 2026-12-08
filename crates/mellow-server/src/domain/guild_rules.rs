@@ -6,8 +6,8 @@ use std::time::Duration;
 use mellow_protocol::{
     ChannelKind, ChannelPlacement, InitialCategory, InitialTextChannel,
     MAXIMUM_GROUP_CONVERSATION_NAME_LENGTH, MAXIMUM_GROUP_CONVERSATION_PARTICIPANTS,
-    MAXIMUM_SOUND_DURATION_MILLISECONDS, MAXIMUM_VOICE_CHANNEL_PARTICIPANTS, Permissions,
-    Snowflake,
+    MAXIMUM_SOUND_DURATION_MILLISECONDS, MAXIMUM_VOICE_BITRATE, MAXIMUM_VOICE_CHANNEL_PARTICIPANTS,
+    MINIMUM_VOICE_BITRATE, Permissions, Snowflake,
 };
 
 use crate::domain::account_rules::is_invisible_format_character;
@@ -130,6 +130,10 @@ pub enum GuildRuleViolation {
     )]
     UserLimit,
     #[error(
+        "only voice channels have a bitrate, from {MINIMUM_VOICE_BITRATE} to {MAXIMUM_VOICE_BITRATE} bits per second"
+    )]
+    Bitrate,
+    #[error(
         "sound names are {MINIMUM_SOUND_NAME_LENGTH} to {MAXIMUM_SOUND_NAME_LENGTH} characters, without hidden ones"
     )]
     SoundName,
@@ -141,6 +145,21 @@ pub enum GuildRuleViolation {
         "a sound is a PCM WAV, mono, 48 kHz, 16-bit, with a 44-byte header and at most {MAXIMUM_SOUND_DURATION_MILLISECONDS} ms of samples"
     )]
     SoundFile,
+}
+
+/// The bitrate a channel of `kind` may be set to: voice channels only, within the protocol's
+/// bounds (ADR-0066).
+///
+/// # Errors
+/// `Bitrate` on another kind, or out of range.
+pub fn validate_voice_bitrate(kind: ChannelKind, bitrate: u32) -> Result<u32, GuildRuleViolation> {
+    if kind == ChannelKind::Voice
+        && (MINIMUM_VOICE_BITRATE..=MAXIMUM_VOICE_BITRATE).contains(&bitrate)
+    {
+        Ok(bitrate)
+    } else {
+        Err(GuildRuleViolation::Bitrate)
+    }
 }
 
 /// The user limit a channel of `kind` may be given: none outside voice channels, 1 to the hard

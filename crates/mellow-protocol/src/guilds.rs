@@ -317,6 +317,9 @@ pub enum AuditChangeKey {
     DisplayedSeparately,
     /// Of a role: `true` or `false`. Added after `v0.39.0`.
     Mentionable,
+    /// Of a voice channel: its bitrate in bits per second, empty for the default. Added after
+    /// `v0.56.0`.
+    Bitrate,
     /// A field added by a newer server.
     #[serde(other)]
     Unknown,
@@ -380,6 +383,14 @@ pub enum ChannelKind {
 /// The most people a voice channel may hold, whatever its `user_limit` (ADR-0030).
 pub const MAXIMUM_VOICE_CHANNEL_PARTICIPANTS: u8 = 25;
 
+/// The Opus bitrate a voice channel's voices are sent at unless its managers chose another, in
+/// bits per second (ADR-0066): the voice bench's closest to a clean voice.
+pub const DEFAULT_VOICE_BITRATE: u32 = 64_000;
+/// The lowest bitrate a voice channel may be set to, in bits per second.
+pub const MINIMUM_VOICE_BITRATE: u32 = 24_000;
+/// The highest bitrate a voice channel may be set to, in bits per second.
+pub const MAXIMUM_VOICE_BITRATE: u32 = 128_000;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channel {
     pub id: Snowflake,
@@ -399,6 +410,11 @@ pub struct Channel {
     /// `MAXIMUM_VOICE_CHANNEL_PARTICIPANTS`. Absent means the hard cap alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_limit: Option<u8>,
+    /// Voice channels only: the Opus bitrate its voices are sent at, in bits per second,
+    /// `MINIMUM_VOICE_BITRATE` to `MAXIMUM_VOICE_BITRATE` (ADR-0066). Absent on other kinds and
+    /// from older servers, which means `DEFAULT_VOICE_BITRATE`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitrate: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -457,6 +473,10 @@ pub struct UpdateChannelRequest {
     /// `MAXIMUM_VOICE_CHANNEL_PARTICIPANTS`) sets it.
     #[serde(default, skip_serializing_if = "UserLimitChange::is_keep")]
     pub user_limit: UserLimitChange,
+    /// Voice channels only: absent keeps the bitrate, a number (`MINIMUM_VOICE_BITRATE` to
+    /// `MAXIMUM_VOICE_BITRATE`, bits per second) sets it (ADR-0066).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitrate: Option<u32>,
 }
 
 /// The `user_limit` field of a channel update: absent, `null`, or a number on the wire.
@@ -645,6 +665,7 @@ mod tests {
             icon: None,
             permission_overwrites: Vec::new(),
             user_limit: None,
+            bitrate: None,
         };
         let json = serde_json::to_value(&channel).unwrap();
         assert!(json.get("user_limit").is_none(), "absent unless set");
@@ -691,10 +712,12 @@ mod tests {
             icon: None,
             permission_overwrites: Vec::new(),
             user_limit: Some(5),
+            bitrate: Some(DEFAULT_VOICE_BITRATE),
         };
         let json = serde_json::to_value(&channel).unwrap();
         assert_eq!(json["kind"], "voice");
         assert_eq!(json["user_limit"], 5);
+        assert_eq!(json["bitrate"], 64_000);
         assert_eq!(serde_json::from_value::<Channel>(json).unwrap(), channel);
 
         let create: CreateChannelRequest = serde_json::from_str(
@@ -709,6 +732,20 @@ mod tests {
             )
             .is_err(),
             "a limit must fit in a byte"
+        );
+    }
+
+    #[test]
+    fn a_channel_update_sets_a_bitrate_or_keeps_it() {
+        let absent: UpdateChannelRequest = serde_json::from_str(r#"{"name":"x"}"#).unwrap();
+        assert_eq!(absent.bitrate, None);
+        let set: UpdateChannelRequest = serde_json::from_str(r#"{"bitrate":96000}"#).unwrap();
+        assert_eq!(set.bitrate, Some(96_000));
+        assert!(
+            serde_json::to_value(&absent)
+                .unwrap()
+                .get("bitrate")
+                .is_none()
         );
     }
 
