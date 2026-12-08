@@ -688,6 +688,14 @@
     {@const buttonClass =
       "size-(--mw-component-action-bar-disc-size) rounded-full text-(--mw-component-action-bar-action-icon) hover:bg-(--mw-component-action-bar-action-background-hover) hover:text-(--mw-component-action-bar-action-icon-hover) focus-visible:focus-ring"}
     {@const iconClass = "size-(--mw-component-action-bar-icon-size)"}
+    <!-- The bar rises above the row, over the message before it: while the row is hovered, this
+         strip keeps the pointer on it on the way up, so the bar never jumps to the message above
+         (owner, 2026-12-08). -->
+    <span
+      aria-hidden="true"
+      class="hover-bar-reach pointer-coarse:hidden"
+      style:height="calc(-1 * (var(--mw-component-action-bar-offset-top) + {actionBarDropInPixels}px))"
+    ></span>
     <!-- Hidden until the row is hovered or holds focus; hidden controls leave the Tab order. Its
          picker or menu open, it stays, so focus can come back to the button that opened them. -->
     <div
@@ -786,6 +794,15 @@
       0 var(--mw-component-action-bar-pill-lip-height) 0 0 var(--mw-component-action-bar-pill-lip),
       var(--mw-component-action-bar-shadow);
     animation: hover-bar-in var(--mw-component-action-bar-enter-duration) var(--mw-settle-spring);
+  }
+  .hover-bar-reach {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 100%;
+    display: none;
+  }
+  :global(.group:hover) > .hover-bar-reach {
+    display: block;
   }
   @keyframes hover-bar-in {
     from {
