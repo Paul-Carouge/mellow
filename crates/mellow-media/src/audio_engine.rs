@@ -71,6 +71,8 @@ pub(crate) enum AudioCommand {
     PlaySoundboardSound(LocalSound, SoundboardPlayer),
     StopSoundboardSounds(SoundboardSoundsToStop),
     SetInputMode(InputMode),
+    /// The voice channel's Opus bitrate, bits per second (ADR-0066).
+    SetVoiceBitrate(u32),
     SetPushToTalkPressed(bool),
     SetProcessing(ProcessingSettings),
     SetInputDevice(Option<String>),
@@ -381,6 +383,11 @@ impl AudioEngine {
             AudioCommand::SetInputMode(mode) => {
                 self.settings.input_mode = mode;
                 self.capture.gate.set_mode(mode);
+            }
+            AudioCommand::SetVoiceBitrate(bits_per_second) => {
+                if let Err(error) = self.capture.encoder.set_bitrate(bits_per_second) {
+                    tracing::warn!(%error, bits_per_second, "the voice keeps its bitrate");
+                }
             }
             AudioCommand::SetPushToTalkPressed(is_pressed) => {
                 self.capture.gate.set_push_to_talk_pressed(is_pressed);

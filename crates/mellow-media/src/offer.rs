@@ -133,7 +133,7 @@ pub(crate) fn new_peer(
         FormatParams {
             min_p_time: Some(10),
             use_inband_fec: Some(true),
-            use_dtx: Some(true),
+            use_dtx: Some(false),
             ..FormatParams::default()
         },
     );
@@ -417,14 +417,14 @@ mod tests {
     }
 
     #[test]
-    fn audio_is_opus_111_with_fec_dtx_and_the_audio_level_extension() {
+    fn audio_is_opus_111_with_fec_without_dtx_and_the_audio_level_extension() {
         let sdp = offer().sdp_offer;
         assert!(sdp.contains("a=rtpmap:111 opus/48000/2"), "{sdp}");
         let fmtp = sdp
             .lines()
             .find(|line| line.starts_with("a=fmtp:111 "))
             .unwrap();
-        for parameter in ["minptime=10", "useinbandfec=1", "usedtx=1"] {
+        for parameter in ["minptime=10", "useinbandfec=1", "usedtx=0"] {
             assert!(fmtp.contains(parameter), "{fmtp}");
         }
         assert!(sdp.contains("urn:ietf:params:rtp-hdrext:ssrc-audio-level"));
