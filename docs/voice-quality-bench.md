@@ -6,7 +6,13 @@ default. The owner listens and decides before any default moves.
 
 Measured on 2026-12-08, AMD Ryzen 7 9800X3D, Windows 11, release build, libopus 1.6.1.
 
-## Summary
+**Two iterations.** The first ranked chains mostly by DNSMOS and noise removed. After listening,
+the owner asked for the opposite priority: stay as close as possible to the clean voice (no cuts,
+no added bass or treble, no hiss, no pops), and only then remove noise. That second pass,
+[Iteration 2: fidelity first](#iteration-2-fidelity-first), replaces the first pass's
+recommendation; the first pass's measurements below still hold.
+
+## Summary (iteration 1)
 
 | Question | Answer, with the number that settles it |
 |---|---|
@@ -478,3 +484,224 @@ page is generated next to the data, never committed.
   need to expose later packets to do the same (the bench follows its decisions from outside).
 - The DeepFilterNet path runs before the echo canceller, not in the chain's suppressor slot.
 - CPU figures come from one fast desktop CPU; scale them for laptops and phones.
+
+## Iteration 2: fidelity first
+
+The owner's verdict after listening to the first page: the chains it recommended "destroy the
+voice and add cuts and parasitic noise". Iteration 2 ranks every chain first on how close it
+stays to the clean voice, then on the noise left. DNSMOS is still computed but no longer ranks.
+
+### Measures added
+
+`tools/voice-bench/metrics.py`; every chain is scored against the clean reference.
+
+- **Coherent SDR**: signal-to-distortion ratio from the magnitude-squared coherence between the
+  clean voice and the output (21 ms segments, 100 Hz to 12 kHz, weighted by the voice's
+  spectrum). It ignores a fixed filter's phase (the 80 Hz high-pass, WebRTC's band split), which
+  wrecks SI-SDR without being heard: the high-pass alone scores -1.6 dB SI-SDR but 25.8 dB
+  coherent SDR on a clean voice. It falls with noise left in, a gain moving inside words, and
+  any nonlinear distortion. SI-SDR (1 s blocks, above 250 Hz) is kept in the tables for
+  reference only.
+- **Cut speech**: the share of 50 ms speech segments whose gain falls more than 6 dB under the
+  clip's median gain (above 150 Hz), and the mean energy so lost.
+- **Octave spectrum**: the long-term spectrum of the voice, output against reference, per
+  octave band from 63 Hz to 16 kHz, with the 250 Hz to 4 kHz mean removed (positive: too much).
+  The RMS over 125 Hz to 8 kHz is the spectral deviation.
+- **Hiss**: the 4 to 16 kHz level in the silences between words (dBFS).
+- **Pops**: 5 ms bursts in 60 to 200 Hz at least 15 dB over the surrounding 200 ms, beyond the
+  reference's.
+
+The **fidelity index** ranks chains by the mean of their rank (1 best, 0 worst) on coherent
+SDR, PESQ-WB, STOI and cut speech. Conditions: 4 voices, clean and 7 noises at 20, 10 and 5 dB
+(88 clips per chain).
+
+### New variants in the bench
+
+Behind `voice-lab` only (`lab.rs`), with tests:
+
+- `GainShaping::DryMix`: RNNoise's output mixed with its own input delayed 10 ms to line up,
+  `(1 - dry) x RNNoise + dry x input`: noise is lowered by at most `-20 log10(dry)` dB and the
+  voice keeps its level (an attenuation limit). Wet 30 % is a 3 dB limit.
+- `GainShaping::Spectral`: RNNoise's gain per FFT bin (its output against its input, 20 ms
+  frames) applied to the input with a floor per band, an instant attack and a slow release, and
+  optionally the largest gain of the next two frames (look-ahead) so word starts open early.
+- `PostStages`: a second-order Butterworth high-pass (no bump), a de-esser (a 7 kHz band-pass
+  side chain against the whole signal, up to 6 dB of cut), and a fixed gain followed by a 1.5 ms
+  look-ahead limiter.
+- `is_processing_at_48_kilohertz`: WebRTC's processing at 48 kHz inside instead of `sonora`'s
+  default 32 kHz.
+- DeepFilterNet 3 with its own attenuation limit (6, 10, 15, 20 dB).
+
+### Stage A: limiting the suppressor
+
+All chains run the automatic gain after RNNoise (as the branch `feat/voice-quality` now does)
+unless named `product`. Sorted by fidelity index; all 88 clips.
+
+| chain | fidelity index | coherent SDR dB | PESQ-WB | STOI | cut speech % | onset loss dB | residual noise re voice dB | 8 kHz octave dB | latency ms |
+|---|---|---|---|---|---|---|---|---|---|
+| DFN3, limit 6 dB | 0.72 | 7.38 | 1.72 | 0.84 | 0.09 | -2.99 | -14.3 | +1.16 | 9.8 + 30 |
+| RNNoise, limit 10 dB | 0.71 | 7.93 | 1.75 | 0.84 | 1.66 | -1.65 | -15.8 | +0.02 | 19.7 |
+| RNNoise, limit 6 dB | 0.69 | 7.90 | 1.70 | 0.84 | 0.19 | -2.93 | -13.8 | +0.10 | 19.7 |
+| DFN3, limit 10 dB | 0.66 | 6.92 | 1.80 | 0.84 | 1.30 | -1.56 | -17.2 | +1.53 | 9.8 + 30 |
+| RNNoise, limit 15 dB | 0.64 | 7.55 | 1.80 | 0.84 | 3.13 | -0.34 | -17.8 | -0.03 | 19.7 |
+| RNNoise, floor 10 dB per band | 0.64 | 7.82 | 1.78 | 0.84 | 2.78 | -1.12 | -16.3 | -0.08 | 29.8 |
+| RNNoise, wet 30 % (3 dB) | 0.56 | 7.72 | 1.65 | 0.83 | 0.00 | -3.90 | -12.2 | +0.16 | 19.8 |
+| input (nothing) | 0.53 | 20.20 | 1.59 | 0.83 | 0.10 | -4.89 | -14.7 | +0.39 | 0 |
+| RNNoise, smoothed + look-ahead, floor 10 dB | 0.53 | 7.73 | 1.69 | 0.83 | 1.65 | -1.67 | -16.0 | +0.09 | 49.8 |
+| RNNoise, limit 20 dB | 0.52 | 6.98 | 1.82 | 0.84 | 4.31 | 0.92 | -19.3 | -0.01 | 19.7 |
+| DFN3, limit 15 dB | 0.51 | 6.12 | 1.89 | 0.84 | 4.33 | 0.08 | -20.9 | +1.78 | 9.8 + 30 |
+| **product** (RNNoise full, AGC before) | 0.46 | 8.99 | 1.78 | 0.83 | **8.30** | **7.21** | -27.7 | -0.06 | 19.7 |
+| WebRTC suppressor, low | 0.46 | 8.20 | 1.68 | 0.82 | 0.45 | -3.27 | -13.0 | +0.54 | 15.7 |
+| no suppressor | 0.36 | 7.27 | 1.59 | 0.82 | 0.10 | -4.99 | -10.5 | +0.34 | 9.8 |
+| AGC after, RNNoise full (`feat/voice-quality`) | 0.28 | 6.01 | 1.79 | 0.83 | 8.26 | 5.80 | -24.6 | +0.04 | 19.7 |
+| DFN3, no limit | 0.24 | 5.02 | 1.90 | 0.82 | 15.18 | 7.67 | -51.7 | +2.20 | 9.8 + 30 |
+
+Clean voice only (what a chain does when there is nothing to remove):
+
+| chain | coherent SDR dB | PESQ-WB | STOI | cut speech % |
+|---|---|---|---|---|
+| RNNoise, limit 6 dB | 6.85 | 4.05 | 0.99 | 0.00 |
+| RNNoise, limit 10 dB | 6.81 | 4.03 | 0.98 | 0.15 |
+| RNNoise, limit 15 dB | 6.80 | 4.00 | 0.98 | 0.44 |
+| product | 6.80 | 3.83 | 0.97 | 1.81 |
+| DFN3, limit 6 / 10 / 15 dB | 7.21 / 6.69 / 6.52 | 3.87 / 3.73 / 3.48 | 0.98 / 0.97 / 0.95 | 0.00 / 3.25 / 6.35 |
+
+Reading:
+
+- Full RNNoise cuts 8 % of the speech segments by more than 6 dB and the start of words by
+  7 dB: those are the cuts the owner hears. Limiting it to 10 dB brings cut speech to 1.7 %
+  (0.15 % on a clean voice), word starts to no loss, and PESQ-WB on a clean voice from 3.83 to
+  4.03, while still lowering noise by 10 dB (residual 16 dB under the voice instead of 28).
+- The plain mix beats every spectral prototype: per-band floors, smoothed gains and look-ahead
+  bring nothing measurable over it and add 10 to 30 ms.
+- DeepFilterNet, even limited, raises the 8 kHz octave by 1.2 to 2.2 dB (a brighter, more
+  sibilant voice), costs a clean voice 0.2 to 0.6 PESQ-WB, and 30 ms; not the default.
+- Every chain with AGC2 sits near 7 to 9 dB of coherent SDR: stage B shows why.
+
+### Stage B: around RNNoise limited to 10 dB
+
+| chain | fidelity index | coherent SDR dB (clean) | PESQ-WB (clean) | cut speech % (clean) | residual re voice dB | hiss dBFS | 63 / 125 Hz, 8 / 16 kHz octaves dB |
+|---|---|---|---|---|---|---|---|
+| AGC2 as the desktop sets it | 0.74 | 7.93 (6.81) | 1.75 (4.03) | 1.66 (0.15) | -15.8 | -56.2 | -8.5 / -0.3, +0.0 / -1.8 |
+| AGC2 capped at 12 dB of gain | 0.72 | 13.06 (16.65) | 1.72 (3.99) | 1.67 (0.15) | -18.3 | -59.9 | -8.0 / -0.3, -0.1 / -1.8 |
+| no automatic gain (limiter only) | 0.71 | 15.77 (22.77) | 1.71 (4.00) | 1.70 (0.23) | -19.8 | -63.1 | -7.9 / -0.2, +0.0 / -1.7 |
+| AGC2 slow (3 dB/s) | 0.68 | 6.61 (5.33) | 1.76 (4.04) | 1.63 (0.15) | -15.2 | -54.6 | |
+| fixed +6 dB and limiter | 0.66 | 15.38 (21.92) | 1.71 (3.99) | 1.70 (0.23) | -20.0 | -57.4 | |
+| high-pass 90 Hz added | 0.64 | 7.43 (6.49) | 1.76 (4.01) | 1.68 (0.15) | -15.9 | -56.2 | -11.6 / -1.1, +0.1 / -1.8 |
+| de-esser | 0.59 | 7.87 (6.73) | 1.75 (4.02) | 1.78 (0.28) | -16.0 | -56.7 | -8.4 / -0.2, **-1.4** / -2.1 |
+| manual gate -50 dB | 0.28 | 7.93 (6.81) | 1.69 (3.61) | **4.08 (8.96)** | -16.0 | -56.3 | |
+| manual gate -50 dB with fades | 0.38 | 7.93 (6.81) | 1.71 (3.70) | 3.43 (7.93) | -16.0 | -56.3 | |
+
+- **AGC2 is the distortion.** With the desktop's settings it moves its gain inside words: on a
+  clean voice at the nominal level coherent SDR falls from 22.8 dB (no AGC) to 6.8 dB, and its
+  peaks reach 0 dBFS (0.014 % of samples above -1 dBFS: brief saturation). Capping its gain at
+  12 dB (initial 6 dB) keeps 16.7 dB on a clean voice and 13.1 dB overall. The slower variant
+  does not help; `headroom_db` changed nothing in `sonora`.
+- Levels with RNNoise limited to 10 dB (speech at -42 / -36 / -26 / -16 dBFS in): AGC2 as set
+  today gives -26.1 / -25.4 / -22.4 / -16.2 (9.8 dB spread) but only 6.1 dB coherent SDR at
+  -26 dBFS; capped at 12 dB, -31.9 / -26.5 / -25.1 / -17.2 (14.7 dB spread) at 14.7 to
+  16.4 dB everywhere; a fixed +6 dB, -37.5 / -31.5 / -21.6 / -13.3 (24 dB spread, no levelling).
+  Capped AGC2 is the compromise: a quiet voice still comes up 10 dB.
+- **Bass and treble are already right.** With RNNoise limited and AGC2 capped, every octave
+  from 125 Hz to 8 kHz is within 0.3 dB of the clean voice. Two deviations are by design or
+  harmless: -8 dB in the 63 Hz octave (WebRTC's high-pass removing rumble under 60 Hz; a 40 Hz
+  tone comes out 44 dB down, 60 Hz 0.5 dB down) and -1.8 dB at 16 kHz (`sonora` processes at
+  32 kHz inside, so nothing passes above about 14 kHz). A de-esser has nothing to correct: it
+  only dulls the voice (-1.4 dB at 8 kHz) and lowers fidelity. An extra 90 Hz high-pass thins
+  the voice (-1.1 dB at 125 Hz) and adds pops.
+- **The manual gate cuts words** (9 % of a clean voice's speech segments); fades barely help (8 %).
+  Automatic sensitivity (no gate) stays the default.
+- Processing at 48 kHz inside `sonora` keeps the top octave (-0.6 dB at 16 kHz) but costs a clean
+  voice 0.5 PESQ-WB (3.99 → 3.49): WebRTC's three-band split at 48 kHz is worse than the
+  missing 14 to 20 kHz. Rejected.
+
+### Stage C: the recommended chain through Opus
+
+Perfect network, scored against the clean voice; all 88 clips (clean voice in parentheses).
+
+| chain | coherent SDR dB | PESQ-WB | STOI | cut speech % | residual re voice dB | hiss dBFS | 4 / 8 kHz octaves dB |
+|---|---|---|---|---|---|---|---|
+| **current**: RNNoise full, AGC2, Opus 32 kbit/s with DTX | 2.90 (-1.18) | 1.74 (3.36) | 0.82 (0.92) | 11.55 (7.25) | -29.0 | -71.1 | -1.9 / -1.3 |
+| recommended chain alone (before Opus) | 13.06 (16.65) | 1.72 (3.99) | 0.84 (0.98) | 1.67 (0.15) | -18.3 | -59.9 | -0.0 / -0.1 |
+| **recommended**, Opus 64 kbit/s, DTX off | 11.99 (15.55) | 1.74 (3.89) | 0.84 (0.98) | 2.03 (0.44) | -18.6 | -61.6 | -1.2 / -1.2 |
+| recommended, Opus 48 kbit/s, DTX off | 11.85 (15.30) | 1.74 (3.85) | 0.83 (0.98) | 2.11 (0.36) | -18.7 | -61.9 | -1.3 / -1.1 |
+| recommended, Opus 32 kbit/s, DTX on | 8.98 (2.56) | 1.68 (3.57) | 0.82 (0.93) | 4.09 (5.11) | -18.9 | -62.2 | -1.4 / -1.3 |
+| stronger: limit 15 dB, Opus 48 kbit/s, DTX off | 11.86 (15.20) | 1.78 (3.83) | 0.83 (0.97) | 3.84 (0.66) | -20.9 | -63.8 | -1.5 / -1.2 |
+
+- **DTX is the other source of cuts.** Opus's DTX drops the quiet ends and starts of words: with
+  the same chain, DTX on cuts 5.1 % of a clean voice's speech and brings coherent SDR to 2.6 dB;
+  off, 0.4 % and 15.3 dB. The current end-to-end path cuts 7.3 % of a clean voice and 11.6 % of
+  a noisy one; the recommended one 0.4 % and 2.0 %.
+- 64 kbit/s is a little closer than 48 (PESQ-WB 3.89 against 3.85 on a clean voice); Opus
+  itself lowers 4 and 8 kHz by about 1.2 dB at either rate.
+- What remains of the noise is the original noise, 10 dB lower (18 to 19 dB under the voice on
+  average, hiss -60 dBFS): no musical noise, no breathing floor. Clicks per minute count the
+  keyboard and mouse noise still there (36 against 18 for full RNNoise); on a clean voice the
+  recommended path adds none (0 to 1 per minute, the detector's floor). Pops: 3.6 to 4.2 per
+  minute against 6.5 for the current chain.
+
+### CPU
+
+Per 10 ms, one thread, on this machine while other work ran (iteration 1's quiet figures:
+chain 86 µs, Opus 32 kbit/s 227 µs, 64 kbit/s 241 µs):
+
+| part | mean µs | p99 µs |
+|---|---|---|
+| current chain (RNNoise, AGC2 before) | 152 | 565 |
+| RNNoise limited to 10 dB, AGC2 after | 120 | 174 |
+| recommended (limit 10 dB, AGC2 capped) | 107 to 143 | 182 to 350 |
+| spectral prototypes | 127 to 134 | 185 to 225 |
+| Opus encoder, 64 kbit/s without DTX | 319 to 388 | |
+
+The dry mix costs 480 multiply-adds per frame: nothing measurable. On a modest laptop core
+(three to four times slower than this one), the recommended chain plus a 64 kbit/s encoder needs
+about 1.2 to 1.8 ms per 10 ms (12 to 18 % of one core), real time with a wide margin.
+
+### Recommendation (iteration 2)
+
+**One default chain**, measured above as `recommended` with Opus 64 kbit/s and DTX off:
+
+1. Echo canceller and high-pass as today (`sonora`, 32 kHz inside).
+2. RNNoise, **limited to 10 dB**: `out = 0.684 x RNNoise + 0.316 x the frame RNNoise was given
+   10 ms earlier`.
+3. AGC2 **after** RNNoise, **max gain 12 dB, initial gain 6 dB** (everything else default).
+4. No gate (automatic sensitivity, as today); no de-esser; no extra high-pass.
+5. Opus **64 kbit/s** (48 if bandwidth matters), FEC as today, **DTX off**.
+
+Against the current path: cut speech 11.6 % → 2.0 % (clean voice 7.3 % → 0.4 %), coherent SDR
+2.9 → 12.0 dB (clean -1.2 → 15.6), PESQ-WB on a clean voice 3.36 → 3.89, word starts no longer
+lowered (onset loss 9.1 → -0.5 dB). Cost: 10 dB of noise reduction instead of up to 28 dB
+(residual 19 dB under the voice instead of 29), 64 instead of 21 kbit/s sent per speaker, and
+50 packets per second per speaker in silence too.
+
+**An optional "stronger suppression" setting**: the same with RNNoise limited to **15 dB**
+(residual 21 dB under the voice, cut speech 3.8 %, clean voice PESQ-WB 3.83). Full RNNoise (today's
+default) or DeepFilterNet stay for people who want silence at any cost.
+
+Where each part applies:
+
+| part | desktop | web |
+|---|---|---|
+| RNNoise limit (dry mix) | `processing.rs`: keep the previous input frame, mix | the worklet's output mixed with its input through a `DelayNode` matched to the worklet's delay and two `GainNode`s |
+| AGC2 after RNNoise, capped at 12 dB | `processing.rs`: a second `sonora` instance (AGC2 only) after RNNoise, `max_gain_db: 12.0`, `initial_gain_db: 6.0` | Chrome's AGC runs before the worklet and cannot be capped: turn it off and level with a gain stage after the worklet, or keep it (not measured here) |
+| DTX off | `codec.rs`: `set_dtx(false)` | the server's SDP answer (`usedtx=0`), which every browser follows |
+| 64 kbit/s | `codec.rs` | the server's SDP answer (`maxaveragebitrate=64000`, see above) |
+
+DTX and the bitrate are set by the server's answer for browsers (ADR-0030 chose `usedtx=1` and
+names 64 kbit/s as the target): turning DTX off for everyone is an ADR-level change for the
+owner to decide, with the SFU forwarding 50 packets per second per participant even in silence.
+
+### Listening page 2
+
+`listen.py --fidelity ...` builds `listen2/index.html` (command in [Running it
+again](#running-it-again) with the flag below): eight scenes (a clean voice first, to hear that
+the chain is transparent; then keyboard, fan, crowd, dogs, street, playground and a light fan),
+each with the clean reference first, the noisy input, the current path, the recommended path at
+64 and 48 kbit/s, the stronger setting, and the recommended chain before Opus; same loudness,
+aligned, blind mode.
+
+```bash
+uv run python -I bench.py --data "$DATA" --bench ... --dfn ... --suites fidelity,fidelity_b,fidelity_c,levels,cpu2
+uv run python -I listen.py --data "$DATA" --out "$DATA/../listen2" --fidelity \
+  "fidelity_c:product_opus_32=Actuel;fidelity_c:recommended_opus_64_dtx_off=Recommandé;fidelity_c:recommended_opus_48_dtx_off=Recommandé 48;fidelity_c:stronger_15db_opus_48_dtx_off=Plus fort;fidelity_c:recommended=Avant Opus"
+```

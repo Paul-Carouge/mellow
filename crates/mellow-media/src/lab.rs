@@ -128,6 +128,52 @@ pub struct ChainVariant {
     pub is_gain_after_denoiser: bool,
     pub voice_enhancement: Option<EqualizerDecibels>,
     pub input_volume: f32,
+    /// What is done to `RNNoise`'s output (bench prototypes); `None` keeps it as it is.
+    pub denoiser_shaping: Option<GainShaping>,
+    /// Stages after the gain (bench prototypes).
+    pub post: PostStages,
+    /// WebRTC's processing at 48 kHz inside; `sonora`'s default (the desktop's) is 32 kHz, which
+    /// drops everything above 16 kHz.
+    pub is_processing_at_48_kilohertz: bool,
+}
+
+/// Limits on what `RNNoise` takes away.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GainShaping {
+    /// `(1 - dry) x RNNoise + dry x the input` (delay-aligned): noise is lowered by at most
+    /// `-20 log10(dry)` dB, and the voice keeps its level.
+    DryMix { dry_gain: f32 },
+    /// `RNNoise`'s gain per FFT bin (its output against its input, 20 ms frames), applied to the
+    /// input with a floor, a fast attack and slow release, and optionally the largest gain of the
+    /// next frames (look-ahead) so word starts are not cut.
+    Spectral(SpectralShaping),
+}
+
+/// Settings of [`GainShaping::Spectral`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpectralShaping {
+    pub floor_decibels: f32,
+    pub attack_milliseconds: f32,
+    pub release_milliseconds: f32,
+    pub lookahead_frames: usize,
+}
+
+/// Prototype stages after the automatic gain.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PostStages {
+    /// A second-order Butterworth high-pass (no resonance bump).
+    pub high_pass_hertz: Option<f32>,
+    pub de_esser: Option<DeEsser>,
+    /// A fixed gain followed by a look-ahead limiter.
+    pub fixed_gain_decibels: Option<f32>,
+}
+
+/// A dynamic cut of the 5 to 9 kHz band when it dominates the voice (sibilants).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DeEsser {
+    /// The band's level against the whole signal's above which it is reduced.
+    pub threshold_decibels: f32,
+    pub maximum_reduction_decibels: f32,
 }
 
 impl ChainVariant {
@@ -146,11 +192,20 @@ impl ChainVariant {
             is_gain_after_denoiser: false,
             voice_enhancement: settings.voice_enhancement,
             input_volume: settings.input_volume,
+            denoiser_shaping: None,
+            post: PostStages::default(),
+            is_processing_at_48_kilohertz: false,
         }
     }
 
     /// The desktop's settings for this variant, when the desktop can be set that way.
     fn as_product_settings(&self) -> Option<ProcessingSettings> {
+        if self.denoiser_shaping.is_some()
+            || self.post != PostStages::default()
+            || self.is_processing_at_48_kilohertz
+        {
+            return None;
+        }
         let noise_suppression = match self.denoiser {
             Denoiser::Off => NoiseSuppressionMode::Off,
             Denoiser::WebRtc(WebRtcLevel::Moderate) => NoiseSuppressionMode::Standard,
@@ -180,6 +235,21 @@ struct LabProcessor {
     back: Option<AudioProcessing>,
     enhancer: Option<VoiceEnhancer>,
     scratch: Frame,
+    /// The previous frame's input to `RNNoise`, which its output lines up with (10 ms later).
+    previous_denoiser_input: Frame,
+    shaper: Option<SpectralShaper>,
+    post: PostChain,
+}
+
+fn pipeline(variant: ChainVariant) -> sonora::config::Pipeline {
+    sonora::config::Pipeline {
+        maximum_internal_processing_rate: if variant.is_processing_at_48_kilohertz {
+            sonora::config::MaxProcessingRate::Rate48kHz
+        } else {
+            sonora::config::MaxProcessingRate::Rate32kHz
+        },
+        ..sonora::config::Pipeline::default()
+    }
 }
 
 fn mono_processing(config: Config) -> AudioProcessing {
@@ -218,11 +288,13 @@ impl LabProcessor {
                 Denoiser::Off | Denoiser::RnNoise => None,
             },
             gain_controller2: gain.filter(|_| !is_gain_late).map(gain_controller),
+            pipeline: pipeline(variant),
             ..Config::default()
         });
         let back = gain.filter(|_| is_gain_late).map(|gain| {
             mono_processing(Config {
                 gain_controller2: Some(gain_controller(gain)),
+                pipeline: pipeline(variant),
                 ..Config::default()
             })
         });
@@ -233,6 +305,12 @@ impl LabProcessor {
             back,
             enhancer: variant.voice_enhancement.map(VoiceEnhancer::new),
             scratch: [0.0; SAMPLES_PER_FRAME],
+            previous_denoiser_input: [0.0; SAMPLES_PER_FRAME],
+            shaper: match variant.denoiser_shaping {
+                Some(GainShaping::Spectral(settings)) => Some(SpectralShaper::new(settings)),
+                _ => None,
+            },
+            post: PostChain::new(variant.post),
         }
     }
 
@@ -266,6 +344,22 @@ impl LabProcessor {
             for sample in frame.iter_mut() {
                 *sample /= RNNOISE_SCALE;
             }
+            if self.variant.denoiser_shaping.is_some() {
+                let mut input = [0.0; SAMPLES_PER_FRAME];
+                for (unscaled, scaled) in input.iter_mut().zip(&self.scratch) {
+                    *unscaled = scaled / RNNOISE_SCALE;
+                }
+                let aligned = std::mem::replace(&mut self.previous_denoiser_input, input);
+                match (self.variant.denoiser_shaping, self.shaper.as_mut()) {
+                    (_, Some(shaper)) => shaper.process(&aligned, frame),
+                    (Some(GainShaping::DryMix { dry_gain }), None) => {
+                        for (output, dry) in frame.iter_mut().zip(&aligned) {
+                            *output = (1.0 - dry_gain) * *output + dry_gain * dry;
+                        }
+                    }
+                    _ => {}
+                }
+            }
         }
         if let Some(back) = self.back.as_mut() {
             self.scratch.copy_from_slice(frame);
@@ -276,6 +370,7 @@ impl LabProcessor {
                 frame.copy_from_slice(&self.scratch);
             }
         }
+        self.post.process(frame);
         if let Some(enhancer) = self.enhancer.as_mut() {
             enhancer.process(frame);
         }
@@ -284,6 +379,293 @@ impl LabProcessor {
             for sample in frame.iter_mut() {
                 *sample *= input_volume;
             }
+        }
+    }
+}
+
+/// The 20 ms analysis frame of the spectral shaper: two 10 ms hops.
+const SHAPER_FFT: usize = 2 * SAMPLES_PER_FRAME;
+/// Bins averaged on each side when comparing `RNNoise`'s output to its input (50 Hz each).
+const SHAPER_SMOOTHING_BINS: usize = 2;
+
+type Spectrum = Vec<realfft::num_complex::Complex<f32>>;
+
+/// [`GainShaping::Spectral`]: square-root Hann frames, half overlapped, so the windows sum to one.
+struct SpectralShaper {
+    settings: SpectralShaping,
+    forward: Arc<dyn realfft::RealToComplex<f32>>,
+    inverse: Arc<dyn realfft::ComplexToReal<f32>>,
+    window: Vec<f32>,
+    input_history: Vec<f32>,
+    output_history: Vec<f32>,
+    /// Input spectra and their raw gains, waiting for the look-ahead.
+    pending: VecDeque<(Spectrum, Vec<f32>)>,
+    gains: Vec<f32>,
+    overlap: Vec<f32>,
+    attack: f32,
+    release: f32,
+    floor: f32,
+    time: Vec<f32>,
+    spectrum: Spectrum,
+}
+
+/// One-pole smoothing coefficient per 10 ms step for a time constant; 0 ms jumps at once.
+fn smoothing_coefficient(milliseconds: f32) -> f32 {
+    if milliseconds <= 0.0 {
+        1.0
+    } else {
+        1.0 - (-10.0 / milliseconds).exp()
+    }
+}
+
+impl SpectralShaper {
+    fn new(settings: SpectralShaping) -> Self {
+        let mut planner = realfft::RealFftPlanner::<f32>::new();
+        let forward = planner.plan_fft_forward(SHAPER_FFT);
+        let inverse = planner.plan_fft_inverse(SHAPER_FFT);
+        #[allow(clippy::cast_precision_loss)] // 960
+        let window = (0..SHAPER_FFT)
+            .map(|index| (std::f32::consts::PI * index as f32 / SHAPER_FFT as f32).sin())
+            .collect();
+        let bins = SHAPER_FFT / 2 + 1;
+        Self {
+            settings,
+            spectrum: forward.make_output_vec(),
+            time: forward.make_input_vec(),
+            forward,
+            inverse,
+            window,
+            input_history: vec![0.0; SHAPER_FFT],
+            output_history: vec![0.0; SHAPER_FFT],
+            pending: VecDeque::new(),
+            gains: vec![1.0; bins],
+            overlap: vec![0.0; SAMPLES_PER_FRAME],
+            attack: smoothing_coefficient(settings.attack_milliseconds),
+            release: smoothing_coefficient(settings.release_milliseconds),
+            floor: 10_f32.powf(settings.floor_decibels / 20.0),
+        }
+    }
+
+    fn windowed_spectrum(&mut self, history: &[f32]) -> Spectrum {
+        for ((sample, value), weight) in self.time.iter_mut().zip(history).zip(&self.window) {
+            *sample = value * weight;
+        }
+        // The buffers come from the plan itself: this cannot fail.
+        let _ = self.forward.process(&mut self.time, &mut self.spectrum);
+        self.spectrum.clone()
+    }
+
+    /// `input` is what `RNNoise` was given, aligned with `frame`, its output; `frame` becomes the
+    /// shaped output, one hop later (plus the look-ahead).
+    fn process(&mut self, input: &Frame, frame: &mut Frame) {
+        self.input_history.copy_within(SAMPLES_PER_FRAME.., 0);
+        self.input_history[SAMPLES_PER_FRAME..].copy_from_slice(input);
+        self.output_history.copy_within(SAMPLES_PER_FRAME.., 0);
+        self.output_history[SAMPLES_PER_FRAME..].copy_from_slice(frame);
+        let input_history = std::mem::take(&mut self.input_history);
+        let output_history = std::mem::take(&mut self.output_history);
+        let input_spectrum = self.windowed_spectrum(&input_history);
+        let output_spectrum = self.windowed_spectrum(&output_history);
+        self.input_history = input_history;
+        self.output_history = output_history;
+        let input_power: Vec<f32> = input_spectrum
+            .iter()
+            .map(realfft::num_complex::Complex::norm_sqr)
+            .collect();
+        let output_power: Vec<f32> = output_spectrum
+            .iter()
+            .map(realfft::num_complex::Complex::norm_sqr)
+            .collect();
+        let bins = input_power.len();
+        let raw: Vec<f32> = (0..bins)
+            .map(|bin| {
+                let range = bin.saturating_sub(SHAPER_SMOOTHING_BINS)
+                    ..(bin + SHAPER_SMOOTHING_BINS + 1).min(bins);
+                let denoised: f32 = output_power[range.clone()].iter().sum();
+                let noisy: f32 = input_power[range].iter().sum();
+                (denoised / noisy.max(1e-12)).sqrt().min(1.0)
+            })
+            .collect();
+        self.pending.push_back((input_spectrum, raw));
+        if self.pending.len() <= self.settings.lookahead_frames {
+            frame.fill(0.0);
+            return;
+        }
+        let wanted: Vec<f32> = (0..bins)
+            .map(|bin| {
+                self.pending
+                    .iter()
+                    .map(|(_, gains)| gains[bin])
+                    .fold(0.0, f32::max)
+            })
+            .collect();
+        let Some((mut spectrum, _)) = self.pending.pop_front() else {
+            return;
+        };
+        for ((gain, wanted), value) in self.gains.iter_mut().zip(&wanted).zip(spectrum.iter_mut()) {
+            let coefficient = if *wanted > *gain {
+                self.attack
+            } else {
+                self.release
+            };
+            *gain += coefficient * (wanted - *gain);
+            *value *= gain.max(self.floor);
+        }
+        // A real signal's DC and Nyquist bins have no imaginary part.
+        spectrum[0].im = 0.0;
+        spectrum[bins - 1].im = 0.0;
+        let _ = self.inverse.process(&mut spectrum, &mut self.time);
+        #[allow(clippy::cast_precision_loss)] // 960
+        let scale = 1.0 / SHAPER_FFT as f32;
+        for (index, sample) in frame.iter_mut().enumerate() {
+            *sample = self.overlap[index] + self.time[index] * self.window[index] * scale;
+            self.overlap[index] = self.time[index + SAMPLES_PER_FRAME]
+                * self.window[index + SAMPLES_PER_FRAME]
+                * scale;
+        }
+    }
+}
+
+/// A biquad from the Audio EQ Cookbook, direct form I.
+#[derive(Debug, Clone, Copy)]
+struct Section {
+    b: [f32; 3],
+    a: [f32; 2],
+    x: [f32; 2],
+    y: [f32; 2],
+}
+
+#[derive(Debug, Clone, Copy)]
+enum SectionKind {
+    HighPass,
+    /// Constant 0 dB peak gain.
+    BandPass,
+}
+
+impl Section {
+    fn new(kind: SectionKind, frequency: f32, quality: f32) -> Self {
+        #[allow(clippy::cast_precision_loss)] // 48 000
+        let omega = std::f32::consts::TAU * frequency / VOICE_SAMPLE_RATE as f32;
+        let (sine, cosine) = omega.sin_cos();
+        let alpha = sine / (2.0 * quality);
+        let a0 = 1.0 + alpha;
+        let half_sum = f32::midpoint(1.0, cosine);
+        let b = match kind {
+            SectionKind::HighPass => [half_sum, -(1.0 + cosine), half_sum],
+            SectionKind::BandPass => [alpha, 0.0, -alpha],
+        };
+        Self {
+            b: [b[0] / a0, b[1] / a0, b[2] / a0],
+            a: [-2.0 * cosine / a0, (1.0 - alpha) / a0],
+            x: [0.0; 2],
+            y: [0.0; 2],
+        }
+    }
+
+    fn process(&mut self, input: f32) -> f32 {
+        let output = self.b[0] * input + self.b[1] * self.x[0] + self.b[2] * self.x[1]
+            - self.a[0] * self.y[0]
+            - self.a[1] * self.y[1];
+        self.x = [input, self.x[0]];
+        self.y = [output, self.y[0]];
+        output
+    }
+}
+
+/// [`DeEsser`] at run time: a 7 kHz band-pass (about 5 to 9 kHz) side chain against the whole
+/// signal, both followed with 1 ms attack and 60 ms release; the band is taken back out in
+/// proportion to how much it dominates.
+struct DeEsserState {
+    settings: DeEsser,
+    band: Section,
+    band_envelope: f32,
+    whole_envelope: f32,
+    gain: f32,
+    attack: f32,
+    release: f32,
+}
+
+/// Below this band power (-55 dBFS) a hiss is noise, not a sibilant.
+const DE_ESSER_FLOOR_POWER: f32 = 3.162e-6;
+
+impl DeEsserState {
+    fn new(settings: DeEsser) -> Self {
+        Self {
+            settings,
+            band: Section::new(SectionKind::BandPass, 7_000.0, 1.2),
+            band_envelope: 0.0,
+            whole_envelope: 0.0,
+            gain: 1.0,
+            attack: 1.0 - (-1.0 / 48.0_f32).exp(),
+            release: 1.0 - (-1.0 / (60.0 * 48.0_f32)).exp(),
+        }
+    }
+
+    fn process(&mut self, sample: f32) -> f32 {
+        let band = self.band.process(sample);
+        let (attack, release) = (self.attack, self.release);
+        let follow = |envelope: &mut f32, power: f32| {
+            let coefficient = if power > *envelope { attack } else { release };
+            *envelope += coefficient * (power - *envelope);
+        };
+        follow(&mut self.band_envelope, band * band);
+        follow(&mut self.whole_envelope, sample * sample);
+        let ratio = (self.band_envelope / self.whole_envelope.max(1e-12)).max(1e-12);
+        let excess = 10.0 * ratio.log10() - self.settings.threshold_decibels;
+        let reduction = if excess > 0.0 && self.band_envelope > DE_ESSER_FLOOR_POWER {
+            (excess * 0.7).min(self.settings.maximum_reduction_decibels)
+        } else {
+            0.0
+        };
+        let wanted = 10_f32.powf(-reduction / 20.0);
+        let coefficient = if wanted < self.gain { attack } else { release };
+        self.gain += coefficient * (wanted - self.gain);
+        sample + (self.gain - 1.0) * band
+    }
+}
+
+/// [`PostStages`] at run time.
+struct PostChain {
+    high_pass: Option<Section>,
+    de_esser: Option<DeEsserState>,
+    fixed_gain: Option<f32>,
+    limiter: Option<LookaheadLimiter>,
+}
+
+impl PostChain {
+    fn new(stages: PostStages) -> Self {
+        Self {
+            high_pass: stages.high_pass_hertz.map(|hertz| {
+                Section::new(
+                    SectionKind::HighPass,
+                    hertz,
+                    std::f32::consts::FRAC_1_SQRT_2,
+                )
+            }),
+            de_esser: stages.de_esser.map(DeEsserState::new),
+            fixed_gain: stages
+                .fixed_gain_decibels
+                .map(|decibels| 10_f32.powf(decibels / 20.0)),
+            limiter: stages
+                .fixed_gain_decibels
+                .map(|_| LookaheadLimiter::new(1.5, 80.0, -1.0)),
+        }
+    }
+
+    fn process(&mut self, frame: &mut Frame) {
+        for sample in frame.iter_mut() {
+            if let Some(high_pass) = self.high_pass.as_mut() {
+                *sample = high_pass.process(*sample);
+            }
+            if let Some(de_esser) = self.de_esser.as_mut() {
+                *sample = de_esser.process(*sample);
+            }
+            if let Some(gain) = self.fixed_gain {
+                *sample *= gain;
+            }
+        }
+        if let Some(limiter) = self.limiter.as_mut() {
+            limiter.process(frame);
         }
     }
 }
@@ -1689,6 +2071,58 @@ mod tests {
                 .all(|sample| sample.abs() <= ceiling + 1e-4)
         );
         assert!(mixed.samples_over_full_scale_before_limiter > 0);
+    }
+
+    #[test]
+    fn the_spectral_shaper_with_a_0_db_floor_gives_its_input_back_one_hop_late() {
+        let voice = test_voice(1);
+        let mut shaper = SpectralShaper::new(SpectralShaping {
+            floor_decibels: 0.0,
+            attack_milliseconds: 0.0,
+            release_milliseconds: 100.0,
+            lookahead_frames: 0,
+        });
+        let mut output = Vec::new();
+        for input in voice.as_chunks::<SAMPLES_PER_FRAME>().0 {
+            let mut denoised = [0.0; SAMPLES_PER_FRAME];
+            shaper.process(input, &mut denoised);
+            output.extend_from_slice(&denoised);
+        }
+        let error = voice
+            .iter()
+            .zip(&output[SAMPLES_PER_FRAME..])
+            .map(|(input, output)| (input - output).abs())
+            .fold(0.0, f32::max);
+        assert!(error < 1e-4, "{error}");
+    }
+
+    #[test]
+    fn the_de_esser_lowers_a_sibilant_and_leaves_a_vowel() {
+        let tone = |frequency: f32| -> Vec<f32> {
+            (0..9_600)
+                .map(|index| {
+                    #[allow(clippy::cast_precision_loss)]
+                    let time = index as f32 / 48_000.0;
+                    (std::f32::consts::TAU * frequency * time).sin() * 0.3
+                })
+                .collect()
+        };
+        let mut post = PostChain::new(PostStages {
+            de_esser: Some(DeEsser {
+                threshold_decibels: -6.0,
+                maximum_reduction_decibels: 6.0,
+            }),
+            ..PostStages::default()
+        });
+        let level = |frequency: f32, post: &mut PostChain| {
+            let mut samples = tone(frequency);
+            for frame in samples.as_chunks_mut::<SAMPLES_PER_FRAME>().0 {
+                post.process(frame);
+            }
+            root_mean_square(&samples[4_800..])
+        };
+        assert!(level(300.0, &mut post) > 0.2, "a vowel keeps its level");
+        assert!(level(7_000.0, &mut post) < 0.2, "a sibilant is lowered");
     }
 
     #[test]

@@ -5270,6 +5270,7 @@ dependencies = [
  "ogg",
  "opus",
  "opusic-sys",
+ "realfft",
  "reqwest 0.13.5",
  "rtrb",
  "rubato",

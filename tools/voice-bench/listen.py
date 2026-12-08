@@ -111,12 +111,88 @@ def export(signal: np.ndarray, path: Path) -> None:
     soundfile.write(path, excerpt.astype(np.float32), RATE, subtype="PCM_16")
 
 
+FIDELITY_SCENES = [
+    ("en_male__clean", "Voix propre, sans bruit (voix masculine, anglais) : la chaîne doit être transparente"),
+    ("en_female__keyboard__10", "Clavier mécanique, 10 dB (voix féminine, anglais)"),
+    ("fr_male__fan__5", "Ventilateur, 5 dB (voix masculine, français)"),
+    ("en_male__babble__5", "Brouhaha, 5 dB (voix masculine, anglais)"),
+    ("fr_female__dog__10", "Chiens, 10 dB (voix féminine, français)"),
+    ("en_female__street__5", "Rue sous la pluie, 5 dB (voix féminine, anglais)"),
+    ("fr_male__children__10", "Aire de jeux, 10 dB (voix masculine, français)"),
+    ("fr_female__fan__20", "Ventilateur léger, 20 dB (voix féminine, français)"),
+]
+FIDELITY_SHOWN = [("coherent_sdr", "SDR hors phase (dB)"), ("pesq_wb", "PESQ-WB"), ("stoi", "STOI"),
+                  ("cut_segments_pct", "Voix coupée (%)"), ("spectral_deviation_db", "Écart spectral (dB)"),
+                  ("residual_re_speech_db", "Bruit résiduel / voix (dB)"), ("hiss_dbfs", "Souffle (dBFS)"),
+                  ("clicks_per_min", "Clics/min"), ("pops_per_min", "Pops/min")]
+
+
+def fidelity_page(data: Path, out: Path, versions: list[tuple[str, str, str]]) -> None:
+    """Iteration 2's page: reference first, then the noisy input, then `versions`
+    ((suite, variant, label) in order); every scene is a fidelity scene."""
+    (out / "audio").mkdir(parents=True, exist_ok=True)
+    signals = bench.Signals(data)
+    latencies = json.loads((data / "scores" / "latency.json").read_text())
+    jobs, scores = {}, {}
+    for suite, variants in [("fidelity", bench.FIDELITY), ("fidelity_b", bench.FIDELITY_B),
+                            ("fidelity_c", bench.FIDELITY_C)]:
+        jobs.update({job.id: job for job in bench.fidelity_jobs(signals, suite, variants)})
+        path = data / "scores" / f"{suite}.json"
+        if path.exists():
+            scores.update({entry["id"]: entry for entry in json.loads(path.read_text())})
+    sections = []
+    for condition, title in FIDELITY_SCENES:
+        first = jobs[f"fidelity/{condition}/product"]
+        players, rows = [], []
+        entries = [("clean", "clean", "Référence propre"), ("input", "input", "Entrée bruitée")] + versions
+        for suite, version, label in entries:
+            if version == "clean":
+                signal = bench.read_f32(first.reference)
+            elif version == "input":
+                signal = bench.read_f32(first.microphone)
+            else:
+                job = jobs[f"{suite}/{condition}/{version}"]
+                if job.variant_json["codec"] is not None:
+                    received = bench.read_f32(data / "outputs" / f"{job.id}.received.f32")
+                    reference = bench.read_f32(first.reference)
+                    _, lag = metrics.align(reference, received)
+                    signal = received[lag:]
+                else:
+                    signal = bench.read_f32(data / "outputs" / f"{job.id}.processed.f32")
+                    signal = signal[latencies[bench.latency_key(job)]:]
+                score = scores.get(job.id)
+                if score:
+                    rows.append((label, [score.get(key, math.nan) for key, _ in FIDELITY_SHOWN]))
+            file_name = f"{condition}__{suite}__{version}.wav"
+            export(signal, out / "audio" / file_name)
+            players.append((version if version in ("clean", "input") else f"{suite}:{version}", label,
+                            f"audio/{file_name}"))
+        sections.append(render_group(title, players, rows, FIDELITY_SHOWN))
+    page = PAGE.replace("{{GROUPS}}", "\n".join(sections)).replace(
+        "Chiffres : PESQ-WB et STOI contre la référence propre (ou contre l'envoyé pour le réseau et Opus),\n"
+        "DNSMOS P.835 (SIG voix, BAK fond, OVRL global, sur 5).",
+        "Chiffres contre la référence propre : SDR hors phase (cohérence), PESQ-WB, STOI, part de la voix "
+        "atténuée de plus de 6 dB, écart du spectre moyen par octave ; puis le bruit qui reste.")
+    (out / "index.html").write_text(page, encoding="utf-8")
+    print(out / "index.html")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--recommended", default=None, help="a denoise variant to mark as recommended")
+    parser.add_argument("--fidelity", default=None,
+                        help="iteration 2 page: 'suite:variant=label;...' in the order to show")
     arguments = parser.parse_args()
+    if arguments.fidelity:
+        versions = []
+        for item in arguments.fidelity.split(";"):
+            key, label = item.split("=", 1)
+            suite, variant = key.split(":", 1)
+            versions.append((suite, variant, label))
+        fidelity_page(arguments.data.resolve(), arguments.out.resolve(), versions)
+        return
     data, out = arguments.data.resolve(), arguments.out.resolve()
     (out / "audio").mkdir(parents=True, exist_ok=True)
     signals = bench.Signals(data)

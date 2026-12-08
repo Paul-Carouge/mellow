@@ -19,7 +19,5 @@ tract-pulse = "=0.21.4"
 [profile.release]
 debug = false
 
-[workspace]
-
 # A standalone project, kept out of the Mellow workspace (its tract pins fail cargo deny).
 [workspace]

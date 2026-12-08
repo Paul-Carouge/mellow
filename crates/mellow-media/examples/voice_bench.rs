@@ -19,9 +19,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use mellow_media::lab::{
-    ChainVariant, CodecPath, Denoiser, GainControl, GateVariant, LabInterpolation, LimiterVariant,
-    LossModel, NetworkVariant, OpusApplication, OpusBandwidth, OpusVariant, PipelineVariant,
-    WebRtcLevel, mix_voices, opus_defaults, resample, run_pipeline,
+    ChainVariant, CodecPath, DeEsser, Denoiser, GainControl, GainShaping, GateVariant,
+    LabInterpolation, LimiterVariant, LossModel, NetworkVariant, OpusApplication, OpusBandwidth,
+    OpusVariant, PipelineVariant, PostStages, SpectralShaping, WebRtcLevel, mix_voices,
+    opus_defaults, resample, run_pipeline,
 };
 use mellow_media::{EqualizerDecibels, InputMode, Sensitivity};
 use serde_json::{Value, json};
@@ -329,6 +330,44 @@ fn parse_chain(value: &Value) -> BenchResult<ChainVariant> {
         input_volume: value["input_volume"]
             .as_f64()
             .map_or(product.input_volume, |volume| volume as f32),
+        denoiser_shaping: parse_shaping(&value["shaping"])?,
+        post: parse_post(&value["post"])?,
+        is_processing_at_48_kilohertz: value["rate_48k"].as_bool().unwrap_or(false),
+    })
+}
+
+/// `{"dry": 0.3}` or `{"floor_db": -15, "attack_ms": 0, "release_ms": 80, "lookahead": 2}`.
+fn parse_shaping(value: &Value) -> BenchResult<Option<GainShaping>> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    if let Some(dry) = value["dry"].as_f64() {
+        return Ok(Some(GainShaping::DryMix {
+            dry_gain: dry as f32,
+        }));
+    }
+    let field = |key: &str, default: f64| value[key].as_f64().unwrap_or(default) as f32;
+    Ok(Some(GainShaping::Spectral(SpectralShaping {
+        floor_decibels: field("floor_db", -100.0),
+        attack_milliseconds: field("attack_ms", 0.0),
+        release_milliseconds: field("release_ms", 0.0),
+        lookahead_frames: usize::try_from(value["lookahead"].as_u64().unwrap_or(0))?,
+    })))
+}
+
+/// `{"high_pass_hz": 90, "de_esser": [-6, 6], "fixed_gain_db": 6}`, every field optional.
+fn parse_post(value: &Value) -> BenchResult<PostStages> {
+    let de_esser = match &value["de_esser"] {
+        Value::Array(pair) if pair.len() == 2 => Some(DeEsser {
+            threshold_decibels: number(&pair[0])? as f32,
+            maximum_reduction_decibels: number(&pair[1])? as f32,
+        }),
+        _ => None,
+    };
+    Ok(PostStages {
+        high_pass_hertz: value["high_pass_hz"].as_f64().map(|hertz| hertz as f32),
+        de_esser,
+        fixed_gain_decibels: value["fixed_gain_db"].as_f64().map(|gain| gain as f32),
     })
 }
 
