@@ -95,7 +95,6 @@
   --mw-component-action-bar-disc-size: 2.375rem;
   --mw-component-action-bar-enter-duration: 340ms;
   --mw-component-action-bar-enter-offset: 0.375rem;
-  --mw-component-action-bar-height: 2rem;
   --mw-component-action-bar-icon: #C5BEC6;
   --mw-component-action-bar-icon-danger-hover: #FA777C;
   --mw-component-action-bar-icon-hover: #D6D0D7;
@@ -275,7 +274,6 @@
   --mw-component-attachment-image-radius: 0.75rem;
   --mw-component-attachment-playback-note-text: #C5BEC6;
   --mw-component-attachment-row-gap: 0.25rem;
-  --mw-component-attachment-row-icon-size: 1rem;
   --mw-component-attachment-row-text: #C5BEC6;
   --mw-component-attachment-video-background: #110B11;
   --mw-component-attachment-video-band-compact-width: 17.5rem;
@@ -323,10 +321,8 @@
   --mw-component-auth-card-error-text: #FA777C;
   --mw-component-auth-card-hint-text: #A99FAA;
   --mw-component-auth-card-link-text: #33B8FF;
-  --mw-component-auth-card-link-underline-width: 0.0625rem;
   --mw-component-auth-card-margin: 1rem;
   --mw-component-auth-card-max-width: 30rem;
-  --mw-component-auth-card-melli-overlap: 0.55;
   --mw-component-auth-card-melli-size: 6rem;
   --mw-component-auth-card-padding: 2rem;
   --mw-component-auth-card-radius: 1.5rem;
@@ -438,7 +434,6 @@
   --mw-component-call-view-control-off-background-hover: #44252C;
   --mw-component-call-view-control-off-lip: #7E1D20;
   --mw-component-call-view-control-off-text: #FA777C;
-  --mw-component-call-view-control-radius: 624.9375rem;
   --mw-component-call-view-control-size: 3.25rem;
   --mw-component-call-view-control-size-narrow: 2.75rem;
   --mw-component-call-view-control-text: #F8F4F8;
@@ -508,7 +503,6 @@
   --mw-component-category-chevron-size: 0.75rem;
   --mw-component-category-height: 1.5rem;
   --mw-component-category-margin-top: 1rem;
-  --mw-component-category-padding-inline: 0.5rem;
   --mw-component-category-rule-color: #3C353E;
   --mw-component-category-rule-dot-size: 0.1875rem;
   --mw-component-category-rule-spacing: 0.375rem;
@@ -580,7 +574,6 @@
   --mw-component-channel-row-unread-dot: #F2A46E;
   --mw-component-channel-row-unread-dot-size: 0.625rem;
   --mw-component-channel-row-unread-pill-color: #F8F4F8;
-  --mw-component-channel-row-unread-pill-height: 0.625rem;
   --mw-component-channel-row-unread-pill-offset: 0.25rem;
   --mw-component-channel-row-unread-pill-width: 0.25rem;
   --mw-component-channel-settings-override-allow-background-selected: #22312C;
@@ -785,7 +778,6 @@
   --mw-component-composer-margin-bottom: 0.5rem;
   --mw-component-composer-margin-inline: 1rem;
   --mw-component-composer-min-height: 3.5rem;
-  --mw-component-composer-padding-inline: 1rem;
   --mw-component-composer-placeholder: #A99FAA;
   --mw-component-composer-radius: 1.75rem;
   --mw-component-composer-radius-multiline: 1.375rem;
@@ -890,7 +882,6 @@
   --mw-component-context-menu-radius: 1.5rem;
   --mw-component-context-menu-shadow: 0 0.5rem 1rem 0 #0000003D;
   --mw-component-context-menu-viewport-margin: 0.25rem;
-  --mw-component-conversation-row-avatar-gap: 0.75rem;
   --mw-component-conversation-row-avatar-size: 2rem;
   --mw-component-conversation-row-empty-background: #2B242C;
   --mw-component-conversation-row-empty-gap: 0.5rem;
@@ -904,7 +895,6 @@
   --mw-component-conversation-row-friends-icon-background: #312A32;
   --mw-component-conversation-row-friends-icon-background-selected: #E8925A;
   --mw-component-conversation-row-friends-icon-selected: #2B1608;
-  --mw-component-conversation-row-height: 2.625rem;
   --mw-component-conversation-row-mention-pip-background: #DA373C;
   --mw-component-conversation-row-mention-pip-lip: #A12829;
   --mw-component-conversation-row-mention-pip-text: #FFFFFF;
@@ -968,7 +958,6 @@
   --mw-component-dialog-hint-text: #A99FAA;
   --mw-component-dialog-margin: 1rem;
   --mw-component-dialog-mode-link-text: #33B8FF;
-  --mw-component-dialog-mode-link-underline-width: 0.0625rem;
   --mw-component-dialog-padding: 1.5rem;
   --mw-component-dialog-preview-avatar-size: 2.5rem;
   --mw-component-dialog-preview-body-max-height: 10rem;
@@ -1049,8 +1038,6 @@
   --mw-component-emoji-picker-shadow: 0 0.5rem 1rem 0 #0000003D;
   --mw-component-emoji-picker-width: 22rem;
   --mw-component-focus-ring-color: #33B8FF;
-  --mw-component-focus-ring-offset: 0.125rem;
-  --mw-component-focus-ring-width: 0.125rem;
   --mw-component-friends-action-background: #312A32;
   --mw-component-friends-action-gap: 0.5rem;
   --mw-component-friends-action-icon: #C5BEC6;
@@ -1096,7 +1083,6 @@
   --mw-component-friends-tab-lip: #CC6A2C;
   --mw-component-friends-tab-lip-height: 0.1875rem;
   --mw-component-friends-tab-padding-inline: 0.5rem;
-  --mw-component-friends-tab-radius: 624.9375rem;
   --mw-component-friends-tab-text: #C5BEC6;
   --mw-component-friends-tab-text-hover: #D6D0D7;
   --mw-component-friends-tab-text-selected: #2B1608;
@@ -1254,7 +1240,6 @@
   --mw-component-link-preview-max-width: 27rem;
   --mw-component-link-preview-now-playing-background: #F2A46E;
   --mw-component-link-preview-now-playing-background-hover: #E8925A;
-  --mw-component-link-preview-now-playing-height: 2rem;
   --mw-component-link-preview-now-playing-scrim: #110B11B8;
   --mw-component-link-preview-now-playing-text: #2B1608;
   --mw-component-link-preview-page-title-text: #33B8FF;
@@ -1360,7 +1345,6 @@
   --mw-component-member-list-background: #1B151C;
   --mw-component-member-list-group-height: 2.5rem;
   --mw-component-member-list-group-text: #A99FAA;
-  --mw-component-member-list-width: 15rem;
   --mw-component-member-row-activity-text: #A99FAA;
   --mw-component-member-row-avatar-size: 2rem;
   --mw-component-member-row-background-hover: #221B23;
@@ -1483,7 +1467,6 @@
   --mw-component-message-code-copy-icon-size: 1rem;
   --mw-component-message-code-fade-height: 2.25rem;
   --mw-component-message-code-fold-height: 2rem;
-  --mw-component-message-compact-timestamp-width: 3.5rem;
   --mw-component-message-edited-text: #A99FAA;
   --mw-component-message-editor-background: #312A32;
   --mw-component-message-editor-hint-gap: 0.25rem;
@@ -1500,9 +1483,7 @@
   --mw-component-message-gutter: 4.5rem;
   --mw-component-message-highlight-background: #5C4527;
   --mw-component-message-highlight-duration: 2000ms;
-  --mw-component-message-history-error-gap: 0.75rem;
   --mw-component-message-history-error-icon: #FA777C;
-  --mw-component-message-history-error-icon-size: 1.25rem;
   --mw-component-message-history-error-text: #D6D0D7;
   --mw-component-message-history-load-distance: 50rem;
   --mw-component-message-padding-block: 0.125rem;
@@ -1512,9 +1493,7 @@
   --mw-component-message-quote-bar-width: 0.25rem;
   --mw-component-message-reply-avatar-size: 1rem;
   --mw-component-message-reply-height: 1.375rem;
-  --mw-component-message-reply-spine-block-size: 0.875rem;
   --mw-component-message-reply-spine-color: #554C56;
-  --mw-component-message-reply-spine-inline-size: 1.75rem;
   --mw-component-message-reply-spine-radius: 0.375rem;
   --mw-component-message-reply-spine-width: 0.125rem;
   --mw-component-message-selection-background: #33B8FF59;
@@ -1603,7 +1582,6 @@
   --mw-component-people-picker-search-inset: #0000003D;
   --mw-component-people-picker-search-inset-height: 0.1875rem;
   --mw-component-people-picker-search-min-width: 7.5rem;
-  --mw-component-people-picker-search-padding-block: 0.75rem;
   --mw-component-people-picker-search-padding-end: 0.5rem;
   --mw-component-people-picker-search-padding-start: 1.125rem;
   --mw-component-people-picker-search-placeholder: #A99FAA;
@@ -1644,7 +1622,6 @@
   --mw-component-picture-viewer-picture-radius: 0.75rem;
   --mw-component-picture-viewer-position-text: #ECE6ED;
   --mw-component-picture-viewer-retry-border: #A99FAA;
-  --mw-component-picture-viewer-retry-border-width: 0.0625rem;
   --mw-component-picture-viewer-stage-padding: 1rem;
   --mw-component-picture-viewer-status-background: #221B23;
   --mw-component-picture-viewer-status-delay: 340ms;
@@ -1818,17 +1795,14 @@
   --mw-component-profile-popover-border: #3C353E;
   --mw-component-profile-popover-border-width: 0.0625rem;
   --mw-component-profile-popover-error-text: #FA777C;
-  --mw-component-profile-popover-gap: 1rem;
   --mw-component-profile-popover-link-gap: 0.5rem;
   --mw-component-profile-popover-link-icon-fallback: #A99FAA;
   --mw-component-profile-popover-link-icon-plate: #FFFFFF;
   --mw-component-profile-popover-link-icon-plate-size: 1.25rem;
-  --mw-component-profile-popover-link-icon-radius: 0.25rem;
   --mw-component-profile-popover-link-icon-size: 1rem;
   --mw-component-profile-popover-link-row-height: 1.75rem;
   --mw-component-profile-popover-link-text: #33B8FF;
   --mw-component-profile-popover-name-text: #F8F4F8;
-  --mw-component-profile-popover-offset: 0.5rem;
   --mw-component-profile-popover-padding: 1rem;
   --mw-component-profile-popover-radius: 0.75rem;
   --mw-component-profile-popover-section-gap: 0.75rem;
@@ -1949,7 +1923,6 @@
   --mw-component-roles-list-gap: 1.5rem;
   --mw-component-roles-list-width: 12.5rem;
   --mw-component-roles-move-button-background-hover: #362E37;
-  --mw-component-roles-move-button-size: 1.5rem;
   --mw-component-roles-move-icon: #C5BEC6;
   --mw-component-roles-move-icon-hover: #D6D0D7;
   --mw-component-roles-neutral-color: #A99FAA;
@@ -1976,26 +1949,15 @@
   --mw-component-roles-row-text-hover: #D6D0D7;
   --mw-component-roles-row-text-selected: #F8F4F8;
   --mw-component-roles-sensitive-gap: 0.25rem;
-  --mw-component-roles-sensitive-icon-size: 1rem;
   --mw-component-roles-sensitive-text: #FA777C;
   --mw-component-roles-swatch-check: #F8F4F8;
   --mw-component-roles-swatch-check-plate: #2E272F;
-  --mw-component-roles-swatch-check-plate-size: 1.25rem;
-  --mw-component-roles-swatch-check-size: 0.75rem;
-  --mw-component-roles-swatch-gap: 0.5rem;
-  --mw-component-roles-swatch-radius: 0.5rem;
   --mw-component-roles-swatch-ring: #F8F4F8;
-  --mw-component-roles-swatch-ring-offset: 0.125rem;
-  --mw-component-roles-swatch-ring-width: 0.125rem;
-  --mw-component-roles-swatch-size: 2rem;
   --mw-component-screen-picker-bar: #F2A46E;
   --mw-component-screen-picker-bar-height: 0.375rem;
   --mw-component-screen-picker-card-background-hover: #221B23;
   --mw-component-screen-picker-card-hint-text: #A99FAA;
-  --mw-component-screen-picker-card-padding: 0.25rem;
-  --mw-component-screen-picker-card-radius: 0.75rem;
   --mw-component-screen-picker-card-text: #F8F4F8;
-  --mw-component-screen-picker-card-width: 11rem;
   --mw-component-screen-picker-check-background: #F2A46E;
   --mw-component-screen-picker-check-icon: #2B1608;
   --mw-component-screen-picker-check-icon-size: 0.875rem;
@@ -2049,7 +2011,6 @@
   --mw-component-screen-picker-tab-text-selected: #F8F4F8;
   --mw-component-screen-picker-thumbnail-aspect-ratio: 1.6;
   --mw-component-screen-picker-thumbnail-background: #110B11;
-  --mw-component-screen-picker-thumbnail-height: 6.1875rem;
   --mw-component-screen-picker-thumbnail-icon: #A99FAA;
   --mw-component-screen-picker-thumbnail-icon-size: 1.5rem;
   --mw-component-screen-picker-thumbnail-radius: 0.5rem;
@@ -2199,7 +2160,6 @@
   --mw-component-server-settings-nav-row-padding-start: 0.375rem;
   --mw-component-server-settings-permission-disk-size: 2.25rem;
   --mw-component-server-settings-permission-gap: 0.75rem;
-  --mw-component-server-settings-permission-group-gap: 0.625rem;
   --mw-component-server-settings-permission-group-title-margin-top: 0.5rem;
   --mw-component-server-settings-permission-icon-size: 1.125rem;
   --mw-component-server-settings-permission-padding-block: 0.6875rem;
@@ -2269,7 +2229,6 @@
   --mw-component-settings-close-border-width: 0.125rem;
   --mw-component-settings-close-button-size: 2.25rem;
   --mw-component-settings-close-gap: 1.5rem;
-  --mw-component-settings-close-gap-narrow: 0.5rem;
   --mw-component-settings-close-icon: #C5BEC6;
   --mw-component-settings-close-icon-hover: #D6D0D7;
   --mw-component-settings-close-icon-size: 1.125rem;
@@ -2346,14 +2305,12 @@
   --mw-component-sidebar-header-icon-size: 2.5rem;
   --mw-component-sidebar-header-icon-text: #F8F4F8;
   --mw-component-sidebar-header-menu-margin: 0.5rem;
-  --mw-component-sidebar-header-padding-inline: 1rem;
   --mw-component-sidebar-header-round-icon-size: 1rem;
   --mw-component-sidebar-header-round-size: 2.125rem;
   --mw-component-sidebar-header-shadow: 0 0.0625rem 0 0 #02020233;
   --mw-component-sidebar-header-text: #F8F4F8;
   --mw-component-sidebar-lip: #110B11;
   --mw-component-sidebar-lip-height: 0.1875rem;
-  --mw-component-sidebar-list-padding-top: 0.5rem;
   --mw-component-sidebar-width: 15rem;
   --mw-component-slider-accent: #F2A46E;
   --mw-component-slider-value-text: #C5BEC6;
@@ -2414,7 +2371,6 @@
   --mw-component-text-field-placeholder: #A99FAA;
   --mw-component-text-field-radius: 624.9375rem;
   --mw-component-text-field-text: #D6D0D7;
-  --mw-component-tooltip-arrow-size: 0.3125rem;
   --mw-component-tooltip-background: #2E272F;
   --mw-component-tooltip-delay: 500ms;
   --mw-component-tooltip-max-width: 11.875rem;
@@ -2425,7 +2381,6 @@
   --mw-component-tooltip-text: #D6D0D7;
   --mw-component-unread-divider-line: #F2A46E;
   --mw-component-unread-divider-line-width: 0.0625rem;
-  --mw-component-unread-divider-margin-block: 0.5rem;
   --mw-component-unread-divider-pill-background: #F2A46E;
   --mw-component-unread-divider-pill-height: 1rem;
   --mw-component-unread-divider-pill-radius: 624.9375rem;
@@ -2434,7 +2389,6 @@
   --mw-component-unsaved-bar-border: #3C353E;
   --mw-component-unsaved-bar-border-attention: #FA777C;
   --mw-component-unsaved-bar-border-attention-width: 0.125rem;
-  --mw-component-unsaved-bar-border-width: 0;
   --mw-component-unsaved-bar-button-gap: 0.375rem;
   --mw-component-unsaved-bar-button-height: 2.75rem;
   --mw-component-unsaved-bar-column-gap: 0.875rem;
@@ -2516,12 +2470,10 @@
   --mw-component-user-panel-button-icon: #C5BEC6;
   --mw-component-user-panel-button-icon-size: 1.25rem;
   --mw-component-user-panel-button-size: 2rem;
-  --mw-component-user-panel-height: 3.5rem;
   --mw-component-user-panel-identity-background: #312A32;
   --mw-component-user-panel-identity-background-hover: #362E37;
   --mw-component-user-panel-identity-padding-end: 0.75rem;
   --mw-component-user-panel-identity-radius: 1.5rem;
-  --mw-component-user-panel-margin: 0.5rem;
   --mw-component-user-panel-menu-check-background: #F2A46E;
   --mw-component-user-panel-menu-check-icon: #2B1608;
   --mw-component-user-panel-menu-check-icon-size: 0.875rem;
@@ -2546,7 +2498,6 @@
   --mw-component-user-panel-menu-tab-padding-start: 0.5rem;
   --mw-component-user-panel-menu-tab-text: #2B1608;
   --mw-component-user-panel-name-text: #F8F4F8;
-  --mw-component-user-panel-padding-inline: 0.5rem;
   --mw-component-user-panel-radius: 0.75rem;
   --mw-component-user-panel-status-text: #A99FAA;
   --mw-component-user-panel-status-text-hover: #C5BEC6;
@@ -2555,8 +2506,6 @@
   --mw-component-user-panel-toggle-strike-length: 1.5rem;
   --mw-component-user-panel-toggle-strike-width: 0.125rem;
   --mw-component-user-panel-update-badge: #23A55A;
-  --mw-component-user-panel-update-badge-ring-width: 0.1875rem;
-  --mw-component-user-panel-update-badge-size: 0.625rem;
   --mw-component-video-player-control-icon-size: 1.25rem;
   --mw-component-video-player-control-icon-size-large: 1.5rem;
   --mw-component-video-player-control-size: 2rem;
@@ -2618,12 +2567,8 @@
   --mw-component-voice-panel-live-dot: #23A55A;
   --mw-component-voice-panel-live-dot-pending: #A99FAA;
   --mw-component-voice-panel-live-dot-size: 0.5rem;
-  --mw-component-voice-panel-live-gap: 0.5rem;
   --mw-component-voice-panel-live-halo-opacity: 0.3;
   --mw-component-voice-panel-live-halo-width: 0.25rem;
-  --mw-component-voice-panel-live-height: 1.75rem;
-  --mw-component-voice-panel-live-padding-end: 0.75rem;
-  --mw-component-voice-panel-live-padding-start: 0.5rem;
   --mw-component-voice-panel-margin: 0.5rem;
   --mw-component-voice-panel-menu-tip-text: #A99FAA;
   --mw-component-voice-panel-microphone-problem-text: #C5BEC6;
@@ -2658,9 +2603,6 @@
   --mw-component-voice-panel-share-background-active: #60443A;
   --mw-component-voice-panel-share-background-active-hover: #F2A46E;
   --mw-component-voice-panel-share-background-hover: #554C56;
-  --mw-component-voice-panel-share-height: 2rem;
-  --mw-component-voice-panel-share-radius: 624.9375rem;
-  --mw-component-voice-panel-share-split-gap: 0.125rem;
   --mw-component-voice-panel-share-text: #F8F4F8;
   --mw-component-voice-panel-share-text-active: #FFE4D1;
   --mw-component-voice-panel-share-text-active-hover: #2B1608;
