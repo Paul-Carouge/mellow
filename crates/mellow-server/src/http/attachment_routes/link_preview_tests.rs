@@ -2,7 +2,7 @@
 //! (ADR-0041). Sites are local servers; a job's budget is ended by an event, never by time.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use mellow_protocol::{CurrentUser, GuildSummary, Message};
 use tokio::sync::{Notify, mpsc};
@@ -260,6 +260,74 @@ async fn a_hanging_link_does_not_lose_the_preview_of_the_link_before_it() {
     assert_eq!(urls, [format!("{site}/card")]);
     assert_eq!(published.len(), 1);
     assert_eq!(published[0]["link_previews"][0]["title"], "A card");
+}
+
+#[tokio::test]
+async fn a_silent_site_icon_leaves_the_job_time_for_the_next_links_card() {
+    let (_directory, database) = migrated_database().await;
+    let state = test_state(database.clone(), RegistrationMode::Open);
+    let (owner, general) = owner_and_general_channel(&state).await;
+    let (site, _) = card_site().await;
+    let (silent, icon_asked) = silent_site().await;
+    let page = format!(
+        r#"<html><head><title>Slow icon</title><link rel="icon" href="{silent}/icon.png"></head></html>"#
+    );
+    let page_site = axum::Router::new().route(
+        "/page",
+        axum::routing::get(move || async move {
+            ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], page)
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let page_address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, page_site).await });
+    let fetcher = LinkFetcher::allowing_loopback_for_tests();
+    state.messages.enable_link_previews();
+    let messages_path = format!("/api/v1/channels/{general}/messages");
+    send(
+        &state,
+        post_message(
+            &messages_path,
+            &owner,
+            &format!("see http://{page_address}/page and {site}/card"),
+        ),
+    )
+    .await;
+
+    // The job's budget ends well after the icon's own: an icon still holding the job then would
+    // have spent the time of the message's next links. The margin is the icon's whole budget,
+    // never reached by local fetches.
+    let budget_ran_out = Arc::new(AtomicBool::new(false));
+    let results = run_queued_link_preview_jobs(&state.messages, &state.attachments, &fetcher, {
+        let budget_ran_out = budget_ran_out.clone();
+        async move {
+            icon_asked.notified().await;
+            tokio::time::sleep(crate::domain::messages::LINK_PREVIEW_ICON_BUDGET * 2).await;
+            budget_ran_out.store(true, Ordering::SeqCst);
+        }
+    })
+    .await;
+    let after = history(&state, &messages_path, &owner).await;
+    database.close().await;
+
+    assert!(
+        !budget_ran_out.load(Ordering::SeqCst),
+        "the icon held the job until its budget ran out"
+    );
+    assert_eq!(results.len(), 1);
+    assert!(results[0].is_ok());
+    let cards: Vec<(&str, bool)> = after[0]
+        .link_previews
+        .iter()
+        .map(|preview| (preview.url.as_str(), preview.has_icon))
+        .collect();
+    assert_eq!(
+        cards,
+        [
+            (format!("http://{page_address}/page").as_str(), false),
+            (format!("{site}/card").as_str(), false),
+        ]
+    );
 }
 
 #[tokio::test]

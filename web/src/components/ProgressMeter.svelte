@@ -3,16 +3,18 @@
 
   import { liveAnnouncer } from "../lib/checklists";
   import Icon from "./Icon.svelte";
-  import { valueAtTrackPoint, valueAfterKey } from "./progress-drag";
+  import { knobPressPoint, movedKnobPress, trackPointOfValue, valueAtTrackPoint, valueAfterKey, type KnobPress } from "./progress-drag";
+  import { lengthTokenInPixels } from "./tokens";
 
   // A progress bar's level (docs/design/web-checklists-and-progress.md, ADR-0047, owner's validated
   // Soft Anime mockup 6A): a thick hollow track, an apricot fill striped on the diagonal standing on
   // its lip, and a round white knob with a star at the fill's end. Read only, it is a
   // `progressbar` named by its card's heading; whoever may update the bar drags the knob instead
-  // (owner, 2026-12-08), a `slider` that follows the pointer by whole steps and answers the arrow,
-  // Home and End keys, and sends one change when let go. A change is also said in a polite live
-  // region, since screen readers do not announce a progress bar's new value on their own; the
-  // first value is not, so a page of history stays quiet.
+  // (owner, 2026-12-08), a `slider` that follows the pointer by whole steps once it moved past the
+  // drag start distance (a click changes nothing), answers the arrow, Page Up, Page Down, Home and
+  // End keys, and sends one change when let go. A read-only bar's change is said in a polite live
+  // region, since screen readers do not announce a progress bar's new value on their own (the
+  // slider says its own); the first value is not, so a page of history stays quiet.
   interface Props {
     labelledBy: string;
     value: number;
@@ -37,14 +39,16 @@
   let isDragging = $state(false);
   // The bar's value when the drag or the keys began, to know whether anything changed.
   let startValue: number | null = null;
+  let press: KnobPress | null = null;
 
-  function valueAt(clientX: number): number {
+  function isRightToLeft(): boolean {
+    return track !== null && getComputedStyle(track).direction === "rtl";
+  }
+
+  /** The value at the track point `point`, or the bar's while the track is not laid out. */
+  function valueAt(point: number): number {
     const box = track?.getBoundingClientRect();
-    if (!box) {
-      return value;
-    }
-    const isRightToLeft = getComputedStyle(track as HTMLDivElement).direction === "rtl";
-    return valueAtTrackPoint(clientX, box.left, box.width, maximum, isRightToLeft);
+    return box ? valueAtTrackPoint(point, box.left, box.width, maximum, isRightToLeft()) : value;
   }
 
   function begin() {
@@ -67,14 +71,33 @@
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     event.currentTarget.focus();
+    const box = track?.getBoundingClientRect();
+    if (!box) {
+      return;
+    }
     isDragging = true;
     begin();
-    ondraft?.(valueAt(event.clientX));
+    press = {
+      startX: event.clientX,
+      startPoint: trackPointOfValue(value, box.left, box.width, maximum, isRightToLeft()),
+      hasMoved: false,
+    };
+  }
+
+  /** The value under the dragged knob, `null` until the press moved past the start distance. */
+  function draggedValue(event: PointerEvent): number | null {
+    if (press === null) {
+      return null;
+    }
+    press = movedKnobPress(press, event.clientX, lengthTokenInPixels("component-channel-drag-start-distance"));
+    const point = knobPressPoint(press, event.clientX);
+    return point === null ? null : valueAt(point);
   }
 
   function follow(event: PointerEvent) {
-    if (isDragging) {
-      ondraft?.(valueAt(event.clientX));
+    const dragged = isDragging ? draggedValue(event) : null;
+    if (dragged !== null) {
+      ondraft?.(dragged);
     }
   }
 
@@ -82,8 +105,21 @@
     if (!isDragging) {
       return;
     }
+    const dragged = draggedValue(event);
     isDragging = false;
-    finish(valueAt(event.clientX));
+    press = null;
+    finish(dragged ?? startValue ?? value);
+  }
+
+  // The browser took the pointer over (a scroll, a system gesture): the drag is dropped unsent.
+  function cancel() {
+    if (!isDragging) {
+      return;
+    }
+    isDragging = false;
+    press = null;
+    startValue = null;
+    ondraft?.(null);
   }
 
   function step(event: KeyboardEvent) {
@@ -132,7 +168,7 @@
       onpointerdown={grab}
       onpointermove={follow}
       onpointerup={release}
-      onpointercancel={release}
+      onpointercancel={cancel}
       onkeydown={step}
       onkeyup={stepDone}
       onblur={() => startValue !== null && finish(value)}
@@ -148,7 +184,7 @@
     </span>
   {/if}
 </div>
-<span class="sr-only" aria-live="polite">{announcement}</span>
+<span class="sr-only" aria-live="polite">{canDrag ? "" : announcement}</span>
 
 <style>
   .track {

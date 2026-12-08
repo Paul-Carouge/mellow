@@ -5,6 +5,7 @@
   import Button from "./Button.svelte";
   import { MESSAGE_CARD_ACCENT_CHIP_CLASS, MESSAGE_CARD_CLASS } from "./message-card";
   import MessageCardHeading from "./MessageCardHeading.svelte";
+  import { createValueSender } from "./progress-drag";
   import ProgressMeter from "./ProgressMeter.svelte";
 
   // A progress bar in a message (docs/design/web-checklists-and-progress.md, ADR-0047, owner's
@@ -30,10 +31,12 @@
   const shownValue = $derived(draftValue ?? sentValue ?? bar.value);
   const percent = $derived(progressPercent(shownValue, bar.maximum));
 
-  async function commit(value: number) {
-    sentValue = value;
-    await onsetvalue?.(value);
-    sentValue = null;
+  const sendValue = createValueSender((value) => (sentValue = value));
+
+  function commit(value: number) {
+    if (onsetvalue) {
+      void sendValue(value, onsetvalue);
+    }
   }
 </script>
 
@@ -51,7 +54,7 @@
     spoken={strings.progressBars.spoken(shownValue, bar.maximum, percent)}
     canDrag={canEdit && !isPending && onsetvalue !== undefined}
     ondraft={(value) => (draftValue = value)}
-    oncommit={(value) => void commit(value)}
+    oncommit={commit}
   />
   {#if canEdit && !isPending}
     <div class="flex justify-end">

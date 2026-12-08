@@ -1490,3 +1490,90 @@ async fn a_pages_site_icon_is_fetched_with_its_preview_and_served_like_its_pictu
         "only readers of the channel"
     );
 }
+
+/// A message's link previews, fetched: the message's id and its previews' ids, in link order.
+async fn fetched_previews(
+    state: &AppState,
+    owner: &str,
+    general: Snowflake,
+    content: &str,
+) -> (Snowflake, Vec<mellow_protocol::LinkPreview>) {
+    use mellow_protocol::Message;
+
+    use crate::domain::link_previews::fetcher::LinkFetcher;
+    use crate::domain::messages::fetch_queued_link_previews;
+
+    let fetcher = LinkFetcher::allowing_loopback_for_tests();
+    state.messages.enable_link_previews();
+    let messages_path = format!("/api/v1/channels/{general}/messages");
+    let (_, body) = send(
+        state,
+        authorized(
+            "POST",
+            &messages_path,
+            owner,
+            Some(serde_json::json!({ "content": content })),
+        ),
+    )
+    .await;
+    let sent: Message = json(&body);
+    fetch_queued_link_previews(&state.messages, &state.attachments, &fetcher).await;
+    let (_, body) = send(state, authorized("GET", &messages_path, owner, None)).await;
+    let history: Vec<Message> = json(&body);
+    (sent.id, history[0].link_previews.clone())
+}
+
+#[tokio::test]
+async fn a_redirected_pages_icon_falls_back_to_the_favicon_of_the_site_it_landed_on() {
+    let (_directory, database) = migrated_database().await;
+    let state = test_state(database.clone(), RegistrationMode::Open);
+    let (owner, general) = owner_and_general_channel(&state).await;
+    let landing = site_with_icons(true).await;
+    // A site without a favicon that sends its page to one with.
+    let moved_to = format!("{landing}/bare");
+    let moved = axum::Router::new().route(
+        "/moved",
+        axum::routing::get(move || async move { axum::response::Redirect::temporary(&moved_to) }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, moved).await });
+
+    let (_, previews) =
+        fetched_previews(&state, &owner, general, &format!("http://{address}/moved")).await;
+    database.close().await;
+
+    assert_eq!(previews.len(), 1);
+    assert!(previews[0].has_icon, "the landing site's favicon");
+}
+
+#[tokio::test]
+async fn site_icons_do_not_spend_the_attachment_download_budget() {
+    let (_directory, database) = migrated_database().await;
+    let state = test_state(database.clone(), RegistrationMode::Open);
+    let (owner, general) = owner_and_general_channel(&state).await;
+    let site = site_with_icons(true).await;
+    let (message_id, previews) =
+        fetched_previews(&state, &owner, general, &format!("{site}/named")).await;
+    let file_path = |file: &str| {
+        format!(
+            "/api/v1/channels/{general}/messages/{message_id}/link-previews/{}/{file}",
+            previews[0].id
+        )
+    };
+    let mut icon_statuses = Vec::new();
+    for _ in 0..crate::http::rate_limit::ATTACHMENT_DOWNLOADS_PER_USER.maximum_events {
+        let (status, _) = send(&state, authorized("GET", &file_path("icon"), &owner, None)).await;
+        icon_statuses.push(status);
+    }
+    let (image_status, _) =
+        send(&state, authorized("GET", &file_path("image"), &owner, None)).await;
+    database.close().await;
+
+    assert!(icon_statuses.iter().all(|status| *status == StatusCode::OK));
+    assert_eq!(
+        image_status,
+        StatusCode::OK,
+        "a scrolled history's icons leave room for pictures"
+    );
+}

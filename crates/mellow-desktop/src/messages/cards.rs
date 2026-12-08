@@ -8,6 +8,7 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt as _, AnyElement, AnyView, App, Bounds, ContentMask, ElementId, Entity,
@@ -35,18 +36,19 @@ use crate::i18n::catalogue::MinutesOrHoursOrDays;
 use crate::i18n::{Strings, strings};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_CHECKLIST_HEADER_GAP, COMPONENT_CHECKLIST_MARK_BORDER_WIDTH,
-    COMPONENT_CHECKLIST_MARK_GLYPH_SIZE, COMPONENT_CHECKLIST_MARK_LIP_HEIGHT,
-    COMPONENT_CHECKLIST_MARK_SIZE, COMPONENT_CHECKLIST_MAX_WIDTH, COMPONENT_CHECKLIST_ROW_GAP,
-    COMPONENT_CHECKLIST_ROW_INNER_GAP, COMPONENT_CHECKLIST_ROW_MIN_HEIGHT,
-    COMPONENT_CHECKLIST_ROW_PADDING_BLOCK, COMPONENT_CHECKLIST_ROW_PADDING_END,
-    COMPONENT_CHECKLIST_ROW_PADDING_INLINE, COMPONENT_CHECKLIST_ROW_RADIUS,
-    COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE, COMPONENT_MESSAGE_CARD_DISC_SIZE,
-    COMPONENT_MESSAGE_CARD_WELL_INSET_HEIGHT, COMPONENT_POLL_ANSWER_BORDER_WIDTH,
-    COMPONENT_POLL_ANSWER_GAP, COMPONENT_POLL_ANSWER_INNER_GAP, COMPONENT_POLL_ANSWER_MIN_HEIGHT,
-    COMPONENT_POLL_ANSWER_PADDING_BLOCK, COMPONENT_POLL_ANSWER_PADDING_INLINE,
-    COMPONENT_POLL_ANSWER_RADIUS, COMPONENT_POLL_COUNT_MIN_WIDTH, COMPONENT_POLL_FOOTER_GAP,
-    COMPONENT_POLL_HEADER_GAP, COMPONENT_POLL_LEADER_ICON_SIZE, COMPONENT_POLL_MARK_BORDER_WIDTH,
+    COMPONENT_CHANNEL_DRAG_START_DISTANCE, COMPONENT_CHECKLIST_HEADER_GAP,
+    COMPONENT_CHECKLIST_MARK_BORDER_WIDTH, COMPONENT_CHECKLIST_MARK_GLYPH_SIZE,
+    COMPONENT_CHECKLIST_MARK_LIP_HEIGHT, COMPONENT_CHECKLIST_MARK_SIZE,
+    COMPONENT_CHECKLIST_MAX_WIDTH, COMPONENT_CHECKLIST_ROW_GAP, COMPONENT_CHECKLIST_ROW_INNER_GAP,
+    COMPONENT_CHECKLIST_ROW_MIN_HEIGHT, COMPONENT_CHECKLIST_ROW_PADDING_BLOCK,
+    COMPONENT_CHECKLIST_ROW_PADDING_END, COMPONENT_CHECKLIST_ROW_PADDING_INLINE,
+    COMPONENT_CHECKLIST_ROW_RADIUS, COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE,
+    COMPONENT_MESSAGE_CARD_DISC_SIZE, COMPONENT_MESSAGE_CARD_WELL_INSET_HEIGHT,
+    COMPONENT_POLL_ANSWER_BORDER_WIDTH, COMPONENT_POLL_ANSWER_GAP, COMPONENT_POLL_ANSWER_INNER_GAP,
+    COMPONENT_POLL_ANSWER_MIN_HEIGHT, COMPONENT_POLL_ANSWER_PADDING_BLOCK,
+    COMPONENT_POLL_ANSWER_PADDING_INLINE, COMPONENT_POLL_ANSWER_RADIUS,
+    COMPONENT_POLL_COUNT_MIN_WIDTH, COMPONENT_POLL_FOOTER_GAP, COMPONENT_POLL_HEADER_GAP,
+    COMPONENT_POLL_LEADER_ICON_SIZE, COMPONENT_POLL_MARK_BORDER_WIDTH,
     COMPONENT_POLL_MARK_GLYPH_SIZE, COMPONENT_POLL_MARK_SIZE, COMPONENT_POLL_MAX_WIDTH,
     COMPONENT_PROGRESS_BAR_FILL_LIP_HEIGHT, COMPONENT_PROGRESS_BAR_FILL_STRIPE_WIDTH,
     COMPONENT_PROGRESS_BAR_KNOB_DRAG_SCALE, COMPONENT_PROGRESS_BAR_KNOB_ICON_SIZE,
@@ -1040,7 +1042,7 @@ impl std::fmt::Debug for ChecklistCard {
 /// A level the reader sees (`shown`: the checklist's chip, the progress bar's track) as a
 /// `progressbar` named by its card's title, and a polite live region saying each new value once it
 /// changes: screen readers do not announce a progress bar's new value on their own, and a page of
-/// history stays quiet (the web's `liveAnnouncer`).
+/// history stays quiet (the web's `liveAnnouncer`). A slider's level is said by the slider alone.
 #[allow(clippy::too_many_arguments)] // The level's own arguments, plus the window.
 fn level(
     id: &ElementId,
@@ -1064,7 +1066,8 @@ fn level(
     if has_changed && !first_spoken.read(cx).1 {
         first_spoken.update(cx, |remembered, _| remembered.1 = true);
     }
-    let announced: SharedString = if has_changed {
+    // A slider says its own new value: the region would say it twice.
+    let announced: SharedString = if has_changed && !is_slider {
         spoken.clone().into()
     } else {
         SharedString::default()
@@ -1123,64 +1126,111 @@ fn paint_stripes(bounds: Bounds<Pixels>, stripe: Hsla, shift: f32, window: &mut 
     });
 }
 
-/// The fill's stripes, sliding endlessly along it (owner, 2026-12-08); still under reduced motion.
-/// Capped as the app's other endless loops; a card scrolled out of the list is not drawn, so it
-/// costs nothing there.
-fn stripes(id: ElementId, stripe: Hsla, cx: &App) -> AnyElement {
-    let painted = move |shift: f32| {
-        canvas(
-            |_, _, _| {},
-            move |bounds, (), window, _| {
-                paint_stripes(bounds, stripe, shift, window);
-            },
-        )
-        .absolute()
-        .inset_0()
-    };
-    if cx.reduce_motion() {
-        return painted(0.0).into_any_element();
-    }
-    div()
-        .absolute()
-        .inset_0()
-        .with_animation(
-            id,
-            Animation::new(delay(COMPONENT_PROGRESS_BAR_STRIPE_DURATION))
-                .repeat()
-                .with_max_fps(LOOPING_ANIMATION_FRAMES_PER_SECOND),
-            move |layer, shift| layer.child(painted(shift)),
-        )
+/// The fill's stripes, slid `shift` (0 to 1) of a stripe pair along it.
+fn stripes(stripe: Hsla, shift: f32) -> AnyElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| paint_stripes(bounds, stripe, shift, window),
+    )
+    .absolute()
+    .inset_0()
+    .into_any_element()
+}
+
+/// The knob's star, `phase` (0 to 1) through its sway a few degrees one way and back.
+fn swaying_star(tint: Hsla, phase: f32) -> AnyElement {
+    let sway = COMPONENT_PROGRESS_BAR_KNOB_WIGGLE_ANGLE.to_radians();
+    // A smooth swing, upright at the start so a still star stands straight.
+    let swing = (phase * std::f32::consts::TAU).sin();
+    icon(IconName::Star, COMPONENT_PROGRESS_BAR_KNOB_ICON_SIZE, tint)
+        .with_transformation(Transformation::rotate(gpui::radians(sway * swing)))
         .into_any_element()
 }
 
-/// The knob's star, swaying a few degrees one way and back; still under reduced motion.
-fn swaying_star(id: ElementId, tint: Hsla, cx: &App) -> AnyElement {
-    let star = icon(IconName::Star, COMPONENT_PROGRESS_BAR_KNOB_ICON_SIZE, tint);
-    if cx.reduce_motion() {
-        return star.into_any_element();
+/// How long a progress bar's stripes and star keep moving after its value changed.
+const PROGRESS_BAR_MOTION_AFTER_CHANGE: Duration = Duration::from_secs(4);
+
+/// When a progress bar's stripes slide and its star sways (owner, 2026-12-08): while its card is
+/// pointed at or its knob dragged, and for `PROGRESS_BAR_MOTION_AFTER_CHANGE` after its value
+/// changed. They are still otherwise, so a conversation showing bars draws nothing at rest (the
+/// loop redraws the whole conversation, where the web's CSS loop costs nothing). Their clock only
+/// runs while they move, so they start and stop where they stand, never jumping.
+#[derive(Debug, Clone, Copy)]
+struct ProgressMotion {
+    value: u32,
+    changed_at: Option<Instant>,
+    /// The time moved before `moving_since`.
+    moved: Duration,
+    moving_since: Option<Instant>,
+}
+
+/// Whether the stripes and star move now, and how long they have moved in all.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct BarMotion {
+    is_moving: bool,
+    clock: Duration,
+}
+
+impl BarMotion {
+    /// How far through a loop of `period` the clock stands, 0 to 1.
+    fn phase(self, period: Duration) -> f32 {
+        if period.is_zero() {
+            return 0.0;
+        }
+        // Below 1 by construction.
+        #[allow(clippy::cast_precision_loss)]
+        let phase = (self.clock.as_nanos() % period.as_nanos()) as f32 / period.as_nanos() as f32;
+        phase
     }
-    let sway = COMPONENT_PROGRESS_BAR_KNOB_WIGGLE_ANGLE.to_radians();
-    star.with_animation(
-        id,
-        Animation::new(delay(COMPONENT_PROGRESS_BAR_KNOB_WIGGLE_DURATION))
-            .repeat()
-            .with_max_fps(LOOPING_ANIMATION_FRAMES_PER_SECOND),
-        move |star, elapsed| {
-            // A smooth swing: one way at the start and the end, the other halfway.
-            let swing = -(elapsed * std::f32::consts::TAU).cos();
-            star.with_transformation(Transformation::rotate(gpui::radians(sway * swing)))
-        },
-    )
-    .into_any_element()
+}
+
+impl ProgressMotion {
+    fn new(value: u32) -> Self {
+        Self {
+            value,
+            changed_at: None,
+            moved: Duration::ZERO,
+            moving_since: None,
+        }
+    }
+
+    /// Records the bar showing `value` at `now`, `is_held` while pointed at or dragged.
+    fn advance(&mut self, value: u32, is_held: bool, now: Instant) -> BarMotion {
+        if value != self.value {
+            self.value = value;
+            self.changed_at = Some(now);
+        }
+        let is_moving = is_held
+            || self.changed_at.is_some_and(|changed_at| {
+                now.saturating_duration_since(changed_at) < PROGRESS_BAR_MOTION_AFTER_CHANGE
+            });
+        match (is_moving, self.moving_since) {
+            (true, None) => self.moving_since = Some(now),
+            (false, Some(since)) => {
+                self.moved += now.saturating_duration_since(since);
+                self.moving_since = None;
+            }
+            _ => {}
+        }
+        BarMotion {
+            is_moving,
+            clock: self.moved
+                + self
+                    .moving_since
+                    .map_or(Duration::ZERO, |since| now.saturating_duration_since(since)),
+        }
+    }
 }
 
 /// A progress bar's track (owner's validated Soft Anime mockup 6A): thick and hollow, an apricot
 /// fill striped on the diagonal standing on its lip, and a round white knob with a star at the
-/// fill's end, never past the track's ends. The fill follows each update.
+/// fill's end, never past the track's ends. The fill follows each update; the stripes and star
+/// move as `motion` says.
 fn progress_track(
     id: &ElementId,
     percent: f32,
     slider: Option<KnobSlider>,
+    motion: BarMotion,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -1226,15 +1276,14 @@ fn progress_track(
             rem,
         ))
         .child(swaying_star(
-            child_id(id, "star"),
             color(tokens.component_progress_bar_knob_icon),
-            cx,
+            motion.phase(delay(COMPONENT_PROGRESS_BAR_KNOB_WIGGLE_DURATION)),
         ));
     let knob_element = match slider {
         Some(slider) => slider.attach(knob_element, window, cx),
         None => knob_element.into_any_element(),
     };
-    div()
+    let track = div()
         .debug_selector(|| "progress-track".to_owned())
         .relative()
         .w_full()
@@ -1266,24 +1315,41 @@ fn progress_track(
                         COMPONENT_PROGRESS_BAR_FILL_LIP_HEIGHT,
                         rem,
                     ))
-                    .child(stripes(child_id(id, "stripes"), stripe, cx)),
+                    .child(stripes(
+                        stripe,
+                        motion.phase(delay(COMPONENT_PROGRESS_BAR_STRIPE_DURATION)),
+                    )),
             )
         })
         .child(
             // Centred on the fill's end, kept inside the track: its left edge travels the track
             // less the knob's width.
             div().absolute().inset_0().child(knob_element),
+        );
+    if !motion.is_moving {
+        return track.into_any_element();
+    }
+    // Only asks for the next frames, capped as the app's other loops: each one reads the motion's
+    // clock again.
+    track
+        .with_animation(
+            child_id(id, "motion"),
+            Animation::new(delay(COMPONENT_PROGRESS_BAR_STRIPE_DURATION))
+                .repeat()
+                .with_max_fps(LOOPING_ANIMATION_FRAMES_PER_SECOND),
+            |track, _| track,
         )
         .into_any_element()
 }
 
-/// The value under a pointer at `x` on `track`: whole steps of the bar, 0 to `maximum`.
-fn value_at_track_point(x: Pixels, track: Bounds<Pixels>, maximum: u32) -> u32 {
-    let width = f32::from(track.size.width);
-    if width <= 0.0 {
+/// The value whose knob, `knob` wide, is centred at `x` on `track`: whole steps of the bar, 0 to
+/// `maximum`. The knob's centre travels the track less its width, as `progress_track` places it.
+fn value_at_knob_centre(x: Pixels, track: Bounds<Pixels>, knob: Pixels, maximum: u32) -> u32 {
+    let travel = f32::from(track.size.width - knob);
+    if travel <= 0.0 {
         return 0;
     }
-    let share = (f32::from(x - track.origin.x) / width).clamp(0.0, 1.0);
+    let share = (f32::from(x - track.origin.x - knob / 2.0) / travel).clamp(0.0, 1.0);
     // At most the bar's maximum.
     #[allow(
         clippy::cast_possible_truncation,
@@ -1294,24 +1360,65 @@ fn value_at_track_point(x: Pixels, track: Bounds<Pixels>, maximum: u32) -> u32 {
     value.min(maximum)
 }
 
-/// The value after a key on the knob, or `None` for a key that does not move it.
+/// Where the centre of `value`'s knob, `knob` wide, stands on `track`: `value_at_knob_centre`'s
+/// inverse.
+fn knob_centre_of_value(value: u32, track: Bounds<Pixels>, knob: Pixels, maximum: u32) -> Pixels {
+    // A share of the bar, 0 to 1.
+    #[allow(clippy::cast_precision_loss)]
+    let share = if maximum == 0 {
+        0.0
+    } else {
+        value.min(maximum) as f32 / maximum as f32
+    };
+    track.origin.x + knob / 2.0 + (track.size.width - knob) * share
+}
+
+/// The value after a key on the knob, or `None` for a key that does not move it: one step per
+/// arrow, a tenth of the bar per page key.
 fn value_after_key(key: &str, value: u32, maximum: u32) -> Option<u32> {
+    // A tenth of the bar, rounded as the web client rounds it, at least one step.
+    let page = (maximum.saturating_add(5) / 10).max(1);
     match key {
         "right" | "up" => Some((value + 1).min(maximum)),
         "left" | "down" => Some(value.saturating_sub(1)),
+        "pageup" => Some(value.saturating_add(page).min(maximum)),
+        "pagedown" => Some(value.saturating_sub(page)),
         "home" => Some(0),
         "end" => Some(maximum),
         _ => None,
     }
 }
 
-/// Where a dragged bar stands: the value under the pointer or the keys while it moves, then the
-/// one sent with the bar's value it replaces, until the instance answers.
+/// A press on the knob: where the pointer went down and where the knob's centre stood then.
+#[derive(Debug, Clone, Copy)]
+struct KnobPress {
+    start_x: Pixels,
+    start_centre: Pixels,
+    /// Past the start distance once: from then on the knob follows every move.
+    has_moved: bool,
+}
+
+impl KnobPress {
+    /// Where the knob's centre goes with the pointer at `x`: as far as the pointer moved,
+    /// wherever on the knob it was grabbed. `None` until the press moved `start_distance`, so a
+    /// click on the knob changes nothing.
+    fn centre_after_move(&mut self, x: Pixels, start_distance: Pixels) -> Option<Pixels> {
+        self.has_moved |= (x - self.start_x).abs() >= start_distance;
+        self.has_moved
+            .then(|| self.start_centre + (x - self.start_x))
+    }
+}
+
+/// Where a dragged bar stands: the press, the value under the pointer or the keys while it moves,
+/// then the one sent with the bar's value it replaces, until the instance answers.
 #[derive(Debug, Clone, Copy, Default)]
 struct KnobDrag {
     is_dragging: bool,
+    press: Option<KnobPress>,
     draft: Option<u32>,
     sent: Option<(u32, u32)>,
+    /// Counts the values sent, so only a refusal of the latest puts the bar back.
+    sends: u64,
 }
 
 impl KnobDrag {
@@ -1324,15 +1431,30 @@ impl KnobDrag {
                 .map(|(sent, _)| sent))
             .unwrap_or(value)
     }
+
+    /// Sends `value` in place of the bar's `original`; the number to revert it by.
+    fn send(&mut self, value: u32, original: u32) -> u64 {
+        self.sends += 1;
+        self.sent = Some((value, original));
+        self.sends
+    }
+
+    /// The instance refused send `send`: the bar goes back, unless a later value was sent since.
+    fn revert(&mut self, send: u64) {
+        if send == self.sends {
+            self.sent = None;
+        }
+    }
 }
 
 /// Runs with the value let go on and what puts the bar back if the instance refuses it.
 pub type ProgressValueHandler =
     Arc<dyn Fn(u32, Rc<dyn Fn(&mut App)>, &mut Window, &mut App) + 'static>;
 
-/// The knob as a slider (owner, 2026-12-08), for whoever may update the bar: dragged, it follows
-/// the pointer by whole steps; the arrows, Home and End move it while it has the focus; one change
-/// is sent when it is let go.
+/// The knob as a slider (owner, 2026-12-08), for whoever may update the bar: dragged past the drag
+/// start distance, it follows the pointer by whole steps (a click changes nothing); the arrows,
+/// Page Up, Page Down, Home and End move it while it has the focus; one change is sent when it is
+/// let go.
 struct KnobSlider {
     id: ElementId,
     label: SharedString,
@@ -1356,25 +1478,28 @@ impl KnobSlider {
         let bar_value = self.bar_value;
         let value = self.value;
         let on_set_value = self.on_set_value;
+        let rem = window.rem_size();
+        // The knob at rest: its drag scale does not move where its centre travels.
+        let knob_size = length(COMPONENT_PROGRESS_BAR_KNOB_SIZE).to_pixels(rem);
+        let start_distance = length(COMPONENT_CHANNEL_DRAG_START_DISTANCE).to_pixels(rem);
         // Lets go: one request when the value moved, the bar put back if it is refused.
         let let_go = {
             let drag = self.drag.clone();
             let on_set_value = on_set_value.clone();
             move |window: &mut Window, cx: &mut App| {
-                let state = *drag.read(cx);
-                drag.update(cx, |drag, cx| {
+                let draft = drag.read(cx).draft.filter(|draft| *draft != bar_value);
+                let send = drag.update(cx, |drag, cx| {
                     drag.is_dragging = false;
+                    drag.press = None;
                     drag.draft = None;
-                    if let Some(draft) = state.draft.filter(|draft| *draft != bar_value) {
-                        drag.sent = Some((draft, bar_value));
-                    }
                     cx.notify();
+                    draft.map(|draft| drag.send(draft, bar_value))
                 });
-                if let Some(draft) = state.draft.filter(|draft| *draft != bar_value) {
+                if let (Some(draft), Some(send)) = (draft, send) {
                     let reverted = drag.clone();
                     let revert: Rc<dyn Fn(&mut App)> = Rc::new(move |cx: &mut App| {
                         reverted.update(cx, |drag, cx| {
-                            drag.sent = None;
+                            drag.revert(send);
                             cx.notify();
                         });
                     });
@@ -1404,10 +1529,16 @@ impl KnobSlider {
                             if !phase.bubble() || !move_drag.read(cx).is_dragging {
                                 return;
                             }
-                            let value = value_at_track_point(event.position.x, track, maximum);
                             move_drag.update(cx, |drag, cx| {
-                                drag.draft = Some(value);
-                                cx.notify();
+                                let centre = drag.press.as_mut().and_then(|press| {
+                                    press.centre_after_move(event.position.x, start_distance)
+                                });
+                                if let Some(centre) = centre {
+                                    drag.draft = Some(value_at_knob_centre(
+                                        centre, track, knob_size, maximum,
+                                    ));
+                                    cx.notify();
+                                }
                             });
                         });
                         let let_go = paint_let_go;
@@ -1436,14 +1567,19 @@ impl KnobSlider {
                         MouseButton::Left,
                         move |event: &MouseDownEvent, window, cx| {
                             cx.stop_propagation();
-                            let value = value_at_track_point(
-                                event.position.x,
+                            let start_centre = knob_centre_of_value(
+                                value,
                                 *down_track.read(cx),
+                                knob_size,
                                 maximum,
                             );
                             down_drag.update(cx, |drag, cx| {
                                 drag.is_dragging = true;
-                                drag.draft = Some(value);
+                                drag.press = Some(KnobPress {
+                                    start_x: event.position.x,
+                                    start_centre,
+                                    has_moved: false,
+                                });
                                 cx.notify();
                             });
                             // The next paint registers the window-level drag listeners.
@@ -1561,6 +1697,19 @@ impl RenderOnce for ProgressBarCard {
                 on_set_value,
             });
         let is_slider = slider.is_some();
+        let hover = remembered_hover(&id, window, cx);
+        let motion = if cx.reduce_motion() {
+            BarMotion::default()
+        } else {
+            let is_held = *hover.read(cx) || state.is_dragging;
+            // The executor's clock, which tests drive.
+            let now = cx.background_executor().now();
+            window
+                .use_keyed_state(child_id(&id, "motion"), cx, |_, _| {
+                    ProgressMotion::new(shown_value)
+                })
+                .update(cx, |motion, _| motion.advance(shown_value, is_held, now))
+        };
         let update_button = self
             .on_update
             .filter(|_| !self.is_pending)
@@ -1573,7 +1722,14 @@ impl RenderOnce for ProgressBarCard {
                 )
             });
         #[allow(clippy::cast_precision_loss)] // A percentage, at most 100.
-        let track = progress_track(&child_id(&id, "track"), percent as f32, slider, window, cx);
+        let track = progress_track(
+            &child_id(&id, "track"),
+            percent as f32,
+            slider,
+            motion,
+            window,
+            cx,
+        );
         let level = level(
             &child_id(&id, "level"),
             label.clone(),
@@ -1592,6 +1748,12 @@ impl RenderOnce for ProgressBarCard {
             window,
             cx,
         )
+        .on_hover(move |is_hovered, _, cx| {
+            hover.update(cx, |remembered, cx| {
+                *remembered = *is_hovered;
+                cx.notify();
+            });
+        })
         .child(card_heading(
             IconName::Gauge,
             label,
@@ -1620,20 +1782,47 @@ mod knob_tests {
 
     #[test]
     fn a_dragged_knob_lands_on_whole_steps_between_0_and_the_maximum() {
-        let track = Bounds::new(point(px(100.0), px(0.0)), size(px(200.0), px(20.0)));
-        assert_eq!(value_at_track_point(px(150.0), track, 10), 3);
-        assert_eq!(value_at_track_point(px(50.0), track, 10), 0);
-        assert_eq!(value_at_track_point(px(400.0), track, 10), 10);
-        let empty = Bounds::new(point(px(0.0), px(0.0)), size(px(0.0), px(20.0)));
-        assert_eq!(value_at_track_point(px(10.0), empty, 10), 0);
+        // A 20 px knob on a 220 px track: its centre travels 200 px, from 110 to 310.
+        let track = Bounds::new(point(px(100.0), px(0.0)), size(px(220.0), px(20.0)));
+        let knob = px(20.0);
+        assert_eq!(value_at_knob_centre(px(170.0), track, knob, 10), 3);
+        assert_eq!(value_at_knob_centre(px(50.0), track, knob, 10), 0);
+        assert_eq!(value_at_knob_centre(px(400.0), track, knob, 10), 10);
+        for value in [0, 3, 10] {
+            let centre = knob_centre_of_value(value, track, knob, 10);
+            assert_eq!(value_at_knob_centre(centre, track, knob, 10), value);
+        }
+        let empty = Bounds::new(point(px(0.0), px(0.0)), size(px(10.0), px(20.0)));
+        assert_eq!(value_at_knob_centre(px(10.0), empty, knob, 10), 0);
     }
 
     #[test]
-    fn the_keys_move_one_step_or_to_the_ends() {
+    fn a_press_moves_the_knob_only_past_the_start_distance_then_by_the_pointers_moves() {
+        let mut press = KnobPress {
+            start_x: px(118.0),
+            start_centre: px(110.0),
+            has_moved: false,
+        };
+        assert_eq!(press.centre_after_move(px(118.0), px(4.0)), None);
+        assert_eq!(press.centre_after_move(px(121.0), px(4.0)), None);
+        assert_eq!(press.centre_after_move(px(138.0), px(4.0)), Some(px(130.0)));
+        assert_eq!(
+            press.centre_after_move(px(119.0), px(4.0)),
+            Some(px(111.0)),
+            "once moved, it follows back too"
+        );
+    }
+
+    #[test]
+    fn the_keys_move_one_step_a_tenth_or_to_the_ends() {
         assert_eq!(value_after_key("right", 4, 10), Some(5));
         assert_eq!(value_after_key("left", 4, 10), Some(3));
         assert_eq!(value_after_key("right", 10, 10), Some(10));
         assert_eq!(value_after_key("down", 0, 10), Some(0));
+        assert_eq!(value_after_key("pageup", 40, 100), Some(50));
+        assert_eq!(value_after_key("pagedown", 5, 100), Some(0));
+        assert_eq!(value_after_key("pageup", 2, 5), Some(3));
+        assert_eq!(value_after_key("pageup", 0, 15), Some(2));
         assert_eq!(value_after_key("home", 4, 10), Some(0));
         assert_eq!(value_after_key("end", 4, 10), Some(10));
         assert_eq!(value_after_key("a", 4, 10), None);
@@ -1651,9 +1840,57 @@ mod knob_tests {
         let dragging = KnobDrag {
             is_dragging: true,
             draft: Some(12),
-            sent: None,
+            ..KnobDrag::default()
         };
         assert_eq!(dragging.shown(75), 12);
+    }
+
+    #[test]
+    fn refusing_an_earlier_value_keeps_the_latest_one_sent() {
+        let mut drag = KnobDrag::default();
+        let first = drag.send(40, 75);
+        let second = drag.send(60, 75);
+        drag.revert(first);
+        assert_eq!(drag.shown(75), 60);
+        drag.revert(second);
+        assert_eq!(drag.shown(75), 75);
+    }
+
+    #[test]
+    fn the_stripes_move_while_held_and_a_while_after_a_change_and_stop_where_they_stand() {
+        let start = Instant::now();
+        let at = |milliseconds: u64| start + Duration::from_millis(milliseconds);
+        let mut motion = ProgressMotion::new(40);
+        assert_eq!(motion.advance(40, false, at(0)), BarMotion::default());
+        assert_eq!(motion.advance(40, false, at(5_000)), BarMotion::default());
+        // Pointed at for a second.
+        assert!(motion.advance(40, true, at(6_000)).is_moving);
+        let left = motion.advance(40, false, at(7_000));
+        assert_eq!(
+            left,
+            BarMotion {
+                is_moving: false,
+                clock: Duration::from_secs(1)
+            }
+        );
+        assert_eq!(motion.advance(40, false, at(9_000)), left, "still at rest");
+        // A new value moves them on from there, until the delay after it ends.
+        let changed = motion.advance(50, false, at(10_000));
+        assert_eq!(
+            changed,
+            BarMotion {
+                is_moving: true,
+                clock: Duration::from_secs(1)
+            }
+        );
+        assert!(motion.advance(50, false, at(13_900)).is_moving);
+        assert_eq!(
+            motion.advance(50, false, at(14_000)),
+            BarMotion {
+                is_moving: false,
+                clock: Duration::from_secs(5)
+            }
+        );
     }
 }
 
@@ -1799,5 +2036,183 @@ mod tests {
         }
         assert!(cx.debug_bounds("checklist-read-only").is_none());
         assert!(cx.debug_bounds("checklist-cannot-tick").is_none());
+    }
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use std::cell::{Cell, RefCell};
+    use std::time::Duration;
+
+    use gpui::{
+        Context, Modifiers, Render, TestAppContext, VisualTestContext, WindowAppearance, point,
+    };
+
+    use super::*;
+    use crate::theme::ActiveTheme;
+
+    /// One progress bar card its reader may drag, counting the conversation's renders and the
+    /// values it sends.
+    struct ProgressHarness {
+        bar: ProgressBar,
+        renders: Rc<Cell<usize>>,
+        sent: Rc<RefCell<Vec<u32>>>,
+    }
+
+    impl Render for ProgressHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.renders.set(self.renders.get() + 1);
+            let sent = self.sent.clone();
+            div().size_full().child(
+                ProgressBarCard::new("bar", self.bar.clone())
+                    .on_set_value(move |value, _, _, _| sent.borrow_mut().push(value)),
+            )
+        }
+    }
+
+    struct Drawn<'a> {
+        cx: &'a mut VisualTestContext,
+        view: Entity<ProgressHarness>,
+        renders: Rc<Cell<usize>>,
+        sent: Rc<RefCell<Vec<u32>>>,
+    }
+
+    fn draw(value: u32, cx: &mut TestAppContext) -> Drawn<'_> {
+        cx.update(|cx| cx.set_global(ActiveTheme::for_appearance(WindowAppearance::Dark)));
+        let renders = Rc::new(Cell::new(0));
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let (view, cx) = cx.add_window_view({
+            let (renders, sent) = (renders.clone(), sent.clone());
+            move |_, _| ProgressHarness {
+                bar: ProgressBar {
+                    label: "Release".into(),
+                    value,
+                    maximum: 100,
+                    revision: 1,
+                },
+                renders,
+                sent,
+            }
+        });
+        cx.run_until_parked();
+        Drawn {
+            cx,
+            view,
+            renders,
+            sent,
+        }
+    }
+
+    impl Drawn<'_> {
+        /// The conversation's renders while `duration` passes on the test clock, in steps.
+        fn renders_during(&mut self, duration: Duration) -> usize {
+            let before = self.renders.get();
+            let step = Duration::from_millis(10);
+            let mut elapsed = Duration::ZERO;
+            while elapsed < duration {
+                self.cx.executor().advance_clock(step);
+                self.cx.run_until_parked();
+                elapsed += step;
+            }
+            self.renders.get() - before
+        }
+
+        /// Where the knob's centre stands for `value` of 100, as the track places it.
+        fn knob_centre(&mut self, value: u32) -> gpui::Point<Pixels> {
+            let track = self.cx.debug_bounds("progress-track").unwrap();
+            let knob = self.cx.update(|window, _| {
+                length(COMPONENT_PROGRESS_BAR_KNOB_SIZE).to_pixels(window.rem_size())
+            });
+            #[allow(clippy::cast_precision_loss)] // At most 100.
+            let share = value as f32 / 100.0;
+            point(
+                track.origin.x + knob / 2.0 + (track.size.width - knob) * share,
+                track.center().y,
+            )
+        }
+
+        fn press(&mut self, at: gpui::Point<Pixels>) {
+            self.cx
+                .simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+            self.cx.run_until_parked();
+        }
+
+        fn drag_to(&mut self, at: gpui::Point<Pixels>) {
+            self.cx
+                .simulate_mouse_move(at, MouseButton::Left, Modifiers::none());
+            self.cx.run_until_parked();
+        }
+
+        fn let_go(&mut self, at: gpui::Point<Pixels>) {
+            self.cx
+                .simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+            self.cx.run_until_parked();
+        }
+    }
+
+    #[gpui::test]
+    fn a_click_on_the_knob_sends_nothing(cx: &mut TestAppContext) {
+        let mut drawn = draw(10, cx);
+        let knob = drawn.knob_centre(10);
+        drawn.press(knob);
+        drawn.let_go(knob);
+        assert_eq!(*drawn.sent.borrow(), Vec::<u32>::new());
+    }
+
+    #[gpui::test]
+    fn a_dragged_knob_sends_the_value_it_was_moved_to(cx: &mut TestAppContext) {
+        let mut drawn = draw(10, cx);
+        let (from, to) = (drawn.knob_centre(10), drawn.knob_centre(60));
+        drawn.press(from);
+        drawn.drag_to(to);
+        drawn.let_go(to);
+        assert_eq!(*drawn.sent.borrow(), [60]);
+    }
+
+    #[gpui::test]
+    fn a_bar_at_rest_draws_nothing_more(cx: &mut TestAppContext) {
+        let mut drawn = draw(40, cx);
+        drawn.renders_during(Duration::from_secs(1));
+        let renders = drawn.renders_during(Duration::from_secs(2));
+        // 120 before the loops were held to motion (2026-12-08): two 30 fps loops.
+        assert_eq!(renders, 0, "renders over 2 s at rest");
+    }
+
+    #[gpui::test]
+    fn a_pointed_at_bar_moves_and_stops_once_left(cx: &mut TestAppContext) {
+        let mut drawn = draw(40, cx);
+        let knob = drawn.knob_centre(40);
+        drawn.cx.simulate_mouse_move(knob, None, Modifiers::none());
+        drawn.cx.run_until_parked();
+        let pointed_at = drawn.renders_during(Duration::from_secs(1));
+        let away = point(knob.x, knob.y + px(400.0));
+        drawn.cx.simulate_mouse_move(away, None, Modifiers::none());
+        drawn.cx.run_until_parked();
+        drawn.renders_during(Duration::from_millis(100));
+        let left = drawn.renders_during(Duration::from_secs(2));
+        assert!(
+            pointed_at >= 20,
+            "renders over 1 s pointed at: {pointed_at}"
+        );
+        assert_eq!(left, 0, "renders over 2 s once left");
+    }
+
+    #[gpui::test]
+    fn a_changed_bar_moves_a_few_seconds_then_rests(cx: &mut TestAppContext) {
+        let mut drawn = draw(40, cx);
+        let view = drawn.view.clone();
+        view.update(drawn.cx, |harness, cx| {
+            harness.bar.value = 70;
+            cx.notify();
+        });
+        drawn.cx.run_until_parked();
+        let after_change = drawn.renders_during(Duration::from_secs(1));
+        drawn.renders_during(PROGRESS_BAR_MOTION_AFTER_CHANGE);
+        let later = drawn.renders_during(Duration::from_secs(2));
+        assert!(
+            after_change >= 20,
+            "renders over the first second after a change: {after_change}"
+        );
+        assert_eq!(later, 0, "renders over 2 s once the change has settled");
     }
 }

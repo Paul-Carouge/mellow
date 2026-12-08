@@ -18,7 +18,7 @@ use crate::http::api_error::{ApiError, ApiPath};
 use crate::http::authentication::AuthenticatedUser;
 use crate::http::rate_limit::{
     ATTACHMENT_DOWNLOADS_PER_USER, ATTACHMENT_UPLOADS_PER_USER,
-    ATTACHMENT_UPLOADS_PER_USER_PER_HOUR,
+    ATTACHMENT_UPLOADS_PER_USER_PER_HOUR, LINK_PREVIEW_ICON_DOWNLOADS_PER_USER,
 };
 
 /// The upload's file name, percent-encoded UTF-8 (RFC 3986), as `encodeURIComponent` writes it.
@@ -161,11 +161,17 @@ async fn serve_link_preview_file(
     headers: &HeaderMap,
     file: LinkPreviewFile,
 ) -> Result<Response, ApiError> {
-    if !state.rate_limiter.record_event(
-        &format!("attachment-download:{user_id}"),
-        ATTACHMENT_DOWNLOADS_PER_USER,
-        Instant::now(),
-    ) {
+    let (bucket, limit) = match file {
+        LinkPreviewFile::Image => ("attachment-download", ATTACHMENT_DOWNLOADS_PER_USER),
+        LinkPreviewFile::Icon => (
+            "link-preview-icon-download",
+            LINK_PREVIEW_ICON_DOWNLOADS_PER_USER,
+        ),
+    };
+    if !state
+        .rate_limiter
+        .record_event(&format!("{bucket}:{user_id}"), limit, Instant::now())
+    {
         return Err(ApiError::rate_limited());
     }
     let readable = state

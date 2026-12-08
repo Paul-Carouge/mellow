@@ -36,6 +36,9 @@ const CONCURRENT_LINK_PREVIEW_JOBS: usize = 2;
 /// therefore holds a slot for at most this budget plus the time to make one picture
 /// (`Attachments::store_link_preview_picture`). The previews found before it runs out are kept.
 const LINK_PREVIEW_JOB_BUDGET: std::time::Duration = std::time::Duration::from_secs(12);
+/// A page's site icon, its named icon and `/favicon.ico` together: a small file, so a site slower
+/// than this does not keep the job from the message's next links.
+pub(crate) const LINK_PREVIEW_ICON_BUDGET: std::time::Duration = std::time::Duration::from_secs(3);
 /// Jobs one author may have queued or running at once: past it their new messages get no
 /// preview, so one member pasting slow links cannot fill the queue in front of everyone else.
 const MAXIMUM_LINK_PREVIEW_JOBS_PER_AUTHOR: usize = 4;
@@ -503,17 +506,20 @@ impl PreviewWorker {
             is_page,
             is_provider_fallback,
         } = fetched;
-        // Within the same budget, but a slow or missing icon never costs the card: it then shows
-        // the site's initial.
+        // Within the same budget and at most `LINK_PREVIEW_ICON_BUDGET`, so a slow icon leaves the
+        // time to the message's next links; a slow or missing icon never costs the card: it then
+        // shows the site's initial. The favicon is the redirected page's site's.
         let has_something_to_show =
             details.title.is_some() || details.description.is_some() || picture.is_some();
         let icon_bytes = if is_page && has_something_to_show {
+            let page = details.page_url.as_ref().unwrap_or(link);
             tokio::select! {
                 biased;
                 () = deadline => None,
-                icon = fetch_icon_or_favicon(&self.fetcher, link, details.icon_url.clone(), None) => {
-                    icon.ok().flatten()
-                }
+                icon = tokio::time::timeout(
+                    LINK_PREVIEW_ICON_BUDGET,
+                    fetch_icon_or_favicon(&self.fetcher, page, details.icon_url.clone(), None),
+                ) => icon.ok().and_then(Result::ok).flatten(),
             }
         } else {
             None
