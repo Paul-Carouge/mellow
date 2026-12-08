@@ -312,6 +312,8 @@ impl RenderOnce for VideoScreen {
         let name = attachment.file_name.clone();
         // Under a loading cover the controls would only crowd its words (a narrow card puts
         // them on top of each other) and play is disabled anyway: a click on the screen cancels.
+        // The frame's own radius, given to what covers its corners: GPUI clips to a rectangle.
+        let corner_radii = self.style.corner_radii.clone();
         let controls = (is_shown && loading_cover.is_none()).then(|| {
             controls_bar(
                 &id,
@@ -321,6 +323,7 @@ impl RenderOnce for VideoScreen {
                 self.fullscreen_button.zip(self.on_fullscreen.clone()),
                 &controls_focus,
                 &pointer,
+                &corner_radii,
                 cx,
             )
         });
@@ -377,10 +380,9 @@ impl RenderOnce for VideoScreen {
                 }
             })
             .children(picture.as_ref().map(|picture| {
-                div()
-                    .absolute()
-                    .size_full()
-                    .child(video_view(picture, VideoFit::Contain))
+                let mut picture_view = video_view(picture, VideoFit::Contain);
+                picture_view.style().corner_radii = corner_radii.clone();
+                div().absolute().size_full().child(picture_view)
             }))
             // Decorative: the play button in the controls is the one screen readers and Tab reach.
             .when(!is_playing && loading_cover.is_none(), |screen| {
@@ -393,14 +395,14 @@ impl RenderOnce for VideoScreen {
             .children(loading_cover)
             .children(controls)
             .when(is_screen_ring_shown, |screen| {
-                // Inside the edge: the screen clips what passes its corners.
-                screen.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .border(length(SIZE_FOCUS_RING_WIDTH))
-                        .border_color(color(DARK_THEME.color_media_focus)),
-                )
+                // Inside the edge, following the screen's corners.
+                let mut ring = div()
+                    .absolute()
+                    .inset_0()
+                    .border(length(SIZE_FOCUS_RING_WIDTH))
+                    .border_color(color(DARK_THEME.color_media_focus));
+                ring.style().corner_radii = corner_radii;
+                screen.child(ring)
             })
     }
 }
@@ -429,6 +431,7 @@ fn controls_bar(
     fullscreen: Option<(bool, FullscreenHandler)>,
     controls_focus: &FocusHandle,
     pointer: &gpui::Entity<ScreenPointer>,
+    screen_corner_radii: &gpui::CornersRefinement<gpui::AbsoluteLength>,
     cx: &App,
 ) -> AnyElement {
     let tokens = theme(cx);
@@ -527,6 +530,13 @@ fn controls_bar(
         .left_0()
         .right_0()
         .bottom_0()
+        .map(|mut bar| {
+            // Its scrim reaches the screen's bottom corners.
+            let corners = &mut bar.style().corner_radii;
+            corners.bottom_left = screen_corner_radii.bottom_left;
+            corners.bottom_right = screen_corner_radii.bottom_right;
+            bar
+        })
         .flex()
         .items_center()
         .gap(length(COMPONENT_VIDEO_PLAYER_CONTROLS_GAP))

@@ -15,8 +15,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{
-    App, AppContext as _, Context, Entity, ImageSource, IntoElement, ObjectFit, RenderImage,
-    Styled as _, StyledImage as _, Task, img,
+    App, AppContext as _, Context, Entity, ImageSource, ObjectFit, RenderImage, Styled as _,
+    StyledImage as _, Task, img,
 };
 use image::{Frame, RgbaImage};
 use mellow_media::{DecodedPixelFormat, DecodedVideoFrame, VideoFrames};
@@ -75,9 +75,10 @@ pub enum VideoFit {
     Contain,
 }
 
-/// Draws `picture` filling its parent (which clips and rounds it).
+/// Draws `picture` filling its parent. GPUI clips children to a rectangle, so a rounded parent
+/// gives its radius to the picture with `.rounded(...)`, or the corners show square.
 #[must_use]
-pub fn video_view(picture: &VideoPicture, fit: VideoFit) -> impl IntoElement + use<> {
+pub fn video_view(picture: &VideoPicture, fit: VideoFit) -> gpui::Img {
     img(ImageSource::Render(Arc::clone(&picture.image)))
         .size_full()
         .object_fit(match fit {

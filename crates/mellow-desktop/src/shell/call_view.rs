@@ -1705,14 +1705,17 @@ impl CallView {
                         .debug_selector(move || format!("call-picture-{}", user_id.raw()))
                         .absolute()
                         .inset_0()
-                        .child(video_view(
-                            picture,
-                            if is_screen {
-                                VideoFit::Contain
-                            } else {
-                                VideoFit::Cover
-                            },
-                        )),
+                        .child(
+                            video_view(
+                                picture,
+                                if is_screen {
+                                    VideoFit::Contain
+                                } else {
+                                    VideoFit::Cover
+                                },
+                            )
+                            .rounded(length(COMPONENT_CALL_VIEW_SHOT_RADIUS)),
+                        ),
                 )
             })
             .when(picture.is_none(), |shot| {
@@ -1726,6 +1729,7 @@ impl CallView {
                         .justify_center()
                         .gap(length(SPACE_XS))
                         .p(length(SPACE_XS))
+                        .rounded(length(COMPONENT_CALL_VIEW_SHOT_RADIUS))
                         .bg(linear_gradient(
                             160.0,
                             linear_color_stop(
@@ -1998,7 +2002,11 @@ impl CallView {
             })
             .child(self.stage_probe())
             .when_some(picture.filter(|_| shows_picture), |stage, picture| {
-                stage.child(video_view(&picture, VideoFit::Contain))
+                stage.child(
+                    video_view(&picture, VideoFit::Contain).when(!is_fullscreen, |picture| {
+                        picture.rounded(length(COMPONENT_STREAM_VIEW_STAGE_RADIUS))
+                    }),
+                )
             })
             .when_some(sentence.clone(), |stage, sentence| {
                 stage.child(

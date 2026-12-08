@@ -445,6 +445,7 @@ const LOADING_ARC_FRAMES_PER_SECOND: f32 = 30.0;
 fn loading_cover(
     card_id: &ElementId,
     poster: Option<impl IntoElement>,
+    top_radius: gpui::Rems,
     strings: Strings,
     tokens: &ThemeTokens,
 ) -> AnyElement {
@@ -475,6 +476,7 @@ fn loading_cover(
                 .items_center()
                 .justify_center()
                 .gap(length(SPACE_XS))
+                .rounded_t(top_radius)
                 .bg(color(tokens.component_link_preview_now_playing_scrim))
                 .child(
                     div()
@@ -688,6 +690,7 @@ pub(super) fn screen_card(
                 screen = screen.loading_cover(loading_cover(
                     &shown.id,
                     poster_source.clone().map(poster_picture),
+                    inner_radius,
                     strings,
                     tokens,
                 ));
@@ -874,6 +877,7 @@ mod tests {
                 screen = screen.loading_cover(loading_cover(
                     &id,
                     None::<gpui::Div>,
+                    length(0.0),
                     crate::i18n::strings(cx),
                     theme(cx),
                 ));
