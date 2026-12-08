@@ -863,6 +863,10 @@
   --mw-component-conversation-row-friends-icon-background-selected: #F2A46E;
   --mw-component-conversation-row-friends-icon-selected: #2B1608;
   --mw-component-conversation-row-height: 2.625rem;
+  --mw-component-conversation-row-mention-pip-background: #DA373C;
+  --mw-component-conversation-row-mention-pip-lip: #A12829;
+  --mw-component-conversation-row-mention-pip-text: #FFFFFF;
+  --mw-component-conversation-row-pill-avatar-size: 2.125rem;
   --mw-component-custom-emoji-inline-size: 1.375rem;
   --mw-component-custom-emoji-jumbo-size: 3rem;
   --mw-component-custom-emoji-missing-border: #A99FAA;

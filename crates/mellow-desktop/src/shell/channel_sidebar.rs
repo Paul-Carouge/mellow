@@ -4,11 +4,10 @@
 //! the open and unread channels and the voice channels with people in them, as on Discord.
 
 use gpui::{
-    AnyElement, App, Context, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
+    AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
     StyledImage as _, Window, div, prelude::FluentBuilder as _,
 };
-use gpui_base::motion::{Spring, spring};
 use mellow_client_core::shared_logic::call_view::{LiveBadge, Watcher, live_badge_of};
 use mellow_client_core::shared_logic::channel_order::channel_sections;
 use mellow_client_core::shared_logic::context_menus_places::{
@@ -27,10 +26,10 @@ use super::server_rail::name_with_unread_state;
 use super::{DuskShell, profile_picture};
 use crate::components::lip_shadow;
 use crate::components::{
-    Avatar, AvatarPerson, Button, ButtonVariant, GroupAvatar, IconButton, MentionBadge,
-    bounds_recorder, bullet_heading, child_id, colour_transition, focus_ring, icon,
-    inset_focus_ring, is_focus_visible, is_row_hovered_or_focused, remembered_bounds,
-    remembered_focus_handle, remembered_hover, with_type,
+    Avatar, AvatarPerson, Button, ButtonVariant, GroupAvatar, IconButton, bounds_recorder,
+    bullet_heading, child_id, colour_transition, focus_ring, icon, inset_focus_ring,
+    is_focus_visible, is_row_hovered_or_focused, remembered_bounds, remembered_focus_handle,
+    remembered_hover, with_type,
 };
 use crate::home::{conversation_display_name, shown_presence};
 use crate::i18n::strings;
@@ -43,18 +42,14 @@ use crate::theme::tokens::{
     COMPONENT_CATEGORY_MARGIN_TOP, COMPONENT_CHANNEL_ROW_ICON_SIZE,
     COMPONENT_CHANNEL_ROW_MARGIN_INLINE, COMPONENT_CHANNEL_ROW_MUTED_ICON_SIZE,
     COMPONENT_CHANNEL_ROW_PADDING_INLINE, COMPONENT_CHANNEL_ROW_RADIUS,
-    COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT, COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE,
-    COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE, COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE,
-    COMPONENT_CHANNEL_ROW_UNREAD_PILL_HEIGHT, COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET,
-    COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH, COMPONENT_CONVERSATION_ROW_AVATAR_GAP,
-    COMPONENT_MEMBER_ROW_AVATAR_SIZE, COMPONENT_MEMBER_ROW_GAP, COMPONENT_MEMBER_ROW_HEIGHT,
+    COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE, COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE,
+    COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE, COMPONENT_CONVERSATION_ROW_PILL_AVATAR_SIZE,
     COMPONENT_NAVIGATOR_RADIUS, COMPONENT_NAVIGATOR_STRIP_WIDTH, COMPONENT_SIDEBAR_HEADER_HEIGHT,
     COMPONENT_VOICE_PARTICIPANT_AVATAR_SIZE, COMPONENT_VOICE_PARTICIPANT_GAP,
     COMPONENT_VOICE_PARTICIPANT_INDENT, COMPONENT_VOICE_PARTICIPANT_ROW_HEIGHT,
     COMPONENT_VOICE_PARTICIPANT_SPEAKING_RING_GAP, COMPONENT_VOICE_PARTICIPANT_SPEAKING_RING_WIDTH,
-    COMPONENT_VOICE_PARTICIPANT_STATE_ICON_SIZE, MOTION_DURATION_SPRING,
-    MOTION_SPRING_SETTLE_DAMPING_RATIO, SPACE_2XS, SPACE_MD, SPACE_XS, TYPE_BODY, TYPE_BODY_SM,
-    TYPE_CHANNEL_NAME, TYPE_HEADING_MD,
+    COMPONENT_VOICE_PARTICIPANT_STATE_ICON_SIZE, SPACE_2XS, SPACE_MD, SPACE_XS, TYPE_BODY,
+    TYPE_BODY_SM, TYPE_CHANNEL_NAME, TYPE_HEADING_MD,
 };
 use crate::theme::tokens::{
     COMPONENT_CATEGORY_ADD_ROUND_ICON_SIZE, COMPONENT_CATEGORY_ADD_ROUND_SIZE,
@@ -85,8 +80,8 @@ use crate::theme::tokens::{
     COMPONENT_CONVERSATION_ROW_EMPTY_RADIUS, COMPONENT_CONVERSATION_ROW_EMPTY_STAR_OPACITY,
     COMPONENT_CONVERSATION_ROW_EMPTY_STAR_SIZE,
 };
-use crate::theme::{animation_duration, color, length, theme};
-use mellow_client_core::shared_logic::format::server_initials;
+use crate::theme::{color, length, theme};
+use mellow_client_core::shared_logic::format::{mention_badge_text, server_initials};
 
 /// Whether the reader may send in a channel; a read-only one shows a lock (DESIGN.md §5.3).
 pub(super) fn can_send_in(state: &ClientState, channel_id: Snowflake) -> bool {
@@ -104,7 +99,9 @@ struct SidebarRow {
     name: SharedString,
     /// A group's "3 members" under its name.
     second_line: Option<SharedString>,
-    leading: AnyElement,
+    /// The disc or avatar before the name, given the surface the pill shows behind it now (an
+    /// avatar's status is cut out of it).
+    leading: Box<dyn FnOnce(gpui::Hsla) -> AnyElement>,
     /// The mark after the name: the lock of a read-only channel with an icon.
     mark_after_name: Option<IconName>,
     height: f32,
@@ -125,10 +122,18 @@ struct SidebarRow {
     /// The channel whose settings the trailing gear opens ("Edit channel"): shown on the
     /// selected row and on hover or focus.
     gear: Option<Snowflake>,
-    /// A server's channel as a full pill, `leading` its disc (owner's validated mockup A,
-    /// 2026-12-08): apricot on its lip when open, a pip or a dot at its end while unread, and no
-    /// notch. Conversations keep the notched row.
-    is_pill: bool,
+    /// What the pill's end says while unread.
+    unread_mark: UnreadMark,
+}
+
+/// Every row is a full pill (owner's validated mockups A, 2026-12-08, and 1A for
+/// conversations): apricot on its lip when open, no notch beside it; its end says unread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UnreadMark {
+    /// A channel: the mention count in an apricot pip, or a dot.
+    ChannelPip,
+    /// A conversation or Friends: the count in a red pip on its lip; unread alone is the bold name.
+    ConversationPip,
 }
 
 /// What a voice channel's row adds (`voiceChannelRow` in `ChannelSidebar.svelte`).
@@ -586,8 +591,11 @@ impl DuskShell {
                         ),
                         name: channel.name.clone().into(),
                         second_line: None,
-                        leading: channel_disc(disc_content, color(disc_background))
-                            .into_any_element(),
+                        leading: {
+                            let leading = channel_disc(disc_content, color(disc_background))
+                                .into_any_element();
+                            Box::new(move |_| leading)
+                        },
                         mark_after_name: marks.has_lock_after_name.then_some(IconName::Lock),
                         height: COMPONENT_CHANNEL_ROW_PILL_HEIGHT,
                         is_selected,
@@ -600,7 +608,7 @@ impl DuskShell {
                         top_margin: COMPONENT_CHANNEL_ROW_PILL_GAP,
                         icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                         gear,
-                        is_pill: true,
+                        unread_mark: UnreadMark::ChannelPip,
                     },
                     (tab_stop, rows.len()),
                     window,
@@ -796,20 +804,23 @@ impl DuskShell {
                 label,
                 name: channel.name.clone().into(),
                 second_line: None,
-                leading: channel_disc(
-                    icon(
-                        if can_connect {
-                            IconName::SpeakerHigh
-                        } else {
-                            IconName::Lock
-                        },
-                        COMPONENT_CHANNEL_ROW_DISC_GLYPH_SIZE,
-                        disc_ink,
+                leading: {
+                    let leading = channel_disc(
+                        icon(
+                            if can_connect {
+                                IconName::SpeakerHigh
+                            } else {
+                                IconName::Lock
+                            },
+                            COMPONENT_CHANNEL_ROW_DISC_GLYPH_SIZE,
+                            disc_ink,
+                        )
+                        .into_any_element(),
+                        color(disc_background),
                     )
-                    .into_any_element(),
-                    color(disc_background),
-                )
-                .into_any_element(),
+                    .into_any_element();
+                    Box::new(move |_| leading)
+                },
                 mark_after_name: None,
                 height: COMPONENT_CHANNEL_ROW_PILL_HEIGHT,
                 is_selected: false,
@@ -829,7 +840,7 @@ impl DuskShell {
                 top_margin: COMPONENT_CHANNEL_ROW_PILL_GAP,
                 icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                 gear: has_channel_settings_page_for_reader(state, channel.id).then_some(channel.id),
-                is_pill: true,
+                unread_mark: UnreadMark::ChannelPip,
             },
             tab_stop,
             window,
@@ -1273,22 +1284,25 @@ impl DuskShell {
                     .friends_with_requests(i64::try_from(incoming).unwrap_or(i64::MAX)),
                 name: strings.sidebar().friends().into(),
                 second_line: None,
-                leading: div()
-                    .flex_none()
-                    .size(length(COMPONENT_MEMBER_ROW_AVATAR_SIZE))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .bg(friends_round)
-                    .child(icon(
-                        IconName::Users,
-                        COMPONENT_CHANNEL_ROW_ICON_SIZE,
-                        friends_icon_ink,
-                    ))
-                    .into_any_element(),
+                leading: {
+                    let leading = div()
+                        .flex_none()
+                        .size(length(COMPONENT_CONVERSATION_ROW_PILL_AVATAR_SIZE))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(friends_round)
+                        .child(icon(
+                            IconName::Users,
+                            COMPONENT_CHANNEL_ROW_ICON_SIZE,
+                            friends_icon_ink,
+                        ))
+                        .into_any_element();
+                    Box::new(move |_| leading)
+                },
                 mark_after_name: None,
-                height: COMPONENT_MEMBER_ROW_HEIGHT,
+                height: COMPONENT_CHANNEL_ROW_PILL_HEIGHT,
                 is_selected: is_friends_open,
                 has_unread: false,
                 mention_count: u32::try_from(incoming).unwrap_or(u32::MAX),
@@ -1298,9 +1312,9 @@ impl DuskShell {
                 voice: None,
                 // The Friends row stands apart from the header, as on the web.
                 top_margin: SPACE_XS,
-                icon_gap: COMPONENT_CONVERSATION_ROW_AVATAR_GAP,
+                icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                 gear: None,
-                is_pill: false,
+                unread_mark: UnreadMark::ConversationPip,
             },
             (tab_stop, 0),
             window,
@@ -1386,7 +1400,7 @@ impl DuskShell {
                     let picture = recipient.avatar.map(|image| {
                         profile_picture(
                             image,
-                            COMPONENT_MEMBER_ROW_AVATAR_SIZE,
+                            COMPONENT_CONVERSATION_ROW_PILL_AVATAR_SIZE,
                             is_row_active,
                             window,
                             cx,
@@ -1396,13 +1410,12 @@ impl DuskShell {
                 })
                 .collect();
             let is_group = conversation.owner_id.is_some();
-            let leading = if is_group {
-                GroupAvatar::new(
-                    others,
-                    COMPONENT_MEMBER_ROW_AVATAR_SIZE,
-                    color(tokens.component_navigator_background),
-                )
-                .into_any_element()
+            // The status is cut out of the surface the pill shows when it is drawn.
+            let leading: Box<dyn FnOnce(gpui::Hsla) -> AnyElement> = if is_group {
+                Box::new(move |surface| {
+                    GroupAvatar::new(others, COMPONENT_CONVERSATION_ROW_PILL_AVATAR_SIZE, surface)
+                        .into_any_element()
+                })
             } else {
                 let recipient_id = conversation
                     .recipients
@@ -1411,17 +1424,16 @@ impl DuskShell {
                     .map(|recipient| recipient.id);
                 let presence = recipient_id.map(|user_id| state.presence_of(user_id));
                 match others.into_iter().next().zip(presence) {
-                    Some((person, presence)) => {
-                        Avatar::new(person, COMPONENT_MEMBER_ROW_AVATAR_SIZE)
-                            .presence(
-                                shown_presence(presence),
-                                color(tokens.component_navigator_background),
-                            )
+                    Some((person, presence)) => Box::new(move |surface| {
+                        Avatar::new(person, COMPONENT_CONVERSATION_ROW_PILL_AVATAR_SIZE)
+                            .presence(shown_presence(presence), surface)
                             .into_any_element()
-                    }
-                    None => div()
-                        .size(length(COMPONENT_MEMBER_ROW_AVATAR_SIZE))
-                        .into_any_element(),
+                    }),
+                    None => Box::new(|_| {
+                        div()
+                            .size(length(COMPONENT_CONVERSATION_ROW_PILL_AVATAR_SIZE))
+                            .into_any_element()
+                    }),
                 }
             };
             // Everyone in a group, you included (`participantCount`).
@@ -1448,7 +1460,7 @@ impl DuskShell {
                         .then(|| strings.groups().member_count(member_count).into()),
                     leading,
                     mark_after_name: None,
-                    height: COMPONENT_MEMBER_ROW_HEIGHT,
+                    height: COMPONENT_CHANNEL_ROW_PILL_HEIGHT,
                     is_selected,
                     has_unread,
                     mention_count,
@@ -1461,11 +1473,11 @@ impl DuskShell {
                     top_margin: if child_index == 1 {
                         SPACE_XS
                     } else {
-                        COMPONENT_MEMBER_ROW_GAP
+                        COMPONENT_CHANNEL_ROW_PILL_GAP
                     },
-                    icon_gap: COMPONENT_CONVERSATION_ROW_AVATAR_GAP,
+                    icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                     gear: None,
-                    is_pill: false,
+                    unread_mark: UnreadMark::ConversationPip,
                 },
                 (tab_stop, child_index),
                 window,
@@ -1506,24 +1518,22 @@ impl DuskShell {
             has_unread: row.has_unread || is_here,
             is_muted: row.is_muted,
         };
-        let ink = if row.is_pill && row.is_selected {
+        let ink = if row.is_selected {
             pill_ink(look, cx)
         } else {
             row_ink(look, is_hovered, cx)
         };
-        let is_pill = row.is_pill;
         let joins_voice = row.voice.is_some();
         let count_and_limit = row.voice.and_then(|voice| voice.count_and_limit);
-        let (selected_fill, hover_fill) = if is_pill {
-            (
-                tokens.component_channel_row_pill_background_selected,
-                tokens.component_channel_row_pill_background_hover,
-            )
+        let selected_fill = tokens.component_channel_row_pill_background_selected;
+        let hover_fill = tokens.component_channel_row_pill_background_hover;
+        // The surface the avatar's status is cut out of follows the pill's fill.
+        let leading_surface = if row.is_selected {
+            color(selected_fill)
+        } else if is_hovered {
+            color(hover_fill)
         } else {
-            (
-                tokens.component_channel_row_background_selected,
-                tokens.component_channel_row_background_hover,
-            )
+            color(tokens.component_navigator_background)
         };
         let fill_target = if row.is_selected {
             color(selected_fill)
@@ -1540,19 +1550,6 @@ impl DuskShell {
         // the badge's (or the limit's) place while it shows.
         let item_id = child_id(&row.id, "item");
         let fill = colour_transition(child_id(&item_id, "fill"), fill_target, window, cx);
-        // A pill says unread at its end and open by its fill: no notch beside it.
-        let notch = (!is_pill)
-            .then(|| {
-                row_notch(
-                    &item_id,
-                    row.is_selected,
-                    row.has_unread,
-                    row.height,
-                    window,
-                    cx,
-                )
-            })
-            .flatten();
         let gear_id = child_id(&item_id, "gear");
         let gear_focus = remembered_focus_handle(&gear_id, window, cx);
         let is_gear_shown = row.gear.is_some()
@@ -1561,15 +1558,15 @@ impl DuskShell {
                 || gear_focus.is_focused(window)
                 || (row.is_selected && !joins_voice));
         let has_trailing_count =
-            row.mention_count > 0 || count_and_limit.is_some() || (is_pill && row.has_unread);
-        let is_gear_on_accent = is_pill && row.is_selected;
+            row.mention_count > 0 || count_and_limit.is_some() || row.has_unread;
+        let is_gear_on_accent = row.is_selected;
         let gear = row.gear.map(|gear_channel_id| {
             let entity = cx.entity().downgrade();
             div()
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .right(length(if is_pill { SPACE_XS } else { SPACE_2XS }))
+                .right(length(SPACE_XS))
                 .flex()
                 .items_center()
                 .when(!is_gear_shown, gpui::Styled::invisible)
@@ -1597,28 +1594,21 @@ impl DuskShell {
                 )
         });
         // Room for the gear, so a long name never runs under it; a badge already keeps it.
-        let (padding_start, padding_end) = if is_pill {
-            (
-                COMPONENT_CHANNEL_ROW_PILL_PADDING_START,
-                COMPONENT_CHANNEL_ROW_PILL_PADDING_END,
-            )
-        } else {
-            (
-                COMPONENT_CHANNEL_ROW_PADDING_INLINE,
-                COMPONENT_CHANNEL_ROW_PADDING_INLINE,
-            )
-        };
+        let (padding_start, padding_end) = (
+            COMPONENT_CHANNEL_ROW_PILL_PADDING_START,
+            COMPONENT_CHANNEL_ROW_PILL_PADDING_END,
+        );
         let gear_room = (row.gear.is_some() && !has_trailing_count)
             .then_some(COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE + padding_end);
         // The open pill stands on its apricot lip.
-        let lip = (is_pill && row.is_selected).then(|| {
+        let lip = row.is_selected.then(|| {
             lip_shadow(
                 color(tokens.component_channel_row_pill_lip_selected),
                 COMPONENT_CHANNEL_ROW_PILL_LIP_HEIGHT,
                 window.rem_size(),
             )
         });
-        let is_bold = is_pill && (row.is_selected || row.has_unread || is_here);
+        let is_bold = row.is_selected || row.has_unread || is_here;
         let button = div()
             .id(row.id)
             .role(if joins_voice {
@@ -1659,20 +1649,13 @@ impl DuskShell {
                     .flex()
                     .items_center()
                     .gap(length(row.icon_gap))
-                    .map(|button| {
-                        if is_pill {
-                            button.min_h(length(row.height))
-                        } else {
-                            button.h(length(row.height))
-                        }
-                    })
+                    .min_h(length(row.height))
                     .pl(length(padding_start))
                     .pr(length(padding_end))
                     .when_some(gear_room, |button, room| button.pr(length(room)))
                     .rounded(length(COMPONENT_CHANNEL_ROW_RADIUS))
                     .bg(fill)
                     .when_some(lip, gpui::Styled::shadow)
-                    .children(notch)
                     .text_color(ink)
                     .cursor_pointer()
                     .on_click(cx.listener(move |shell, _, window, cx| match channel_id {
@@ -1680,7 +1663,7 @@ impl DuskShell {
                         Some(channel_id) => shell.open_channel(channel_id, window, cx),
                         None => shell.open_place(None, None, window, cx),
                     }))
-                    .child(row.leading)
+                    .child((row.leading)(leading_surface))
                     .child(
                         div()
                             .flex_1()
@@ -1689,18 +1672,19 @@ impl DuskShell {
                             .flex_col()
                             .child(
                                 with_type(div(), TYPE_CHANNEL_NAME)
-                                    // A pill's name wraps whole (owner: never cut a text).
-                                    .when(!is_pill, gpui::Styled::truncate)
+                                    // A name wraps whole (owner: never cut a text).
                                     .when(is_bold, |name| name.font_weight(gpui::FontWeight::BOLD))
                                     .child(row.name),
                             )
                             .when_some(row.second_line, |names, second_line| {
                                 names.child(
                                     with_type(div(), TYPE_BODY_SM)
-                                        .truncate()
-                                        .text_color(color(
-                                            tokens.component_group_avatar_member_count_text,
-                                        ))
+                                        .font_weight(gpui::FontWeight::NORMAL)
+                                        .text_color(if row.is_selected {
+                                            ink
+                                        } else {
+                                            color(tokens.component_group_avatar_member_count_text)
+                                        })
                                         .child(second_line),
                                 )
                             }),
@@ -1715,24 +1699,21 @@ impl DuskShell {
                             color(tokens.component_channel_row_muted_icon),
                         ))
                     })
-                    .when(!is_pill && row.mention_count > 0, |button| {
-                        button.child(
-                            div()
-                                .when(is_gear_shown, gpui::Styled::invisible)
-                                .child(MentionBadge::new(row.mention_count)),
+                    // Unread at the pill's end (`UnreadMark`).
+                    .children(
+                        unread_mark(
+                            row.unread_mark,
+                            row.mention_count,
+                            row.has_unread,
+                            window,
+                            cx,
                         )
-                    })
-                    // Unread at the pill's end: the mention count in an apricot pip, or a dot.
-                    .when(
-                        is_pill && (row.mention_count > 0 || row.has_unread),
-                        |button| {
-                            button.child(
-                                div()
-                                    .flex_none()
-                                    .when(is_gear_shown, gpui::Styled::invisible)
-                                    .child(unread_pip(row.mention_count, window, cx)),
-                            )
-                        },
+                        .map(|mark| {
+                            div()
+                                .flex_none()
+                                .when(is_gear_shown, gpui::Styled::invisible)
+                                .child(mark)
+                        }),
                     )
                     // A voice channel's head count, "2/5" under a limit.
                     .when_some(count_and_limit, |button, count_and_limit| {
@@ -1788,57 +1769,6 @@ fn empty_note(text: &'static str, cx: &gpui::App) -> impl IntoElement + use<> {
         .child(text)
 }
 
-/// The pill inside a row's rounded start: a short dot while the channel is unread, growing into
-/// the taller accent notch when the row is open (Soft Anime's selected tab), on a spring.
-fn row_notch(
-    item_id: &ElementId,
-    is_selected: bool,
-    has_unread: bool,
-    row_height: f32,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<impl IntoElement + use<>> {
-    let tokens = theme(cx);
-    let target_height = if is_selected {
-        COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT
-    } else if has_unread {
-        COMPONENT_CHANNEL_ROW_UNREAD_PILL_HEIGHT
-    } else {
-        0.0
-    };
-    let height = spring(
-        child_id(item_id, "notch"),
-        target_height,
-        Spring::new(animation_duration(MOTION_DURATION_SPRING, cx))
-            .with_damping(MOTION_SPRING_SETTLE_DAMPING_RATIO),
-        window,
-        cx,
-    )
-    .max(0.0);
-    let ink = colour_transition(
-        child_id(item_id, "notch-ink"),
-        // A notch shrinking away keeps the accent rather than flashing the unread colour.
-        color(if has_unread && !is_selected {
-            tokens.component_channel_row_unread_pill_color
-        } else {
-            tokens.component_channel_row_selected_notch_color
-        }),
-        window,
-        cx,
-    );
-    // Under half a pixel tall it reads as a speck, not as a pill.
-    (height >= 0.5).then(|| {
-        div()
-            .absolute()
-            .left(length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET))
-            .top(length((row_height - height) / 2.0))
-            .w(length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH))
-            .h(length(height))
-            .rounded_full()
-            .bg(ink)
-    })
-}
-
 /// A pill's text and icon colour: on-accent on the open, apricot pill.
 fn pill_ink(look: RowLook, cx: &gpui::App) -> gpui::Hsla {
     if look.is_selected {
@@ -1873,6 +1803,36 @@ fn hash_glyph(ink: gpui::Hsla) -> AnyElement {
 }
 
 /// Unread at a pill's end: the mention count in an apricot pip on its lip, or a dot without one.
+/// What a pill's end shows while unread (`UnreadMark`), `None` when it shows nothing.
+fn unread_mark(
+    mark: UnreadMark,
+    mention_count: u32,
+    has_unread: bool,
+    window: &Window,
+    cx: &gpui::App,
+) -> Option<AnyElement> {
+    let tokens = theme(cx);
+    match mark {
+        UnreadMark::ChannelPip if mention_count > 0 || has_unread => {
+            Some(unread_pip(mention_count, window, cx))
+        }
+        UnreadMark::ConversationPip if mention_count > 0 => Some(
+            pip(mention_badge_text(mention_count))
+                .bg(color(
+                    tokens.component_conversation_row_mention_pip_background,
+                ))
+                .text_color(color(tokens.component_conversation_row_mention_pip_text))
+                .shadow(lip_shadow(
+                    color(tokens.component_conversation_row_mention_pip_lip),
+                    COMPONENT_CHANNEL_ROW_PIP_LIP_HEIGHT,
+                    window.rem_size(),
+                ))
+                .into_any_element(),
+        ),
+        _ => None,
+    }
+}
+
 fn unread_pip(mention_count: u32, window: &Window, cx: &gpui::App) -> AnyElement {
     let tokens = theme(cx);
     if mention_count == 0 {
