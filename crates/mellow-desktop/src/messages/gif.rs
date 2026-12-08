@@ -132,6 +132,7 @@ impl RenderOnce for MessageGif {
             (
                 img(picture_source(request))
                     .size_full()
+                    .rounded(length(COMPONENT_GIF_MESSAGE_RADIUS))
                     .object_fit(ObjectFit::Contain)
                     .into_any_element(),
                 ready_size,

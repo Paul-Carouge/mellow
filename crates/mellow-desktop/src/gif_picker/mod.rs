@@ -887,6 +887,7 @@ impl GifPicker {
                         window,
                     ))
                     .size_full()
+                    .rounded(length(COMPONENT_GIF_TILE_RADIUS))
                     .object_fit(ObjectFit::Cover)
                     .into_any_element()
                 })
