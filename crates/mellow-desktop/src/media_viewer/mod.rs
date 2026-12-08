@@ -1280,15 +1280,16 @@ impl MediaViewer {
                 },
             )
             .child(
-                button(
-                    "media-viewer-close",
-                    IconName::X,
-                    strings.common().close().into(),
-                )
-                .track_focus(&self.close_focus)
-                .on_click(move |window, cx| {
-                    close_entity.update(cx, |viewer, cx| viewer.close(window, cx));
-                }),
+                IconButton::close("media-viewer-close", strings.common().close())
+                    .sizes(
+                        COMPONENT_PICTURE_VIEWER_CONTROL_SIZE,
+                        COMPONENT_PICTURE_VIEWER_CONTROL_ICON_SIZE,
+                    )
+                    .on_media_stage()
+                    .track_focus(&self.close_focus)
+                    .on_click(move |window, cx| {
+                        close_entity.update(cx, |viewer, cx| viewer.close(window, cx));
+                    }),
             );
 
         div()

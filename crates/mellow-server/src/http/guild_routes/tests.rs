@@ -149,7 +149,120 @@ async fn out_of_range_ids_are_not_found_and_invite_guessing_is_rate_limited() {
         StatusCode::TOO_MANY_REQUESTS,
         "invite codes cannot be brute forced"
     );
+    let (status, _) = send(
+        &state,
+        authorized("GET", "/api/v1/invites/guessing", &guest, None),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "previews share the address budget with joins"
+    );
     database.close().await;
+}
+
+#[tokio::test]
+async fn the_previews_shown_before_joining_never_use_up_the_joins() {
+    use mellow_protocol::Invite;
+
+    let (_directory, database) = migrated_database().await;
+    let state = test_state(database.clone(), RegistrationMode::Open);
+    let (owner, _guest, guild_id, _) = guild_with_guest(&state).await;
+    let newcomer = registered_token(&state, "newcomer").await;
+    let (_, body) = send(
+        &state,
+        authorized(
+            "POST",
+            &format!("/api/v1/guilds/{guild_id}/invites"),
+            &owner,
+            Some(serde_json::json!({})),
+        ),
+    )
+    .await;
+    let path = format!("/api/v1/invites/{}", json::<Invite>(&body).code);
+
+    // Each server joined behind its preview: a whole user budget of previews, then the join.
+    for _ in 0..rate_limit::INVITE_ATTEMPTS_PER_USER.maximum_events {
+        let (status, _) = send(&state, authorized("GET", &path, &newcomer, None)).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (joined, _) = send(&state, authorized("POST", &path, &newcomer, None)).await;
+    database.close().await;
+
+    assert_eq!(
+        joined,
+        StatusCode::OK,
+        "previews have their own per-user budget"
+    );
+}
+
+#[tokio::test]
+async fn an_invite_previews_its_guild_as_typed_and_tells_members_apart() {
+    use mellow_protocol::{Invite, InvitePreview};
+
+    let (_directory, database) = migrated_database().await;
+    let state = test_state(database.clone(), RegistrationMode::Open);
+    let (owner, guest, guild_id, _) = guild_with_guest(&state).await;
+    let newcomer = registered_token(&state, "newcomer").await;
+    let (_, body) = send(
+        &state,
+        authorized(
+            "POST",
+            &format!("/api/v1/guilds/{guild_id}/invites"),
+            &owner,
+            Some(serde_json::json!({"max_uses": 1})),
+        ),
+    )
+    .await;
+    let code = json::<Invite>(&body).code;
+    // Typed loosely: lower case, no dashes, O for 0 and L for 1 where the code has them.
+    let typed: String = code
+        .replace('-', "")
+        .to_lowercase()
+        .replace('0', "o")
+        .replace('1', "l");
+
+    let (status, body) = send(
+        &state,
+        authorized("GET", &format!("/api/v1/invites/{typed}"), &newcomer, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let preview: InvitePreview = json(&body);
+    let (_, body) = send(
+        &state,
+        authorized("GET", &format!("/api/v1/invites/{code}"), &guest, None),
+    )
+    .await;
+    let member_preview: InvitePreview = json(&body);
+    let (unknown, body) = send(
+        &state,
+        authorized("GET", "/api/v1/invites/AE8C-78A9-K2QF", &newcomer, None),
+    )
+    .await;
+    let unknown_code = json::<ApiErrorBody>(&body).code;
+    // The preview uses nothing: the one use left still lets the newcomer in, and then it is gone.
+    let (joined, _) = send(
+        &state,
+        authorized("POST", &format!("/api/v1/invites/{code}"), &newcomer, None),
+    )
+    .await;
+    let (used_up, _) = send(
+        &state,
+        authorized("GET", &format!("/api/v1/invites/{code}"), &owner, None),
+    )
+    .await;
+    database.close().await;
+
+    assert_eq!(preview.guild_id, guild_id);
+    assert_eq!(preview.member_count, 2);
+    assert!(!preview.is_member);
+    assert!(member_preview.is_member);
+    assert_eq!(unknown, StatusCode::NOT_FOUND);
+    assert_eq!(unknown_code, ApiErrorCode::InvalidInvite);
+    assert_eq!(joined, StatusCode::OK);
+    assert_eq!(used_up, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

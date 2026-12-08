@@ -160,6 +160,19 @@ pub struct GridShape {
 /// that size.
 #[must_use]
 pub fn grid_shape_for(count: usize, width: f32, height: f32, gap: f32) -> GridShape {
+    card_grid_shape_for(count, width, height, gap, (0.0, 0.0))
+}
+
+/// The same for cards whose 16:9 picture sits in a frame `chrome` wide and tall (the card's
+/// padding and its caption, `cardGridShapeFor`): `tile_width` is the card's width.
+#[must_use]
+pub fn card_grid_shape_for(
+    count: usize,
+    width: f32,
+    height: f32,
+    gap: f32,
+    (chrome_width, chrome_height): (f32, f32),
+) -> GridShape {
     let mut best = GridShape {
         columns: 1,
         tile_width: 0.0,
@@ -169,12 +182,15 @@ pub fn grid_shape_for(count: usize, width: f32, height: f32, gap: f32) -> GridSh
         // At most nine tiles: exact in `f32`.
         #[allow(clippy::cast_precision_loss)]
         let (columns_f32, rows_f32) = (columns as f32, rows as f32);
-        let width_per_tile = (width - gap * (columns_f32 - 1.0)) / columns_f32;
-        let height_per_tile = (height - gap * (rows_f32 - 1.0)) / rows_f32;
-        let tile_width = width_per_tile
-            .min(height_per_tile * TILE_ASPECT_RATIO)
-            .max(0.0)
-            .floor();
+        let picture_width = (width - gap * (columns_f32 - 1.0)) / columns_f32 - chrome_width;
+        let picture_height = (height - gap * (rows_f32 - 1.0)) / rows_f32 - chrome_height;
+        let picture_side = picture_width.min(picture_height * TILE_ASPECT_RATIO);
+        // No room for a picture: no card at all, rather than a frame around nothing.
+        let tile_width = if picture_side > 0.0 {
+            (picture_side + chrome_width).floor()
+        } else {
+            0.0
+        };
         if tile_width > best.tile_width {
             best = GridShape {
                 columns,
@@ -183,6 +199,22 @@ pub fn grid_shape_for(count: usize, width: f32, height: f32, gap: f32) -> GridSh
         }
     }
     best
+}
+
+/// The call's length on its pill (`formatCallDuration`): `12:48`, or `1:02:05` past an hour.
+#[must_use]
+pub fn format_call_duration(elapsed: std::time::Duration) -> String {
+    let total_seconds = elapsed.as_secs();
+    let (hours, minutes, seconds) = (
+        total_seconds / 3600,
+        (total_seconds % 3600) / 60,
+        total_seconds % 60,
+    );
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
+    }
 }
 
 /// Who the speaker view puts large when nobody is picked: whoever is talking (someone else than
@@ -442,6 +474,36 @@ mod tests {
         assert_eq!(grid_shape_for(3, 360.0, 700.0, 8.0).columns, 1);
         assert_eq!(grid_shape_for(9, 1200.0, 700.0, 8.0).columns, 3);
         assert!(grid_shape_for(9, 0.0, 0.0, 8.0).tile_width.abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn cards_fit_their_frame_around_a_16_9_picture() {
+        let chrome = (16.0, 76.0);
+        let one = card_grid_shape_for(1, 1000.0, 600.0, 16.0, chrome);
+        assert!((one.tile_width - (524.0_f32 * 16.0 / 9.0 + 16.0).floor()).abs() < f32::EPSILON);
+        assert_eq!(
+            card_grid_shape_for(2, 1000.0, 600.0, 16.0, chrome).columns,
+            2
+        );
+        assert!(
+            card_grid_shape_for(4, 0.0, 0.0, 16.0, chrome)
+                .tile_width
+                .abs()
+                < f32::EPSILON
+        );
+    }
+
+    #[test]
+    fn the_call_length_says_minutes_and_seconds_then_hours() {
+        let seconds = std::time::Duration::from_secs;
+        assert_eq!(format_call_duration(seconds(0)), "00:00");
+        assert_eq!(
+            format_call_duration(std::time::Duration::from_millis(7_999)),
+            "00:07"
+        );
+        assert_eq!(format_call_duration(seconds(12 * 60 + 48)), "12:48");
+        assert_eq!(format_call_duration(seconds(3599)), "59:59");
+        assert_eq!(format_call_duration(seconds(3600 + 125)), "1:02:05");
     }
 
     #[test]

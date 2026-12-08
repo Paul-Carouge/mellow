@@ -76,7 +76,7 @@ Registration is closed by default (`registration_mode = "open"` in `mellow.toml`
 - Accounts: `POST /api/v1/auth/register`, `POST /api/v1/auth/login` (with `X-Mellow-Session-Transport: cookie`, the session goes into an `HttpOnly` cookie usable only from the instance's own origin: the web client), `POST /api/v1/auth/logout`, `GET|PATCH /api/v1/users/@me` (display name; username with the current password), `POST /api/v1/users/@me/password` (signs out the other sessions).
 - Guilds: `POST /api/v1/guilds`, `GET /api/v1/users/@me/guilds`, `GET /api/v1/guilds/{id}`, `GET /api/v1/guilds/{id}/members`, `DELETE /api/v1/guilds/{id}/members/@me`.
 - Channels: `POST /api/v1/guilds/{id}/channels`, `PATCH|DELETE /api/v1/channels/{id}`.
-- Invites: `POST /api/v1/guilds/{id}/invites`, `POST /api/v1/invites/{code}`.
+- Invites: `POST /api/v1/guilds/{id}/invites`, `GET /api/v1/invites/{code}` (the guild it opens, before joining), `POST /api/v1/invites/{code}`.
 - Messages: `GET|POST /api/v1/channels/{id}/messages` (history with `before`/`after`/`limit`, chronological), `PATCH|DELETE /api/v1/channels/{id}/messages/{message_id}`.
 - Read states: `PUT /api/v1/channels/{id}/read-state`, `GET /api/v1/users/@me/read-states`.
 - Typing: `POST /api/v1/channels/{id}/typing`.

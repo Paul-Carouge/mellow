@@ -7,26 +7,28 @@
 //! `slash_commands`.
 
 use gpui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, Bounds, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
+    Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas,
+    div, fill, point, prelude::FluentBuilder as _, px, relative, size,
 };
 use mellow_client_core::shared_logic::slash_commands::{
     NamedSlashCommand, SlashCommandId, SlashCommandQuery, SlashCommandWords, TextEdit,
     apply_slash_command, named_slash_commands, slash_command_query, suggest_slash_commands,
 };
 
-use super::suggestions::RowHandler;
-use crate::components::{icon, next_menu_item_index, shadow, with_type};
+use super::suggestions::{RowHandler, icon_plate, lip, pill_row, suggestion_bubble};
+use crate::components::{next_menu_item_index, with_type};
 use crate::i18n::{Language, Strings};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_COMPOSER_SUGGESTIONS_AVATAR_SIZE, COMPONENT_COMPOSER_SUGGESTIONS_COMMAND_LIST_WIDTH,
-    COMPONENT_CONTEXT_MENU_BORDER_WIDTH, COMPONENT_CONTEXT_MENU_ITEM_HEIGHT,
-    COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE, COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE,
-    COMPONENT_CONTEXT_MENU_ITEM_RADIUS, COMPONENT_CONTEXT_MENU_PADDING,
-    COMPONENT_CONTEXT_MENU_RADIUS, COMPONENT_CUSTOM_EMOJI_SUGGESTION_MAX_HEIGHT, RADIUS_XS,
-    SPACE_2XS, SPACE_3XS, SPACE_XS, TYPE_BODY, TYPE_CATEGORY, TYPE_CODE,
+    COMPONENT_COMPOSER_SUGGESTIONS_COMMAND_LIST_WIDTH, COMPONENT_COMPOSER_SUGGESTIONS_KEY_HEIGHT,
+    COMPONENT_COMPOSER_SUGGESTIONS_KEY_LIP_HEIGHT, COMPONENT_COMPOSER_SUGGESTIONS_KEY_MIN_WIDTH,
+    COMPONENT_COMPOSER_SUGGESTIONS_KEY_PADDING_INLINE, COMPONENT_COMPOSER_SUGGESTIONS_KEY_RADIUS,
+    COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_DOT_SIZE,
+    COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_HEIGHT,
+    COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_MARGIN_INLINE,
+    COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_SPACING, SPACE_2XS, TYPE_BODY, TYPE_CODE,
+    TYPE_MENU_ITEM,
 };
 use crate::theme::{color, length, theme};
 
@@ -292,10 +294,10 @@ pub struct SlashMenuList {
 }
 
 impl RenderOnce for SlashMenuList {
-    #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = theme(cx);
         let count = self.commands.len();
+        let mut previous: Option<SlashCommandId> = None;
         let rows = self
             .commands
             .into_iter()
@@ -310,119 +312,124 @@ impl RenderOnce for SlashMenuList {
                 } else {
                     format!("{}, {}, {markup}", named.name, named.description)
                 };
-                let text_colour = color(if is_active {
-                    tokens.component_context_menu_item_text_focus
-                } else {
-                    tokens.component_context_menu_item_text
-                });
-                div()
-                    .id(ElementId::NamedInteger(
-                        "composer-command".into(),
-                        index as u64,
-                    ))
-                    .role(Role::ListBoxOption)
-                    .aria_label(spoken)
-                    .aria_selected(is_active)
-                    .aria_position_in_set(index + 1)
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(length(SPACE_XS))
-                    .h(length(COMPONENT_CONTEXT_MENU_ITEM_HEIGHT))
-                    .px(length(COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE))
-                    .rounded(length(COMPONENT_CONTEXT_MENU_ITEM_RADIUS))
-                    .cursor_pointer()
-                    .when(is_active, |row| {
-                        row.bg(color(tokens.component_context_menu_item_background_focus))
-                    })
-                    .text_color(text_colour)
-                    .on_mouse_move(move |_, window, cx| on_hover(index, window, cx))
-                    .on_click(move |_, window, cx| on_choose(index, window, cx))
-                    .child(
-                        div()
+                let starts_commands =
+                    previous.is_some_and(|id| !is_command(id)) && is_command(named.command.id);
+                previous = Some(named.command.id);
+                let row = pill_row(
+                    ElementId::NamedInteger("composer-command".into(), index as u64),
+                    is_active,
+                    window,
+                    cx,
+                )
+                .role(Role::ListBoxOption)
+                .aria_label(spoken)
+                .aria_selected(is_active)
+                .aria_position_in_set(index + 1)
+                .on_mouse_move(move |_, window, cx| on_hover(index, window, cx))
+                .on_click(move |_, window, cx| on_choose(index, window, cx))
+                .child(icon_plate(icon_of(named.command.id), is_active, cx))
+                .child(
+                    with_type(div(), TYPE_MENU_ITEM)
+                        .flex_none()
+                        .max_w(relative(0.5))
+                        .text_color(color(tokens.component_composer_suggestions_row_name_text))
+                        .child(named.name),
+                )
+                .child(
+                    with_type(div(), TYPE_BODY)
+                        .min_w_0()
+                        .flex_1()
+                        .text_color(color(
+                            tokens.component_composer_suggestions_row_description_text,
+                        ))
+                        .child(named.description),
+                )
+                .when(!markup.is_empty(), |row| {
+                    // What the command writes, as a key to press: the menu teaches the Markdown.
+                    row.child(
+                        with_type(div(), TYPE_CODE)
                             .flex()
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(length(COMPONENT_COMPOSER_SUGGESTIONS_AVATAR_SIZE))
-                            .child(icon(
-                                icon_of(named.command.id),
-                                COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE,
-                                text_colour,
-                            )),
+                            .whitespace_nowrap()
+                            .h(length(COMPONENT_COMPOSER_SUGGESTIONS_KEY_HEIGHT))
+                            .min_w(length(COMPONENT_COMPOSER_SUGGESTIONS_KEY_MIN_WIDTH))
+                            .px(length(COMPONENT_COMPOSER_SUGGESTIONS_KEY_PADDING_INLINE))
+                            .rounded(length(COMPONENT_COMPOSER_SUGGESTIONS_KEY_RADIUS))
+                            .bg(color(tokens.component_composer_suggestions_key_background))
+                            .shadow(vec![lip(
+                                color(tokens.component_composer_suggestions_key_lip),
+                                COMPONENT_COMPOSER_SUGGESTIONS_KEY_LIP_HEIGHT,
+                            )])
+                            .text_color(color(tokens.component_composer_suggestions_key_text))
+                            .child(markup),
                     )
-                    .child(
-                        with_type(div(), TYPE_BODY)
-                            .flex_none()
-                            .max_w(relative(0.5))
-                            .truncate()
-                            .child(named.name),
-                    )
-                    .child(
-                        with_type(div(), TYPE_BODY)
-                            .min_w_0()
-                            .flex_1()
-                            .truncate()
-                            .text_color(color(tokens.color_text_secondary))
-                            .child(named.description),
-                    )
-                    .when(!markup.is_empty(), |row| {
-                        row.child(
-                            with_type(div(), TYPE_CODE)
-                                .flex_none()
-                                .px(length(SPACE_3XS))
-                                .rounded(length(RADIUS_XS))
-                                .bg(color(tokens.component_message_code_background))
-                                .text_color(color(tokens.color_text_normal))
-                                .child(markup),
-                        )
-                    })
+                });
+                // The rule sits inside the row's slot, so the arrows still scroll to the row's index.
+                div()
+                    .flex()
+                    .flex_none()
+                    .flex_col()
+                    .when(starts_commands, |slot| slot.child(dotted_rule(cx)))
+                    .child(row)
             })
             .collect::<Vec<_>>();
 
-        div()
-            .id("composer-commands")
-            .occlude()
-            .w_full()
-            .max_w(length(COMPONENT_COMPOSER_SUGGESTIONS_COMMAND_LIST_WIDTH))
-            .max_h(length(COMPONENT_CUSTOM_EMOJI_SUGGESTION_MAX_HEIGHT))
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .rounded(length(COMPONENT_CONTEXT_MENU_RADIUS))
-            .border(length(COMPONENT_CONTEXT_MENU_BORDER_WIDTH))
-            .border_color(color(tokens.component_context_menu_border))
-            .bg(color(tokens.component_context_menu_background))
-            .shadow(shadow(tokens.component_context_menu_shadow))
-            .child(
-                with_type(div(), TYPE_CATEGORY)
-                    .flex_none()
-                    .truncate()
-                    .px(length(COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE))
-                    .pt(length(COMPONENT_CONTEXT_MENU_PADDING))
-                    .pb(length(SPACE_2XS))
-                    .text_color(color(tokens.component_emoji_picker_heading_text))
-                    .child(self.title.clone()),
-            )
-            .child(
-                div()
-                    .id("composer-commands-listbox")
-                    .role(Role::ListBox)
-                    .aria_label(self.title)
-                    .aria_description(self.count_sentence)
-                    .aria_size_of_set(count)
-                    .min_h(px(0.0))
-                    .flex_shrink(1.0)
-                    .h(relative(1.0))
-                    .track_scroll(&self.scroll)
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .p(length(COMPONENT_CONTEXT_MENU_PADDING))
-                    .pt_0()
-                    .children(rows),
-            )
+        suggestion_bubble(
+            "composer-commands",
+            self.title.clone(),
+            COMPONENT_COMPOSER_SUGGESTIONS_COMMAND_LIST_WIDTH,
+            div()
+                .id("composer-commands-listbox")
+                .role(Role::ListBox)
+                .aria_label(self.title)
+                .aria_description(self.count_sentence)
+                .aria_size_of_set(count)
+                .track_scroll(&self.scroll)
+                .overflow_y_scroll()
+                .children(rows),
+            cx,
+        )
     }
+}
+
+/// The commands (text and dialogs), after the formatting: a dotted rule goes between them.
+fn is_command(id: SlashCommandId) -> bool {
+    matches!(id, SlashCommandId::Shrug | SlashCommandId::Tableflip) || is_dialog_command(id)
+}
+
+/// The dotted rule between the formatting and the commands.
+fn dotted_rule(cx: &App) -> impl IntoElement {
+    let dot = color(theme(cx).component_composer_suggestions_separator_dot);
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let diameter = COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_DOT_SIZE;
+            let top = bounds.origin.y + (bounds.size.height - px(diameter)) / 2.0;
+            let width = f32::from(bounds.size.width);
+            let mut x = COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_SPACING / 2.0;
+            while x + diameter <= width {
+                window.paint_quad(
+                    fill(
+                        Bounds::new(
+                            point(bounds.origin.x + px(x), top),
+                            size(px(diameter), px(diameter)),
+                        ),
+                        dot,
+                    )
+                    .corner_radii(px(diameter / 2.0)),
+                );
+                x += COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_SPACING;
+            }
+        },
+    )
+    .flex_none()
+    .h(length(COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_HEIGHT))
+    .mx(length(
+        COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_MARGIN_INLINE,
+    ))
+    .my(length(SPACE_2XS))
 }
 
 impl std::fmt::Debug for SlashMenuList {

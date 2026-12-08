@@ -1,6 +1,7 @@
 //! The voice panel (`VoicePanel.svelte`, `voice-panel.ts`, DESIGN.md §5.3, ADR-0030): a card
-//! like the user card, directly above it. While in a call: the state with its signal bars, the
-//! channel and server (a link to the server), and Disconnect; after a problem: what happened,
+//! like the user card, directly above it. While in a call: the signal in a pebble, the channel
+//! and server (a link to the server) with the state under it, and Disconnect; under a dotted
+//! rule, the dock (the camera, the share pill, the soundboard); after a problem: what happened,
 //! Try again when it may pass, and Close. Its announcements (`VoiceAnnouncements.svelte`) always
 //! exist, so their first change is read out. Also the user card's microphone and headset
 //! toggles, and a participant's volume and "Mute for me" popover.
@@ -22,8 +23,8 @@ use mellow_protocol::{Snowflake, VoiceDisconnectReason, VoiceJoinRefusal};
 use super::DuskShell;
 use super::screen_share_host::screen_share_problem_sentence;
 use crate::components::{
-    Button, ButtonVariant, IconButton, IconButtonColours, IconButtonTone, RangeBounds, RangeField,
-    Switch, Tooltip, child_id, colour_transition, focus_ring, icon, is_focus_visible,
+    Button, ButtonVariant, IconButton, IconButtonColours, RangeBounds, RangeField, Switch, Tooltip,
+    child_id, colour_transition, dotted_rule, focus_ring, icon, is_focus_visible, pebble_corners,
     polite_live_region, remembered_focus_handle, remembered_hover, shadow, with_type,
 };
 use crate::i18n::{Strings, strings};
@@ -35,10 +36,12 @@ use crate::theme::tokens::{
     COMPONENT_CONTEXT_MENU_VIEWPORT_MARGIN, COMPONENT_USER_PANEL_BUTTON_ICON_SIZE,
     COMPONENT_USER_PANEL_BUTTON_SIZE, COMPONENT_USER_PANEL_TOGGLE_STRIKE_CUT_WIDTH,
     COMPONENT_USER_PANEL_TOGGLE_STRIKE_LENGTH, COMPONENT_USER_PANEL_TOGGLE_STRIKE_WIDTH,
-    COMPONENT_VOICE_PANEL_MARGIN, COMPONENT_VOICE_PANEL_PADDING_BLOCK,
-    COMPONENT_VOICE_PANEL_PADDING_INLINE, COMPONENT_VOICE_PANEL_RADIUS,
-    COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE, RADIUS_XS, SPACE_2XS, SPACE_3XS, SPACE_XS,
-    TYPE_BODY_SM, TYPE_USER_PANEL_NAME,
+    COMPONENT_VOICE_PANEL_DOCK_GAP, COMPONENT_VOICE_PANEL_HEAD_GAP, COMPONENT_VOICE_PANEL_MARGIN,
+    COMPONENT_VOICE_PANEL_PADDING_BLOCK, COMPONENT_VOICE_PANEL_PADDING_INLINE,
+    COMPONENT_VOICE_PANEL_PEBBLE_ICON_SIZE, COMPONENT_VOICE_PANEL_PEBBLE_SIZE,
+    COMPONENT_VOICE_PANEL_RADIUS, COMPONENT_VOICE_PANEL_RULE_MARGIN_BOTTOM,
+    COMPONENT_VOICE_PANEL_RULE_MARGIN_TOP, COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE, RADIUS_XS,
+    SPACE_2XS, SPACE_3XS, SPACE_XS, TYPE_BODY_SM, TYPE_USER_PANEL_NAME,
 };
 use crate::theme::{color, length, theme};
 use crate::voice::global_push_to_talk::GlobalPushToTalkStatus;
@@ -350,7 +353,8 @@ impl DuskShell {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let voice_entity = self.voice.clone()?;
-        let screen_share_section = self.render_screen_share_section(&voice_entity, window, cx);
+        let share_pill = self.render_share_pill(&voice_entity, window, cx);
+        let screen_share_lines = Self::render_screen_share_lines(&voice_entity, cx);
         let camera_button = self.render_camera_button(cx);
         let voice = voice_entity.read(cx);
         let global_push_to_talk_status = voice.global_push_to_talk_status().clone();
@@ -458,105 +462,100 @@ impl DuskShell {
             let tooltip_text: SharedString = signal_description.clone().into();
             let shell = cx.entity().downgrade();
             let leave_voice = voice_entity.downgrade();
-            let row = div()
+            // The head (owner's mockup, 2026-12-08): the signal in a green pebble, the place in
+            // bold with its state in green under it, and hang up as a red pebble on its lip.
+            let signal_pebble = {
+                let corners = pebble_corners(COMPONENT_VOICE_PANEL_PEBBLE_SIZE);
+                div()
+                    .id("voice-panel-status")
+                    .role(Role::Label)
+                    .aria_label(status_label)
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(length(COMPONENT_VOICE_PANEL_PEBBLE_SIZE))
+                    .rounded_tl(length(corners.top_left))
+                    .rounded_tr(length(corners.top_right))
+                    .rounded_br(length(corners.bottom_right))
+                    .rounded_bl(length(corners.bottom_left))
+                    .bg(color(if is_connected {
+                        tokens.component_voice_panel_live_background
+                    } else {
+                        tokens.component_voice_panel_live_background_pending
+                    }))
+                    .when(is_connected, |pebble| {
+                        pebble
+                            .tooltip(move |_, cx| Tooltip::view(tooltip_text.clone(), cx))
+                            .tooltip_show_delay(Tooltip::show_delay())
+                    })
+                    .child(icon(
+                        signal_icon,
+                        COMPONENT_VOICE_PANEL_PEBBLE_ICON_SIZE,
+                        signal_ink,
+                    ))
+            };
+            let place_link = with_type(div(), TYPE_USER_PANEL_NAME)
+                .id(link_id)
+                .role(Role::Link)
+                .aria_label(if guild_id.is_some() {
+                    strings.voice().open_server(&channel_name, &guild_name)
+                } else {
+                    strings.calls().open_conversation(&channel_name)
+                })
+                .track_focus(&link_focus)
+                .relative()
+                .self_start()
+                .min_w_0()
+                .rounded(length(RADIUS_XS))
+                .cursor_pointer()
+                .text_color(color(tokens.component_voice_panel_place_text))
+                .when(is_link_hovered, gpui::Styled::underline)
+                .on_hover(move |is_hovered, _, cx| {
+                    link_hover.update(cx, |remembered, cx| {
+                        *remembered = *is_hovered;
+                        cx.notify();
+                    });
+                })
+                .on_click(move |_, window, cx| {
+                    let _ = shell.update(cx, |shell, cx| match guild_id {
+                        Some(guild_id) => {
+                            shell.open_voice_server(guild_id, window, cx);
+                        }
+                        None => shell.open_channel(channel_id, window, cx),
+                    });
+                })
+                .child(if guild_id.is_some() {
+                    format!("{channel_name} · {guild_name}")
+                } else {
+                    strings.calls().call_with(&channel_name)
+                })
+                .when(is_link_ring_shown, |link| {
+                    link.child(focus_ring(RADIUS_XS, cx))
+                });
+            let state_line = with_type(div(), TYPE_BODY_SM)
+                .min_w_0()
+                .text_color(color(if is_connected {
+                    tokens.component_voice_panel_status_connected_text
+                } else {
+                    tokens.component_voice_panel_status_pending_text
+                }))
+                .child(ringing_sentence.unwrap_or_else(|| status.to_owned()));
+            let head = div()
                 .flex()
                 .min_w_0()
                 .items_center()
-                .gap(length(SPACE_XS))
+                .gap(length(COMPONENT_VOICE_PANEL_HEAD_GAP))
+                .child(signal_pebble)
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .child(
-                            with_type(div(), TYPE_USER_PANEL_NAME)
-                                .id("voice-panel-status")
-                                .role(Role::Label)
-                                .aria_label(status_label)
-                                .flex()
-                                .min_w_0()
-                                .items_center()
-                                .gap(length(SPACE_2XS))
-                                .text_color(color(if is_connected {
-                                    tokens.component_voice_panel_status_connected_text
-                                } else {
-                                    tokens.component_voice_panel_status_pending_text
-                                }))
-                                .when(is_connected, |line| {
-                                    line.tooltip(move |_, cx| {
-                                        Tooltip::view(tooltip_text.clone(), cx)
-                                    })
-                                    .tooltip_show_delay(Tooltip::show_delay())
-                                })
-                                .child(icon(
-                                    signal_icon,
-                                    COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE,
-                                    signal_ink,
-                                ))
-                                .child(div().truncate().child(status)),
-                        )
-                        .when_some(ringing_sentence.clone(), |column, sentence| {
-                            column.child(
-                                with_type(div(), TYPE_BODY_SM)
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_color(color(tokens.component_voice_panel_channel_text))
-                                    .child(sentence),
-                            )
-                        })
-                        .when(ringing_sentence.is_none(), |column| {
-                            column.child(
-                                with_type(div(), TYPE_BODY_SM)
-                                    .id(link_id)
-                                    .role(Role::Link)
-                                    .aria_label(if guild_id.is_some() {
-                                        strings.voice().open_server(&channel_name, &guild_name)
-                                    } else {
-                                        strings.calls().open_conversation(&channel_name)
-                                    })
-                                    .track_focus(&link_focus)
-                                    .relative()
-                                    .self_start()
-                                    .min_w_0()
-                                    .truncate()
-                                    .rounded(length(RADIUS_XS))
-                                    .cursor_pointer()
-                                    .text_color(color(if is_link_hovered {
-                                        tokens.component_voice_panel_channel_text_hover
-                                    } else {
-                                        tokens.component_voice_panel_channel_text
-                                    }))
-                                    .when(is_link_hovered, gpui::Styled::underline)
-                                    .on_hover(move |is_hovered, _, cx| {
-                                        link_hover.update(cx, |remembered, cx| {
-                                            *remembered = *is_hovered;
-                                            cx.notify();
-                                        });
-                                    })
-                                    .on_click(move |_, window, cx| {
-                                        let _ = shell.update(cx, |shell, cx| match guild_id {
-                                            Some(guild_id) => {
-                                                shell.open_voice_server(guild_id, window, cx);
-                                            }
-                                            None => shell.open_channel(channel_id, window, cx),
-                                        });
-                                    })
-                                    .child(if guild_id.is_some() {
-                                        format!("{channel_name} / {guild_name}")
-                                    } else {
-                                        strings.calls().call_with(&channel_name)
-                                    })
-                                    .when(is_link_ring_shown, |link| {
-                                        link.child(focus_ring(RADIUS_XS, cx))
-                                    }),
-                            )
-                        }),
+                        .child(place_link)
+                        .child(state_line),
                 )
-                // A conversation's call has no soundboard (ADR-0062).
-                .when(guild_id.is_some(), |row| {
-                    row.child(self.render_soundboard_button(cx))
-                })
                 .child(
                     IconButton::new(
                         "voice-disconnect",
@@ -568,26 +567,50 @@ impl DuskShell {
                         },
                     )
                     .sizes(
-                        COMPONENT_USER_PANEL_BUTTON_SIZE,
-                        COMPONENT_USER_PANEL_BUTTON_ICON_SIZE,
+                        COMPONENT_VOICE_PANEL_PEBBLE_SIZE,
+                        COMPONENT_VOICE_PANEL_PEBBLE_ICON_SIZE,
                     )
-                    .tone(IconButtonTone::Danger)
+                    .raised_pebble(false)
+                    .colours(IconButtonColours {
+                        fill: color(tokens.component_voice_panel_hang_up_background),
+                        fill_hover: color(tokens.component_voice_panel_hang_up_background_hover),
+                        icon: color(tokens.component_voice_panel_hang_up_icon),
+                        icon_hover: color(tokens.component_voice_panel_hang_up_icon_hover),
+                    })
+                    .lip(color(tokens.component_voice_panel_hang_up_lip))
                     .on_click(move |_, cx| {
                         let _ = leave_voice.update(cx, Voice::leave);
                     }),
                 );
+            // The dock: the camera, the share and (in a server) the soundboard, on one row under
+            // the profile card's dotted rule.
+            let has_share = share_pill.is_some();
+            let dock = div()
+                .relative()
+                .flex()
+                .min_w_0()
+                .items_center()
+                .gap(length(COMPONENT_VOICE_PANEL_DOCK_GAP))
+                .child(camera_button)
+                .children(share_pill)
+                .when(!has_share, |dock| dock.child(div().flex_1()))
+                // A conversation's call has no soundboard (ADR-0062).
+                .when(guild_id.is_some(), |dock| {
+                    dock.child(self.render_soundboard_button(cx))
+                })
+                .child(self.screen_share.dock_bounds_recorder());
             let hint_ink = color(tokens.component_voice_panel_hint_text);
             let microphone_ink = color(tokens.component_voice_panel_microphone_problem_text);
-            // The second row, as on the web: the camera, then the screen share and its quality.
-            let media_row = div()
-                .flex()
-                .items_start()
-                .gap(length(SPACE_2XS))
-                .child(div().mt(length(SPACE_XS)).child(camera_button))
-                .child(div().flex_1().min_w_0().children(screen_share_section));
             return Some(
-                card.child(row)
-                    .child(media_row)
+                card.child(head)
+                    .child(
+                        div()
+                            .mt(length(COMPONENT_VOICE_PANEL_RULE_MARGIN_TOP))
+                            .mb(length(COMPONENT_VOICE_PANEL_RULE_MARGIN_BOTTOM))
+                            .child(dotted_rule(cx)),
+                    )
+                    .child(dock)
+                    .children(screen_share_lines)
                     .when_some(push_to_talk, |card, (is_missing_key, sentence)| {
                         card.child(hint_line(
                             is_missing_key.then_some(IconName::WarningCircle),
@@ -716,21 +739,17 @@ impl DuskShell {
                             ),
                     )
                     .child(
-                        IconButton::new(
-                            "voice-problem-close",
-                            IconName::X,
-                            strings.common().close(),
-                        )
-                        .sizes(
-                            COMPONENT_USER_PANEL_BUTTON_SIZE,
-                            COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE,
-                        )
-                        .on_click(move |_, cx| {
-                            let _ = dismiss_voice.update(cx, Voice::dismiss_problem);
-                            if let Some(calls) = crate::calls::calls(cx) {
-                                calls.update(cx, crate::calls::Calls::dismiss_start_problem);
-                            }
-                        }),
+                        IconButton::close("voice-problem-close", strings.common().close())
+                            .sizes(
+                                COMPONENT_USER_PANEL_BUTTON_SIZE,
+                                COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE,
+                            )
+                            .on_click(move |_, cx| {
+                                let _ = dismiss_voice.update(cx, Voice::dismiss_problem);
+                                if let Some(calls) = crate::calls::calls(cx) {
+                                    calls.update(cx, crate::calls::Calls::dismiss_start_problem);
+                                }
+                            }),
                     ),
             )
             .when_some(recovery, |card, recovery| {
@@ -1017,8 +1036,9 @@ fn voice_toggle(
     let tokens = theme(cx);
     let id = gpui::ElementId::from(look.id);
     let is_hovered = *remembered_hover(&id, window, cx).read(cx);
-    let fill = color(tokens.component_user_panel_background);
-    let fill_hover = color(tokens.component_user_panel_button_background_hover);
+    // A round with a lip, as the header's (owner's mockup, 2026-12-07).
+    let fill = color(tokens.component_chat_header_round_background);
+    let fill_hover = color(tokens.component_chat_header_round_background_hover);
     // The strike's cut eases with the button's own fill (same keyed transition), so it never
     // shows as a seam while the pointer comes and goes.
     let surface = colour_transition(
@@ -1030,7 +1050,7 @@ fn voice_toggle(
     let ink = color(if look.is_pressed {
         tokens.component_user_panel_toggle_muted_icon
     } else {
-        tokens.component_user_panel_button_icon
+        tokens.component_chat_header_round_icon
     });
     let strike = color(tokens.component_user_panel_toggle_muted_icon);
     IconButton::new(id, look.icon, look.label)
@@ -1046,9 +1066,10 @@ fn voice_toggle(
             icon_hover: if look.is_pressed {
                 ink
             } else {
-                color(tokens.component_icon_button_icon_hover)
+                color(tokens.component_chat_header_round_icon_hover)
             },
         })
+        .round(false)
         .toggled(look.is_pressed)
         .key_shortcuts(look.key_shortcuts)
         .on_click(move |_, cx| on_click(cx))

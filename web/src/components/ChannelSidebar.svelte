@@ -28,7 +28,7 @@
     channelStepDestination,
   } from "./channel-order";
   import { ChannelReorder } from "./channel-reorder.svelte";
-  import { canManageChannel, visibleChannelSections } from "./channel-settings";
+  import { canManageChannel, visibleChannelSections } from "./channel-access";
   import { contextMenuTrigger } from "./context-menu-trigger";
   import {
     type ChannelMenuFacts,
@@ -42,15 +42,15 @@
     serverMenuActions,
     serverMenuFactsOf,
   } from "./context-menus";
-  import { nameWithUnreadState } from "./format";
-  import { mutedMark, rowNotch, sidebarRowClasses } from "./SidebarRowParts.svelte";
+  import { nameWithUnreadState, serverInitials } from "./format";
+  import { mutedMark } from "./SidebarRowParts.svelte";
   import { isTargetMuted, notificationMenuHandler } from "./notification-preferences.svelte";
   import { conversationDisplayName, isGroupConversation } from "./group-conversations";
   import ContextMenu from "./ContextMenu.svelte";
   import GroupConfirmDialog from "./GroupConfirmDialog.svelte";
   import Icon from "./Icon.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import IconButton from "./IconButton.svelte";
-  import MentionBadge from "./MentionBadge.svelte";
   import type { MenuOrigin } from "./menu-placement";
   import DeleteChannelDialog from "./DeleteChannelDialog.svelte";
   import MoveToCategoryDialog from "./MoveToCategoryDialog.svelte";
@@ -62,7 +62,6 @@
   import { prepareChimeSound } from "./chime-sound";
   import { displayName } from "./format";
   import SoundEmoji from "./SoundEmoji.svelte";
-  import { LIVE_BADGE_CLASS } from "./live-badge";
   import { liveBadgeOf, type Watcher } from "./screen-share-look";
 
   export type ServerDialog =
@@ -139,6 +138,26 @@
     connectedChannelId: client.voice.phase === "idle" ? null : client.voice.channelId,
     canWatchStreams: client.voice.canShareScreen,
   });
+  /**
+   * A server's channel as a full pill, its icon in a disc (owner's validated mockup A, 2026-12-08):
+   * the card under the pointer, apricot on its lip when open, bold while unread. No notch or dot
+   * outside the pill: the pip at its end says unread.
+   */
+  function channelPillClasses(isSelected: boolean, hasUnread: boolean, isMuted: boolean) {
+    return [
+      "flex min-h-(--mw-component-channel-row-pill-height) w-full items-center gap-(--mw-component-channel-row-pill-icon-gap) rounded-full ps-(--mw-component-channel-row-pill-padding-start) pe-(--mw-component-channel-row-pill-padding-end) text-start type-channel-name transition-[color,background-color,box-shadow] duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) focus-visible:focus-ring-inset",
+      isSelected
+        ? "channel-pill-selected font-bold"
+        : [
+            isMuted
+              ? "text-(--mw-component-channel-row-text-muted-channel)"
+              : hasUnread
+                ? "font-bold text-(--mw-component-channel-row-text-unread)"
+                : "text-(--mw-component-channel-row-text-read)",
+            "hover:bg-(--mw-component-channel-row-pill-background-hover) hover:text-(--mw-component-channel-row-text-hover)",
+          ],
+    ];
+  }
   function canEditChannel(channel: Channel): boolean {
     return visibleChannelSections(channel, client.myChannelPermissions(channel.id)).length > 0;
   }
@@ -543,15 +562,18 @@
   function toggleCategory(categoryId: Snowflake) {
     if (collapsedCategoryIds.has(categoryId)) {
       collapsedCategoryIds.delete(categoryId);
+      playInterfaceSound("open");
     } else {
       collapsedCategoryIds.add(categoryId);
+      playInterfaceSound("close");
     }
   }
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-col">
-  <header class="mt-xs me-xs h-(--mw-component-sidebar-header-height) shrink-0">
+  <header class={["mt-xs me-xs shrink-0", guild ? "mb-(--mw-component-sidebar-lip-height)" : "h-(--mw-component-sidebar-header-height)"]}>
     {#if guild && hasServerMenu}
+      <!-- A card on its lip (owner's validated mockup A, 2026-12-08): pebble icon, name, chevron in a round. -->
       <button
         bind:this={headerButton}
         type="button"
@@ -559,23 +581,18 @@
         aria-expanded={isMenuOpen}
         aria-controls="server-menu"
         class={[
-          "flex size-full items-center gap-xs rounded-sm px-xs text-start text-(--mw-component-sidebar-header-text) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-sidebar-header-background-hover)",
-          isMenuOpen && "bg-(--mw-component-sidebar-header-background-hover)",
+          "server-card w-full text-start transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-sidebar-header-card-background-hover) focus-visible:focus-ring",
+          isMenuOpen && "bg-(--mw-component-sidebar-header-card-background-hover)",
         ]}
         onclick={() => (isMenuOpen ? menu?.close() : openMenu())}
       >
-        <h2 class="min-w-0 flex-1 truncate type-heading-md">{guild.name}</h2>
-        <Icon
-          name={isMenuOpen ? "x" : "caret-down"}
-          class="size-(--mw-component-sidebar-header-chevron-size) text-text-secondary"
-        />
+        {@render serverCardContent(guild)}
+        <span aria-hidden="true" class="server-card-round">
+          <Icon name={isMenuOpen ? "x" : "caret-down"} class="size-(--mw-component-sidebar-header-round-icon-size)" />
+        </span>
       </button>
     {:else if guild}
-      <h2
-        class="flex size-full items-center truncate px-xs type-heading-md text-(--mw-component-sidebar-header-text)"
-      >
-        {guild.name}
-      </h2>
+      <div class="server-card">{@render serverCardContent(guild)}</div>
     {:else}
       <!-- Home: Discord's "+" beside "Direct messages" starts a conversation or a group (ADR-0026). -->
       <div class="flex size-full items-center gap-2xs ps-xs">
@@ -627,6 +644,7 @@
         <span class="min-w-0 flex-1">{reorder.error}</span>
         <IconButton
           icon="x"
+      isClose
           label={strings.common.close}
           class="size-(--mw-component-channel-row-settings-button-size) text-(--mw-component-channel-row-settings-icon) hover:text-(--mw-component-channel-row-settings-icon-hover)"
           iconClass="size-(--mw-component-channel-row-settings-icon-size)"
@@ -652,6 +670,38 @@
     {/if}
   </nav>
 </div>
+
+{#snippet serverCardContent(guild: Guild)}
+  <span aria-hidden="true" class="server-card-icon mw-pebble-shape">
+    {#if guild.icon && !failedIconIds.has(guild.icon.id)}
+      {@const iconId = guild.icon.id}
+      <img
+        src={iconUrl(guild.icon, false)}
+        alt=""
+        draggable="false"
+        class="size-full object-cover select-none"
+        onerror={() => failedIconIds.add(iconId)}
+      />
+    {:else}
+      {serverInitials(guild.name)}
+    {/if}
+  </span>
+  <h2 class="min-w-0 flex-1 type-heading-md break-words text-(--mw-component-sidebar-header-text)">{guild.name}</h2>
+{/snippet}
+
+<!-- Unread at the pill's end: the mention count in an apricot pip on its lip, or a dot without one.
+     The row's name says it; the gear takes its place while it shows. -->
+{#snippet unreadPip(mentionCount: number, hasUnread: boolean, isHiddenUnderGear: boolean)}
+  {#if mentionCount > 0 || hasUnread}
+    <span
+      aria-hidden="true"
+      class={[
+        mentionCount > 0 ? "channel-pip tabular-nums" : "channel-unread-dot",
+        isHiddenUnderGear && "group-focus-within/row:invisible group-hover/row:invisible",
+      ]}>{mentionCount > 0 ? mentionCount : ""}</span
+    >
+  {/if}
+{/snippet}
 
 {#snippet guildChannels(guild: Guild)}
   {#if sections.every((section) => section.channels.length === 0)}
@@ -679,7 +729,7 @@
         data-order-kind="category"
         data-order-id={category.id}
         class={[
-          "mt-(--mw-component-category-margin-top) me-(--mw-component-channel-row-margin-inline) flex items-center gap-2xs rounded-(--mw-component-channel-row-radius)",
+          "mt-(--mw-component-category-margin-top) me-(--mw-component-channel-row-margin-inline) flex items-center gap-(--mw-component-category-title-gap) rounded-(--mw-component-channel-row-radius) ps-2xs",
           isDropTarget && "bg-(--mw-component-channel-drag-target-background)",
           isCarriedCategory && "cursor-grabbing opacity-(--mw-component-channel-drag-source-opacity)",
         ]}
@@ -690,7 +740,7 @@
           type="button"
           aria-expanded={!isCollapsed}
           class={[
-            "flex h-(--mw-component-category-height) min-w-0 flex-1 items-center gap-2xs rounded-xs type-category transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:text-(--mw-component-category-text-hover) focus-visible:focus-ring-inset pointer-coarse:h-(--mw-size-hit-web-min)",
+            "flex min-h-(--mw-component-category-add-round-size) min-w-0 flex-1 items-center gap-(--mw-component-category-title-gap) rounded-xs text-start type-button transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:text-(--mw-component-category-text-hover) focus-visible:focus-ring-inset pointer-coarse:min-h-(--mw-size-hit-web-min)",
             isDropTarget ? "text-(--mw-component-channel-drag-target-text)" : "text-(--mw-component-category-text)",
           ]}
           onclick={() => toggleCategory(category.id)}
@@ -701,15 +751,17 @@
             }
           }}
         >
-          <Icon name={isCollapsed ? "caret-right" : "caret-down"} class="size-(--mw-component-category-chevron-size)" />
-          <span class="truncate">{category.name}</span>
+          <Icon name={isCollapsed ? "caret-right" : "caret-down"} class="size-(--mw-component-category-chevron-size) shrink-0" />
+          <span class="min-w-0 break-words">{category.name}</span>
+          <!-- The thick dotted rule runs on to the "+" (owner's validated mockup A, 2026-12-08). -->
+          <span aria-hidden="true" class="category-rule min-w-(--mw-component-category-rule-spacing) flex-1"></span>
         </button>
         {#if canCreateChannels}
           <IconButton
             icon="plus"
             label={strings.sidebar.createChannelIn(category.name)}
-            class="size-(--mw-component-category-height) rounded-xs text-(--mw-component-category-text) hover:text-(--mw-component-category-text-hover)"
-            iconClass="size-(--mw-component-category-add-icon-size)"
+            class="sidebar-round mw-round size-(--mw-component-category-add-round-size)"
+            iconClass="size-(--mw-component-category-add-round-icon-size)"
             onclick={() => oncreatechannelin(category)}
           />
         {/if}
@@ -734,7 +786,7 @@
             data-order-kind="channel"
             data-order-id={channel.id}
             class={[
-              "group/row relative mt-(--mw-component-channel-row-gap) me-(--mw-component-channel-row-margin-inline)",
+              "group/row relative mt-(--mw-component-channel-row-pill-gap) me-(--mw-component-channel-row-margin-inline)",
               carried?.kind === "channel" &&
                 carried.id === channel.id &&
                 "cursor-grabbing opacity-(--mw-component-channel-drag-source-opacity)",
@@ -742,7 +794,6 @@
             {@attach contextMenuTrigger((origin, invoker) => openChannelMenu(channel, origin, invoker))}
             {@attach canCreateChannels && untrack(() => channelDragSource(dragHandlers("channel", channel.id)))}
           >
-            {@render rowNotch(isSelected, hasUnread)}
             <button
               type="button"
               aria-current={isSelected ? "page" : undefined}
@@ -757,29 +808,33 @@
                 mentionCount,
               )}
               class={[
-                sidebarRowClasses(isSelected, hasUnread, isChannelMuted),
-                "h-(--mw-component-channel-row-height) pointer-coarse:h-(--mw-size-hit-web-min)",
-                // Room for the gear, so a long name never runs under it; a badge already keeps it.
+                channelPillClasses(isSelected, hasUnread, isChannelMuted),
+                // Room for the gear, so a long name never runs under it; a pip already keeps it.
                 canEdit &&
+                  !hasUnread &&
                   mentionCount === 0 &&
-                  "pe-[calc(var(--mw-component-channel-row-settings-button-size)+var(--mw-component-channel-row-padding-inline))] pointer-coarse:pe-(--mw-size-hit-web-min)",
+                  "pe-[calc(var(--mw-component-channel-row-settings-button-size)+var(--mw-component-channel-row-pill-padding-end))] pointer-coarse:pe-(--mw-size-hit-web-min)",
               ]}
               onclick={() => selectChannel(channel.id)}
             >
-              {#if icon}
-                {@const iconId = icon.id}
-                <!-- Channel icons are always still (DESIGN.md §6.54): a rounded square, since circles are people. -->
-                <img
-                  src={iconUrl(icon, false)}
-                  alt=""
-                  draggable="false"
-                  class="size-(--mw-component-channel-row-icon-size) shrink-0 rounded-(--mw-component-channel-row-image-radius) object-cover"
-                  onerror={() => failedIconIds.add(iconId)}
-                />
-              {:else}
-                <Icon name={canSendMessages ? "hash" : "lock"} class="size-(--mw-component-channel-row-icon-size)" />
-              {/if}
-              <span class="min-w-0 flex-1 truncate type-channel-name">
+              <span aria-hidden="true" class={["channel-disc", isSelected && "is-selected"]}>
+                {#if icon}
+                  {@const iconId = icon.id}
+                  <!-- Channel icons are always still (DESIGN.md §6.54): a rounded square, since circles are people. -->
+                  <img
+                    src={iconUrl(icon, false)}
+                    alt=""
+                    draggable="false"
+                    class="size-(--mw-component-channel-row-icon-size) rounded-(--mw-component-channel-row-image-radius) object-cover"
+                    onerror={() => failedIconIds.add(iconId)}
+                  />
+                {:else if canSendMessages}
+                  #
+                {:else}
+                  <Icon name="lock" class="size-(--mw-component-channel-row-disc-glyph-size)" />
+                {/if}
+              </span>
+              <span class="min-w-0 flex-1 break-words">
                 {channel.name}
               </span>
               {#if icon && !canSendMessages}
@@ -787,13 +842,8 @@
                 <Icon name="lock" class="size-(--mw-component-channel-row-trailing-icon-size) shrink-0" />
               {/if}
               {#if isChannelMuted}{@render mutedMark()}{/if}
-              {#if mentionCount > 0}
-                <!-- The gear takes the badge's place while it shows. -->
-                <MentionBadge
-                  {mentionCount}
-                  class={canEdit ? "group-focus-within/row:invisible group-hover/row:invisible" : ""}
-                />
-              {/if}
+              <!-- The gear takes the pip's place while it shows. -->
+              {@render unreadPip(mentionCount, hasUnread, canEdit)}
             </button>
             {#if canEdit}
               <!-- Shown on hover, on focus within the row and on the selected row (touch has no hover). -->
@@ -802,8 +852,10 @@
                 label={strings.sidebar.editChannel(channel.name)}
                 aria-haspopup="dialog"
                 class={[
-                  "absolute inset-y-0 end-2xs my-auto size-(--mw-component-channel-row-settings-button-size) text-(--mw-component-channel-row-settings-icon) hover:text-(--mw-component-channel-row-settings-icon-hover) pointer-coarse:end-0",
-                  isSelected ? "visible" : "invisible group-focus-within/row:visible group-hover/row:visible",
+                  "absolute inset-y-0 end-xs my-auto size-(--mw-component-channel-row-settings-button-size) pointer-coarse:end-0",
+                  isSelected
+                    ? "visible text-(--mw-component-channel-row-pill-settings-icon-selected) hover:text-(--mw-component-channel-row-pill-settings-icon-selected)"
+                    : "invisible text-(--mw-component-channel-row-settings-icon) group-focus-within/row:visible group-hover/row:visible hover:text-(--mw-component-channel-row-settings-icon-hover)",
                 ].join(" ")}
                 iconClass="size-(--mw-component-channel-row-settings-icon-size)"
                 onclick={() => oneditchannel(channel)}
@@ -861,7 +913,7 @@
       data-order-kind="channel"
       data-order-id={channel.id}
       class={[
-        "mt-(--mw-component-channel-row-gap) me-(--mw-component-channel-row-margin-inline)",
+        "mt-(--mw-component-channel-row-pill-gap) me-(--mw-component-channel-row-margin-inline)",
         carried?.kind === "channel" && carried.id === channel.id && "cursor-grabbing opacity-(--mw-component-channel-drag-source-opacity)",
       ]}
       {@attach canCreateChannels && untrack(() => channelDragSource(dragHandlers("channel", channel.id)))}
@@ -872,24 +924,25 @@
           type="button"
           aria-label={strings.voice.rowLabel(channel.name, participants.length, limit, isHere, canConnect)}
           class={[
-            // Where you are reads bright, without the selected wash: that stays for the open text channel.
-            sidebarRowClasses(false, isHere),
-            "h-(--mw-component-channel-row-height) pointer-coarse:h-(--mw-size-hit-web-min)",
+            // Where you are reads bright with an apricot disc, without the open pill: that stays for the open text channel.
+            channelPillClasses(false, isHere, false),
             canEdit &&
-              "pe-[calc(var(--mw-component-channel-row-settings-button-size)+var(--mw-component-channel-row-padding-inline))] pointer-coarse:pe-(--mw-size-hit-web-min)",
+              "pe-[calc(var(--mw-component-channel-row-settings-button-size)+var(--mw-component-channel-row-pill-padding-end))] pointer-coarse:pe-(--mw-size-hit-web-min)",
           ]}
           onclick={() => joinVoiceChannel(channel.id)}
         >
-          <Icon name={canConnect ? "speaker-high" : "lock"} class="size-(--mw-component-channel-row-icon-size) shrink-0" />
-          <span class="min-w-0 flex-1 truncate type-channel-name">{channel.name}</span>
-          {#if limit !== null}
-            <!-- The gear takes its place while it shows. -->
+          <span aria-hidden="true" class={["channel-disc", isHere && "is-here"]}>
+            <Icon name={canConnect ? "speaker-high" : "lock"} class="size-(--mw-component-channel-row-disc-glyph-size)" />
+          </span>
+          <span class="min-w-0 flex-1 break-words">{channel.name}</span>
+          {#if limit !== null || participants.length > 0}
+            <!-- The head count, said by the row's name; the gear takes its place while it shows. -->
             <span
               aria-hidden="true"
               class={[
-                "shrink-0 type-body-sm tabular-nums text-(--mw-component-voice-participant-limit-text)",
+                "channel-pip is-count tabular-nums",
                 canEdit && "group-focus-within/row:invisible group-hover/row:invisible",
-              ]}>{participants.length}/{limit}</span
+              ]}>{limit === null ? participants.length : `${participants.length}/${limit}`}</span
             >
           {/if}
         </button>
@@ -898,14 +951,16 @@
             icon="gear-six"
             label={strings.sidebar.editChannel(channel.name)}
             aria-haspopup="dialog"
-            class="absolute inset-y-0 end-2xs my-auto size-(--mw-component-channel-row-settings-button-size) text-(--mw-component-channel-row-settings-icon) hover:text-(--mw-component-channel-row-settings-icon-hover) invisible group-focus-within/row:visible group-hover/row:visible pointer-coarse:end-0 pointer-coarse:visible"
+            class="absolute inset-y-0 end-xs my-auto size-(--mw-component-channel-row-settings-button-size) text-(--mw-component-channel-row-settings-icon) hover:text-(--mw-component-channel-row-settings-icon-hover) invisible group-focus-within/row:visible group-hover/row:visible pointer-coarse:end-0 pointer-coarse:visible"
             iconClass="size-(--mw-component-channel-row-settings-icon-size)"
             onclick={() => oneditchannel(channel)}
           />
         {/if}
       </div>
       {#if participants.length > 0}
-        <ul aria-label={strings.voice.participantsIn(channel.name)}>
+        <!-- Tied to their channel by a dotted thread running down from its disc. -->
+        <ul aria-label={strings.voice.participantsIn(channel.name)} class="voice-thread">
+
           {#each participants as state (state.user_id)}
             {@const person = voiceParticipant(guild.id, state)}
             {@const isSpeaking = client.speakingUserIds.has(state.user_id) || (state.user_id === user?.id && client.voice.isSelfSpeaking)}
@@ -923,13 +978,18 @@
             {@const soundIndicator = client.soundIndicators.get(state.user_id)}
             {@const playedSound = soundIndicator ? guild.sounds?.find((sound) => sound.id === soundIndicator.soundId) : undefined}
             <!-- The wash is the row's, so it spans the person and the live chip beside them. -->
-            <li class="me-(--mw-component-channel-row-margin-inline) flex min-w-0 items-stretch rounded-(--mw-component-channel-row-radius) hover:bg-(--mw-component-voice-participant-background-hover)">
+            <li
+              class={[
+                "flex min-w-0 items-stretch rounded-full transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-voice-participant-background-hover)",
+                isSpeaking && "bg-(--mw-component-voice-participant-background-speaking)",
+              ]}
+            >
               <!-- A click, right-click, long press or Shift+F10: their menu, with volume and "Mute for me" (stage 16.3). -->
               <button
                 type="button"
                 aria-haspopup="menu"
                 class={[
-                  "flex h-(--mw-component-voice-participant-row-height) min-w-0 flex-1 items-center gap-(--mw-component-voice-participant-gap) rounded-(--mw-component-channel-row-radius) ps-(--mw-component-voice-participant-indent) text-start focus-visible:focus-ring-inset pointer-coarse:h-(--mw-size-hit-web-min)",
+                  "flex min-h-(--mw-component-voice-participant-row-height) min-w-0 flex-1 items-center gap-(--mw-component-voice-participant-gap) rounded-full ps-(--mw-component-voice-participant-indent) text-start focus-visible:focus-ring-inset pointer-coarse:min-h-(--mw-size-hit-web-min)",
                   liveBadge !== "watch" && !(state.self_video === true && isHere) && "pe-(--mw-component-channel-row-padding-inline)",
                 ]}
                 onclick={(event) => openParticipantMenu(person, event.currentTarget)}
@@ -942,7 +1002,7 @@
               </span>
               <span
                 class={[
-                  "min-w-0 flex-1 truncate type-body-sm",
+                  "min-w-0 flex-1 break-words type-body",
                   isSpeaking ? "text-(--mw-component-voice-participant-name-text-speaking)" : "text-(--mw-component-voice-participant-name-text)",
                 ]}
               >
@@ -977,15 +1037,15 @@
                 </span>
               {/if}
               {#if liveBadge !== null && liveBadge !== "watch"}
-                <!-- Shown only: your own share never loops back, and elsewhere you join first. The name says it. -->
+                <!-- Shown only: your own share never loops back, and elsewhere you join first. A red
+                     lamp in place of the LIVE chip (owner, 2026-12-08); "live" stays in the name. -->
                 <span
-                  aria-hidden="true"
                   title={liveBadge === "own"
                     ? strings.screenShare.yourShare
                     : liveBadge === "join-to-watch"
                       ? strings.screenShare.joinToWatch(channel.name)
                       : strings.screenShare.cannotWatch}
-                  class={LIVE_BADGE_CLASS}>{strings.screenShare.live}</span
+                  class="live-lamp"><span class="sr-only">, {strings.screenShare.live}</span></span
                 >
               {/if}
               </button>
@@ -1008,14 +1068,10 @@
                   type="button"
                   aria-label={watchLabel}
                   title={watchLabel}
-                  class="group/live grid shrink-0 place-items-center rounded-(--mw-component-channel-row-radius) ps-(--mw-component-voice-participant-gap) pe-(--mw-component-channel-row-padding-inline) focus-visible:focus-ring-inset pointer-coarse:min-w-(--mw-size-hit-web-min)"
+                  class="live-watch group/live grid shrink-0 place-items-center rounded-full ps-(--mw-component-voice-participant-gap) pe-(--mw-component-channel-row-padding-inline) focus-visible:focus-ring-inset pointer-coarse:min-w-(--mw-size-hit-web-min)"
                   onclick={() => client.voice.watchStream(state.user_id)}
                 >
-                  <span
-                    aria-hidden="true"
-                    class="{LIVE_BADGE_CLASS} transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) group-hover/live:bg-(--mw-component-live-badge-background-hover) group-hover/live:text-(--mw-component-live-badge-text-hover)"
-                    >{strings.screenShare.live}</span
-                  >
+                  <span aria-hidden="true" class="live-lamp"></span>
                 </button>
               {/if}
             </li>
@@ -1085,8 +1141,150 @@
   }
   .voice-avatar.is-speaking {
     box-shadow:
-      0 0 0 var(--mw-component-voice-participant-speaking-ring-gap) var(--mw-component-navigator-background),
+      0 0 0 var(--mw-component-voice-participant-speaking-ring-gap) var(--mw-component-voice-participant-background-speaking),
       0 0 0 calc(var(--mw-component-voice-participant-speaking-ring-gap) + var(--mw-component-voice-participant-speaking-ring-width)) var(--mw-component-voice-participant-speaking-ring);
+  }
+
+  /* The channel list's "A · Pills" look (owner's validated mockup, 2026-12-08). */
+  .server-card {
+    display: flex;
+    align-items: center;
+    gap: var(--mw-component-sidebar-header-card-gap);
+    padding: var(--mw-component-sidebar-header-card-padding);
+    border-radius: var(--mw-component-sidebar-header-card-radius);
+    background-color: var(--mw-component-sidebar-header-card-background);
+    box-shadow: 0 var(--mw-component-sidebar-lip-height) 0 0 var(--mw-component-sidebar-lip);
+  }
+  .server-card-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    width: var(--mw-component-sidebar-header-icon-size);
+    height: var(--mw-component-sidebar-header-icon-size);
+    background-color: var(--mw-component-sidebar-header-icon-background);
+    color: var(--mw-component-sidebar-header-icon-text);
+    font-family: var(--mw-font-family-heading);
+    font-weight: var(--mw-font-weight-extrabold);
+  }
+  .server-card-round {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--mw-component-sidebar-header-round-size);
+    height: var(--mw-component-sidebar-header-round-size);
+    border-radius: 9999px;
+    background-color: var(--mw-component-chat-header-round-background);
+    color: var(--mw-component-chat-header-round-icon);
+    box-shadow: 0 var(--mw-component-sidebar-lip-height) 0 0 var(--mw-component-sidebar-lip);
+  }
+  :global(.sidebar-round) {
+    --mw-round-lip: var(--mw-component-sidebar-lip);
+  }
+  .category-rule {
+    height: var(--mw-component-category-rule-dot-size);
+    background: radial-gradient(
+        circle,
+        var(--mw-component-category-rule-color) calc(var(--mw-component-category-rule-dot-size) / 2),
+        transparent calc(var(--mw-component-category-rule-dot-size) / 2 + 0.5px)
+      )
+      0 50% / var(--mw-component-category-rule-spacing) 100% repeat-x;
+  }
+  .channel-pill-selected {
+    background-color: var(--mw-component-channel-row-pill-background-selected);
+    color: var(--mw-component-channel-row-pill-text-selected);
+    box-shadow: 0 var(--mw-component-channel-row-pill-lip-height) 0 0 var(--mw-component-channel-row-pill-lip-selected);
+  }
+  .channel-disc {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--mw-component-channel-row-disc-size);
+    height: var(--mw-component-channel-row-disc-size);
+    border-radius: 9999px;
+    background-color: var(--mw-component-channel-row-disc-background);
+    font-family: var(--mw-font-family-heading);
+    font-size: var(--mw-component-channel-row-disc-glyph-size);
+    font-weight: var(--mw-font-weight-extrabold);
+    line-height: 1;
+    transition: background-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+  .channel-disc.is-selected {
+    background-color: var(--mw-component-channel-row-disc-background-selected);
+  }
+  .channel-disc.is-here {
+    background-color: var(--mw-component-channel-row-disc-background-here);
+    color: var(--mw-component-channel-row-disc-ink-here);
+  }
+  .channel-pip {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-width: var(--mw-component-channel-row-pip-size);
+    height: var(--mw-component-channel-row-pip-size);
+    padding-inline: var(--mw-component-channel-row-pip-padding-inline);
+    border-radius: 9999px;
+    background-color: var(--mw-component-channel-row-pip-background);
+    color: var(--mw-component-channel-row-pip-text);
+    box-shadow: 0 var(--mw-component-channel-row-pip-lip-height) 0 0 var(--mw-component-channel-row-pip-lip);
+    font-size: var(--mw-type-badge-font-size);
+    font-weight: var(--mw-font-weight-extrabold);
+    line-height: 1;
+  }
+  .channel-pip.is-count {
+    background-color: var(--mw-component-channel-row-pip-count-background);
+    color: var(--mw-component-channel-row-pip-count-text);
+    box-shadow: none;
+  }
+  .channel-unread-dot {
+    flex: none;
+    width: var(--mw-component-channel-row-unread-dot-size);
+    height: var(--mw-component-channel-row-unread-dot-size);
+    border-radius: 9999px;
+    background-color: var(--mw-component-channel-row-unread-dot);
+  }
+  .voice-thread {
+    display: flex;
+    flex-direction: column;
+    margin-inline-start: var(--mw-component-voice-participant-thread-inset);
+    margin-inline-end: var(--mw-component-channel-row-margin-inline);
+    padding-block: var(--mw-component-channel-row-pill-gap);
+    padding-inline-start: var(--mw-component-voice-participant-thread-padding);
+    background: radial-gradient(
+        circle,
+        var(--mw-component-voice-participant-thread-color) calc(var(--mw-component-voice-participant-thread-dot-size) / 2),
+        transparent calc(var(--mw-component-voice-participant-thread-dot-size) / 2 + 0.5px)
+      )
+      0 0 / var(--mw-component-voice-participant-thread-dot-size) var(--mw-component-voice-participant-thread-spacing) repeat-y;
+  }
+  /* A red lamp with its reflection where the LIVE chip was (owner, 2026-12-08). */
+  .live-lamp {
+    position: relative;
+    flex: none;
+    width: var(--mw-component-voice-participant-live-lamp-size);
+    height: var(--mw-component-voice-participant-live-lamp-size);
+    border-radius: 9999px;
+    background: radial-gradient(
+      circle at 50% 60%,
+      var(--mw-component-voice-participant-live-lamp-light),
+      var(--mw-component-voice-participant-live-lamp-deep)
+    );
+    box-shadow: 0 0 var(--mw-component-voice-participant-live-lamp-glow-blur)
+      var(--mw-component-voice-participant-live-lamp-glow-spread) var(--mw-component-voice-participant-live-lamp-glow);
+    transition: scale var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+  .live-lamp::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: var(--mw-component-voice-participant-live-lamp-gleam-inset);
+    top: var(--mw-component-voice-participant-live-lamp-gleam-top);
+    width: var(--mw-component-voice-participant-live-lamp-gleam-width);
+    height: var(--mw-component-voice-participant-live-lamp-gleam-height);
+    border-radius: 50%;
+    background-color: var(--mw-component-voice-participant-live-lamp-gleam);
+  }
+  .live-watch:hover .live-lamp {
+    scale: var(--mw-component-icon-button-icon-hover-scale);
   }
   /* The one motion of a drag: the row lifts (DESIGN.md §5.3); reduced motion zeroes the duration. */
   .channel-drag-ghost {

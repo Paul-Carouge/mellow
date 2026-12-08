@@ -5,25 +5,28 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div,
-    prelude::FluentBuilder as _,
+    Animation, AnimationExt as _, App, Bounds, ElementId, Entity, FontWeight, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString,
+    Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
 
+use super::track_tabs::noticing_bounds;
 use super::{
-    ActivationHandler, Button, ButtonVariant, LiveRegion as _, child_id, easing, icon, shadow,
-    with_type,
+    ActivationHandler, Button, ButtonColours, ButtonSize, ButtonVariant, LiveRegion as _, child_id,
+    easing, icon, lip_shadow, with_type,
 };
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_SETTINGS_ERROR_ICON_GAP, COMPONENT_SETTINGS_ERROR_ICON_SIZE,
-    COMPONENT_UNSAVED_BAR_BORDER_ATTENTION_WIDTH, COMPONENT_UNSAVED_BAR_BORDER_WIDTH,
-    COMPONENT_UNSAVED_BAR_BUTTON_GAP, COMPONENT_UNSAVED_BAR_MARGIN_BOTTOM,
-    COMPONENT_UNSAVED_BAR_PADDING_BLOCK, COMPONENT_UNSAVED_BAR_PADDING_LEADING,
-    COMPONENT_UNSAVED_BAR_PADDING_TRAILING, COMPONENT_UNSAVED_BAR_RADIUS,
+    COMPONENT_BUTTON_ICON_SIZE, COMPONENT_UNSAVED_BAR_BORDER_ATTENTION_WIDTH,
+    COMPONENT_UNSAVED_BAR_BUTTON_GAP, COMPONENT_UNSAVED_BAR_COLUMN_GAP,
+    COMPONENT_UNSAVED_BAR_ICON_GAP, COMPONENT_UNSAVED_BAR_ICON_SIZE,
+    COMPONENT_UNSAVED_BAR_LIP_HEIGHT, COMPONENT_UNSAVED_BAR_MARGIN_BOTTOM,
+    COMPONENT_UNSAVED_BAR_MIN_HEIGHT, COMPONENT_UNSAVED_BAR_PADDING_BLOCK,
+    COMPONENT_UNSAVED_BAR_PADDING_LEADING, COMPONENT_UNSAVED_BAR_PADDING_TRAILING,
+    COMPONENT_UNSAVED_BAR_RADIUS, COMPONENT_UNSAVED_BAR_ROW_GAP, COMPONENT_UNSAVED_BAR_SAVE_GROW,
     COMPONENT_UNSAVED_BAR_SHAKE_DISTANCE, COMPONENT_UNSAVED_BAR_SHAKE_STEP_DURATION,
     COMPONENT_UNSAVED_BAR_SHAKE_SWING_COUNT, COMPONENT_UNSAVED_BAR_SLIDE_DURATION,
-    MOTION_EASING_ENTER, SPACE_XS, TYPE_BODY,
+    COMPONENT_UNSAVED_BAR_WRAP_WIDTH, MOTION_EASING_ENTER, SPACE_XS, TYPE_BODY,
 };
 use crate::theme::{color, length, theme};
 
@@ -130,7 +133,8 @@ impl UnsavedChangesBar {
 
 impl RenderOnce for UnsavedChangesBar {
     #[allow(clippy::too_many_lines)] // The message, its announcement, the buttons and the shake.
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = theme(cx);
         let is_asking = self.attention > 0;
         let announced = self.error_message.clone().unwrap_or_else(|| {
@@ -140,27 +144,99 @@ impl RenderOnce for UnsavedChangesBar {
                 self.labels.careful.clone()
             }
         });
-        let message = match self.error_message {
-            Some(error) => with_type(div(), TYPE_BODY)
-                .flex()
-                .gap(length(COMPONENT_SETTINGS_ERROR_ICON_GAP))
-                .text_color(color(tokens.component_settings_error_text))
-                .child(icon(
-                    IconName::WarningCircle,
-                    COMPONENT_SETTINGS_ERROR_ICON_SIZE,
-                    color(tokens.component_settings_error_icon),
-                ))
-                .child(error),
-            None => with_type(div(), TYPE_BODY)
-                .text_color(color(tokens.component_unsaved_bar_text))
-                .child(if is_asking {
+        // A dark floating pill in both themes (owner's validated mockup, 2026-12-08).
+        let (words, icon_colour, text_colour) = match self.error_message {
+            Some(error) => (
+                error,
+                color(tokens.component_unsaved_bar_error_text),
+                color(tokens.component_unsaved_bar_error_text),
+            ),
+            None => (
+                if is_asking {
                     self.labels.save_or_reset.clone()
                 } else {
                     self.labels.careful.clone()
-                }),
+                },
+                color(tokens.component_unsaved_bar_icon),
+                color(tokens.component_unsaved_bar_text),
+            ),
+        };
+        let message = with_type(div(), TYPE_BODY)
+            .flex()
+            .items_center()
+            .gap(length(COMPONENT_UNSAVED_BAR_ICON_GAP))
+            .font_weight(FontWeight::BOLD)
+            .text_color(text_colour)
+            .child(icon(
+                IconName::WarningCircle,
+                COMPONENT_UNSAVED_BAR_ICON_SIZE,
+                icon_colour,
+            ))
+            .child(div().min_w_0().child(words));
+        // Narrower than the wrap width, the buttons take their own line and share all of it.
+        let bar_bounds: Entity<Option<Bounds<Pixels>>> =
+            window.use_keyed_state(child_id(&self.id, "bounds"), cx, |_, _| None);
+        let wrap_width = length(COMPONENT_UNSAVED_BAR_WRAP_WIDTH).to_pixels(window.rem_size());
+        let is_wrapped = bar_bounds
+            .read(cx)
+            .is_some_and(|bounds| bounds.size.width < wrap_width);
+        let ghost_hover = color(tokens.component_unsaved_bar_ghost_background_hover);
+        let ghost_rest = if is_wrapped {
+            color(tokens.component_unsaved_bar_ghost_background_wrapped)
+        } else {
+            Hsla {
+                a: 0.0,
+                ..ghost_hover
+            }
+        };
+        let reset_colours = ButtonColours {
+            rest: ghost_rest,
+            hover: ghost_hover,
+            pressed: ghost_hover,
+            label: color(tokens.component_unsaved_bar_ghost_text),
+            label_hover: color(tokens.component_unsaved_bar_ghost_text_hover),
+            lip: None,
         };
         let on_reset = self.on_reset;
         let on_save = self.on_save;
+        let reset = Button::new(child_id(&self.id, "reset"), self.labels.reset)
+            .size(ButtonSize::Large)
+            .colours(reset_colours)
+            .disabled(self.is_saving)
+            .when(is_wrapped, Button::full_width)
+            .on_click(move |window, cx| on_reset(window, cx));
+        let save = Button::new(
+            child_id(&self.id, "save"),
+            if self.is_saving {
+                self.labels.saving
+            } else {
+                self.labels.save_changes
+            },
+        )
+        .variant(ButtonVariant::Primary)
+        .size(ButtonSize::Large)
+        .leading_icon(IconName::Check, COMPONENT_BUTTON_ICON_SIZE)
+        .icon_in_disk()
+        .disabled(self.is_saving || !self.is_save_enabled)
+        .when(is_wrapped, Button::full_width)
+        .on_click(move |window, cx| on_save(window, cx));
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap(length(COMPONENT_UNSAVED_BAR_BUTTON_GAP))
+            .map(|actions| {
+                if is_wrapped {
+                    let mut save_share = div().flex().min_w_0().child(save);
+                    save_share.style().flex_grow = Some(COMPONENT_UNSAVED_BAR_SAVE_GROW);
+                    save_share.style().flex_basis = Some(px(0.0).into());
+                    actions
+                        .w_full()
+                        .child(div().flex().flex_1().min_w_0().child(reset))
+                        .child(save_share)
+                } else {
+                    actions.ml_auto().child(reset).child(save)
+                }
+            });
         let bar = div()
             .id(child_id(&self.id, "bar"))
             .live_assertive(announced)
@@ -168,42 +244,26 @@ impl RenderOnce for UnsavedChangesBar {
             .flex()
             .flex_wrap()
             .items_center()
-            .justify_end()
-            .gap(length(COMPONENT_UNSAVED_BAR_BUTTON_GAP))
+            .gap_x(length(COMPONENT_UNSAVED_BAR_COLUMN_GAP))
+            .gap_y(length(COMPONENT_UNSAVED_BAR_ROW_GAP))
+            .min_h(length(COMPONENT_UNSAVED_BAR_MIN_HEIGHT))
             .py(length(COMPONENT_UNSAVED_BAR_PADDING_BLOCK))
             .pl(length(COMPONENT_UNSAVED_BAR_PADDING_LEADING))
             .pr(length(COMPONENT_UNSAVED_BAR_PADDING_TRAILING))
             .rounded(length(COMPONENT_UNSAVED_BAR_RADIUS))
             .bg(color(tokens.component_unsaved_bar_background))
-            .shadow(shadow(tokens.elevation_high))
+            .shadow(lip_shadow(
+                color(tokens.component_unsaved_bar_lip),
+                COMPONENT_UNSAVED_BAR_LIP_HEIGHT,
+                window.rem_size(),
+            ))
             .when(is_asking, |bar| {
                 bar.border(length(COMPONENT_UNSAVED_BAR_BORDER_ATTENTION_WIDTH))
                     .border_color(color(tokens.component_unsaved_bar_border_attention))
             })
-            .when(!is_asking, |bar| {
-                bar.border(length(COMPONENT_UNSAVED_BAR_BORDER_WIDTH))
-                    .border_color(color(tokens.component_unsaved_bar_border))
-            })
             .child(div().flex_1().min_w_0().child(message))
-            .child(
-                Button::new(child_id(&self.id, "reset"), self.labels.reset)
-                    .variant(ButtonVariant::Ghost)
-                    .disabled(self.is_saving)
-                    .on_click(move |window, cx| on_reset(window, cx)),
-            )
-            .child(
-                Button::new(
-                    child_id(&self.id, "save"),
-                    if self.is_saving {
-                        self.labels.saving
-                    } else {
-                        self.labels.save_changes
-                    },
-                )
-                .variant(ButtonVariant::Primary)
-                .disabled(self.is_saving || !self.is_save_enabled)
-                .on_click(move |window, cx| on_save(window, cx)),
-            );
+            .child(actions)
+            .child(noticing_bounds(bar_bounds));
 
         // GPUI skips both one-shot animations under reduced motion and shows the end state.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

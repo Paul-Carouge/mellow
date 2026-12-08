@@ -402,9 +402,14 @@ export const en = {
     noSound: "No sound",
     noSoundDetail: (person: string) => `No sound is coming from ${person}'s screen.`,
     deafened: "Deafened",
-    /** The menu beside Share your screen: its quality, then its sound; its button reads the quality. */
+    /** The share pill's menu: what is shared, its quality, its sound, and Stop. */
     optionsMenu: "Screen share options",
-    optionsButton: (quality: string) => `Screen share options: ${quality}`,
+    /** The live share pill and its menu (voice panel v2, owner 2026-12-08). */
+    yourScreen: "Your screen",
+    livePillLabel: (quality: string) => `Your screen, ${quality}: share options`,
+    qualityValue: (quality: string) => `${quality} · 30 fps`,
+    sharedSoundRow: "Shared sound",
+    backToOptions: "Back to the share options",
     qualityGroup: "Quality",
     qualityHints: { "720p": "30 fps, the lightest", "1080p": "30 fps, sharp text", "1440p": "30 fps, for large screens" },
     soundGroup: "Sound",
@@ -425,7 +430,6 @@ export const en = {
       },
       "source-unavailable": "The chosen sound source couldn't open. Your share uses the shared screen's sound, if it has any.",
     },
-    chooseSoundSource: "Choose a sound source",
     soundHelp: {
       open: "Share one app's sound",
       title: "Share sound on Linux",
@@ -462,7 +466,8 @@ export const en = {
     /** Read out once the camera is on. */
     isOn: "Your camera is on",
     optionsMenu: "Camera options",
-    optionsButton: (camera: string) => `Camera: ${camera}`,
+    /** The camera pebble's tooltip: its choice opens on a right-click or a long press. */
+    chooseHint: "Right-click to choose your camera",
     chooseGroup: "Camera",
     defaultCamera: "Default camera",
     namesHidden: "Names show once a camera is allowed",
@@ -560,6 +565,12 @@ export const en = {
     overflow: (people: number) => `${count(people)} more in the call`,
     controls: "Call controls",
     shareScreen: "Share your screen",
+    /** The pill counting since you joined, for screen readers; the pill itself shows the time. */
+    length: (time: string) => `Call length: ${time}`,
+    alone: "You're alone here for now.",
+    /** Opens the server's invite dialog, or a group's "Add friends". */
+    invite: "Invite someone",
+    voiceSettings: "Voice settings",
   },
 
   soundboard: {
@@ -699,6 +710,10 @@ export const en = {
     originalUnavailable: "Original message was deleted or is not loaded",
     /** A role mention whose role this client does not know, shown after "@". */
     deletedRoleName: "deleted-role",
+    /** `@everyone` in its chip, after the speaker disc (owner's validated mockup A, 2026-12-08). */
+    everyoneMentionChip: "everyone",
+    /** A mention chip read out: its words alone would sound like any other name. */
+    mentionOf: (name: string) => `mention of ${name}`,
     /** A reply to someone you blocked: their words stay folded (ADR-0025). */
     blockedReply: "Blocked message",
     blockedRun: (messages: number) =>
@@ -1157,18 +1172,26 @@ export const en = {
   addServer: {
     joinTitle: "Join a server",
     createTitle: "Create a server",
-    joinSubtitle: "Enter an invite to join a server someone already runs.",
-    createSubtitle: "Give it a picture, a name and a start. You can change all of it later.",
+    joinHeading: "Join a server",
+    createHeading: "Create your server",
+    joinSubtitle: "Paste the code or the link you were sent. Capitals and dashes are optional.",
+    createSubtitle: "A picture, a name and a place to start. You can change all of it later.",
     join: "Join",
     joining: "Joining…",
     create: "Create",
+    createServer: "Create server",
     creating: "Creating…",
+    ownerNote: "You'll be its owner.",
+    nameLength: (length: number, maximum: number) => `${count(length)} / ${count(maximum)}`,
+    codePart: (part: number, parts: number) => `Invite code, part ${part} of ${parts}`,
+    onlineCount: (members: number) => `${count(members)} online`,
+    memberCount: (members: number) => memberCountInEnglish(members),
+    alreadyMember: "You're already in this server.",
+    openServer: "Open server",
+    previewFailed: "Couldn't find this server",
     inviteCode: "Invite code",
     inviteCodePlaceholder: "AE8C-78A9-K2QF",
-    inviteCodeHelper: "Paste or type the code someone gave you. Capitals and dashes are optional.",
     serverName: "Server name",
-    hasNoInvite: "Don't have an invite?",
-    hasInvite: "Have an invite already?",
     creationReservedToAdministrators: "On this instance, only its administrators create servers.",
     joinFailed: "Couldn't join the server",
     createFailed: "Couldn't create the server",
@@ -1420,21 +1443,24 @@ export const en = {
     addTitle: (group: string) => `Add friends to ${group}`,
     addSubtitle: "They'll see the whole conversation, older messages included.",
     search: "Search your friends",
-    searchPlaceholder: "A friend's name",
-    roomLeft: (room: number) =>
-      room > 0
-        ? `You can add ${count(room)} more ${plural(room, { one: "friend", other: "friends" })}.`
-        : "That's as many people as a group can hold.",
+    searchPlaceholder: "Search for a friend",
+    /** After the number of friends picked, shown in bold: "2 of 9 people at most in a group". */
+    pickedOutOf: (maximum: number) => `of ${count(maximum)} people at most in a group`,
+    /** After the number of friends picked, when adding to a group: "2 of 6 free places in the group". */
+    pickedOutOfRoom: (maximum: number) => `of ${count(maximum)} free places in the group`,
     picked: "Friends you picked",
     unpick: (person: string) => `Remove ${person}`,
     groupName: "Group name (optional)",
     groupNameHelper: "Leave it empty to show everyone's names.",
+    /** The action before anyone is picked. */
     message: "Message",
+    messageTo: (person: string) => `Message ${person}`,
     createGroup: "Create group",
     creating: "Creating…",
     addToGroup: "Add to group",
     adding: "Adding…",
-    noFriends: "You don't have friends to message yet. Add a friend by their name or friend code first.",
+    noFriendsTitle: "No friends to message yet",
+    noFriends: "Add a friend by their name or friend code, then come back here to message them or start a group.",
     addFriend: "Add friend",
     everyoneIsIn: "All your friends are already in this group.",
     noMatch: (query: string) => `No friends match “${query}”.`,
@@ -1603,15 +1629,25 @@ export const en = {
       bans: "Bans",
       "moderation-log": "Moderation log",
     },
+    descriptions: {
+      overview: "The name and picture everyone sees.",
+      roles: "Group people and give them permissions.",
+      emoji: "Emoji everyone in the server can use.",
+      soundboard: "Short sounds to play in voice channels.",
+      invites: "The links people can use to join right now.",
+      members: "Everyone in the server, and their roles.",
+      bans: "People banned from the server, and why.",
+      "moderation-log": "Who did what in the server, newest first.",
+    },
     deleteServer: "Delete server",
     backToServerSettings: "Back to server settings",
     loading: "Loading…",
 
     unsaved: {
-      careful: "Careful — you have unsaved changes.",
+      careful: "Unsaved changes",
       saveOrReset: "Save or reset your changes before leaving.",
       reset: "Reset",
-      saveChanges: "Save changes",
+      saveChanges: "Save",
       saving: "Saving…",
       saved: "Changes saved",
     },
@@ -1645,6 +1681,11 @@ export const en = {
       lockedRole: (role: string) => `${role}, locked`,
       display: "Display",
       permissions: "Permissions",
+      members: "Members",
+      grantedPermissions: (granted: number) => `Permissions, ${count(granted)} granted`,
+      shownSeparately: "shown separately",
+      roleMembersEmpty: "No one has this role yet.",
+      roleMembersNote: "Give or take this role from a member's page in Members.",
       roleName: "Role name",
       everyoneCannotBeRenamed: "@everyone can't be renamed.",
       everyoneNote: "Everyone in the server has @everyone. Its permissions apply to all members.",
@@ -2605,9 +2646,9 @@ export const en = {
     screenPickerScreenName: (number: number) => `Screen ${number}`,
     /** The picker's card: what pressing it does. */
     screenPickerShareSource: (source: string) => `Share ${source}`,
-    /** Under the picker's title: the quality and sound chosen in the share options. */
-    screenPickerWithSound: (quality: string) => `${quality}, with its sound. Change them in the share options.`,
-    screenPickerWithoutSound: (quality: string) => `${quality}, without sound. Change them in the share options.`,
+    /** The picker's foot: chips opening the share's sound choice (owner's mockup, 2026-12-08). */
+    screenPickerWithSoundChip: "With sound",
+    screenPickerWithoutSoundChip: "Without sound",
     /** Wayland: the desktop's own dialog asks what to share. */
     screenShareWaitingForSystem: "Choose what to share in your desktop's dialog…",
     screenShareStarting: "Starting your screen share…",
@@ -2671,6 +2712,18 @@ export const en = {
     youTubeUnavailable: "This video isn't available here.",
     youTubeCannotPlay: "Couldn't play this video here.",
     youTubeOpenOnYouTube: "Open on YouTube",
+    updateWindowTitle: "A new version of Mellow is ready",
+    updateWindowSentence: "Already downloaded and checked. Mellow restarts in a few seconds and reopens where you were.",
+    updateWindowSentenceInCall: "It waits for your call to end: a conversation is never cut.",
+    updateWindowVersions: (current: string, next: string) => `From Mellow ${current} to ${next}`,
+    updateWindowWhatsNew: "What's new",
+    updateWindowRestart: "Update and restart",
+    updateWindowAfterCall: "After your call",
+    updateWindowLater: "Later",
+    updateWindowQuitHint: "Otherwise, it installs when you quit Mellow.",
+    updateWindowClose: "Close",
+    updateWindowInstallingTitle: "Installing…",
+    updateWindowInstallingSentence: "Mellow closes and reopens by itself.",
   },
 };
 

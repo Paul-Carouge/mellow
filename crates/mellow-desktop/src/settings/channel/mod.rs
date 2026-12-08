@@ -282,6 +282,7 @@ impl Render for ChannelSettings {
         let mut entries = vec![SettingsNavEntry::Heading(format!("#{channel_name}").into())];
         for target in &offered {
             entries.push(SettingsNavEntry::Item(SettingsNavItem {
+                icon: None,
                 label: section_label(*target, catalogue).into(),
                 focus_handle: self.navigation.nav_focus(*target, cx),
                 is_selected: section == Some(*target),
@@ -292,6 +293,7 @@ impl Render for ChannelSettings {
         if self.deletable_channel_name(cx).is_some() {
             entries.push(SettingsNavEntry::Separator);
             entries.push(SettingsNavEntry::Item(SettingsNavItem {
+                icon: None,
                 label: catalogue.channel_removal().delete_channel().into(),
                 focus_handle: self.delete_focus.clone(),
                 is_selected: false,

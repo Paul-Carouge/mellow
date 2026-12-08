@@ -2225,10 +2225,38 @@ impl ScreenShareStrings {
         }
     }
 
-    pub fn options_button(self, quality: &str) -> String {
+    pub fn your_screen(self) -> &'static str {
         match self.language {
-            Language::English => format!("Screen share options: {quality}"),
-            Language::French => format!("Options du partage\u{a0}: {quality}"),
+            Language::English => "Your screen",
+            Language::French => "Ton écran",
+        }
+    }
+
+    pub fn live_pill_label(self, quality: &str) -> String {
+        match self.language {
+            Language::English => format!("Your screen, {quality}: share options"),
+            Language::French => format!("Ton écran, {quality} : options du partage"),
+        }
+    }
+
+    pub fn quality_value(self, quality: &str) -> String {
+        match self.language {
+            Language::English => format!("{quality} · 30 fps"),
+            Language::French => format!("{quality} · 30 i/s"),
+        }
+    }
+
+    pub fn shared_sound_row(self) -> &'static str {
+        match self.language {
+            Language::English => "Shared sound",
+            Language::French => "Son partagé",
+        }
+    }
+
+    pub fn back_to_options(self) -> &'static str {
+        match self.language {
+            Language::English => "Back to the share options",
+            Language::French => "Retour aux options du partage",
         }
     }
 
@@ -2298,13 +2326,6 @@ impl ScreenShareStrings {
 
     pub fn sound_notices(self) -> ScreenShareSoundNoticesStrings {
         ScreenShareSoundNoticesStrings { language: self.language }
-    }
-
-    pub fn choose_sound_source(self) -> &'static str {
-        match self.language {
-            Language::English => "Choose a sound source",
-            Language::French => "Choisir une source sonore",
-        }
     }
 
     pub fn sound_help(self) -> ScreenShareSoundHelpStrings {
@@ -2628,10 +2649,10 @@ impl CameraStrings {
         }
     }
 
-    pub fn options_button(self, camera: &str) -> String {
+    pub fn choose_hint(self) -> &'static str {
         match self.language {
-            Language::English => format!("Camera: {camera}"),
-            Language::French => format!("Caméra\u{a0}: {camera}"),
+            Language::English => "Right-click to choose your camera",
+            Language::French => "Clic droit pour choisir ta caméra",
         }
     }
 
@@ -3183,6 +3204,34 @@ impl CallStrings {
         match self.language {
             Language::English => "Share your screen",
             Language::French => "Partager l’écran",
+        }
+    }
+
+    pub fn length(self, time: &str) -> String {
+        match self.language {
+            Language::English => format!("Call length: {time}"),
+            Language::French => format!("Durée de l’appel\u{a0}: {time}"),
+        }
+    }
+
+    pub fn alone(self) -> &'static str {
+        match self.language {
+            Language::English => "You're alone here for now.",
+            Language::French => "Tu es seul ici pour l’instant.",
+        }
+    }
+
+    pub fn invite(self) -> &'static str {
+        match self.language {
+            Language::English => "Invite someone",
+            Language::French => "Inviter quelqu’un",
+        }
+    }
+
+    pub fn voice_settings(self) -> &'static str {
+        match self.language {
+            Language::English => "Voice settings",
+            Language::French => "Paramètres de voix",
         }
     }
 }
@@ -4387,6 +4436,20 @@ impl MessagesStrings {
         match self.language {
             Language::English => "deleted-role",
             Language::French => "rôle-supprimé",
+        }
+    }
+
+    pub fn everyone_mention_chip(self) -> &'static str {
+        match self.language {
+            Language::English => "everyone",
+            Language::French => "tout le monde",
+        }
+    }
+
+    pub fn mention_of(self, name: &str) -> String {
+        match self.language {
+            Language::English => format!("mention of {name}"),
+            Language::French => format!("mention de {name}"),
         }
     }
 
@@ -6889,17 +6952,31 @@ impl AddServerStrings {
         }
     }
 
+    pub fn join_heading(self) -> &'static str {
+        match self.language {
+            Language::English => "Join a server",
+            Language::French => "Rejoins un serveur",
+        }
+    }
+
+    pub fn create_heading(self) -> &'static str {
+        match self.language {
+            Language::English => "Create your server",
+            Language::French => "Crée ton serveur",
+        }
+    }
+
     pub fn join_subtitle(self) -> &'static str {
         match self.language {
-            Language::English => "Enter an invite to join a server someone already runs.",
-            Language::French => "Saisis une invitation pour rejoindre un serveur qui existe déjà.",
+            Language::English => "Paste the code or the link you were sent. Capitals and dashes are optional.",
+            Language::French => "Colle le code ou le lien qu’on t’a envoyé. Les majuscules et les tirets sont facultatifs.",
         }
     }
 
     pub fn create_subtitle(self) -> &'static str {
         match self.language {
-            Language::English => "Give it a picture, a name and a start. You can change all of it later.",
-            Language::French => "Donne-lui une image, un nom et un point de départ. Tu pourras tout changer ensuite.",
+            Language::English => "A picture, a name and a place to start. You can change all of it later.",
+            Language::French => "Une image, un nom et un point de départ. Tu pourras tout changer ensuite.",
         }
     }
 
@@ -6924,10 +7001,79 @@ impl AddServerStrings {
         }
     }
 
+    pub fn create_server(self) -> &'static str {
+        match self.language {
+            Language::English => "Create server",
+            Language::French => "Créer le serveur",
+        }
+    }
+
     pub fn creating(self) -> &'static str {
         match self.language {
             Language::English => "Creating…",
             Language::French => "Création…",
+        }
+    }
+
+    pub fn owner_note(self) -> &'static str {
+        match self.language {
+            Language::English => "You'll be its owner.",
+            Language::French => "Tu en seras le propriétaire.",
+        }
+    }
+
+    pub fn name_length(self, length: i64, maximum: i64) -> String {
+        let length = length as f64;
+        let maximum = maximum as f64;
+        match self.language {
+            Language::English => format!("{} / {}", super::format_count(Language::English, length), super::format_count(Language::English, maximum)),
+            Language::French => format!("{} / {}", super::format_count(Language::French, length), super::format_count(Language::French, maximum)),
+        }
+    }
+
+    pub fn code_part(self, part: i64, parts: i64) -> String {
+        let part = part as f64;
+        let parts = parts as f64;
+        match self.language {
+            Language::English => format!("Invite code, part {} of {}", super::format_number_like_javascript(part), super::format_number_like_javascript(parts)),
+            Language::French => format!("Code d’invitation, partie {} sur {}", super::format_number_like_javascript(part), super::format_number_like_javascript(parts)),
+        }
+    }
+
+    pub fn online_count(self, members: i64) -> String {
+        let members = members as f64;
+        match self.language {
+            Language::English => format!("{} online", super::format_count(Language::English, members)),
+            Language::French => format!("{} en ligne", super::format_count(Language::French, members)),
+        }
+    }
+
+    pub fn member_count(self, members: i64) -> String {
+        let members = members as f64;
+        match self.language {
+            Language::English => member_count_in_english(members),
+            Language::French => member_count_in_french(members),
+        }
+    }
+
+    pub fn already_member(self) -> &'static str {
+        match self.language {
+            Language::English => "You're already in this server.",
+            Language::French => "Tu fais déjà partie de ce serveur.",
+        }
+    }
+
+    pub fn open_server(self) -> &'static str {
+        match self.language {
+            Language::English => "Open server",
+            Language::French => "Ouvrir le serveur",
+        }
+    }
+
+    pub fn preview_failed(self) -> &'static str {
+        match self.language {
+            Language::English => "Couldn't find this server",
+            Language::French => "Impossible de trouver ce serveur",
         }
     }
 
@@ -6942,31 +7088,10 @@ impl AddServerStrings {
         "AE8C-78A9-K2QF"
     }
 
-    pub fn invite_code_helper(self) -> &'static str {
-        match self.language {
-            Language::English => "Paste or type the code someone gave you. Capitals and dashes are optional.",
-            Language::French => "Colle ou tape le code qu’on t’a donné. Majuscules et tirets facultatifs.",
-        }
-    }
-
     pub fn server_name(self) -> &'static str {
         match self.language {
             Language::English => "Server name",
             Language::French => "Nom du serveur",
-        }
-    }
-
-    pub fn has_no_invite(self) -> &'static str {
-        match self.language {
-            Language::English => "Don't have an invite?",
-            Language::French => "Pas d’invitation\u{202f}?",
-        }
-    }
-
-    pub fn has_invite(self) -> &'static str {
-        match self.language {
-            Language::English => "Have an invite already?",
-            Language::French => "Tu as déjà une invitation\u{202f}?",
         }
     }
 
@@ -8338,16 +8463,24 @@ impl GroupsStrings {
 
     pub fn search_placeholder(self) -> &'static str {
         match self.language {
-            Language::English => "A friend's name",
-            Language::French => "Le nom d’un ami",
+            Language::English => "Search for a friend",
+            Language::French => "Rechercher un ami",
         }
     }
 
-    pub fn room_left(self, room: i64) -> String {
-        let room = room as f64;
+    pub fn picked_out_of(self, maximum: i64) -> String {
+        let maximum = maximum as f64;
         match self.language {
-            Language::English => if room > 0.0 { format!("You can add {} more {}.", super::format_count(Language::English, room), if super::is_plural_one(Language::English, room) { "friend" } else { "friends" }) } else { "That's as many people as a group can hold.".to_owned() },
-            Language::French => if room > 0.0 { format!("Tu peux encore ajouter {} {}.", super::format_count(Language::French, room), if super::is_plural_one(Language::French, room) { "ami" } else { "amis" }) } else { "Le groupe ne peut pas accueillir plus de monde.".to_owned() },
+            Language::English => format!("of {} people at most in a group", super::format_count(Language::English, maximum)),
+            Language::French => format!("sur {} personnes au plus dans un groupe", super::format_count(Language::French, maximum)),
+        }
+    }
+
+    pub fn picked_out_of_room(self, maximum: i64) -> String {
+        let maximum = maximum as f64;
+        match self.language {
+            Language::English => format!("of {} free places in the group", super::format_count(Language::English, maximum)),
+            Language::French => format!("sur {} places libres dans le groupe", super::format_count(Language::French, maximum)),
         }
     }
 
@@ -8386,6 +8519,13 @@ impl GroupsStrings {
         }
     }
 
+    pub fn message_to(self, person: &str) -> String {
+        match self.language {
+            Language::English => format!("Message {person}"),
+            Language::French => format!("Écrire à {person}"),
+        }
+    }
+
     pub fn create_group(self) -> &'static str {
         match self.language {
             Language::English => "Create group",
@@ -8414,10 +8554,17 @@ impl GroupsStrings {
         }
     }
 
+    pub fn no_friends_title(self) -> &'static str {
+        match self.language {
+            Language::English => "No friends to message yet",
+            Language::French => "Pas encore d’amis à qui écrire",
+        }
+    }
+
     pub fn no_friends(self) -> &'static str {
         match self.language {
-            Language::English => "You don't have friends to message yet. Add a friend by their name or friend code first.",
-            Language::French => "Tu n’as pas encore d’amis à qui écrire. Ajoute d’abord un ami avec son nom ou son code ami.",
+            Language::English => "Add a friend by their name or friend code, then come back here to message them or start a group.",
+            Language::French => "Ajoute un ami avec son nom ou son code ami, puis reviens ici pour lui écrire, ou pour créer un groupe.",
         }
     }
 
@@ -9414,6 +9561,10 @@ impl ServerSettingsStrings {
         ServerSettingsSectionsStrings { language: self.language }
     }
 
+    pub fn descriptions(self) -> ServerSettingsDescriptionsStrings {
+        ServerSettingsDescriptionsStrings { language: self.language }
+    }
+
     pub fn delete_server(self) -> &'static str {
         match self.language {
             Language::English => "Delete server",
@@ -9538,6 +9689,69 @@ impl ServerSettingsSectionsStrings {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServerSettingsDescriptionsStrings {
+    language: Language,
+}
+
+impl ServerSettingsDescriptionsStrings {
+    pub fn overview(self) -> &'static str {
+        match self.language {
+            Language::English => "The name and picture everyone sees.",
+            Language::French => "Le nom et l’image que tout le monde voit.",
+        }
+    }
+
+    pub fn roles(self) -> &'static str {
+        match self.language {
+            Language::English => "Group people and give them permissions.",
+            Language::French => "Regroupe les membres et donne-leur des permissions.",
+        }
+    }
+
+    pub fn emoji(self) -> &'static str {
+        match self.language {
+            Language::English => "Emoji everyone in the server can use.",
+            Language::French => "Des emoji que tout le serveur peut utiliser.",
+        }
+    }
+
+    pub fn soundboard(self) -> &'static str {
+        match self.language {
+            Language::English => "Short sounds to play in voice channels.",
+            Language::French => "De petits sons à jouer dans les salons vocaux.",
+        }
+    }
+
+    pub fn invites(self) -> &'static str {
+        match self.language {
+            Language::English => "The links people can use to join right now.",
+            Language::French => "Les liens qui permettent de rejoindre le serveur en ce moment.",
+        }
+    }
+
+    pub fn members(self) -> &'static str {
+        match self.language {
+            Language::English => "Everyone in the server, and their roles.",
+            Language::French => "Tout le monde sur le serveur, et ses rôles.",
+        }
+    }
+
+    pub fn bans(self) -> &'static str {
+        match self.language {
+            Language::English => "People banned from the server, and why.",
+            Language::French => "Les personnes bannies du serveur, et pourquoi.",
+        }
+    }
+
+    pub fn moderation_log(self) -> &'static str {
+        match self.language {
+            Language::English => "Who did what in the server, newest first.",
+            Language::French => "Qui a fait quoi sur le serveur, du plus récent au plus ancien.",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerSettingsUnsavedStrings {
     language: Language,
 }
@@ -9545,8 +9759,8 @@ pub struct ServerSettingsUnsavedStrings {
 impl ServerSettingsUnsavedStrings {
     pub fn careful(self) -> &'static str {
         match self.language {
-            Language::English => "Careful — you have unsaved changes.",
-            Language::French => "Attention\u{a0}: tu as des modifications non enregistrées.",
+            Language::English => "Unsaved changes",
+            Language::French => "Modifications non enregistrées",
         }
     }
 
@@ -9560,14 +9774,14 @@ impl ServerSettingsUnsavedStrings {
     pub fn reset(self) -> &'static str {
         match self.language {
             Language::English => "Reset",
-            Language::French => "Réinitialiser",
+            Language::French => "Annuler",
         }
     }
 
     pub fn save_changes(self) -> &'static str {
         match self.language {
-            Language::English => "Save changes",
-            Language::French => "Enregistrer les modifications",
+            Language::English => "Save",
+            Language::French => "Enregistrer",
         }
     }
 
@@ -9742,6 +9956,42 @@ impl ServerSettingsRolesStrings {
 
     pub fn permissions(self) -> &'static str {
         "Permissions"
+    }
+
+    pub fn members(self) -> &'static str {
+        match self.language {
+            Language::English => "Members",
+            Language::French => "Membres",
+        }
+    }
+
+    pub fn granted_permissions(self, granted: i64) -> String {
+        let granted = granted as f64;
+        match self.language {
+            Language::English => format!("Permissions, {} granted", super::format_count(Language::English, granted)),
+            Language::French => if super::is_plural_one(Language::French, granted) { format!("Permissions, {} accordée", super::format_count(Language::French, granted)) } else { format!("Permissions, {} accordées", super::format_count(Language::French, granted)) },
+        }
+    }
+
+    pub fn shown_separately(self) -> &'static str {
+        match self.language {
+            Language::English => "shown separately",
+            Language::French => "affichés à part",
+        }
+    }
+
+    pub fn role_members_empty(self) -> &'static str {
+        match self.language {
+            Language::English => "No one has this role yet.",
+            Language::French => "Personne n’a encore ce rôle.",
+        }
+    }
+
+    pub fn role_members_note(self) -> &'static str {
+        match self.language {
+            Language::English => "Give or take this role from a member's page in Members.",
+            Language::French => "Donne ou retire ce rôle depuis la fiche d’un membre, dans Membres.",
+        }
     }
 
     pub fn role_name(self) -> &'static str {
@@ -15962,17 +16212,17 @@ impl DesktopStrings {
         }
     }
 
-    pub fn screen_picker_with_sound(self, quality: &str) -> String {
+    pub fn screen_picker_with_sound_chip(self) -> &'static str {
         match self.language {
-            Language::English => format!("{quality}, with its sound. Change them in the share options."),
-            Language::French => format!("{quality}, avec le son. Modifiable dans les options du partage."),
+            Language::English => "With sound",
+            Language::French => "Avec le son",
         }
     }
 
-    pub fn screen_picker_without_sound(self, quality: &str) -> String {
+    pub fn screen_picker_without_sound_chip(self) -> &'static str {
         match self.language {
-            Language::English => format!("{quality}, without sound. Change them in the share options."),
-            Language::French => format!("{quality}, sans le son. Modifiable dans les options du partage."),
+            Language::English => "Without sound",
+            Language::French => "Sans le son",
         }
     }
 
@@ -16281,6 +16531,90 @@ impl DesktopStrings {
         match self.language {
             Language::English => "Open on YouTube",
             Language::French => "Ouvrir sur YouTube",
+        }
+    }
+
+    pub fn update_window_title(self) -> &'static str {
+        match self.language {
+            Language::English => "A new version of Mellow is ready",
+            Language::French => "Une nouvelle version de Mellow est prête",
+        }
+    }
+
+    pub fn update_window_sentence(self) -> &'static str {
+        match self.language {
+            Language::English => "Already downloaded and checked. Mellow restarts in a few seconds and reopens where you were.",
+            Language::French => "Déjà téléchargée et vérifiée. Mellow redémarre en quelques secondes et rouvre là où tu étais.",
+        }
+    }
+
+    pub fn update_window_sentence_in_call(self) -> &'static str {
+        match self.language {
+            Language::English => "It waits for your call to end: a conversation is never cut.",
+            Language::French => "Elle attend la fin de ton appel\u{a0}: on ne coupe jamais une conversation.",
+        }
+    }
+
+    pub fn update_window_versions(self, current: &str, next: &str) -> String {
+        match self.language {
+            Language::English => format!("From Mellow {current} to {next}"),
+            Language::French => format!("De Mellow {current} à {next}"),
+        }
+    }
+
+    pub fn update_window_whats_new(self) -> &'static str {
+        match self.language {
+            Language::English => "What's new",
+            Language::French => "Nouveautés",
+        }
+    }
+
+    pub fn update_window_restart(self) -> &'static str {
+        match self.language {
+            Language::English => "Update and restart",
+            Language::French => "Mettre à jour et redémarrer",
+        }
+    }
+
+    pub fn update_window_after_call(self) -> &'static str {
+        match self.language {
+            Language::English => "After your call",
+            Language::French => "Après ton appel",
+        }
+    }
+
+    pub fn update_window_later(self) -> &'static str {
+        match self.language {
+            Language::English => "Later",
+            Language::French => "Plus tard",
+        }
+    }
+
+    pub fn update_window_quit_hint(self) -> &'static str {
+        match self.language {
+            Language::English => "Otherwise, it installs when you quit Mellow.",
+            Language::French => "Sinon, elle s’installe quand tu quittes Mellow.",
+        }
+    }
+
+    pub fn update_window_close(self) -> &'static str {
+        match self.language {
+            Language::English => "Close",
+            Language::French => "Fermer",
+        }
+    }
+
+    pub fn update_window_installing_title(self) -> &'static str {
+        match self.language {
+            Language::English => "Installing…",
+            Language::French => "Installation…",
+        }
+    }
+
+    pub fn update_window_installing_sentence(self) -> &'static str {
+        match self.language {
+            Language::English => "Mellow closes and reopens by itself.",
+            Language::French => "Mellow se ferme et se rouvre tout seul.",
         }
     }
 }

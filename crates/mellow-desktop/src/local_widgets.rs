@@ -12,6 +12,7 @@ use crate::theme::{color, length};
 /// A type token's size, weight and line height on any element.
 pub fn text_style<E: Styled>(element: E, token: TypeToken) -> E {
     element
+        .font_family(token.font_family[0])
         .text_size(length(token.font_size))
         .font_weight(FontWeight(f32::from(token.font_weight)))
         .line_height(relative(token.line_height))

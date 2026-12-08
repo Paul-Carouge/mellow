@@ -10,27 +10,36 @@ use mellow_client_core::DownloadableFile;
 use mellow_protocol::PublicUser;
 
 use crate::components::{
-    Avatar, AvatarPerson, LiveRegion as _, SettingsListStatus, SettingsListStatusKind, with_type,
+    Avatar, AvatarPerson, LiveRegion as _, SettingsListStatus, SettingsListStatusKind, pill_row,
+    settings_empty, with_type,
 };
 use crate::i18n::strings;
 use crate::messages::picture_for_box;
 use crate::theme::tokens::{
-    COMPONENT_SERVER_SETTINGS_AVATAR_SIZE, COMPONENT_SERVER_SETTINGS_ROW_GAP,
+    COMPONENT_SERVER_SETTINGS_AVATAR_SIZE, COMPONENT_SERVER_SETTINGS_CARD_LIP_HEIGHT,
+    COMPONENT_SERVER_SETTINGS_PILL_GAP, COMPONENT_SERVER_SETTINGS_ROW_GAP,
     COMPONENT_SERVER_SETTINGS_ROW_MIN_HEIGHT, COMPONENT_SERVER_SETTINGS_ROW_PADDING_BLOCK,
-    COMPONENT_SERVER_SETTINGS_TEXT_GAP, TYPE_BODY_LG, TYPE_BODY_SM,
+    COMPONENT_SERVER_SETTINGS_TEXT_GAP, TYPE_BODY_SM,
 };
 use crate::theme::{color, length, theme};
 
-/// A list row: its picture, its text column, its actions, over a divider.
-pub(super) fn list_row(cx: &App) -> Div {
-    div()
+/// A list row: its picture, its text column, its actions, in a filled pill on its lip.
+pub(super) fn list_row(window: &Window, cx: &App) -> Div {
+    pill_row(window, cx)
         .flex()
         .items_center()
         .gap(length(COMPONENT_SERVER_SETTINGS_ROW_GAP))
         .min_h(length(COMPONENT_SERVER_SETTINGS_ROW_MIN_HEIGHT))
         .py(length(COMPONENT_SERVER_SETTINGS_ROW_PADDING_BLOCK))
-        .border_b_1()
-        .border_color(color(theme(cx).component_server_settings_row_divider))
+}
+
+/// A list of pill rows, spaced, the last one's lip kept inside (`.mw-pill-list`).
+pub(super) fn pill_list() -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(length(COMPONENT_SERVER_SETTINGS_PILL_GAP))
+        .pb(length(COMPONENT_SERVER_SETTINGS_CARD_LIP_HEIGHT))
 }
 
 /// The row's text column, its lines spaced as the web's.
@@ -50,11 +59,14 @@ pub(super) fn secondary_line(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// The sentence a list says when it has no rows.
-pub(super) fn empty_sentence(text: impl Into<SharedString>, cx: &App) -> Div {
-    with_type(div(), TYPE_BODY_LG)
-        .text_color(color(theme(cx).component_settings_body_text))
-        .child(text.into())
+/// What a list says when it has no rows: Melli above the sentence, in a card.
+pub(super) fn empty_sentence(
+    id: &'static str,
+    text: impl Into<SharedString>,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    settings_empty(id, text, window, cx)
 }
 
 /// A person's avatar in a list row, playing while `is_row_pointed_at`.

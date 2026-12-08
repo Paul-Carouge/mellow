@@ -29,6 +29,11 @@ use crate::theme::tokens::{
 };
 use crate::theme::{color, length, theme, window_width_at_default_zoom};
 
+mod frame;
+
+/// Where a frameless dialog's top sits, as a share of the window's height (the web's `8dvh`).
+const FRAMELESS_TOP_SHARE_OF_HEIGHT: f32 = 0.08;
+
 /// What the dialog asks its host to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModalDialogEvent {
@@ -45,6 +50,14 @@ pub struct ModalDialog {
     subtitle: Option<SharedString>,
     body: Option<AnyView>,
     is_wide: bool,
+    /// The body draws its own heading and actions (the screen picker): no title, no footer.
+    is_bare: bool,
+    /// The body draws the whole card too, at this width ("Add a server"'s frame).
+    frameless_width: Option<f32>,
+    /// The framed look (`frame.rs`), its title on a disc with this icon.
+    frame_icon: Option<IconName>,
+    /// In the framed look, the action's icon on its disc.
+    submit_icon: Option<IconName>,
     cancel_label: SharedString,
     /// `None` leaves Cancel alone in the footer.
     submit_label: Option<SharedString>,
@@ -86,6 +99,10 @@ impl ModalDialog {
             subtitle: None,
             body: None,
             is_wide: false,
+            is_bare: false,
+            frameless_width: None,
+            frame_icon: None,
+            submit_icon: None,
             cancel_label: cancel_label.into(),
             submit_label: None,
             busy_submit_label: None,
@@ -117,6 +134,40 @@ impl ModalDialog {
     pub fn wide(mut self) -> Self {
         self.is_wide = true;
         self
+    }
+
+    /// The framed look (owner's mockups, 2026-12-08), its title on a disc with `icon`.
+    #[must_use]
+    pub fn framed(mut self, icon: IconName) -> Self {
+        self.frame_icon = Some(icon);
+        self
+    }
+
+    /// In the framed look, the action's icon on its disc, following what the action does.
+    pub fn set_submit_icon(&mut self, icon: Option<IconName>, cx: &mut Context<Self>) {
+        self.submit_icon = icon;
+        cx.notify();
+    }
+
+    /// Starts focus on the action instead of Cancel (a framed dialog whose body has no control).
+    pub fn focus_submit(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.submit_focus, cx);
+    }
+
+    /// Leaves the heading and the footer to the body, which then takes focus itself; the title
+    /// still names the dialog for screen readers, and Esc and the scrim still close it.
+    #[must_use]
+    pub fn bare(mut self) -> Self {
+        self.is_bare = true;
+        self
+    }
+
+    /// Leaves the whole card to the body, `width` wide (narrower in a narrow window): no
+    /// background, padding, heading or footer. Esc, the scrim, focus and sounds stay the dialog's.
+    pub fn set_frameless(&mut self, width: f32, cx: &mut Context<Self>) {
+        self.frameless_width = Some(width);
+        self.is_bare = true;
+        cx.notify();
     }
 
     /// `busy_label` replaces it while the action runs ("Renaming…").
@@ -170,8 +221,7 @@ impl ModalDialog {
         self.is_busy
     }
 
-    /// The error the dialog shows, for tests of the views that set it.
-    #[cfg(test)]
+    /// The error the dialog shows, for a frameless body that draws it and for tests.
     #[must_use]
     pub fn error_message(&self) -> Option<&SharedString> {
         self.error_message.as_ref()
@@ -221,8 +271,11 @@ impl Render for ModalDialog {
         } else {
             COMPONENT_DIALOG_WIDTH
         };
-        let width =
-            width_token.min(window_width_at_default_zoom(window) - 2.0 * COMPONENT_DIALOG_MARGIN);
+        let width = self
+            .frameless_width
+            .unwrap_or(width_token)
+            .min(window_width_at_default_zoom(window) - 2.0 * COMPONENT_DIALOG_MARGIN);
+        let is_frameless = self.frameless_width.is_some();
         let is_busy = self.is_busy;
         let submit_label = if is_busy {
             self.busy_submit_label.clone().or(self.submit_label.clone())
@@ -282,44 +335,52 @@ impl Render for ModalDialog {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap(length(COMPONENT_DIALOG_SECTION_GAP))
-            .p(length(COMPONENT_DIALOG_PADDING))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(length(COMPONENT_DIALOG_SUBTITLE_GAP))
-                    .child(
-                        with_type(div(), TYPE_HEADING_LG)
-                            .text_color(color(tokens.component_dialog_title_text))
-                            .child(self.title.clone()),
-                    )
-                    .when_some(self.subtitle.clone(), |heading, subtitle| {
-                        heading.child(
-                            with_type(div(), TYPE_BODY)
-                                .text_color(color(tokens.component_dialog_subtitle_text))
-                                .child(subtitle),
-                        )
-                    }),
-            )
-            .when_some(self.body.clone(), gpui::ParentElement::child)
-            .when_some(self.error_message.clone(), |content, error| {
+            .when(!is_frameless, |content| {
+                content
+                    .gap(length(COMPONENT_DIALOG_SECTION_GAP))
+                    .p(length(COMPONENT_DIALOG_PADDING))
+            })
+            .when(!self.is_bare, |content| {
                 content.child(
-                    with_type(div(), TYPE_BODY)
-                        .id("dialog-error")
-                        .live_assertive(error.clone())
+                    div()
                         .flex()
-                        .gap(length(COMPONENT_DIALOG_ERROR_GAP))
-                        .text_color(color(tokens.component_dialog_error_text))
-                        .child(icon(
-                            IconName::WarningCircle,
-                            COMPONENT_DIALOG_ERROR_ICON_SIZE,
-                            color(tokens.component_dialog_error_text),
-                        ))
-                        // A long error wraps inside the dialog instead of running past its edge.
-                        .child(div().flex_1().min_w_0().child(error)),
+                        .flex_col()
+                        .gap(length(COMPONENT_DIALOG_SUBTITLE_GAP))
+                        .child(
+                            with_type(div(), TYPE_HEADING_LG)
+                                .text_color(color(tokens.component_dialog_title_text))
+                                .child(self.title.clone()),
+                        )
+                        .when_some(self.subtitle.clone(), |heading, subtitle| {
+                            heading.child(
+                                with_type(div(), TYPE_BODY)
+                                    .text_color(color(tokens.component_dialog_subtitle_text))
+                                    .child(subtitle),
+                            )
+                        }),
                 )
-            });
+            })
+            .when_some(self.body.clone(), gpui::ParentElement::child)
+            .when_some(
+                self.error_message.clone().filter(|_| !is_frameless),
+                |content, error| {
+                    content.child(
+                        with_type(div(), TYPE_BODY)
+                            .id("dialog-error")
+                            .live_assertive(error.clone())
+                            .flex()
+                            .gap(length(COMPONENT_DIALOG_ERROR_GAP))
+                            .text_color(color(tokens.component_dialog_error_text))
+                            .child(icon(
+                                IconName::WarningCircle,
+                                COMPONENT_DIALOG_ERROR_ICON_SIZE,
+                                color(tokens.component_dialog_error_text),
+                            ))
+                            // A long error wraps inside the dialog instead of running past its edge.
+                            .child(div().flex_1().min_w_0().child(error)),
+                    )
+                },
+            );
 
         // Dark floating layers get a 1 px divider outline (`dark:[outline…]` on the web).
         let is_dark = *tokens == DARK_THEME;
@@ -348,17 +409,19 @@ impl Render for ModalDialog {
             .max_h(length(
                 f32::from(viewport.height) - 2.0 * COMPONENT_DIALOG_MARGIN,
             ))
-            .overflow_hidden()
-            .rounded(length(COMPONENT_DIALOG_RADIUS))
-            .bg(color(tokens.component_dialog_background))
             .text_color(color(tokens.component_dialog_body_text))
-            .shadow(shadow(tokens.elevation_high))
-            .when(is_dark, |card| {
+            .when(!is_frameless, |card| {
+                card.overflow_hidden()
+                    .rounded(length(COMPONENT_DIALOG_RADIUS))
+                    .bg(color(tokens.component_dialog_background))
+                    .shadow(shadow(tokens.elevation_high))
+            })
+            .when(is_dark && !is_frameless, |card| {
                 card.border(length(COMPONENT_CONTEXT_MENU_BORDER_WIDTH))
                     .border_color(color(tokens.color_border_divider))
             })
             .child(content)
-            .child(footer)
+            .when(!self.is_bare, |card| card.child(footer))
             // GPUI cannot scale a box yet, so the card settles in by fading only (documented gap).
             .with_animation(
                 "modal-dialog-enter",
@@ -366,14 +429,28 @@ impl Render for ModalDialog {
                     .with_easing(|progress| easing(MOTION_EASING_SETTLE).sample(progress)),
                 |card, progress| card.opacity(progress.min(1.0)),
             );
+        let card = match self.frame_icon {
+            Some(frame_icon) => self.framed_card(frame_icon, window, cx),
+            None => card.into_any_element(),
+        };
 
         let scrim = div()
             .id("modal-dialog-scrim")
             .occlude()
             .map(|scrim| crate::window_chrome::sized_to_window_content(scrim, window))
             .flex()
-            .items_center()
             .justify_center()
+            // A frameless body changes height with its tabs: held near the top, its tabs stay put.
+            .map(|scrim| {
+                if is_frameless {
+                    scrim.items_start().pt(length(COMPONENT_DIALOG_MARGIN.max(
+                        f32::from(viewport.height) * FRAMELESS_TOP_SHARE_OF_HEIGHT
+                            / crate::theme::token_pixel_scale(window),
+                    )))
+                } else {
+                    scrim.items_center()
+                }
+            })
             .bg(color(tokens.component_dialog_scrim))
             .on_mouse_down(
                 gpui::MouseButton::Left,

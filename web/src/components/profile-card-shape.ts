@@ -1,6 +1,6 @@
 // The profile card's bump (DESIGN.md §5.7), in any unit (the web draws it in rem): a disc rising above the card's top edge, joined to it
 // by two hollow fillets tangent to both, drawn as one outline so no seam or corner shows at the
-// joins. The desktop draws the same outline from `profile_card_shape.rs`.
+// joins. The desktop draws the same outline in `components/profile_card.rs`.
 
 /** How far the outline runs into the card below its edge, as a share of the rise, so the fills overlap. */
 const OVERLAP_SHARE_OF_RISE = 0.05;

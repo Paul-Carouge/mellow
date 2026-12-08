@@ -19,7 +19,7 @@
     hasPermission,
     iconUrl,
   } from "../lib/protocol";
-  import { visibleChannelSections } from "./channel-settings";
+  import { visibleChannelSections } from "./channel-access";
   import Composer from "./Composer.svelte";
   import ContextMenu, { type ContextMenuEntry } from "./ContextMenu.svelte";
   import { chatHeaderMenuActions, menuEntries } from "./context-menus";
@@ -516,8 +516,9 @@
     }
   }
 
-  const headerButtonClass =
-    "size-(--mw-component-chat-header-button-size) text-(--mw-component-chat-header-icon) hover:bg-state-hover hover:text-text-normal";
+  const headerButtonClass = "mw-round size-(--mw-component-chat-header-round-size)";
+  const headerIconClass = "size-(--mw-component-chat-header-round-icon-size)";
+  let headerHeight = $state(0);
 
   async function toggleReaction(message: Message, emoji: string) {
     actionError = "";
@@ -727,11 +728,14 @@
   ondragover={handleDragOver}
   ondragleave={handleDragLeave}
   ondrop={handleDrop}
+  style:--mw-component-chat-header-height={headerHeight > 0 ? `${headerHeight}px` : undefined}
 >
-  <!-- No line under the header: the sheet's tone and space separate it (ADR-0022 §2). -->
+  <!-- No line under the header: the sheet's tone and space separate it (ADR-0022 §2). A narrow
+       header wraps onto a second row rather than cut the name; the bars under it follow its height. -->
   <header
+    bind:clientHeight={headerHeight}
     class={[
-      "flex h-(--mw-component-chat-header-height) shrink-0 items-center gap-xs ps-(--mw-component-chat-header-padding-inline) pe-xs",
+      "flex min-h-(--mw-size-chat-header-height) shrink-0 flex-wrap items-center gap-x-xs gap-y-(--mw-component-chat-header-row-gap) py-(--mw-component-chat-header-padding-block) ps-(--mw-component-chat-header-padding-inline) pe-xs",
       // Phones only: the drawer layout needs the room for the channel name; tablets keep the gaps.
       hasNavigationDrawer && "pointer-coarse:gap-0",
     ]}
@@ -741,40 +745,43 @@
         icon="list"
         label={strings.chat.openNavigation}
         class={headerButtonClass}
-        iconClass="size-(--mw-component-chat-header-icon-size)"
+        iconClass={headerIconClass}
         onclick={onopennavigation}
       />
     {/if}
     {#if channel || conversation}
-      <!-- On phones the name takes all the room the keys leave; elsewhere half, beside the topic. -->
+      <!-- The place as a raised pill, its icon in a round; a long name wraps inside it. -->
       <div
         class={[
-          "flex min-w-0 items-center gap-2xs text-(--mw-component-chat-header-name-text)",
-          hasNavigationDrawer ? "flex-1" : "max-w-1/2",
+          "flex min-h-(--mw-component-chat-header-place-height) min-w-0 items-center gap-(--mw-component-chat-header-place-gap) rounded-(--mw-component-chat-header-place-height) bg-(--mw-component-chat-header-place-background) py-3xs ps-(--mw-component-chat-header-place-padding-start) pe-(--mw-component-chat-header-place-padding-end) text-(--mw-component-chat-header-name-text) shadow-[0_var(--mw-component-chat-header-round-lip-height)_0_0_var(--mw-component-chat-header-round-lip)]",
+          hasNavigationDrawer ? "flex-1" : "max-w-full",
         ]}
       >
-        {#if channelIcon}
-          {@const iconId = channelIcon.id}
-          <img
-            src={iconUrl(channelIcon, false)}
-            alt=""
-            draggable="false"
-            class="size-(--mw-component-chat-header-icon-size) shrink-0 rounded-(--mw-component-channel-row-image-radius) object-cover"
-            onerror={() => (failedIconId = iconId)}
-          />
-        {:else if isGroup && conversation}
+        {#if isGroup && conversation && !channelIcon}
           <GroupAvatar
             people={otherParticipants(conversation, user?.id ?? null)}
-            sizeToken="--mw-component-member-row-avatar-size"
-            ringColorToken="--mw-color-surface-chat"
+            sizeToken="--mw-component-chat-header-place-icon-size"
+            ringColorToken="--mw-component-chat-header-place-background"
           />
         {:else}
-          <Icon
-            name={channel ? (canSendMessages ? "hash" : "lock") : "at"}
-            class="size-(--mw-component-chat-header-icon-size) text-text-muted"
-          />
+          <span
+            class="grid size-(--mw-component-chat-header-place-icon-size) shrink-0 place-items-center overflow-hidden rounded-full bg-(--mw-component-chat-header-place-icon-background) text-(--mw-component-chat-header-place-icon)"
+          >
+            {#if channelIcon}
+              {@const iconId = channelIcon.id}
+              <img
+                src={iconUrl(channelIcon, false)}
+                alt=""
+                draggable="false"
+                class="size-full object-cover"
+                onerror={() => (failedIconId = iconId)}
+              />
+            {:else}
+              <Icon name={channel ? (canSendMessages ? "hash" : "lock") : "at"} class="size-(--mw-component-chat-header-round-icon-size)" />
+            {/if}
+          </span>
         {/if}
-        <h1 class="min-w-0 truncate type-heading-md">{channel ? channel.name : conversationName}</h1>
+        <h1 class="min-w-0 type-heading-md [overflow-wrap:anywhere]">{channel ? channel.name : conversationName}</h1>
         {#if channelIcon && !canSendMessages}
           <Icon name="lock" class="size-(--mw-component-channel-row-trailing-icon-size) shrink-0 text-text-muted" />
         {/if}
@@ -782,13 +789,13 @@
     {/if}
     {#if channel?.topic && !hasNavigationDrawer}
       <span aria-hidden="true" class="mx-xs h-(--mw-component-chat-header-divider-height) w-px shrink-0 bg-border-divider"></span>
-      <p class="min-w-0 flex-1 truncate type-body text-(--mw-component-chat-header-topic-text)" title={channel.topic}>
+      <p class="min-w-0 flex-[1_1_var(--mw-component-search-field-min-width)] type-body text-(--mw-component-chat-header-topic-text) [overflow-wrap:anywhere]">
         {channel.topic}
       </p>
     {:else if isGroup && conversation && !hasNavigationDrawer}
       <!-- A group has no topic: its slot counts the people in it. -->
       <span aria-hidden="true" class="mx-xs h-(--mw-component-chat-header-divider-height) w-px shrink-0 bg-border-divider"></span>
-      <p class="min-w-0 flex-1 truncate type-body text-(--mw-component-group-avatar-member-count-text)">
+      <p class="min-w-0 flex-[1_1_var(--mw-component-search-field-min-width)] type-body text-(--mw-component-group-avatar-member-count-text)">
         {strings.groups.memberCount(participantCount(conversation, user?.id ?? null))}
       </p>
     {:else if !hasNavigationDrawer || !(channel || conversation)}
@@ -800,7 +807,7 @@
         icon={callPhase !== null ? "phone-call" : "phone"}
         label={callButtonLabel}
         class="{headerButtonClass} {callPhase !== null ? 'text-(--mw-component-call-banner-icon)' : ''}"
-        iconClass="size-(--mw-component-chat-header-icon-size)"
+        iconClass={headerIconClass}
         onclick={pressCallButton}
       />
     {/if}
@@ -814,7 +821,7 @@
         label={strings.chat.channelSettings}
         aria-haspopup="dialog"
         class={headerButtonClass}
-        iconClass="size-(--mw-component-chat-header-icon-size)"
+        iconClass={headerIconClass}
         onclick={() => oneditchannel(channel)}
       />
     {/if}
@@ -825,8 +832,9 @@
         label={strings.pins.pinnedMessages}
         aria-haspopup="dialog"
         aria-expanded={isPinsPanelOpen}
-        class="{headerButtonClass} aria-expanded:text-text-heading"
-        iconClass="size-(--mw-component-chat-header-icon-size)"
+        data-on={isPinsPanelOpen || undefined}
+        class={headerButtonClass}
+        iconClass={headerIconClass}
         onpointerdown={pinsPanelToggle.notePress}
         onclick={() => (isPinsPanelOpen = pinsPanelToggle.shouldOpenOnClick())}
       />
@@ -838,7 +846,7 @@
         label={strings.groups.addFriendsToGroup}
         aria-haspopup="dialog"
         class={headerButtonClass}
-        iconClass="size-(--mw-component-chat-header-icon-size)"
+        iconClass={headerIconClass}
         onclick={onaddtogroup}
       />
     {/if}
@@ -849,8 +857,9 @@
         label={strings.chat.memberList}
         aria-pressed={isMemberListOpen}
         aria-keyshortcuts="Control+U"
-        class="{headerButtonClass} aria-pressed:text-text-heading"
-        iconClass="size-(--mw-component-chat-header-icon-size)"
+        data-on={isMemberListOpen || undefined}
+        class={headerButtonClass}
+        iconClass={headerIconClass}
         onclick={ontogglememberlist}
       />
     {/if}
@@ -862,8 +871,9 @@
         aria-haspopup="menu"
         aria-expanded={isMoreOptionsOpen}
         aria-controls="chat-more-options"
-        class="{headerButtonClass} aria-expanded:text-text-heading"
-        iconClass="size-(--mw-component-chat-header-icon-size)"
+        data-on={isMoreOptionsOpen || undefined}
+        class={headerButtonClass}
+        iconClass={headerIconClass}
         onpointerdown={moreOptionsToggle.notePress}
         onclick={() => (moreOptionsToggle.shouldOpenOnClick() ? openMoreOptions() : moreOptionsMenu?.close())}
       />
@@ -964,7 +974,6 @@
       {canSendMessages}
       {canAttachFiles}
       {blockedRecipient}
-      {hasNavigationDrawer}
       {typing}
       {notice}
       isEmojiPickerOpen={picker !== null && picker.message === null}

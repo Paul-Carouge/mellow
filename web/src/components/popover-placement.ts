@@ -27,5 +27,6 @@ export function popoverPositionBesideAnchor(anchor: AnchorEdges, panel: Size, vi
 export function anchorEdgesOf(button: HTMLElement): AnchorEdges {
   const buttonBounds = button.getBoundingClientRect();
   const edgeBounds = (button.closest<HTMLElement>("[data-popover-edge]") ?? button).getBoundingClientRect();
-  return { top: edgeBounds.top, bottom: edgeBounds.bottom, right: buttonBounds.right };
+  // The composer's buttons stand above its box once they sit in its bubble.
+  return { top: Math.min(edgeBounds.top, buttonBounds.top), bottom: edgeBounds.bottom, right: buttonBounds.right };
 }

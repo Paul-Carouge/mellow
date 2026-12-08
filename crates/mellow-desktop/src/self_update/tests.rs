@@ -771,3 +771,38 @@ fn checks_are_spread_by_their_jitter() {
     assert!(delay_with_jitter(base, jitter, u64::MAX) <= base + jitter);
     assert_eq!(delay_with_jitter(base, Duration::ZERO, u64::MAX), base);
 }
+
+#[tokio::test]
+async fn release_notes_are_optional_and_left_out_unless_signed() {
+    let notes_name = mellow_update::release_notes_asset_name(&Version::new(9, 0, 0));
+    let signature_name = format!("{notes_name}.minisig");
+    // A release from before the notes were published.
+    let release = Release::for_tests(Version::new(9, 0, 0), vec![]);
+    let base_url = serve_release_host(HashMap::new()).await;
+    let client = UpdateClient::with_test_release_host(&base_url, TEST_PUBLIC_KEY).unwrap();
+    assert_eq!(
+        package::download_release_notes(&client, &release).await,
+        None
+    );
+    // Notes whose signature covers another file are never shown.
+    let release = Release::for_tests(
+        Version::new(9, 0, 0),
+        vec![notes_name.clone(), signature_name.clone()],
+    );
+    let base_url = serve_release_host(HashMap::from([
+        (
+            format!("/download/v9.0.0/{notes_name}"),
+            b"### Added\n- Text of the host's choosing\n".to_vec(),
+        ),
+        (
+            format!("/download/v9.0.0/{signature_name}"),
+            LINUX_PACKAGE_SIGNATURE.to_vec(),
+        ),
+    ]))
+    .await;
+    let client = UpdateClient::with_test_release_host(&base_url, TEST_PUBLIC_KEY).unwrap();
+    assert_eq!(
+        package::download_release_notes(&client, &release).await,
+        None
+    );
+}

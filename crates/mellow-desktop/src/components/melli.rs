@@ -12,8 +12,8 @@
 //!
 //! The states are the ones a desktop host can show today: the Home button's rule (`idle`,
 //! `connecting`, `connection-lost`, `notification`, `do-not-disturb`) and `incoming-call` (the
-//! incoming call card and Home while a call rings). The web's in-call, update and sleeping states
-//! and the chime are not wired on the desktop yet (§2.10).
+//! incoming call card and Home while a call rings), plus the chime and Home's hover and press. The
+//! web's in-call, update and sleeping states are not wired on the desktop yet (§2.10).
 
 use std::time::{Duration, Instant};
 
@@ -27,9 +27,9 @@ use gpui_base::motion::Easing;
 use super::easing;
 use crate::session::ConnectionStatus;
 use crate::theme::tokens::{
-    COMPONENT_MELLI_BLINK_DURATION, COMPONENT_MELLI_FLOAT_DURATION, COMPONENT_MELLI_HOP_DURATION,
-    COMPONENT_MELLI_PUFF_SPIN_DURATION, COMPONENT_MELLI_RAIN_DURATION,
-    COMPONENT_MELLI_RING_DURATION, COMPONENT_MELLI_SLEEP_DURATION,
+    COMPONENT_MELLI_BLINK_DURATION, COMPONENT_MELLI_CHIME_DURATION, COMPONENT_MELLI_FLOAT_DURATION,
+    COMPONENT_MELLI_HOP_DURATION, COMPONENT_MELLI_PUFF_SPIN_DURATION,
+    COMPONENT_MELLI_RAIN_DURATION, COMPONENT_MELLI_RING_DURATION, COMPONENT_MELLI_SLEEP_DURATION,
     COMPONENT_MELLI_STATE_CHANGE_DURATION, COMPONENT_MELLI_STATE_CHANGE_EASING,
     COMPONENT_MELLI_WAIT_DURATION, Delay,
 };
@@ -110,11 +110,21 @@ impl MelliState {
         !matches!(self, Self::ConnectionLost | Self::DoNotDisturb)
     }
 
+    /// How tall the eyes stand (`.eyes`, from their base): heavy while the connection is lost,
+    /// wide while a call rings, bright under the pointer otherwise.
+    fn eyes_scale_y(self, is_hovered: bool) -> f32 {
+        match self {
+            Self::ConnectionLost => 0.45,
+            Self::IncomingCall => 1.18,
+            _ if is_hovered => 1.14,
+            _ => 1.0,
+        }
+    }
+
     /// The parts a state shows or restyles; these ease between states.
     fn pose(self) -> Pose {
         let rest = Pose {
             face_offset: (0.0, 0.0),
-            eyes_scale_y: 1.0,
             eyes_opacity: 1.0,
             happy_eyes_opacity: 0.0,
             closed_eyes_opacity: 0.0,
@@ -129,12 +139,11 @@ impl MelliState {
         match self {
             Self::Idle => rest,
             Self::Connecting => Pose {
-                face_offset: (3.0, -5.0),
+                face_offset: (1.0, -5.0),
                 dots_opacity: 1.0,
                 ..rest
             },
             Self::ConnectionLost => Pose {
-                eyes_scale_y: 0.45,
                 overcast: 1.0,
                 drops_opacity: 1.0,
                 ..rest
@@ -153,7 +162,6 @@ impl MelliState {
                 ..rest
             },
             Self::IncomingCall => Pose {
-                eyes_scale_y: 1.15,
                 rings_opacity: 1.0,
                 ..rest
             },
@@ -165,7 +173,6 @@ impl MelliState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Pose {
     face_offset: (f32, f32),
-    eyes_scale_y: f32,
     eyes_opacity: f32,
     happy_eyes_opacity: f32,
     closed_eyes_opacity: f32,
@@ -192,7 +199,6 @@ impl Pose {
                 at(self.face_offset.0, to.face_offset.0),
                 at(self.face_offset.1, to.face_offset.1),
             ),
-            eyes_scale_y: at(self.eyes_scale_y, to.eyes_scale_y),
             eyes_opacity: at(self.eyes_opacity, to.eyes_opacity),
             happy_eyes_opacity: at(self.happy_eyes_opacity, to.happy_eyes_opacity),
             closed_eyes_opacity: at(self.closed_eyes_opacity, to.closed_eyes_opacity),
@@ -238,11 +244,153 @@ fn delayed(elapsed: Duration, period: Delay, offset_fraction: f32) -> Option<f32
     Some(progress)
 }
 
+/// A value keyframes and transitions move: part by part, as a browser interpolates matching
+/// transform functions.
+trait Mix: Copy + Default {
+    fn mix(self, to: Self, progress: f32) -> Self;
+}
+
+impl Mix for f32 {
+    fn mix(self, to: Self, progress: f32) -> Self {
+        mix(self, to, progress)
+    }
+}
+
+/// A CSS transform as `Melli.svelte` writes them, `translate(x, y) rotate(degrees) scale(x, y)`,
+/// in viewBox units, applied about a `transform-origin`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Transform {
+    offset: (f32, f32),
+    degrees: f32,
+    scale: (f32, f32),
+}
+
+impl Default for Transform {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
+
+impl Mix for Transform {
+    fn mix(self, to: Self, progress: f32) -> Self {
+        Self {
+            offset: (
+                mix(self.offset.0, to.offset.0, progress),
+                mix(self.offset.1, to.offset.1, progress),
+            ),
+            degrees: mix(self.degrees, to.degrees, progress),
+            scale: (
+                mix(self.scale.0, to.scale.0, progress),
+                mix(self.scale.1, to.scale.1, progress),
+            ),
+        }
+    }
+}
+
+impl Transform {
+    const NONE: Self = Self {
+        offset: (0.0, 0.0),
+        degrees: 0.0,
+        scale: (1.0, 1.0),
+    };
+
+    /// `translate(x, y)`.
+    const fn translate(x: f32, y: f32) -> Self {
+        Self {
+            offset: (x, y),
+            degrees: 0.0,
+            scale: (1.0, 1.0),
+        }
+    }
+
+    /// `scale(x, y)`.
+    const fn scale(x: f32, y: f32) -> Self {
+        Self {
+            offset: (0.0, 0.0),
+            degrees: 0.0,
+            scale: (x, y),
+        }
+    }
+
+    /// `scaleX(x)`: the ground shadow widening or narrowing.
+    const fn scale_x(x: f32) -> Self {
+        Self::scale(x, 1.0)
+    }
+
+    /// `rotate(degrees)`.
+    const fn rotate(degrees: f32) -> Self {
+        Self {
+            offset: (0.0, 0.0),
+            degrees,
+            scale: (1.0, 1.0),
+        }
+    }
+
+    /// `scale(size) rotate(degrees)`: a sparkle popping and spinning.
+    const fn popped(size: f32, degrees: f32) -> Self {
+        Self {
+            offset: (0.0, 0.0),
+            degrees,
+            scale: (size, size),
+        }
+    }
+
+    /// Followed by `rotate(degrees)`.
+    const fn with_rotation(self, degrees: f32) -> Self {
+        Self { degrees, ..self }
+    }
+
+    /// Followed by `scale(x, y)`.
+    const fn with_scale(self, x: f32, y: f32) -> Self {
+        Self {
+            scale: (x, y),
+            ..self
+        }
+    }
+
+    /// The map with its `transform-origin` at `origin`.
+    fn about(self, origin: (f32, f32)) -> Affine {
+        let (x, y) = origin;
+        Affine::scale_about(self.scale.0, self.scale.1, x, y)
+            .then(Affine::rotation_about(self.degrees, x, y))
+            .then(Affine::translation(self.offset.0, self.offset.1))
+    }
+}
+
+/// One animated part: its transform and opacity; at rest untransformed and opaque, the state's
+/// pose deciding whether it shows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Part {
+    transform: Transform,
+    opacity: f32,
+}
+
+impl Part {
+    const REST: Self = Self {
+        transform: Transform::NONE,
+        opacity: 1.0,
+    };
+
+    /// `progress` of the way through its keyframes. The transform and the opacity have their own
+    /// stops: each property keeps only the keyframes that set it.
+    fn at(
+        progress: f32,
+        transforms: &[(f32, Transform)],
+        opacities: &[(f32, f32)],
+        easing: &Easing,
+    ) -> Self {
+        Self {
+            transform: keyframes(progress, transforms, easing),
+            opacity: keyframes(progress, opacities, easing),
+        }
+    }
+}
+
 /// A CSS keyframe track: `(offset, value)` stops from 0 to 1, each segment eased by `easing`, as an
 /// `animation-timing-function` applies per keyframe.
-fn keyframes(progress: f32, stops: &[(f32, f32)], easing: &Easing) -> f32 {
+fn keyframes<T: Mix>(progress: f32, stops: &[(f32, T)], easing: &Easing) -> T {
     let Some(&(_, first)) = stops.first() else {
-        return 0.0;
+        return T::default();
     };
     let mut previous = (0.0, first);
     for &(offset, value) in stops {
@@ -251,183 +399,679 @@ fn keyframes(progress: f32, stops: &[(f32, f32)], easing: &Easing) -> f32 {
             if span <= f32::EPSILON {
                 return value;
             }
-            return mix(
-                previous.1,
-                value,
-                easing.sample((progress - previous.0) / span),
-            );
+            return previous
+                .1
+                .mix(value, easing.sample((progress - previous.0) / span));
         }
         previous = (offset, value);
     }
     previous.1
 }
 
+/// Where `.react`, `.chime-hop` and `.motion` pivot: the cloud's base.
+const CLOUD_BASE: (f32, f32) = (128.0, 200.0);
+/// Each outer puff's wobble (`jelly`), each a sixth of the loop ahead of the previous.
+const JELLY_DURATION: Delay = Delay(2400);
+/// The eyes looking around now and then (`glance`).
+const GLANCE_DURATION: Delay = Delay(9000);
+/// The outer ring of each side ripples this much after the inner one.
+const RIPPLE_STAGGER_MS: u64 = 120;
+/// Each chime spark bursts this much after the previous.
+const SPARK_STAGGER_MS: u64 = 60;
+/// `.react`'s spring (`--spring`) and its transitions: under the pointer, pressed, and the eyes'.
+const SPRING: [f32; 4] = [0.34, 1.56, 0.64, 1.0];
+const REACT_DURATION: Duration = Duration::from_millis(420);
+const PRESS_DURATION: Duration = Duration::from_millis(90);
+const EYES_DURATION: Duration = Duration::from_millis(260);
+/// The one-shot pop when the pointer arrives (`hover-pop`).
+const HOVER_POP_DURATION: Duration = Duration::from_millis(460);
+/// `.react` in a hovered button: risen and stretched up; pressed: squashed flat.
+const HOVERED_REACT: Transform = Transform::translate(0.0, -5.0).with_scale(0.98, 1.03);
+const PRESSED_REACT: Transform = Transform::translate(0.0, 1.0).with_scale(1.09, 0.9);
+
+/// `hover-pop`, `progress` of the way through: a quick squash, a pop up, then the hovered pose.
+fn hover_pop(progress: f32) -> Transform {
+    keyframes(
+        progress,
+        &[
+            (0.0, Transform::NONE),
+            (0.18, PRESSED_REACT),
+            (0.46, Transform::translate(0.0, -9.0).with_scale(0.94, 1.07)),
+            (0.72, Transform::translate(0.0, -4.0).with_scale(1.02, 0.98)),
+            (1.0, HOVERED_REACT),
+        ],
+        &Easing::EaseOut,
+    )
+}
+
 /// The looping values of one frame; all at rest (identity) in a still pose.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Loops {
-    /// The cloud and face: translation then squash, pivoting on the cloud's base (128, 200).
-    motion_offset_y: f32,
-    motion_scale: (f32, f32),
-    /// The ringing phone's rock, in degrees, pivoting on the cloud's base too.
-    motion_degrees: f32,
-    rings_opacity: f32,
-    shadow_scale_x: f32,
-    shadow_opacity: f32,
+    /// `.motion`: the cloud and face, about the cloud's base.
+    motion: Transform,
+    /// The ground shadow, about its centre.
+    shadow: Part,
+    /// `.look`: where the eyes look, moving the face's features.
+    look: (f32, f32),
     blink_scale_y: f32,
-    dots: [(f32, f32); 3],
-    drops: [(f32, f32); 3],
-    /// Each sparkle's scale and turn in degrees.
-    stars: [(f32, f32); 2],
+    /// Each outer puff's wobble, about its own centre; the core keeps still.
+    jelly: [f32; 6],
+    /// Both cheeks' pulse, each about its own centre.
+    blush_scale: (f32, f32),
+    dots: [Part; 3],
+    drops: [Part; 3],
+    /// The ripples where the drops land.
+    splashes: [Part; 3],
+    /// The big sparkle, then the small one.
+    stars: [Part; 2],
+    /// The phone's rings: the inner then the outer arc on the left, then on the right.
+    rings: [Part; 4],
+    /// The crossed-out bell dozing, from its top.
+    bell: Transform,
 }
 
 impl Loops {
     const REST: Self = Self {
-        motion_offset_y: 0.0,
-        motion_scale: (1.0, 1.0),
-        motion_degrees: 0.0,
-        rings_opacity: 1.0,
-        shadow_scale_x: 1.0,
-        shadow_opacity: 1.0,
+        motion: Transform::NONE,
+        shadow: Part::REST,
+        look: (0.0, 0.0),
         blink_scale_y: 1.0,
-        // (vertical offset, opacity)
-        dots: [(0.0, 1.0); 3],
-        drops: [(0.0, 1.0); 3],
-        stars: [(1.0, 0.0); 2],
+        jelly: [1.0; 6],
+        blush_scale: (1.0, 1.0),
+        dots: [Part::REST; 3],
+        drops: [Part::REST; 3],
+        splashes: [Part::REST; 3],
+        stars: [Part::REST; 2],
+        rings: [Part::REST; 4],
+        bell: Transform::NONE,
     };
 
-    /// The loops of `state`, `elapsed` after it started (the keyframes of `Melli.svelte`).
-    fn at(state: MelliState, elapsed: Duration) -> Self {
-        let ease_in_out = Easing::EaseInOut;
-        let mut loops = Self::REST;
-        let float = cycle(elapsed, COMPONENT_MELLI_FLOAT_DURATION);
-        loops.blink_scale_y = keyframes(
-            cycle(elapsed, COMPONENT_MELLI_BLINK_DURATION),
-            &[(0.0, 1.0), (0.92, 1.0), (0.95, 0.1), (1.0, 1.0)],
-            &Easing::Ease,
-        );
-        match state {
-            MelliState::Idle | MelliState::Connecting | MelliState::Notification => {
-                loops.motion_offset_y =
-                    keyframes(float, &[(0.0, 0.0), (0.5, -8.0), (1.0, 0.0)], &ease_in_out);
-                loops.shadow_scale_x =
-                    keyframes(float, &[(0.0, 1.0), (0.5, 0.82), (1.0, 1.0)], &ease_in_out);
-                loops.shadow_opacity =
-                    keyframes(float, &[(0.0, 1.0), (0.5, 0.7), (1.0, 1.0)], &ease_in_out);
-            }
-            MelliState::ConnectionLost => {
-                loops.motion_offset_y =
-                    keyframes(float, &[(0.0, 0.0), (0.5, 4.0), (1.0, 0.0)], &ease_in_out);
-                let squash = keyframes(float, &[(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)], &ease_in_out);
-                loops.motion_scale = (mix(1.0, 1.02, squash), mix(1.0, 0.98, squash));
-            }
-            MelliState::DoNotDisturb => {
-                let breath = keyframes(
-                    cycle(elapsed, COMPONENT_MELLI_SLEEP_DURATION),
-                    &[(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)],
-                    &ease_in_out,
-                );
-                loops.motion_scale = (mix(1.0, 1.04, breath), mix(1.0, 0.96, breath));
-                loops.shadow_scale_x = mix(1.0, 1.06, breath);
-            }
-            MelliState::IncomingCall => {
-                let ring = cycle(elapsed, COMPONENT_MELLI_RING_DURATION);
-                loops.motion_degrees = keyframes(
-                    ring,
-                    &[
-                        (0.0, 0.0),
-                        (0.04, -9.0),
-                        (0.09, 9.0),
-                        (0.14, -9.0),
-                        (0.19, 9.0),
-                        (0.24, -5.0),
-                        (0.29, 3.0),
-                        (0.34, 0.0),
-                        (1.0, 0.0),
-                    ],
-                    &ease_in_out,
-                );
-                loops.rings_opacity = keyframes(
-                    ring,
-                    &[(0.0, 1.0), (0.34, 1.0), (0.45, 0.3), (1.0, 0.3)],
-                    &Easing::Linear,
-                );
-            }
-        }
-        match state {
-            MelliState::Connecting => {
-                for (index, dot) in loops.dots.iter_mut().enumerate() {
-                    #[allow(clippy::cast_precision_loss)]
-                    let delay = index as f32 / 6.0;
-                    if let Some(progress) = delayed(elapsed, COMPONENT_MELLI_WAIT_DURATION, delay) {
-                        let stops = [(0.0, 0.0), (0.3, 1.0), (0.6, 0.0), (1.0, 0.0)];
-                        let rise = keyframes(progress, &stops, &ease_in_out);
-                        *dot = (mix(0.0, -6.0, rise), mix(0.3, 1.0, rise));
-                    }
-                }
-            }
-            MelliState::ConnectionLost => {
-                for (index, drop) in loops.drops.iter_mut().enumerate() {
-                    #[allow(clippy::cast_precision_loss)]
-                    let delay = -(index as f32) / 3.0;
-                    let progress =
-                        delayed(elapsed, COMPONENT_MELLI_RAIN_DURATION, delay).unwrap_or(0.0);
-                    let fall = keyframes(progress, &[(0.0, -24.0), (1.0, 16.0)], &Easing::EaseIn);
-                    let opacity = keyframes(
-                        progress,
-                        &[(0.0, 0.0), (0.25, 1.0), (0.75, 1.0), (1.0, 0.0)],
-                        &Easing::EaseIn,
-                    );
-                    *drop = (fall, opacity);
-                }
-            }
-            MelliState::Notification => {
-                for (index, star) in loops.stars.iter_mut().enumerate() {
-                    #[allow(clippy::cast_precision_loss)]
-                    let delay = -(index as f32) / 2.0;
-                    let progress =
-                        delayed(elapsed, COMPONENT_MELLI_HOP_DURATION, delay).unwrap_or(0.0);
-                    let stops = [(0.0, 0.0), (0.28, 1.0), (0.6, 0.0), (1.0, 0.0)];
-                    let twinkle = keyframes(progress, &stops, &ease_in_out);
-                    *star = (mix(0.8, 1.2, twinkle), mix(0.0, 20.0, twinkle));
-                }
-            }
-            MelliState::Idle | MelliState::DoNotDisturb | MelliState::IncomingCall => {}
-        }
-        loops
-    }
-
-    /// The still pose's loops: at rest, but a ringing phone stays tilted, as the web's
-    /// `.is-still[data-state="incoming-call"]`.
-    fn still(state: MelliState) -> Self {
-        if state == MelliState::IncomingCall {
+    /// What a state sets outside its loops: a lost connection looks lower over a wider shadow.
+    fn base(state: MelliState) -> Self {
+        if state == MelliState::ConnectionLost {
             Self {
-                motion_degrees: -10.0,
+                look: (0.0, 3.0),
+                shadow: Part {
+                    transform: Transform::scale_x(1.06),
+                    opacity: 1.0,
+                },
                 ..Self::REST
             }
         } else {
             Self::REST
         }
     }
+
+    /// The loops of `state`, `elapsed` after it started (the keyframes of `Melli.svelte`). The
+    /// puffs' wobble and the eyes' glance follow `puffs_elapsed`, how long the puffs have turned:
+    /// they pause with them.
+    fn at(state: MelliState, elapsed: Duration, puffs_elapsed: Duration) -> Self {
+        let mut loops = Self::base(state);
+        let ease_in_out = Easing::EaseInOut;
+        loops.blink_scale_y = keyframes(
+            cycle(elapsed, COMPONENT_MELLI_BLINK_DURATION),
+            &[
+                (0.0, 1.0),
+                (0.4, 1.0),
+                (0.425, 0.08),
+                (0.445, 1.12),
+                (0.46, 1.0),
+                (0.86, 1.0),
+                (0.88, 0.08),
+                (0.9, 1.08),
+                (0.92, 0.08),
+                (0.94, 1.1),
+                (1.0, 1.0),
+            ],
+            &Easing::Ease,
+        );
+        for (index, jelly) in loops.jelly.iter_mut().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let offset = -(index as f32) / 6.0;
+            let progress = delayed(puffs_elapsed, JELLY_DURATION, offset).unwrap_or(0.0);
+            *jelly = keyframes(
+                progress,
+                &[(0.0, 1.0), (0.5, 1.045), (1.0, 1.0)],
+                &ease_in_out,
+            );
+        }
+        if !matches!(state, MelliState::Connecting | MelliState::ConnectionLost) {
+            loops.look = glance(cycle(puffs_elapsed, GLANCE_DURATION));
+        }
+        match state {
+            MelliState::Idle => loops.float(elapsed),
+            MelliState::Connecting => {
+                loops.float(elapsed);
+                loops.connect(elapsed);
+            }
+            MelliState::ConnectionLost => loops.rain(elapsed),
+            MelliState::Notification => loops.hop(elapsed),
+            MelliState::DoNotDisturb => loops.doze(elapsed),
+            MelliState::IncomingCall => loops.ring(elapsed),
+        }
+        loops
+    }
+
+    /// `float` and `shadow-float`: a soft squash at the bottom, as on a cushion of air.
+    fn float(&mut self, elapsed: Duration) {
+        let progress = cycle(elapsed, COMPONENT_MELLI_FLOAT_DURATION);
+        let ease_in_out = Easing::EaseInOut;
+        let squashed = Transform::scale(1.025, 0.975);
+        self.motion = keyframes(
+            progress,
+            &[
+                (0.0, squashed),
+                (0.14, Transform::translate(0.0, -1.0)),
+                (
+                    0.5,
+                    Transform::translate(0.0, -9.0).with_scale(0.985, 1.015),
+                ),
+                (0.64, Transform::translate(0.0, -8.0)),
+                (1.0, squashed),
+            ],
+            &ease_in_out,
+        );
+        self.shadow = Part::at(
+            progress,
+            &[
+                (0.0, Transform::scale_x(1.04)),
+                (0.5, Transform::scale_x(0.8)),
+                (1.0, Transform::scale_x(1.04)),
+            ],
+            &[(0.0, 1.0), (0.5, 0.65), (1.0, 1.0)],
+            &ease_in_out,
+        );
+    }
+
+    /// `track` and `wait`: the eyes follow each dot as it pops up.
+    fn connect(&mut self, elapsed: Duration) {
+        let ease_in_out = Easing::EaseInOut;
+        self.look = keyframes(
+            cycle(elapsed, COMPONENT_MELLI_WAIT_DURATION),
+            &[
+                (0.0, Transform::translate(-4.0, 0.0)),
+                (0.2, Transform::translate(0.0, -2.0)),
+                (0.4, Transform::translate(4.0, -1.0)),
+                (0.6, Transform::translate(7.0, 0.0)),
+                (1.0, Transform::translate(-4.0, 0.0)),
+            ],
+            &ease_in_out,
+        )
+        .offset;
+        for (index, dot) in self.dots.iter_mut().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let offset = index as f32 / 6.0;
+            // A dot whose loop has not started yet shows its rest.
+            if let Some(progress) = delayed(elapsed, COMPONENT_MELLI_WAIT_DURATION, offset) {
+                let low = Transform::scale(0.7, 0.7);
+                *dot = Part::at(
+                    progress,
+                    &[
+                        (0.0, low),
+                        (0.16, Transform::translate(0.0, -9.0).with_scale(1.28, 1.28)),
+                        (0.3, Transform::translate(0.0, -6.0)),
+                        (0.6, low),
+                        (1.0, low),
+                    ],
+                    &[(0.0, 0.3), (0.16, 1.0), (0.3, 1.0), (0.6, 0.3), (1.0, 0.3)],
+                    &ease_in_out,
+                );
+            }
+        }
+    }
+
+    /// `sag`, `rain` and `splash`: heavy, a shiver now and then, drops that stretch and splash.
+    fn rain(&mut self, elapsed: Duration) {
+        let sagging = |x: f32| Transform::translate(x, 5.0).with_scale(1.035, 0.965);
+        let settled = Transform::translate(0.0, 2.0).with_scale(1.01, 0.99);
+        self.motion = keyframes(
+            cycle(elapsed, Delay(COMPONENT_MELLI_RAIN_DURATION.0 * 2)),
+            &[
+                (0.0, settled),
+                (0.4, sagging(0.0)),
+                (0.58, sagging(0.0)),
+                (0.61, sagging(-2.5)),
+                (0.64, sagging(2.5)),
+                (0.67, sagging(-1.5)),
+                (0.7, sagging(1.0)),
+                (0.74, Transform::translate(0.0, 6.0).with_scale(1.05, 0.95)),
+                (1.0, settled),
+            ],
+            &Easing::EaseInOut,
+        );
+        for (index, (drop, splash)) in self
+            .drops
+            .iter_mut()
+            .zip(self.splashes.iter_mut())
+            .enumerate()
+        {
+            #[allow(clippy::cast_precision_loss)]
+            let offset = -(index as f32) / 3.0;
+            let progress = delayed(elapsed, COMPONENT_MELLI_RAIN_DURATION, offset).unwrap_or(0.0);
+            *drop = Part::at(
+                progress,
+                &[
+                    (0.0, Transform::translate(0.0, -24.0).with_scale(0.8, 0.8)),
+                    (0.18, Transform::translate(0.0, -14.0).with_scale(0.9, 1.25)),
+                    (0.78, Transform::translate(0.0, 10.0).with_scale(0.85, 1.35)),
+                    (0.86, Transform::translate(0.0, 15.0).with_scale(1.4, 0.55)),
+                    (1.0, Transform::translate(0.0, 15.0).with_scale(1.6, 0.3)),
+                ],
+                &[
+                    (0.0, 0.0),
+                    (0.18, 1.0),
+                    (0.78, 1.0),
+                    (0.86, 0.8),
+                    (1.0, 0.0),
+                ],
+                &Easing::EaseIn,
+            );
+            let small = Transform::scale(0.3, 0.3);
+            *splash = Part::at(
+                progress,
+                &[
+                    (0.0, small),
+                    (0.82, small),
+                    (0.88, Transform::scale(0.7, 0.7)),
+                    (1.0, Transform::scale(1.5, 1.5)),
+                ],
+                &[(0.0, 0.0), (0.82, 0.0), (0.88, 0.9), (1.0, 0.0)],
+                &Easing::EaseOut,
+            );
+        }
+    }
+
+    /// `happy-hop`, `shadow-hop`, `blush-pulse` and `twinkle`: a happy double hop, sparkles that
+    /// pop and spin.
+    fn hop(&mut self, elapsed: Duration) {
+        let progress = cycle(elapsed, COMPONENT_MELLI_HOP_DURATION);
+        let ease_in_out = Easing::EaseInOut;
+        let none = Transform::NONE;
+        self.motion = keyframes(
+            progress,
+            &[
+                (0.0, none),
+                (0.06, Transform::translate(0.0, 1.0).with_scale(1.08, 0.92)),
+                (
+                    0.16,
+                    Transform::translate(0.0, -12.0).with_scale(0.95, 1.06),
+                ),
+                (
+                    0.24,
+                    Transform::translate(0.0, -13.0).with_scale(0.98, 1.02),
+                ),
+                (0.31, Transform::translate(0.0, 1.0).with_scale(1.07, 0.93)),
+                (0.37, Transform::translate(0.0, -4.0).with_scale(0.99, 1.01)),
+                (0.41, Transform::scale(1.02, 0.98)),
+                (0.44, none),
+                (1.0, none),
+            ],
+            &ease_in_out,
+        );
+        self.shadow = Part::at(
+            progress,
+            &[
+                (0.0, none),
+                (0.2, Transform::scale_x(0.72)),
+                (0.31, Transform::scale_x(1.06)),
+                (0.37, Transform::scale_x(0.9)),
+                (0.44, none),
+                (1.0, none),
+            ],
+            &[(0.0, 1.0), (0.2, 0.5), (1.0, 1.0)],
+            &ease_in_out,
+        );
+        self.blush_scale = keyframes(
+            progress,
+            &[
+                (0.0, none),
+                (0.31, Transform::scale(1.25, 1.1)),
+                (0.44, none),
+                (1.0, none),
+            ],
+            &ease_in_out,
+        )
+        .scale;
+        for (index, star) in self.stars.iter_mut().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let offset = -(index as f32) / 2.0;
+            let progress = delayed(elapsed, COMPONENT_MELLI_HOP_DURATION, offset).unwrap_or(0.0);
+            *star = Part::at(
+                progress,
+                &[
+                    (0.0, Transform::popped(0.0, -30.0)),
+                    (0.12, Transform::popped(1.35, 20.0)),
+                    (0.22, Transform::popped(0.92, 40.0)),
+                    (0.3, Transform::popped(1.0, 45.0)),
+                    (0.58, Transform::popped(1.0, 60.0)),
+                    (0.72, Transform::popped(0.0, 100.0)),
+                    (1.0, Transform::popped(0.0, 100.0)),
+                ],
+                &[
+                    (0.0, 0.0),
+                    (0.12, 1.0),
+                    (0.58, 1.0),
+                    (0.72, 0.0),
+                    (1.0, 0.0),
+                ],
+                &Easing::EaseOut,
+            );
+        }
+    }
+
+    /// `breathe`, `shadow-breathe` and `doze`: a deep slow breath with a sleepy lean, the bell
+    /// dozing.
+    fn doze(&mut self, elapsed: Duration) {
+        let progress = cycle(elapsed, COMPONENT_MELLI_SLEEP_DURATION);
+        let ease_in_out = Easing::EaseInOut;
+        let none = Transform::NONE;
+        let leaning = Transform::rotate(-2.0).with_scale(1.055, 0.945);
+        self.motion = keyframes(
+            progress,
+            &[(0.0, none), (0.45, leaning), (0.55, leaning), (1.0, none)],
+            &ease_in_out,
+        );
+        self.shadow.transform = keyframes(
+            progress,
+            &[
+                (0.0, none),
+                (0.45, Transform::scale_x(1.08)),
+                (0.55, Transform::scale_x(1.08)),
+                (1.0, none),
+            ],
+            &ease_in_out,
+        );
+        self.bell = keyframes(
+            progress,
+            &[
+                (0.0, Transform::rotate(-4.0)),
+                (0.5, Transform::translate(0.0, 2.0).with_rotation(6.0)),
+                (1.0, Transform::rotate(-4.0)),
+            ],
+            &ease_in_out,
+        );
+    }
+
+    /// `ring`, `shadow-ring` and `ripple-left`/`ripple-right`: rocking bursts with a hop, rings
+    /// rippling outwards.
+    fn ring(&mut self, elapsed: Duration) {
+        let period = COMPONENT_MELLI_RING_DURATION;
+        let progress = cycle(elapsed, period);
+        let ease_in_out = Easing::EaseInOut;
+        let none = Transform::NONE;
+        let rocked = |y: f32, degrees: f32| Transform::translate(0.0, y).with_rotation(degrees);
+        self.motion = keyframes(
+            progress,
+            &[
+                (0.0, none),
+                (0.03, Transform::translate(0.0, 2.0).with_scale(1.06, 0.94)),
+                (0.07, rocked(-8.0, -11.0)),
+                (0.11, rocked(-8.0, 11.0)),
+                (0.15, rocked(-6.0, -10.0)),
+                (0.19, rocked(-4.0, 9.0)),
+                (0.24, rocked(-1.0, -5.0)),
+                (0.29, rocked(1.0, 3.0).with_scale(1.03, 0.97)),
+                (0.33, Transform::rotate(-1.0)),
+                (0.36, none),
+                (1.0, none),
+            ],
+            &ease_in_out,
+        );
+        self.shadow = Part::at(
+            progress,
+            &[
+                (0.0, none),
+                (0.09, Transform::scale_x(0.78)),
+                (0.29, Transform::scale_x(1.04)),
+                (0.36, none),
+                (1.0, none),
+            ],
+            &[(0.0, 1.0), (0.09, 0.6), (1.0, 1.0)],
+            &ease_in_out,
+        );
+        // Both are a few hundred milliseconds: exact in an f32.
+        #[allow(clippy::cast_precision_loss)]
+        let stagger = RIPPLE_STAGGER_MS as f32 / period.0.max(1) as f32;
+        for (index, ring) in self.rings.iter_mut().enumerate() {
+            // The left arcs ripple out to the left, the right ones to the right.
+            let outwards = if index < 2 { -1.0 } else { 1.0 };
+            let offset = if index % 2 == 1 { stagger } else { 0.0 };
+            // An outer arc whose loop has not started yet shows its rest.
+            if let Some(progress) = delayed(elapsed, period, offset) {
+                let far = Transform::translate(10.0 * outwards, 0.0).with_scale(1.15, 1.15);
+                *ring = Part::at(
+                    progress,
+                    &[
+                        (
+                            0.0,
+                            Transform::translate(-6.0 * outwards, 0.0).with_scale(0.85, 0.85),
+                        ),
+                        (0.55, far),
+                        (1.0, far),
+                    ],
+                    &[(0.0, 0.0), (0.12, 1.0), (0.55, 0.0), (1.0, 0.0)],
+                    &Easing::EaseOut,
+                );
+            }
+        }
+    }
+
+    /// The still pose's loops: at rest, but a ringing phone stays tilted, as the web's
+    /// `.is-still[data-state="incoming-call"]`.
+    fn still(state: MelliState) -> Self {
+        let base = Self::base(state);
+        if state == MelliState::IncomingCall {
+            Self {
+                motion: Transform::rotate(-10.0),
+                ..base
+            }
+        } else {
+            base
+        }
+    }
 }
 
-/// What one frame draws: the pose, the loops and the puffs' angle.
+/// `glance`, `progress` of the way through: now and then the eyes look left, then right.
+fn glance(progress: f32) -> (f32, f32) {
+    let none = Transform::NONE;
+    let left = Transform::translate(-6.0, 0.0);
+    let right = Transform::translate(6.0, -1.0);
+    keyframes(
+        progress,
+        &[
+            (0.0, none),
+            (0.58, none),
+            (0.63, left),
+            (0.72, left),
+            (0.77, right),
+            (0.88, right),
+            (0.94, none),
+            (1.0, none),
+        ],
+        &Easing::EaseInOut,
+    )
+    .offset
+}
+
+/// What one frame draws: the pose, the loops, the puffs' angle, the chime, if one plays, and how
+/// Melli answers the host's pointer.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct MelliFrame {
     pose: Pose,
     loops: Loops,
     puff_degrees: f32,
+    chime: Option<Chime>,
+    /// `.react`, wrapping the chime's hop, about the cloud's base.
+    react: Transform,
+    eyes_scale_y: f32,
+    /// Something quick plays (the chime, the pointer's pop or spring): the larger Melli's rate.
+    is_quick: bool,
 }
 
-/// Between frames: when the state's loop started, the pose eased from, and the puffs' turn.
+/// The chime (`chime-hop`, `shadow-chime`, `bell-swing` and `spark` in `Melli.svelte`), over any
+/// state: crouch, launch, hang, land with a squash and a little rebound; the bell pops in and
+/// swings, three sparks burst around it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Chime {
+    /// `.chime-hop`, about the cloud's base.
+    hop: Transform,
+    shadow: Part,
+    /// The bell, from its top.
+    bell: Part,
+    sparks: [Part; 3],
+}
+
+impl Chime {
+    /// The chime `progress` of the way through, from 0 to 1.
+    fn at(progress: f32) -> Self {
+        let none = Transform::NONE;
+        let hop = keyframes(
+            progress,
+            &[
+                (0.0, none),
+                (0.09, Transform::translate(0.0, 2.0).with_scale(1.13, 0.85)),
+                (0.2, Transform::translate(0.0, -22.0).with_scale(0.9, 1.13)),
+                (0.3, Transform::translate(0.0, -25.0).with_scale(0.98, 1.02)),
+                (0.42, Transform::translate(0.0, 1.0).with_scale(1.12, 0.88)),
+                (0.52, Transform::translate(0.0, -7.0).with_scale(0.97, 1.04)),
+                (0.62, Transform::scale(1.04, 0.96)),
+                (0.7, Transform::scale(0.99, 1.01)),
+                (0.76, none),
+                (1.0, none),
+            ],
+            &Easing::Linear,
+        );
+        let shadow = Part::at(
+            progress,
+            &[
+                (0.0, none),
+                (0.09, Transform::scale_x(1.1)),
+                (0.28, Transform::scale_x(0.66)),
+                (0.42, Transform::scale_x(1.12)),
+                (0.52, Transform::scale_x(0.9)),
+                (0.76, none),
+                (1.0, none),
+            ],
+            &[(0.0, 1.0), (0.28, 0.45), (1.0, 1.0)],
+            &Easing::Linear,
+        );
+        let bell = Part::at(
+            progress,
+            &[
+                (0.0, Transform::scale(0.3, 0.3)),
+                (0.1, Transform::scale(1.25, 1.25)),
+                (0.16, none),
+                (0.26, Transform::rotate(-24.0)),
+                (0.38, Transform::rotate(18.0)),
+                (0.5, Transform::rotate(-10.0)),
+                (0.62, Transform::rotate(5.0)),
+                (0.74, Transform::rotate(-2.0)),
+                (0.84, none),
+                (1.0, Transform::scale(0.6, 0.6)),
+            ],
+            &[(0.0, 0.0), (0.1, 1.0), (0.84, 1.0), (1.0, 0.0)],
+            &Easing::EaseInOut,
+        );
+        // A few hundred milliseconds and their multiples: exact in an f32.
+        #[allow(clippy::cast_precision_loss)]
+        let stagger = SPARK_STAGGER_MS as f32 / COMPONENT_MELLI_CHIME_DURATION.0.max(1) as f32;
+        let sparks = std::array::from_fn(|index| {
+            // `animation-fill-mode: both`: hidden before its delay.
+            #[allow(clippy::cast_precision_loss)]
+            let progress = (progress - index as f32 * stagger).clamp(0.0, 1.0);
+            let hidden = Transform::popped(0.0, 0.0);
+            Part::at(
+                progress,
+                &[
+                    (0.0, hidden),
+                    (0.14, hidden),
+                    (0.24, Transform::popped(1.3, 45.0)),
+                    (0.34, Transform::popped(1.0, 70.0)),
+                    (0.6, Transform::popped(0.0, 140.0)),
+                    (1.0, Transform::popped(0.0, 140.0)),
+                ],
+                &[(0.0, 0.0), (0.14, 0.0), (0.24, 1.0), (0.6, 0.0), (1.0, 0.0)],
+                &Easing::EaseOut,
+            )
+        });
+        Self {
+            hop,
+            shadow,
+            bell,
+            sparks,
+        }
+    }
+}
+
+/// A CSS transition on Melli's spring: from the value shown when the target changed.
+#[derive(Debug, Clone, Copy)]
+struct Eased<T> {
+    from: T,
+    to: T,
+    started_at: Instant,
+    duration: Duration,
+}
+
+impl<T: Mix> Eased<T> {
+    fn settled(value: T, now: Instant) -> Self {
+        Self::towards(value, value, now, Duration::ZERO)
+    }
+
+    fn towards(from: T, to: T, now: Instant, duration: Duration) -> Self {
+        Self {
+            from,
+            to,
+            started_at: now,
+            duration,
+        }
+    }
+
+    fn progress(&self, now: Instant) -> f32 {
+        if self.duration.is_zero() {
+            return 1.0;
+        }
+        now.saturating_duration_since(self.started_at).as_secs_f32() / self.duration.as_secs_f32()
+    }
+
+    fn at(&self, now: Instant) -> T {
+        let progress = self.progress(now);
+        if progress >= 1.0 {
+            return self.to;
+        }
+        self.from.mix(self.to, easing(SPRING).sample(progress))
+    }
+
+    fn is_moving(&self, now: Instant) -> bool {
+        self.progress(now) < 1.0
+    }
+}
+
+/// The host's pointer: over Melli's button, and holding it down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Pointer {
+    is_hovered: bool,
+    is_pressed: bool,
+}
+
+/// Between frames: when the state's loop started, the pose eased from, the puffs' turn, the chime
+/// and the pointer's springs.
 #[derive(Debug, Clone, Copy)]
 struct MelliClock {
     state: MelliState,
     loop_started: Instant,
     pose_from: Pose,
     pose_changed_at: Option<Instant>,
-    /// The puffs' angle when they last paused or resumed.
-    puff_degrees: f32,
+    /// How long the puffs had turned when they last paused or resumed.
+    puffs_turned: Duration,
     puffs_resumed_at: Option<Instant>,
+    /// The host's chime count last seen: only an increase after the first frame plays the chime.
+    chimes_seen: Option<u64>,
+    chime_started_at: Option<Instant>,
+    react: Eased<Transform>,
+    hover_pop_started_at: Option<Instant>,
+    /// Hovered and not pressed at the last frame: each new lift plays `hover-pop`.
+    was_lifted: bool,
+    eyes: Eased<f32>,
 }
 
 impl MelliClock {
@@ -437,9 +1081,77 @@ impl MelliClock {
             loop_started: now,
             pose_from: state.pose(),
             pose_changed_at: None,
-            puff_degrees: 0.0,
+            puffs_turned: Duration::ZERO,
             puffs_resumed_at: state.are_puffs_turning().then_some(now),
+            chimes_seen: None,
+            chime_started_at: None,
+            react: Eased::settled(Transform::NONE, now),
+            hover_pop_started_at: None,
+            was_lifted: false,
+            eyes: Eased::settled(state.eyes_scale_y(false), now),
         }
+    }
+
+    /// Where the chime is, from 0 to 1, or `None` when none plays. Each increase of `chimes`
+    /// starts one; an increase during a chime does not restart it, and a still Melli never chimes.
+    fn chime_progress(&mut self, chimes: u64, now: Instant, is_still: bool) -> Option<f32> {
+        let duration = Duration::from_millis(COMPONENT_MELLI_CHIME_DURATION.0.max(1));
+        let progress = |started_at: Instant| {
+            #[allow(clippy::cast_precision_loss)]
+            let progress = now.saturating_duration_since(started_at).as_millis() as f32
+                / duration.as_millis() as f32;
+            progress
+        };
+        self.chime_started_at = self
+            .chime_started_at
+            .filter(|&started_at| progress(started_at) < 1.0);
+        let has_increased = self.chimes_seen.is_some_and(|seen| chimes > seen);
+        self.chimes_seen = Some(chimes);
+        if is_still {
+            self.chime_started_at = None;
+            return None;
+        }
+        if has_increased && self.chime_started_at.is_none() {
+            self.chime_started_at = Some(now);
+        }
+        self.chime_started_at.map(progress)
+    }
+
+    /// Where `hover-pop` is, from 0 to 1, or `None` when it does not play.
+    fn hover_pop_progress(&self, now: Instant) -> Option<f32> {
+        let started_at = self.hover_pop_started_at?;
+        let progress = now.saturating_duration_since(started_at).as_secs_f32()
+            / HOVER_POP_DURATION.as_secs_f32();
+        (progress < 1.0).then_some(progress)
+    }
+
+    /// `.react` now: the pop while it plays (an animation wins over a transition), else its spring.
+    fn shown_react(&self, now: Instant) -> Transform {
+        self.hover_pop_progress(now)
+            .map_or_else(|| self.react.at(now), hover_pop)
+    }
+
+    /// Takes in the pointer and returns `.react` now. Pressing squashes on a quick spring; each
+    /// lift (the pointer arriving, or a release under it) plays `hover-pop` once.
+    fn react_to(&mut self, pointer: Pointer, now: Instant) -> Transform {
+        let (target, duration) = if pointer.is_pressed {
+            (PRESSED_REACT, PRESS_DURATION)
+        } else if pointer.is_hovered {
+            (HOVERED_REACT, REACT_DURATION)
+        } else {
+            (Transform::NONE, REACT_DURATION)
+        };
+        if target != self.react.to {
+            self.react = Eased::towards(self.shown_react(now), target, now, duration);
+        }
+        let is_lifted = pointer.is_hovered && !pointer.is_pressed;
+        if !is_lifted {
+            self.hover_pop_started_at = None;
+        } else if !self.was_lifted {
+            self.hover_pop_started_at = Some(now);
+        }
+        self.was_lifted = is_lifted;
+        self.shown_react(now)
     }
 
     fn shown_pose(&self, now: Instant) -> Pose {
@@ -457,35 +1169,83 @@ impl MelliClock {
         self.pose_from.towards(target, curve.sample(progress))
     }
 
-    fn puff_degrees_at(&self, now: Instant) -> f32 {
-        let turning = self.puffs_resumed_at.map_or(Duration::ZERO, |resumed_at| {
-            now.saturating_duration_since(resumed_at)
-        });
-        (self.puff_degrees + 360.0 * cycle(turning, COMPONENT_MELLI_PUFF_SPIN_DURATION)) % 360.0
+    /// How long the puffs have turned, pauses left out.
+    fn puffs_turned_at(&self, now: Instant) -> Duration {
+        self.puffs_turned
+            + self.puffs_resumed_at.map_or(Duration::ZERO, |resumed_at| {
+                now.saturating_duration_since(resumed_at)
+            })
     }
 
-    /// Takes in the state shown now and returns the frame to draw. A still Melli changes pose at
-    /// once and shows its loops at rest.
-    fn frame(&mut self, state: MelliState, now: Instant, is_still: bool) -> MelliFrame {
+    fn puff_degrees_at(&self, now: Instant) -> f32 {
+        360.0
+            * cycle(
+                self.puffs_turned_at(now),
+                COMPONENT_MELLI_PUFF_SPIN_DURATION,
+            )
+    }
+
+    /// Takes in the state shown now and the host's pointer, and returns the frame to draw. A still
+    /// Melli changes pose at once and shows its loops at rest, without chime or pointer motion.
+    fn frame(
+        &mut self,
+        state: MelliState,
+        chimes: u64,
+        pointer: Pointer,
+        now: Instant,
+        is_still: bool,
+    ) -> MelliFrame {
+        let chime = self.chime_progress(chimes, now, is_still).map(Chime::at);
         if state != self.state {
             self.pose_from = self.shown_pose(now);
             self.pose_changed_at = (!is_still).then_some(now);
             self.loop_started = now;
-            self.puff_degrees = self.puff_degrees_at(now);
+            self.puffs_turned = self.puffs_turned_at(now);
             self.puffs_resumed_at = state.are_puffs_turning().then_some(now);
             self.state = state;
         }
         if is_still {
+            let eyes_scale_y = state.eyes_scale_y(false);
+            self.react = Eased::settled(Transform::NONE, now);
+            self.hover_pop_started_at = None;
+            self.was_lifted = false;
+            self.eyes = Eased::settled(eyes_scale_y, now);
             return MelliFrame {
                 pose: state.pose(),
                 loops: Loops::still(state),
                 puff_degrees: 0.0,
+                chime,
+                react: Transform::NONE,
+                eyes_scale_y,
+                is_quick: false,
             };
+        }
+        let react = self.react_to(pointer, now);
+        let eyes_target = state.eyes_scale_y(pointer.is_hovered);
+        if (eyes_target - self.eyes.to).abs() > f32::EPSILON {
+            self.eyes = Eased::towards(self.eyes.at(now), eyes_target, now, EYES_DURATION);
+        }
+        let mut loops = Loops::at(
+            state,
+            now.saturating_duration_since(self.loop_started),
+            self.puffs_turned_at(now),
+        );
+        // The chime takes over the shadow, but not from a ringing phone: the web's rule order.
+        if let Some(chime) = chime
+            && state != MelliState::IncomingCall
+        {
+            loops.shadow = chime.shadow;
         }
         MelliFrame {
             pose: self.shown_pose(now),
-            loops: Loops::at(state, now.saturating_duration_since(self.loop_started)),
+            loops,
             puff_degrees: self.puff_degrees_at(now),
+            chime,
+            react,
+            eyes_scale_y: self.eyes.at(now),
+            is_quick: chime.is_some()
+                || self.hover_pop_progress(now).is_some()
+                || self.react.is_moving(now),
         }
     }
 }
@@ -607,7 +1367,37 @@ const PUFF_CIRCLES: [(f32, f32, f32); 7] = [
 ];
 const OUTLINE_WIDTH: f32 = 6.0;
 const DROP_CENTRES: [f32; 3] = [104.0, 128.0, 152.0];
+/// The middle of each drop's box, where it stretches and squashes.
+const DROP_MIDDLE_Y: f32 = 204.0;
+/// The ripples where the drops land: under each drop, on the ground.
+const SPLASH_Y: f32 = 222.0;
+const SPLASH_RADII: (f32, f32) = (12.0, 3.5);
+const SPLASH_STROKE_WIDTH: f32 = 4.0;
+const SHADOW_CENTRE: (f32, f32) = (128.0, 222.0);
 const DOT_CENTRES: [f32; 3] = [156.0, 180.0, 204.0];
+/// The phone's rings (`M46 100Q34 124 46 148`, `M30 88Q14 124 30 160` and their mirrors): from,
+/// control, to, and the middle of the arc's box, where it ripples from.
+const RING_ARCS: [[(f32, f32); 4]; 4] = [
+    [(46.0, 100.0), (34.0, 124.0), (46.0, 148.0), (43.0, 124.0)],
+    [(30.0, 88.0), (14.0, 124.0), (30.0, 160.0), (26.0, 124.0)],
+    [
+        (210.0, 100.0),
+        (222.0, 124.0),
+        (210.0, 148.0),
+        (213.0, 124.0),
+    ],
+    [
+        (226.0, 88.0),
+        (242.0, 124.0),
+        (226.0, 160.0),
+        (230.0, 124.0),
+    ],
+];
+/// The bell's top, where it swings and dozes from.
+const BELL_TOP: (f32, f32) = (192.0, 46.0);
+/// The chime's sparks around the bell (`M166 40Q167.5 46.5 174 48…`): centres, then reach and bend.
+const SPARK_CENTRES: [(f32, f32); 3] = [(166.0, 48.0), (222.0, 60.0), (216.0, 96.0)];
+const SPARK_SHAPE: (f32, f32) = (8.0, 1.5);
 
 /// Paths in viewBox units, mapped through `transform` as they are built, so they are tessellated
 /// at the size they are drawn.
@@ -659,15 +1449,22 @@ impl Painter<'_> {
             );
             return;
         }
-        let (kx, ky) = (KAPPA * rx, KAPPA * ry);
-        let at = |px: f32, py: f32| transform.apply(px, py);
         let mut builder = PathBuilder::fill();
-        builder.move_to(at(x + rx, y));
-        builder.cubic_bezier_to(at(x, y + ry), at(x + rx, y + ky), at(x + kx, y + ry));
-        builder.cubic_bezier_to(at(x - rx, y), at(x - kx, y + ry), at(x - rx, y + ky));
-        builder.cubic_bezier_to(at(x, y - ry), at(x - rx, y - ky), at(x - kx, y - ry));
-        builder.cubic_bezier_to(at(x + rx, y), at(x + kx, y - ry), at(x + rx, y - ky));
-        builder.close();
+        trace_ellipse(&mut builder, transform, centre, radii);
+        self.fill(builder, colour);
+    }
+
+    /// An ellipse's outline `width` units wide: the splashes.
+    fn ellipse_outline(
+        &mut self,
+        transform: Affine,
+        centre: (f32, f32),
+        radii: (f32, f32),
+        width: f32,
+        colour: Hsla,
+    ) {
+        let mut builder = PathBuilder::stroke(px(width * transform.length_scale()));
+        trace_ellipse(&mut builder, transform, centre, radii);
         self.fill(builder, colour);
     }
 
@@ -839,6 +1636,25 @@ impl Painter<'_> {
     }
 }
 
+/// An ellipse as four cubic quarters, mapped through `transform`.
+fn trace_ellipse(
+    builder: &mut PathBuilder,
+    transform: Affine,
+    centre: (f32, f32),
+    radii: (f32, f32),
+) {
+    let (x, y) = centre;
+    let (rx, ry) = radii;
+    let (kx, ky) = (KAPPA * rx, KAPPA * ry);
+    let at = |px: f32, py: f32| transform.apply(px, py);
+    builder.move_to(at(x + rx, y));
+    builder.cubic_bezier_to(at(x, y + ry), at(x + rx, y + ky), at(x + kx, y + ry));
+    builder.cubic_bezier_to(at(x - rx, y), at(x - kx, y + ry), at(x - rx, y + ky));
+    builder.cubic_bezier_to(at(x, y - ry), at(x - rx, y - ky), at(x - kx, y - ry));
+    builder.cubic_bezier_to(at(x + rx, y), at(x + kx, y - ry), at(x + rx, y - ky));
+    builder.close();
+}
+
 fn with_opacity(colour: Hsla, opacity: f32) -> Hsla {
     Hsla {
         a: colour.a * opacity.clamp(0.0, 1.0),
@@ -899,44 +1715,54 @@ fn paint_melli(
         f32::from(bounds.origin.x),
         f32::from(bounds.origin.y),
     ));
-    let (pose, loops) = (frame.pose, frame.loops);
+    let (mut pose, loops) = (frame.pose, frame.loops);
+    // The chime shows happy eyes and blush over any state.
+    if frame.chime.is_some() {
+        pose.eyes_opacity = 0.0;
+        pose.sparkle_opacity = 0.0;
+        pose.happy_eyes_opacity = 1.0;
+        pose.blush_opacity = 1.0;
+    }
+    let pose = pose;
     let mut painter = Painter { window };
 
     painter.ellipse(
-        Affine::scale_about(loops.shadow_scale_x, 1.0, 128.0, 222.0).then(view),
-        (128.0, 222.0),
+        loops.shadow.transform.about(SHADOW_CENTRE).then(view),
+        SHADOW_CENTRE,
         (54.0, 7.0),
-        with_opacity(colours.shadow, loops.shadow_opacity),
+        with_opacity(colours.shadow, loops.shadow.opacity),
     );
     // Behind the cloud, so each drop falls out of it.
-    for (x, (fall, opacity)) in DROP_CENTRES.into_iter().zip(loops.drops) {
-        painter.drop(
-            Affine::translation(0.0, fall).then(view),
-            x,
-            with_opacity(colours.mark, pose.drops_opacity * opacity),
+    paint_rain(&mut painter, view, &pose, &loops, colours.mark);
+
+    // The host's pointer wraps the chime's hop, which wraps the state's own loop.
+    let hop = frame.chime.map_or(Transform::NONE, |chime| chime.hop);
+    let motion = loops
+        .motion
+        .about(CLOUD_BASE)
+        .then(hop.about(CLOUD_BASE))
+        .then(frame.react.about(CLOUD_BASE))
+        .then(view);
+    let body = mix_colours(colours.body, colours.body_overcast, pose.overcast);
+    paint_cloud(&mut painter, motion, frame, colours.outline, body);
+
+    let face = Affine::translation(
+        pose.face_offset.0 + loops.look.0,
+        pose.face_offset.1 + loops.look.1,
+    )
+    .then(motion);
+    let blush = with_opacity(colours.blush, pose.blush_opacity);
+    for x in [100.0, 156.0] {
+        painter.ellipse(
+            Affine::scale_about(loops.blush_scale.0, loops.blush_scale.1, x, 144.0).then(face),
+            (x, 144.0),
+            (10.0, 6.0),
+            blush,
         );
     }
-
-    let motion = Affine::scale_about(loops.motion_scale.0, loops.motion_scale.1, 128.0, 200.0)
-        .then(Affine::rotation_about(loops.motion_degrees, 128.0, 200.0))
-        .then(Affine::translation(0.0, loops.motion_offset_y))
-        .then(view);
-    let puff = Affine::rotation_about(frame.puff_degrees, 128.0, 124.0).then(motion);
-    for (x, y, radius) in PUFF_CIRCLES {
-        painter.circle(puff, (x, y), radius + OUTLINE_WIDTH, colours.outline);
-    }
-    let body = mix_colours(colours.body, colours.body_overcast, pose.overcast);
-    for (x, y, radius) in PUFF_CIRCLES {
-        painter.circle(puff, (x, y), radius, body);
-    }
-
-    let face = Affine::translation(pose.face_offset.0, pose.face_offset.1).then(motion);
-    let blush = with_opacity(colours.blush, pose.blush_opacity);
-    painter.ellipse(face, (100.0, 144.0), (10.0, 6.0), blush);
-    painter.ellipse(face, (156.0, 144.0), (10.0, 6.0), blush);
     // The pose squashes the eyes from their base; the blink from their middle.
     let eyes = Affine::scale_about(1.0, loops.blink_scale_y, 128.0, 124.0)
-        .then(Affine::scale_about(1.0, pose.eyes_scale_y, 128.0, 136.0))
+        .then(Affine::scale_about(1.0, frame.eyes_scale_y, 128.0, 136.0))
         .then(face);
     let eye_ink = with_opacity(colours.ink, pose.eyes_opacity);
     painter.pill(eyes, (110.0, 112.0), (12.0, 24.0), eye_ink);
@@ -977,62 +1803,120 @@ fn paint_melli(
         );
     }
 
-    paint_marks(&mut painter, view, frame, colours);
+    paint_marks(&mut painter, view, &pose, frame, colours);
+}
+
+/// The cloud: its outline, then its body, turning, each outer puff wobbling about its own centre.
+fn paint_cloud(
+    painter: &mut Painter<'_>,
+    motion: Affine,
+    frame: &MelliFrame,
+    outline: Hsla,
+    body: Hsla,
+) {
+    let puff = Affine::rotation_about(frame.puff_degrees, 128.0, 124.0).then(motion);
+    // The core keeps still.
+    let puff_maps: [Affine; 7] = std::array::from_fn(|index| {
+        let (x, y, _) = PUFF_CIRCLES[index];
+        let jelly = index
+            .checked_sub(1)
+            .map_or(1.0, |outer_index| frame.loops.jelly[outer_index]);
+        Affine::scale_about(jelly, jelly, x, y).then(puff)
+    });
+    for ((x, y, radius), map) in PUFF_CIRCLES.into_iter().zip(puff_maps) {
+        painter.circle(map, (x, y), radius + OUTLINE_WIDTH, outline);
+    }
+    for ((x, y, radius), map) in PUFF_CIRCLES.into_iter().zip(puff_maps) {
+        painter.circle(map, (x, y), radius, body);
+    }
+}
+
+/// The drops falling out of the cloud, then rippling where they land.
+fn paint_rain(painter: &mut Painter<'_>, view: Affine, pose: &Pose, loops: &Loops, mark: Hsla) {
+    for (x, drop) in DROP_CENTRES.into_iter().zip(loops.drops) {
+        painter.drop(
+            drop.transform.about((x, DROP_MIDDLE_Y)).then(view),
+            x,
+            with_opacity(mark, pose.drops_opacity * drop.opacity),
+        );
+    }
+    for (x, splash) in DROP_CENTRES.into_iter().zip(loops.splashes) {
+        painter.ellipse_outline(
+            splash.transform.about((x, SPLASH_Y)).then(view),
+            (x, SPLASH_Y),
+            SPLASH_RADII,
+            SPLASH_STROKE_WIDTH,
+            with_opacity(mark, pose.drops_opacity * splash.opacity),
+        );
+    }
 }
 
 /// The marks drawn above the cloud, on the host's surface: dots, sparkles, the crossed-out bell.
 fn paint_marks(
     painter: &mut Painter<'_>,
     view: Affine,
+    pose: &Pose,
     frame: &MelliFrame,
     colours: &MelliColours,
 ) {
-    let (pose, loops) = (frame.pose, frame.loops);
-    for (x, (rise, opacity)) in DOT_CENTRES.into_iter().zip(loops.dots) {
+    let loops = frame.loops;
+    for (x, dot) in DOT_CENTRES.into_iter().zip(loops.dots) {
         painter.circle(
-            Affine::translation(0.0, rise).then(view),
+            dot.transform.about((x, 44.0)).then(view),
             (x, 44.0),
             8.0,
-            with_opacity(colours.mark, pose.dots_opacity * opacity),
+            with_opacity(colours.mark, pose.dots_opacity * dot.opacity),
         );
     }
     // `M194 36Q197 55 216 58…` and `M58 34Q59.5 42.5 68 44…`.
-    for ((centre, shape), (star_scale, turn)) in
-        [((194.0, 58.0), (22.0, 3.0)), ((58.0, 44.0), (10.0, 1.5))]
-            .into_iter()
-            .zip(loops.stars)
+    for ((centre, shape), star) in [((194.0, 58.0), (22.0, 3.0)), ((58.0, 44.0), (10.0, 1.5))]
+        .into_iter()
+        .zip(loops.stars)
     {
-        let transform = Affine::rotation_about(turn, centre.0, centre.1)
-            .then(Affine::scale_about(
-                star_scale, star_scale, centre.0, centre.1,
-            ))
-            .then(view);
         painter.star(
-            transform,
+            star.transform.about(centre).then(view),
             centre,
             shape,
-            with_opacity(colours.mark, pose.sparkle_opacity),
+            with_opacity(colours.mark, pose.sparkle_opacity * star.opacity),
         );
     }
-    let rings = with_opacity(colours.mark, pose.rings_opacity * loops.rings_opacity);
-    if rings.a > 0.0 {
-        // `M46 100Q34 124 46 148`, `M30 88Q14 124 30 160` and their mirrors. Without round caps:
-        // the discs would overlap a translucent stroke and show darker ends.
-        for (from, control, to) in [
-            ((46.0, 100.0), (34.0, 124.0), (46.0, 148.0)),
-            ((30.0, 88.0), (14.0, 124.0), (30.0, 160.0)),
-            ((210.0, 100.0), (222.0, 124.0), (210.0, 148.0)),
-            ((226.0, 88.0), (242.0, 124.0), (226.0, 160.0)),
-        ] {
-            let mut builder = PathBuilder::stroke(px(STROKE_WIDTH * view.length_scale()));
-            builder.move_to(view.apply(from.0, from.1));
-            builder.curve_to(view.apply(to.0, to.1), view.apply(control.0, control.1));
-            painter.fill(builder, rings);
+    // Without round caps: the discs would overlap a translucent stroke and show darker ends.
+    for ([from, control, to, middle], ring) in RING_ARCS.into_iter().zip(loops.rings) {
+        let map = ring.transform.about(middle).then(view);
+        let mut builder = PathBuilder::stroke(px(STROKE_WIDTH * map.length_scale()));
+        builder.move_to(map.apply(from.0, from.1));
+        builder.curve_to(map.apply(to.0, to.1), map.apply(control.0, control.1));
+        painter.fill(
+            builder,
+            with_opacity(colours.mark, pose.rings_opacity * ring.opacity),
+        );
+    }
+    // The chime's bell pops in and swings; Do not disturb's crossed-out one dozes, its line still.
+    let (bell, bell_opacity) = frame
+        .chime
+        .map_or((loops.bell, pose.bell_opacity), |chime| {
+            (chime.bell.transform, chime.bell.opacity)
+        });
+    painter.bell(
+        bell.about(BELL_TOP).then(view),
+        with_opacity(colours.mark, bell_opacity),
+    );
+    painter.line_stroke(
+        view,
+        (168.0, 44.0),
+        (216.0, 92.0),
+        with_opacity(colours.mark, pose.bell_opacity),
+    );
+    if let Some(chime) = frame.chime {
+        for (centre, spark) in SPARK_CENTRES.into_iter().zip(chime.sparks) {
+            painter.star(
+                spark.transform.about(centre).then(view),
+                centre,
+                SPARK_SHAPE,
+                with_opacity(colours.mark, spark.opacity),
+            );
         }
     }
-    let bell = with_opacity(colours.mark, pose.bell_opacity);
-    painter.bell(view, bell);
-    painter.line_stroke(view, (168.0, 44.0), (216.0, 92.0), bell);
 }
 
 /// Melli at `size` (a length token: `component.auth-card.melli-size`, the rail item…).
@@ -1047,6 +1931,8 @@ pub struct Melli {
     size: f32,
     is_still: bool,
     are_marks_on_accent: bool,
+    chimes: u64,
+    pointer: Pointer,
 }
 
 impl Melli {
@@ -1059,7 +1945,33 @@ impl Melli {
             size,
             is_still: false,
             are_marks_on_accent: false,
+            chimes: 0,
+            pointer: Pointer::default(),
         }
+    }
+
+    /// The host's button is under the pointer (Home): Melli pops up once, then stays risen with
+    /// bright eyes.
+    #[must_use]
+    pub fn hovered(mut self, is_hovered: bool) -> Self {
+        self.pointer.is_hovered = is_hovered;
+        self
+    }
+
+    /// The host's button is held down under the pointer: Melli squashes flat, and pops again on
+    /// release.
+    #[must_use]
+    pub fn pressed(mut self, is_pressed: bool) -> Self {
+        self.pointer.is_pressed = is_pressed;
+        self
+    }
+
+    /// Something for the reader arrived: each increase of `count` plays the chime once (a hop and
+    /// a swinging bell); the count Melli first shows plays nothing.
+    #[must_use]
+    pub fn chime(mut self, count: u64) -> Self {
+        self.chimes = count;
+        self
     }
 
     /// The still pose of the state even when motion is allowed (the gallery); reduced motion
@@ -1102,6 +2014,8 @@ struct MelliLook {
     size: f32,
     is_still: bool,
     are_marks_on_accent: bool,
+    chimes: u64,
+    pointer: Pointer,
 }
 
 /// One Melli as its own cached view, so its frames redraw it alone, not its host's other views.
@@ -1185,11 +2099,22 @@ impl Render for MelliView {
             self.look.is_still || !crate::pictures::is_picture_animation_wanted(true, cx);
         // The executor's clock, which tests can drive.
         let now = cx.background_executor().now();
-        let frame = self.clock.frame(self.look.state, now, is_still);
+        let frame = self.clock.frame(
+            self.look.state,
+            self.look.chimes,
+            self.look.pointer,
+            now,
+            is_still,
+        );
         if is_still {
             self.next_frame_due = None;
         } else {
-            let interval = frame_interval(self.look.size);
+            // The chime and the pointer's pop are quick: they get the larger Melli's rate.
+            let interval = if frame.is_quick {
+                Duration::from_secs(1) / FRAMES_PER_SECOND
+            } else {
+                frame_interval(self.look.size)
+            };
             // A steady cadence from the last due time, so late frames do not slow it down;
             // restarted after a pause rather than catching up.
             let due = self
@@ -1230,6 +2155,12 @@ impl RenderOnce for Melli {
             size: self.size,
             is_still: self.is_still,
             are_marks_on_accent: self.are_marks_on_accent,
+            chimes: self.chimes,
+            pointer: Pointer {
+                // A press counts only under the pointer, as a button's `:active` with `:hover`.
+                is_pressed: self.pointer.is_hovered && self.pointer.is_pressed,
+                ..self.pointer
+            },
         };
         let now = cx.background_executor().now();
         let view = window.use_keyed_state(self.id, cx, move |_, _| MelliView {
@@ -1262,58 +2193,303 @@ mod tests {
         (left - right).abs() < 1e-3
     }
 
+    fn away() -> Pointer {
+        Pointer::default()
+    }
+
     #[test]
-    fn every_loop_starts_and_ends_at_rest() {
+    fn every_loop_starts_where_it_ends() {
         for state in MelliState::ALL {
-            let start = Loops::at(state, Duration::ZERO);
-            assert!(close(start.motion_offset_y, 0.0), "{}", state.name());
-            assert!(close(start.motion_scale.0, 1.0) && close(start.motion_scale.1, 1.0));
-            assert!(close(start.blink_scale_y, 1.0));
+            let start = Loops::at(state, Duration::ZERO, Duration::ZERO);
+            assert!(close(start.blink_scale_y, 1.0), "{}", state.name());
+            assert!(
+                start
+                    .jelly
+                    .iter()
+                    .all(|jelly| (1.0..=1.045).contains(jelly))
+            );
+        }
+        // The float rests squashed on its cushion of air; the other states start untouched.
+        let idle = Loops::at(MelliState::Idle, Duration::ZERO, Duration::ZERO);
+        assert_eq!(idle.motion, Transform::scale(1.025, 0.975));
+        for state in [
+            MelliState::Notification,
+            MelliState::DoNotDisturb,
+            MelliState::IncomingCall,
+        ] {
+            let start = Loops::at(state, Duration::ZERO, Duration::ZERO);
+            assert_eq!(start.motion, Transform::NONE, "{}", state.name());
         }
     }
 
     #[test]
-    fn idle_floats_eight_units_at_half_its_loop() {
+    fn idle_floats_nine_units_at_half_its_loop() {
         let half = Duration::from_millis(COMPONENT_MELLI_FLOAT_DURATION.0 / 2);
-        let loops = Loops::at(MelliState::Idle, half);
-        assert!(close(loops.motion_offset_y, -8.0));
-        assert!(close(loops.shadow_scale_x, 0.82));
+        let loops = Loops::at(MelliState::Idle, half, Duration::ZERO);
+        assert!(close(loops.motion.offset.1, -9.0));
+        assert!(close(loops.motion.scale.1, 1.015));
+        assert!(close(loops.shadow.transform.scale.0, 0.8));
+        assert!(close(loops.shadow.opacity, 0.65));
+    }
+
+    #[test]
+    fn each_puff_wobbles_a_sixth_of_a_loop_after_the_previous() {
+        let half = Duration::from_millis(JELLY_DURATION.0 / 2);
+        let loops = Loops::at(MelliState::Idle, Duration::ZERO, half);
+        assert!(close(loops.jelly[0], 1.045));
+        // 400 ms ahead: a sixth past its peak.
+        assert!(loops.jelly[1] > 1.0 && loops.jelly[1] < 1.045);
     }
 
     #[test]
     fn every_loop_is_the_same_after_a_month_of_periods() {
-        // A common multiple of every loop's duration (float, blink, wait, rain, hop, sleep).
-        let common_period_ms: u64 = 2_576_000;
+        // A common multiple of every loop's duration (float, blink, wait, rain and the sag at
+        // twice it, hop, sleep, ring, jelly, glance).
+        let common_period_ms: u64 = 23_184_000;
         for duration in [
             COMPONENT_MELLI_FLOAT_DURATION,
             COMPONENT_MELLI_BLINK_DURATION,
             COMPONENT_MELLI_WAIT_DURATION,
             COMPONENT_MELLI_RAIN_DURATION,
+            Delay(COMPONENT_MELLI_RAIN_DURATION.0 * 2),
             COMPONENT_MELLI_HOP_DURATION,
             COMPONENT_MELLI_SLEEP_DURATION,
+            COMPONENT_MELLI_RING_DURATION,
+            JELLY_DURATION,
+            GLANCE_DURATION,
         ] {
             assert_eq!(common_period_ms % duration.0, 0);
         }
         for state in MelliState::ALL {
-            for early_ms in [700, 1_234, 2_999] {
-                let early = Loops::at(state, Duration::from_millis(early_ms));
-                let month_later = Loops::at(
-                    state,
-                    Duration::from_millis(early_ms + common_period_ms * 1_000),
+            for early_ms in [700, 1_234, 2_999, 6_100] {
+                let early = Duration::from_millis(early_ms);
+                // About 27 days.
+                let month_later = Duration::from_millis(early_ms + common_period_ms * 100);
+                assert_eq!(
+                    Loops::at(state, early, early),
+                    Loops::at(state, month_later, month_later),
+                    "{} drifts",
+                    state.name()
                 );
-                assert_eq!(early, month_later, "{} drifts", state.name());
             }
         }
     }
 
     #[test]
-    fn connecting_dots_rise_in_turn() {
+    fn the_eyes_glance_left_then_right() {
+        let at = |fraction: f32| {
+            let elapsed = Duration::from_millis(GLANCE_DURATION.0).mul_f32(fraction);
+            Loops::at(MelliState::Idle, Duration::ZERO, elapsed).look
+        };
+        assert_eq!(at(0.0), (0.0, 0.0));
+        assert!(close(at(0.68).0, -6.0));
+        assert!(close(at(0.8).0, 6.0) && close(at(0.8).1, -1.0));
+        let lost = Loops::at(
+            MelliState::ConnectionLost,
+            Duration::ZERO,
+            Duration::from_millis(6_120),
+        );
+        assert_eq!(lost.look, (0.0, 3.0), "a lost connection looks down, still");
+    }
+
+    #[test]
+    fn connecting_dots_pop_up_in_turn() {
         let wait = COMPONENT_MELLI_WAIT_DURATION.0;
-        // The first dot peaks at 30 % of its loop, while the third has not started yet.
-        let loops = Loops::at(MelliState::Connecting, Duration::from_millis(wait * 3 / 10));
-        assert!(close(loops.dots[0].0, -6.0));
-        assert!(close(loops.dots[0].1, 1.0));
-        assert_eq!(loops.dots[2], (0.0, 1.0), "a delayed dot shows its rest");
+        // The first dot peaks at 16 % of its loop, while the third has not started yet.
+        let loops = Loops::at(
+            MelliState::Connecting,
+            Duration::from_millis(wait * 16 / 100),
+            Duration::ZERO,
+        );
+        assert!(close(loops.dots[0].transform.offset.1, -9.0));
+        assert!(close(loops.dots[0].transform.scale.0, 1.28));
+        assert!(close(loops.dots[0].opacity, 1.0));
+        assert_eq!(loops.dots[2], Part::REST, "a delayed dot shows its rest");
+    }
+
+    #[test]
+    fn drops_stretch_then_splash() {
+        let rain = COMPONENT_MELLI_RAIN_DURATION.0;
+        let landing = Loops::at(
+            MelliState::ConnectionLost,
+            Duration::from_millis(rain * 88 / 100),
+            Duration::ZERO,
+        );
+        assert!(close(landing.splashes[0].opacity, 0.9));
+        assert!(close(landing.splashes[0].transform.scale.0, 0.7));
+        let falling = Loops::at(
+            MelliState::ConnectionLost,
+            Duration::from_millis(rain * 78 / 100),
+            Duration::ZERO,
+        );
+        assert!(close(falling.drops[0].transform.scale.1, 1.35));
+        assert!(close(falling.splashes[0].opacity, 0.0));
+        assert!(
+            close(falling.shadow.transform.scale.0, 1.06),
+            "a wide still shadow"
+        );
+    }
+
+    #[test]
+    fn the_phone_rocks_and_its_rings_ripple_out() {
+        let ring = COMPONENT_MELLI_RING_DURATION.0;
+        let rocked = Loops::at(
+            MelliState::IncomingCall,
+            Duration::from_millis(ring * 7 / 100),
+            Duration::ZERO,
+        );
+        assert!(close(rocked.motion.degrees, -11.0));
+        assert!(close(rocked.motion.offset.1, -8.0));
+        assert_eq!(
+            rocked.rings[1],
+            Part::REST,
+            "the outer arc starts 120 ms later"
+        );
+        let gone = Loops::at(
+            MelliState::IncomingCall,
+            Duration::from_millis(ring * 60 / 100),
+            Duration::ZERO,
+        );
+        assert!(
+            close(gone.rings[0].transform.offset.0, -10.0),
+            "left goes left"
+        );
+        assert!(
+            close(gone.rings[2].transform.offset.0, 10.0),
+            "right goes right"
+        );
+        assert!(close(gone.rings[0].opacity, 0.0));
+    }
+
+    #[test]
+    fn each_new_alert_plays_one_chime_that_does_not_restart() {
+        let start = Instant::now();
+        let mut clock = MelliClock::new(MelliState::Idle, start);
+        // The count Melli first shows plays nothing.
+        assert!(
+            clock
+                .frame(MelliState::Idle, 3, away(), start, false)
+                .chime
+                .is_none()
+        );
+        let chime = Duration::from_millis(COMPONENT_MELLI_CHIME_DURATION.0);
+        let rang = start + Duration::from_secs(1);
+        let first = clock.frame(MelliState::Idle, 4, away(), rang, false);
+        assert_eq!(first.chime, Some(Chime::at(0.0)));
+        assert!(first.is_quick, "the chime plays at the larger rate");
+        assert!(
+            close(first.pose.happy_eyes_opacity, 0.0),
+            "the pose is the state's"
+        );
+        // Another alert halfway through keeps the chime going from where it was.
+        let halfway = clock.frame(MelliState::Idle, 5, away(), rang + chime / 2, false);
+        assert_eq!(halfway.chime, Some(Chime::at(0.5)));
+        assert_eq!(
+            halfway.loops.shadow,
+            Chime::at(0.5).shadow,
+            "the chime takes over the shadow"
+        );
+        assert!(
+            clock
+                .frame(MelliState::Idle, 5, away(), rang + chime, false)
+                .chime
+                .is_none()
+        );
+        // A still Melli never chimes.
+        assert!(
+            clock
+                .frame(MelliState::Idle, 6, away(), rang + chime * 2, true)
+                .chime
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn the_chime_hops_swings_and_lands_at_rest() {
+        let start = Chime::at(0.0);
+        assert_eq!(start.hop, Transform::NONE);
+        assert!(close(start.bell.opacity, 0.0) && close(start.bell.transform.scale.0, 0.3));
+        let top = Chime::at(0.3);
+        assert!(close(top.hop.offset.1, -25.0));
+        assert!(
+            close(Chime::at(0.1).bell.transform.scale.0, 1.25),
+            "the bell pops"
+        );
+        assert!(close(Chime::at(0.26).bell.transform.degrees, -24.0));
+        // The sparks burst 60 ms apart.
+        let burst = Chime::at(0.24);
+        assert!(close(burst.sparks[0].opacity, 1.0));
+        assert!(burst.sparks[1].opacity < 1.0 && burst.sparks[2].opacity < burst.sparks[1].opacity);
+        let end = Chime::at(1.0);
+        assert_eq!(end.hop, Transform::NONE);
+        assert!(close(end.shadow.transform.scale.0, 1.0) && close(end.shadow.opacity, 1.0));
+        assert!(close(end.bell.opacity, 0.0));
+        assert!(end.sparks.iter().all(|spark| close(spark.opacity, 0.0)));
+    }
+
+    #[test]
+    fn the_pointer_pops_melli_up_and_a_press_squashes_it() {
+        let start = Instant::now();
+        let mut clock = MelliClock::new(MelliState::Idle, start);
+        let hovered = Pointer {
+            is_hovered: true,
+            is_pressed: false,
+        };
+        let pressed = Pointer {
+            is_hovered: true,
+            is_pressed: true,
+        };
+        let arrived = clock.frame(MelliState::Idle, 0, hovered, start, false);
+        assert_eq!(arrived.react, Transform::NONE, "the pop starts from rest");
+        assert!(arrived.is_quick);
+        assert!(close(arrived.eyes_scale_y, 1.0), "the eyes spring open");
+        let pop = |fraction: f32| HOVER_POP_DURATION.mul_f32(fraction);
+        let popped = clock.frame(MelliState::Idle, 0, hovered, start + pop(0.46), false);
+        assert!(close(popped.react.offset.1, -9.0));
+        let held = clock.frame(MelliState::Idle, 0, hovered, start + pop(1.0), false);
+        assert_eq!(held.react, HOVERED_REACT);
+        assert!(!held.is_quick, "settled: the small rate again");
+        assert!(close(held.eyes_scale_y, 1.14));
+
+        let down = start + Duration::from_secs(2);
+        assert_eq!(
+            clock.frame(MelliState::Idle, 0, pressed, down, false).react,
+            HOVERED_REACT,
+            "the press springs from where Melli is"
+        );
+        let squashed = clock.frame(MelliState::Idle, 0, pressed, down + PRESS_DURATION, false);
+        assert_eq!(squashed.react, PRESSED_REACT);
+        // A release under the pointer pops again.
+        let up = down + Duration::from_secs(1);
+        let released = clock.frame(MelliState::Idle, 0, hovered, up, false);
+        assert_eq!(released.react, Transform::NONE);
+        let left = up + Duration::from_secs(1);
+        clock.frame(MelliState::Idle, 0, away(), left, false);
+        let mid_spring = clock.frame(
+            MelliState::Idle,
+            0,
+            away(),
+            left + REACT_DURATION / 2,
+            false,
+        );
+        assert!(
+            mid_spring.react.offset.1 > 0.0,
+            "the spring overshoots below rest on the way down"
+        );
+        let gone = clock.frame(MelliState::Idle, 0, away(), left + REACT_DURATION, false);
+        assert_eq!(gone.react, Transform::NONE);
+        assert!(close(gone.eyes_scale_y, 1.0));
+
+        // A still Melli does not answer the pointer.
+        let still = clock.frame(
+            MelliState::Idle,
+            0,
+            pressed,
+            left + Duration::from_secs(1),
+            true,
+        );
+        assert_eq!(still.react, Transform::NONE);
+        assert!(close(still.eyes_scale_y, 1.0));
     }
 
     #[test]
@@ -1321,26 +2497,32 @@ mod tests {
         let start = Instant::now();
         let mut clock = MelliClock::new(MelliState::Idle, start);
         let changed = start + Duration::from_secs(5);
-        let first = clock.frame(MelliState::ConnectionLost, changed, false);
+        let first = clock.frame(MelliState::ConnectionLost, 0, away(), changed, false);
         assert!(
             close(first.pose.overcast, 0.0),
             "the change starts from the shown pose"
         );
+        assert!(close(first.eyes_scale_y, 1.0), "the eyes spring from open");
         let halfway = clock.frame(
             MelliState::ConnectionLost,
+            0,
+            away(),
             changed + Duration::from_millis(COMPONENT_MELLI_STATE_CHANGE_DURATION.0 / 2),
             false,
         );
         assert!(halfway.pose.overcast > 0.0 && halfway.pose.overcast < 1.0);
         let done = clock.frame(
             MelliState::ConnectionLost,
+            0,
+            away(),
             changed + Duration::from_secs(1),
             false,
         );
         assert_eq!(done.pose, MelliState::ConnectionLost.pose());
+        assert!(close(done.eyes_scale_y, 0.45));
 
         let mut still = MelliClock::new(MelliState::Idle, start);
-        let frame = still.frame(MelliState::Connecting, changed, true);
+        let frame = still.frame(MelliState::Connecting, 0, away(), changed, true);
         assert_eq!(frame.pose, MelliState::Connecting.pose());
         assert_eq!(frame.loops, Loops::REST);
     }
@@ -1350,16 +2532,29 @@ mod tests {
         let start = Instant::now();
         let mut clock = MelliClock::new(MelliState::Idle, start);
         let quarter = Duration::from_millis(COMPONENT_MELLI_PUFF_SPIN_DURATION.0 / 4);
-        let lost = clock.frame(MelliState::ConnectionLost, start + quarter, false);
+        let lost = clock.frame(
+            MelliState::ConnectionLost,
+            0,
+            away(),
+            start + quarter,
+            false,
+        );
         assert!(close(lost.puff_degrees, 90.0));
-        let later = clock.frame(MelliState::ConnectionLost, start + quarter * 3, false);
+        let later = clock.frame(
+            MelliState::ConnectionLost,
+            0,
+            away(),
+            start + quarter * 3,
+            false,
+        );
         assert!(close(later.puff_degrees, 90.0), "paused");
-        let back = clock.frame(MelliState::Idle, start + quarter * 3, false);
+        assert_eq!(later.loops.jelly, lost.loops.jelly, "the wobble pauses too");
+        let back = clock.frame(MelliState::Idle, 0, away(), start + quarter * 3, false);
         assert!(
             close(back.puff_degrees, 90.0),
             "resumes from where it stopped"
         );
-        let turned = clock.frame(MelliState::Idle, start + quarter * 4, false);
+        let turned = clock.frame(MelliState::Idle, 0, away(), start + quarter * 4, false);
         assert!(close(turned.puff_degrees, 180.0));
     }
 

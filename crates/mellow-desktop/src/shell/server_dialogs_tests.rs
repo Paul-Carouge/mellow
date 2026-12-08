@@ -6,6 +6,7 @@ use mellow_protocol::GatewayEvent;
 use super::*;
 use crate::components::MenuEntry;
 use crate::i18n::Language;
+use crate::shell::add_server::{TEMPLATE_COUNT, template_channel_names};
 use crate::shell::place_menus::PlaceMenuTarget;
 use crate::shell_fixtures::{
     GUILD_RUST, RUST_GENERAL, RUST_TALK, open_shell, sample_state, sample_state_administering_rust,
@@ -26,7 +27,7 @@ fn labels_of(entries: Vec<MenuEntry>) -> Vec<String> {
         .into_iter()
         .filter_map(|entry| match entry {
             MenuEntry::Item(item) => Some(item.label.to_string()),
-            MenuEntry::Separator => None,
+            MenuEntry::Separator | MenuEntry::Note { .. } | MenuEntry::Header(_) => None,
         })
         .collect()
 }
@@ -201,27 +202,47 @@ fn the_rails_plus_offers_creating_joining_and_another_instance(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn create_and_join_are_two_pages_of_one_dialog(cx: &mut TestAppContext) {
+fn create_and_join_are_two_tabs_of_one_dialog(cx: &mut TestAppContext) {
     let (shell, cx) = open_shell(cx, sample_state(), 1280.0);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| shell.open_add_server(false, window, cx));
     });
     cx.run_until_parked();
     assert_eq!(shown_kind(&shell, cx), Some("add server"));
+    let dialog = shown_dialog(&shell, cx);
     // Nothing typed yet: no action.
-    assert!(!shown_dialog(&shell, cx).read_with(cx, |dialog, _| dialog.is_submit_enabled()));
-    cx.update(|window, cx| {
-        shell.update(cx, |shell, cx| shell.switch_add_server_page(window, cx));
-    });
-    cx.run_until_parked();
-    let is_joining = shell.read_with(cx, |shell, cx| match &shell.server_dialogs.shown {
+    assert!(!dialog.read_with(cx, |dialog, _| dialog.is_submit_enabled()));
+    let body = shell.read_with(cx, |shell, _| match &shell.server_dialogs.shown {
         Some(ShownDialog {
             kind: OpenDialog::AddServer(body),
             ..
-        }) => body.read(cx).is_joining,
-        _ => false,
+        }) => body.clone(),
+        _ => panic!("the add server dialog is shown"),
     });
-    assert!(is_joining);
+    cx.update(|window, cx| {
+        body.update(cx, |body, cx| {
+            body.choose_tab(AddServerTab::Join, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert_eq!(body.read_with(cx, |body, _| body.tab), AddServerTab::Join);
+    // The same dialog: switching tabs draws nothing again.
+    assert_eq!(shown_dialog(&shell, cx), dialog);
+    // Half a code does not join; a whole one, typed loosely, does.
+    cx.update(|window, cx| {
+        body.update(cx, |body, cx| {
+            body.set_code("ae8c78".to_owned(), 6, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(!dialog.read_with(cx, |dialog, _| dialog.is_submit_enabled()));
+    cx.update(|window, cx| {
+        body.update(cx, |body, cx| {
+            body.set_code("ae8c78a9k2qo".to_owned(), 12, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(dialog.read_with(cx, |dialog, _| dialog.is_submit_enabled()));
     // Cancel closes the dialog.
     let dialog = shown_dialog(&shell, cx);
     cx.update(|window, cx| dialog.update(cx, |dialog, cx| dialog.request_close(window, cx)));

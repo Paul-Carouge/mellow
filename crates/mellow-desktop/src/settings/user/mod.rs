@@ -239,6 +239,7 @@ impl Render for UserSettings {
             entries.push(SettingsNavEntry::Heading(heading));
             for target in group {
                 entries.push(SettingsNavEntry::Item(SettingsNavItem {
+                    icon: None,
                     label: section_label(*target, catalogue).into(),
                     focus_handle: self.navigation.nav_focus(*target, cx),
                     is_selected: section == Some(*target),
@@ -248,6 +249,7 @@ impl Render for UserSettings {
         }
         entries.push(SettingsNavEntry::Separator);
         entries.push(SettingsNavEntry::Item(SettingsNavItem {
+            icon: None,
             label: words.sign_out().into(),
             focus_handle: self.sign_out_focus.clone(),
             is_selected: false,

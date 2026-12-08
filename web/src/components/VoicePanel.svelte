@@ -15,15 +15,17 @@
   import { callProblemLook, ringingNames } from "./calls-view";
   import { conversationDisplayName } from "./group-conversations";
   import ContextMenu from "./ContextMenu.svelte";
+  import { contextMenuTrigger } from "./context-menu-trigger";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import LazyComponent from "./LazyComponent.svelte";
+  import type { MenuOrigin } from "./menu-placement";
   import { createPopoverToggle } from "./popover-toggle";
-  import { holds } from "./server-settings";
+  import { holds } from "./server-access";
   import SoundboardPopover from "./SoundboardPopover.svelte";
   import { minimumWidthQueryForPanes } from "./tokens";
-  import { describeMissingDevices, describeSharedSound, problemLook, screenSoundNoticeSentence, signalLook } from "./voice-panel";
-  import { LIVE_BADGE_CLASS } from "./live-badge";
+  import { describeMissingDevices, problemLook, screenSoundNoticeSentence, signalLook } from "./voice-panel";
 
   // The voice panel (DESIGN.md §5.3, ADR-0030): a card like the user card, directly above it, in
   // the connection dock's slot (§4.2). While connected: the state with its signal bars, the channel
@@ -52,49 +54,64 @@
   let isSoundboardOpen = $state(false);
   const soundboardToggle = createPopoverToggle(() => isSoundboardOpen);
 
-  // Screen sharing (ADR-0037): a split button on its own row, as Discord's panel has its video
-  // buttons: the share half starts or stops, the quality half opens the share's options (its
-  // quality, then where its sound comes from), which also apply while sharing.
-  let qualityButton = $state<HTMLButtonElement | null>(null);
-  let shareRow = $state<HTMLElement | null>(null);
-  let qualityMenu = $state<ContextMenu | null>(null);
-  let isQualityMenuOpen = $state(false);
+  // The dock (owner's validated mockup, 2026-12-08): the camera, the share and the soundboard on
+  // one row. Sharing is one pill: it starts the share, and while live it opens the share's menu
+  // (what is shared, its quality, its sound, Stop), anchored on the row like the camera's.
+  let dockRow = $state<HTMLElement | null>(null);
+  let sharePill = $state<HTMLButtonElement | null>(null);
+  let shareMenu = $state<ContextMenu | null>(null);
+  let isShareMenuOpen = $state(false);
   let isSoundHelpOpen = $state(false);
-  const qualityToggle = createPopoverToggle(() => isQualityMenuOpen);
+  const shareMenuToggle = createPopoverToggle(() => isShareMenuOpen);
+  /** The share menu's page: its rows, or one of the choices a row leads to. */
+  let sharePage = $state<"main" | "quality" | "sound">("main");
   // Only Chromium shares a picker's sound, and only Linux gets the commands' help.
   const soundPlatform = screenSoundPlatform();
   const soundAdvice = soundlessShareAdvice(soundPlatform.chromiumPlatform);
-  function openQualityMenu() {
-    if (shareRow) {
+  function openShareMenu(page: typeof sharePage, isFromPointer = false) {
+    if (dockRow && sharePill) {
       void voice.refreshScreenSoundDevices();
-      qualityMenu?.open({ kind: "anchor", bounds: shareRow.getBoundingClientRect(), align: "stretch" }, qualityButton);
+      sharePage = page;
+      shareMenu?.open({ kind: "anchor", bounds: dockRow.getBoundingClientRect(), align: "stretch" }, sharePill, isFromPointer);
+    }
+  }
+  function pressSharePill() {
+    if (!voice.isSharingScreen) {
+      void voice.startScreenShare();
+    } else if (shareMenuToggle.shouldOpenOnClick()) {
+      openShareMenu("main");
+    } else {
+      shareMenu?.close();
     }
   }
   function chooseQuality(quality: ScreenShareQuality) {
-    qualityMenu?.close();
     voice.setScreenShareQuality(quality);
+    openShareMenu("main");
   }
   function chooseSound(deviceId: string | null) {
-    qualityMenu?.close();
     voice.setScreenSoundDevice(deviceId);
+    openShareMenu("main");
   }
   function openSoundHelp() {
-    qualityMenu?.close();
+    shareMenu?.close();
     isSoundHelpOpen = true;
   }
+  function stopSharing() {
+    shareMenu?.close();
+    voice.stopScreenShare();
+  }
 
-  // The camera (ADR-0035): a split button before the share's, its half turning the camera on (and
-  // opening the call view, where your own tile says it is starting) or off, its caret choosing
-  // which camera, applied live.
-  let cameraButton = $state<HTMLButtonElement | null>(null);
+  // The camera (ADR-0035): its pebble turns it on (and opens the call view, where your own tile
+  // says it is starting) or off; a right-click, a long press, Shift+F10 or the Menu key on it
+  // chooses which camera, applied live.
   let cameraMenu = $state<ContextMenu | null>(null);
-  let isCameraMenuOpen = $state(false);
-  const cameraToggle = createPopoverToggle(() => isCameraMenuOpen);
-  function openCameraMenu() {
-    if (shareRow) {
-      void voice.refreshCameraDevices();
-      cameraMenu?.open({ kind: "anchor", bounds: shareRow.getBoundingClientRect(), align: "stretch" }, cameraButton);
+  function openCameraMenu(_origin: MenuOrigin, invoker: HTMLElement, source: "pointer" | "keyboard"): boolean {
+    if (!dockRow) {
+      return false;
     }
+    void voice.refreshCameraDevices();
+    cameraMenu?.open({ kind: "anchor", bounds: dockRow.getBoundingClientRect(), align: "stretch" }, invoker, source === "pointer");
+    return true;
   }
   function chooseCamera(deviceId: string | null) {
     cameraMenu?.close();
@@ -115,9 +132,6 @@
   const conversationName = $derived(conversation ? conversationDisplayName(conversation, client.user?.id ?? null) : "");
   const ownCall = $derived(conversation ? (client.callsByChannelId.get(conversation.id) ?? null) : null);
   const isRinging = $derived(conversation !== null && client.callPhaseOf(conversation.id) === "outgoing");
-  const chosenCameraLabel = $derived(
-    voice.cameraDevices.find((device) => device.deviceId === voice.cameraDeviceId)?.label ?? strings.camera.defaultCamera,
-  );
   const cameraLabel = $derived(
     voice.isCameraStarting ? strings.camera.starting : voice.isCameraOn ? strings.camera.turnOff : strings.camera.turnOn,
   );
@@ -171,9 +185,30 @@
       onnavigate();
     }
   }
-  const soundNoticeSentence = $derived(screenSoundNoticeSentence(voice.screenSoundNotice, soundAdvice));
   const shownSoundDeviceId = $derived(shownScreenSoundDeviceId(voice.screenSoundDevices, voice.screenSoundDeviceId));
-  const sharedSoundLine = $derived(describeSharedSound(voice));
+  /** The "Shared sound" row's value: what the share carries, or what it will carry. */
+  const soundValue = $derived.by(() => {
+    if (voice.isSharingScreen && voice.sharedSound === "none") {
+      return strings.screenShare.noSound;
+    }
+    if (shownSoundDeviceId === null || (voice.isSharingScreen && voice.sharedSound === "screen")) {
+      return strings.screenShare.soundFromScreen;
+    }
+    return voice.screenSoundDevices.find((device) => device.deviceId === shownSoundDeviceId)?.label ?? strings.screenShare.audioInputHint;
+  });
+  /** Under the sound row: how to get some sound, or why the chosen source failed. */
+  const soundTip = $derived(
+    screenSoundNoticeSentence(voice.screenSoundNotice ?? (voice.isSharingScreen && voice.sharedSound === "none" ? "no-sound" : null), soundAdvice),
+  );
+  /** A warning the pill wears as a dot; its sentence is in the menu. */
+  const shareWarning = $derived(
+    voice.isMutedMicrophoneHeardInShare
+      ? strings.screenShare.mutedMicrophoneHeard
+      : voice.screenSoundNotice === "source-unavailable"
+        ? strings.screenShare.soundNotices["source-unavailable"]
+        : "",
+  );
+  const hasVideoKeys = $derived(voice.canShareScreen || voice.isSharingScreen || voice.isCameraOn);
   // Leaving voice takes the soundboard with it.
   $effect(() => {
     if (voice.phase === "idle") {
@@ -212,13 +247,20 @@
     "px-(--mw-component-context-menu-item-padding-inline) pt-2xs pb-3xs type-category text-(--mw-component-context-menu-item-hint-text)";
   const menuSeparatorClass =
     "mx-(--mw-component-context-menu-separator-margin-inline) my-(--mw-component-context-menu-separator-margin-block) h-(--mw-component-context-menu-separator-height) shrink-0 border-0 bg-(--mw-component-context-menu-separator)";
-  // Underlined like the channel link above: these are actions inside a sentence's block.
-  const noticeActionClass =
-    "rounded-xs text-start underline text-(--mw-component-voice-panel-channel-text) hover:text-(--mw-component-voice-panel-channel-text-hover) pointer-coarse:min-h-(--mw-size-hit-web-min)";
   const placeLinkClass =
-    "min-w-0 self-start truncate rounded-xs text-start type-body-sm text-(--mw-component-voice-panel-channel-text) hover:text-(--mw-component-voice-panel-channel-text-hover) hover:underline pointer-coarse:min-h-(--mw-size-hit-web-min)";
-  const buttonClass =
-    "size-(--mw-component-user-panel-button-size) text-(--mw-component-user-panel-button-icon) hover:bg-(--mw-component-user-panel-button-background-hover)";
+    "min-w-0 rounded-xs text-start type-user-panel-name [overflow-wrap:anywhere] text-(--mw-component-voice-panel-place-text) hover:underline pointer-coarse:min-h-(--mw-size-hit-web-min)";
+  /** The panel's keys: pebbles standing on their lip (owner's mockup, 2026-12-08). */
+  const pebbleClass = "mw-round mw-pebble size-(--mw-component-voice-panel-pebble-size)";
+  const pebbleIconClass = "size-(--mw-component-voice-panel-pebble-icon-size)";
+  const hangUpClass =
+    "[--mw-round-fill:var(--mw-component-voice-panel-hang-up-background)] [--mw-round-ink:var(--mw-component-voice-panel-hang-up-icon)] [--mw-round-fill-hover:var(--mw-component-voice-panel-hang-up-background-hover)] [--mw-round-ink-hover:var(--mw-component-voice-panel-hang-up-icon-hover)] [--mw-round-lip:var(--mw-component-voice-panel-hang-up-lip)]";
+  /** A notice's close (`.mw-close` gives its look). */
+  const closeClass = "-me-3xs size-(--mw-component-user-panel-button-size)";
+  const noticeClass = "mt-2xs flex items-center gap-2xs type-body-sm text-(--mw-component-voice-panel-hint-text)";
+  const noticeIconClass = "size-(--mw-component-voice-panel-signal-icon-size) shrink-0";
+  const menuRowClass =
+    "flex min-h-(--mw-component-context-menu-item-height) w-full flex-wrap items-center gap-x-xs gap-y-3xs rounded-(--mw-component-context-menu-item-radius) px-(--mw-component-context-menu-item-padding-inline) py-2xs text-start text-(--mw-component-context-menu-item-text) hover:bg-(--mw-component-context-menu-item-background-focus) hover:text-(--mw-component-context-menu-item-text-focus) pointer-coarse:min-h-(--mw-size-hit-web-min)";
+  const menuTipClass = "flex gap-2xs px-(--mw-component-context-menu-item-padding-inline) pb-2xs type-body-sm text-(--mw-component-voice-panel-menu-tip-text)";
 </script>
 
 {#snippet choice(isChecked: boolean, label: string, hint: string, onchoose: () => void, isFigure = false)}
@@ -236,221 +278,170 @@
 <div class="min-w-0">
   {#if voice.phase !== "idle" && (place || conversation)}
     <section aria-label={strings.voice.panel} class={cardClass}>
-      <div class="flex min-w-0 items-center gap-xs">
-        <div class="flex min-w-0 flex-1 flex-col">
-          <!-- The bars and the words change together; the round trip is the tooltip and is read out. -->
-          <p
-            class={[
-              "flex min-w-0 items-center gap-2xs type-user-panel-name",
-              voice.phase === "connected"
-                ? "text-(--mw-component-voice-panel-status-connected-text)"
-                : "text-(--mw-component-voice-panel-status-pending-text)",
-            ]}
-            title={voice.phase === "connected" ? signal.description : undefined}
-          >
-            <Icon name={signal.icon} class="size-(--mw-component-voice-panel-signal-icon-size) shrink-0 {signalClass}" />
-            <span class="truncate">{statusLabel}</span>
-            {#if voice.phase === "connected"}<span class="sr-only">, {signal.description}</span>{/if}
-          </p>
+      <!-- The head: the signal in a green pebble, the place in bold with its state in green under
+           it, and hang up. The bars and the words change together; the round trip is the
+           pebble's tooltip and is read out after the state. -->
+      <div class="flex min-w-0 items-center gap-(--mw-component-voice-panel-head-gap)">
+        <span
+          class={[
+            "mw-pebble-shape grid size-(--mw-component-voice-panel-pebble-size) shrink-0 place-items-center",
+            voice.phase === "connected" ? "bg-(--mw-component-voice-panel-live-background)" : "bg-(--mw-component-voice-panel-live-background-pending)",
+          ]}
+          title={voice.phase === "connected" ? signal.description : undefined}
+        >
+          <Icon name={signal.icon} class="{pebbleIconClass} {signalClass}" />
+        </span>
+        <div class="flex min-w-0 flex-1 flex-col items-start">
           {#if place}
-            <button
-              type="button"
-              aria-label={strings.voice.openServer(place.channel.name, place.guild.name)}
-              class={placeLinkClass}
-              onclick={openServer}
-            >
-              {place.channel.name} / {place.guild.name}
+            <button type="button" aria-label={strings.voice.openServer(place.channel.name, place.guild.name)} class={placeLinkClass} onclick={openServer}>
+              {place.channel.name} · {place.guild.name}
             </button>
-          {:else if isRinging && ownCall}
-            <p class="min-w-0 truncate type-body-sm text-(--mw-component-voice-panel-channel-text)">
-              {strings.calls.ringing(ringingNames(ownCall, conversation))}
-            </p>
           {:else}
             <button type="button" aria-label={strings.calls.openConversation(conversationName)} class={placeLinkClass} onclick={openConversation}>
               {strings.calls.callWith(conversationName)}
             </button>
           {/if}
+          <p
+            class={[
+              "min-w-0 type-body-sm",
+              voice.phase === "connected" ? "text-(--mw-component-voice-panel-status-connected-text)" : "text-(--mw-component-voice-panel-status-pending-text)",
+            ]}
+          >
+            {isRinging && ownCall ? strings.calls.ringing(ringingNames(ownCall, conversation)) : statusLabel}
+            {#if voice.phase === "connected"}<span class="sr-only">, {signal.description}</span>{/if}
+          </p>
         </div>
-        {#if place}
-        <IconButton
-          bind:element={soundboardButton}
-          icon="speaker-high"
-          label={strings.soundboard.open}
-          aria-haspopup="dialog"
-          aria-expanded={isSoundboardOpen}
-          class={[buttonClass, isSoundboardOpen && "bg-(--mw-component-user-panel-button-background-hover)"].filter(Boolean).join(" ")}
-          iconClass="size-(--mw-component-user-panel-button-icon-size)"
-          onpointerdown={soundboardToggle.notePress}
-          onclick={() => {
-            if (soundboardToggle.shouldOpenOnClick()) {
-              isSoundboardOpen = true;
-            }
-          }}
-        />
-        {/if}
         <IconButton
           icon="phone-disconnect"
           label={place ? strings.voice.disconnect : strings.calls.hangUp}
-          class="{buttonClass} hover:text-(--mw-component-voice-panel-hang-up-icon-hover)"
-          iconClass="size-(--mw-component-user-panel-button-icon-size)"
+          class="{pebbleClass} {hangUpClass}"
+          iconClass={pebbleIconClass}
           onclick={() => voice.leave()}
         />
       </div>
-      {#if voice.canShareScreen || voice.isSharingScreen || voice.isCameraOn}
-        <div bind:this={shareRow} class="mt-xs flex gap-(--mw-component-voice-panel-share-split-gap)">
-          <!-- The camera: an icon (its name says the action, the apricot wash says it is on), then its choice. -->
-          <IconButton
-            icon="video-camera"
-            label={cameraLabel}
-            aria-busy={voice.isCameraStarting}
-            class={[
-              "size-(--mw-component-voice-panel-share-height)",
-              voice.isCameraOn || voice.isCameraStarting
-                ? "bg-(--mw-component-voice-panel-share-background-active) text-(--mw-component-voice-panel-share-text-active) hover:bg-(--mw-component-voice-panel-share-background-active-hover) hover:text-(--mw-component-voice-panel-share-text-active-hover)"
-                : "bg-(--mw-component-voice-panel-share-background) text-(--mw-component-voice-panel-share-text)",
-            ].join(" ")}
-            iconClass="size-(--mw-component-voice-panel-signal-icon-size)"
-            onclick={toggleCamera}
-          />
-          <IconButton
-            bind:element={cameraButton}
-            icon="caret-up"
-            label={strings.camera.optionsButton(chosenCameraLabel)}
-            title={strings.camera.optionsMenu}
-            aria-haspopup="menu"
-            aria-expanded={isCameraMenuOpen}
-            aria-controls="camera-options-menu"
-            class={[
-              "me-2xs size-(--mw-component-voice-panel-share-height)",
-              isCameraMenuOpen
-                ? "bg-(--mw-component-voice-panel-share-background-hover) text-(--mw-component-voice-panel-share-text-hover)"
-                : "bg-(--mw-component-voice-panel-share-background) text-(--mw-component-voice-panel-share-text)",
-            ].join(" ")}
-            iconClass="size-(--mw-component-voice-panel-signal-icon-size)"
-            onpointerdown={cameraToggle.notePress}
-            onclick={() => (cameraToggle.shouldOpenOnClick() ? openCameraMenu() : cameraMenu?.close())}
-          />
-          <!-- The label says the action; the apricot fill and the live line below say the state. -->
-          <Button
-            variant={voice.isSharingScreen ? "primary" : "secondary"}
-            size="small"
-            icon={voice.isSharingScreen ? undefined : "monitor-arrow-up"}
-            class="min-w-0 flex-1"
-            onclick={() => (voice.isSharingScreen ? voice.stopScreenShare() : void voice.startScreenShare())}
-          >
-            <span class="truncate">{voice.isSharingScreen ? strings.screenShare.stop : strings.screenShare.share}</span>
-          </Button>
-          <Button
-            bind:element={qualityButton}
-            size="small"
-            icon="caret-up"
-            aria-haspopup="menu"
-            aria-expanded={isQualityMenuOpen}
-            aria-controls="screen-share-options-menu"
-            aria-label={strings.screenShare.optionsButton(voice.screenShareQuality)}
-            title={strings.screenShare.optionsMenu}
-            class="tabular-nums"
-            onpointerdown={qualityToggle.notePress}
-            onclick={() => (qualityToggle.shouldOpenOnClick() ? openQualityMenu() : qualityMenu?.close())}
-          >
-            {voice.screenShareQuality}
-          </Button>
-        </div>
-        {#if voice.isSharingScreen}
-          <p class="mt-2xs flex min-w-0 items-center gap-2xs type-body-sm text-(--mw-component-voice-panel-hint-text)">
-            <span aria-hidden="true" class={LIVE_BADGE_CLASS}>{strings.screenShare.live}</span>
-            <span class="min-w-0 truncate">{strings.screenShare.youAreSharing}</span>
-          </p>
-          {#if sharedSoundLine}
-            <!-- A microphone sent as the share's sound is not a voice: muting does not stop it, so say so. -->
-            <p class="mt-3xs flex min-w-0 items-center gap-2xs type-body-sm text-(--mw-component-voice-panel-hint-text)" title={sharedSoundLine}>
-              {#if voice.isMutedMicrophoneHeardInShare}
-                <Icon
-                  name="warning-circle"
-                  class="size-(--mw-component-voice-panel-signal-icon-size) shrink-0 text-(--mw-component-voice-panel-problem-icon)"
-                />
+      {#if hasVideoKeys || place}
+        <div aria-hidden="true" class="mw-profile-dots mt-(--mw-component-voice-panel-rule-margin-top) mb-(--mw-component-voice-panel-rule-margin-bottom)"></div>
+        <!-- The dock: the camera, the share, the soundboard. The share's label wraps rather than
+             being cut, its side padding kept. -->
+        <div bind:this={dockRow} class="flex min-w-0 items-center gap-(--mw-component-voice-panel-dock-gap)">
+          {#if hasVideoKeys}
+            <IconButton
+              icon="video-camera"
+              label={cameraLabel}
+              title="{cameraLabel}. {strings.camera.chooseHint}"
+              aria-busy={voice.isCameraStarting}
+              aria-controls="camera-options-menu"
+              data-on={voice.isCameraOn || voice.isCameraStarting || undefined}
+              class={pebbleClass}
+              iconClass={pebbleIconClass}
+              onclick={toggleCamera}
+              {@attach contextMenuTrigger(openCameraMenu)}
+            />
+            <button
+              bind:this={sharePill}
+              type="button"
+              aria-label={voice.isSharingScreen
+                ? [strings.screenShare.livePillLabel(voice.screenShareQuality), shareWarning].filter(Boolean).join(". ")
+                : undefined}
+              aria-haspopup={voice.isSharingScreen ? "menu" : undefined}
+              aria-expanded={voice.isSharingScreen ? isShareMenuOpen : undefined}
+              aria-controls="screen-share-options-menu"
+              title={voice.isSharingScreen ? strings.screenShare.optionsMenu : undefined}
+              data-live={voice.isSharingScreen || undefined}
+              disabled={!voice.canShareScreen && !voice.isSharingScreen}
+              class="mw-share-pill flex min-h-(--mw-component-voice-panel-pill-height) min-w-0 flex-1 items-center justify-center gap-(--mw-component-voice-panel-pill-gap) px-(--mw-component-voice-panel-pill-padding-inline) py-(--mw-component-voice-panel-pill-padding-block) text-center type-button disabled:opacity-(--mw-component-button-disabled-opacity)"
+              onpointerdown={shareMenuToggle.notePress}
+              onclick={() => {
+                playInterfaceSound("press");
+                pressSharePill();
+              }}
+              {@attach contextMenuTrigger((_origin, _invoker, source) => {
+                openShareMenu("main", source === "pointer");
+                return true;
+              })}
+            >
+              {#if voice.isSharingScreen}
+                <span aria-hidden="true" class="mw-share-sweep"></span>
+                <span aria-hidden="true" class="mw-beat"></span>
+                <span class="relative min-w-0">{strings.screenShare.yourScreen}</span>
+                <span class="mw-share-chip relative tabular-nums">{voice.screenShareQuality}</span>
+                <Icon name="caret-up" class="relative size-(--mw-component-voice-panel-caret-size) shrink-0" />
+                {#if shareWarning}<span aria-hidden="true" class="mw-share-warning"></span>{/if}
               {:else}
-                <Icon
-                  name={voice.sharedSound === "none" ? "speaker-slash" : "speaker-high"}
-                  class="size-(--mw-component-voice-panel-signal-icon-size) shrink-0"
-                />
+                <Icon name="monitor-arrow-up" class="size-(--mw-component-voice-panel-pill-icon-size) shrink-0" />
+                <span class="min-w-0">{strings.screenShare.share}</span>
               {/if}
-              <span class="min-w-0 truncate">{sharedSoundLine}</span>
-            </p>
-            {#if voice.isMutedMicrophoneHeardInShare}
-              <p class="mt-3xs type-body-sm text-(--mw-component-voice-panel-hint-text)">{strings.screenShare.mutedMicrophoneHeard}</p>
-            {/if}
+            </button>
           {/if}
-        {/if}
-      {/if}
-      {#if voice.screenSoundNotice}
-        <!-- Advice, not an alarm: no warning sign unless the chosen source failed. -->
-        <div class="mt-2xs flex items-start gap-2xs type-body-sm text-(--mw-component-voice-panel-hint-text)">
-          {#if voice.screenSoundNotice === "source-unavailable"}
-            <Icon name="warning-circle" class="mt-3xs size-(--mw-component-voice-panel-signal-icon-size) shrink-0 text-(--mw-component-voice-panel-problem-icon)" />
+          {#if place}
+            {#if !hasVideoKeys}<span class="flex-1"></span>{/if}
+            <IconButton
+              bind:element={soundboardButton}
+              icon="speaker-high"
+              label={strings.soundboard.open}
+              aria-haspopup="dialog"
+              aria-expanded={isSoundboardOpen}
+              data-on={isSoundboardOpen || undefined}
+              class={pebbleClass}
+              iconClass={pebbleIconClass}
+              onpointerdown={soundboardToggle.notePress}
+              onclick={() => {
+                if (soundboardToggle.shouldOpenOnClick()) {
+                  isSoundboardOpen = true;
+                }
+              }}
+            />
           {/if}
-          <div class="flex min-w-0 flex-1 flex-col items-start gap-3xs">
-            <p>{soundNoticeSentence}</p>
-            <button type="button" class={noticeActionClass} onclick={openQualityMenu}>{strings.screenShare.chooseSoundSource}</button>
-            {#if soundPlatform.isLinux}
-              <button type="button" class={noticeActionClass} onclick={openSoundHelp}>{strings.screenShare.soundHelp.open}</button>
-            {/if}
-          </div>
-          <IconButton
-            icon="x"
-            label={strings.common.close}
-            class="-me-2xs -my-2xs {buttonClass}"
-            iconClass="size-(--mw-component-voice-panel-signal-icon-size)"
-            onclick={() => voice.dismissScreenSoundNotice()}
-          />
         </div>
       {/if}
       {#if voice.cameraProblem}
-        <div class="mt-2xs flex items-start gap-2xs type-body-sm text-(--mw-component-voice-panel-hint-text)">
-          <Icon name="warning-circle" class="mt-3xs size-(--mw-component-voice-panel-signal-icon-size) shrink-0 text-(--mw-component-voice-panel-problem-icon)" />
-          <p class="min-w-0 flex-1 self-center">{strings.camera.problems[voice.cameraProblem]}</p>
+        <div class={noticeClass}>
+          <Icon name="warning-circle" class="{noticeIconClass} text-(--mw-component-voice-panel-problem-icon)" />
+          <p class="min-w-0 flex-1">{strings.camera.problems[voice.cameraProblem]}</p>
           <IconButton
             icon="x"
             label={strings.common.close}
-            class="-me-2xs -my-2xs {buttonClass}"
-            iconClass="size-(--mw-component-voice-panel-signal-icon-size)"
+            isClose
+            class={closeClass}
+            iconClass={noticeIconClass}
             onclick={() => voice.dismissCameraProblem()}
           />
         </div>
       {/if}
       {#if voice.screenShareProblem}
         <!-- A cancelled picker is your own doing: no warning sign, just what happened. -->
-        <div class="mt-2xs flex items-start gap-2xs type-body-sm text-(--mw-component-voice-panel-hint-text)">
+        <div class={noticeClass}>
           {#if voice.screenShareProblem !== "denied"}
-            <Icon name="warning-circle" class="mt-3xs size-(--mw-component-voice-panel-signal-icon-size) shrink-0 text-(--mw-component-voice-panel-problem-icon)" />
+            <Icon name="warning-circle" class="{noticeIconClass} text-(--mw-component-voice-panel-problem-icon)" />
           {/if}
-          <p class="min-w-0 flex-1 self-center">{strings.screenShare.problems[voice.screenShareProblem]}</p>
+          <p class="min-w-0 flex-1">{strings.screenShare.problems[voice.screenShareProblem]}</p>
           <IconButton
             icon="x"
             label={strings.common.close}
-            class="-me-2xs -my-2xs {buttonClass}"
-            iconClass="size-(--mw-component-voice-panel-signal-icon-size)"
+            isClose
+            class={closeClass}
+            iconClass={noticeIconClass}
             onclick={() => voice.dismissScreenShareProblem()}
           />
         </div>
       {/if}
       {#if voice.microphoneProblem}
-        <p class="mt-2xs flex gap-2xs type-body-sm text-(--mw-component-voice-panel-microphone-problem-text)">
-          <Icon name="microphone-slash" class="mt-3xs size-(--mw-component-voice-panel-signal-icon-size) shrink-0" />
+        <p class="{noticeClass} text-(--mw-component-voice-panel-microphone-problem-text)">
+          <Icon name="microphone-slash" class={noticeIconClass} />
           <span class="min-w-0">{strings.voice.microphoneProblems[voice.microphoneProblem]}</span>
         </p>
       {/if}
       {#if voice.settings.inputMode === "push-to-talk"}
-        <p class="mt-2xs flex gap-2xs type-body-sm text-(--mw-component-voice-panel-hint-text)">
+        <p class={noticeClass}>
           {#if !pushToTalkKey}
-            <Icon name="warning-circle" class="mt-3xs size-(--mw-component-voice-panel-signal-icon-size) shrink-0" />
+            <Icon name="warning-circle" class={noticeIconClass} />
           {/if}
           <span class="min-w-0">{pushToTalkKey ? strings.voice.pushToTalkHint(pushToTalkKey.label) : strings.voice.pushToTalkNoKey}</span>
         </p>
       {/if}
       {#each deviceNotices as notice (notice)}
-        <p class="mt-2xs flex gap-2xs type-body-sm text-(--mw-component-voice-panel-hint-text)">
-          <Icon name="warning-circle" class="mt-3xs size-(--mw-component-voice-panel-signal-icon-size) shrink-0" />
+        <p class={noticeClass}>
+          <Icon name="warning-circle" class={noticeIconClass} />
           <span class="min-w-0">{notice}</span>
         </p>
       {/each}
@@ -471,8 +462,9 @@
         <IconButton
           icon="x"
           label={strings.common.close}
-          class="-me-2xs -mt-2xs {buttonClass}"
-          iconClass="size-(--mw-component-voice-panel-signal-icon-size)"
+          isClose
+          class={closeClass}
+          iconClass={noticeIconClass}
           onclick={dismissLook}
         />
       </div>
@@ -509,49 +501,104 @@
     />
   {/if}
   {#if voice.phase !== "idle"}
+    <!-- The share's menu, in pages: what is shared, its quality and its sound (each leading to its
+         choices), and Stop; before sharing, only the two rows. -->
     <ContextMenu
-      bind:this={qualityMenu}
-      bind:isOpen={isQualityMenuOpen}
+      bind:this={shareMenu}
+      bind:isOpen={isShareMenuOpen}
       id="screen-share-options-menu"
       label={strings.screenShare.optionsMenu}
       gapToken="space-2xs"
     >
-      <div role="group" aria-labelledby="screen-share-quality-group">
-        <p id="screen-share-quality-group" class={menuGroupLabelClass}>{strings.screenShare.qualityGroup}</p>
-        {#each SCREEN_SHARE_QUALITIES as quality (quality)}
-          {@render choice(quality === voice.screenShareQuality, quality, strings.screenShare.qualityHints[quality], () => chooseQuality(quality), true)}
-        {/each}
-      </div>
-      <hr class={menuSeparatorClass} />
-      <div role="group" aria-labelledby="screen-share-sound-group">
-        <p id="screen-share-sound-group" class={menuGroupLabelClass}>{strings.screenShare.soundGroup}</p>
-        {@render choice(
-          shownSoundDeviceId === null,
-          strings.screenShare.soundFromScreen,
-          soundAdvice === "sound-source" ? "" : strings.screenShare.soundFromScreenHint,
-          () => chooseSound(null),
-        )}
-        {#each voice.screenSoundDevices as device (device.deviceId)}
-          {@render choice(
-            device.deviceId === shownSoundDeviceId,
-            device.label,
-            device.isSystemSound ? strings.screenShare.systemSoundHint : strings.screenShare.heardWhenMutedHint,
-            () => chooseSound(device.deviceId),
-          )}
-        {/each}
-      </div>
-      {#if soundPlatform.isLinux}
-        <hr class={menuSeparatorClass} />
-        <button type="button" role="menuitem" class={menuItemClass} onclick={openSoundHelp}>
-          <span class="type-menu-item">{strings.screenShare.soundHelp.open}</span>
+      {#if sharePage === "main"}
+        {#if voice.isSharingScreen}
+          <p class="flex items-center gap-xs px-(--mw-component-context-menu-item-padding-inline) pt-2xs pb-xs type-user-panel-name">
+            <span aria-hidden="true" class="mw-beat"></span>{strings.screenShare.yourScreen}
+          </p>
+        {/if}
+        <button type="button" role="menuitem" aria-haspopup="menu" class={menuRowClass} onclick={() => openShareMenu("quality")}>
+          <Icon name="gauge" class="size-(--mw-component-context-menu-item-icon-size) shrink-0 text-(--mw-component-context-menu-item-hint-text)" />
+          <span class="type-menu-item">{strings.screenShare.qualityGroup}</span>
+          <span class="ms-auto flex items-center gap-3xs type-body-sm text-(--mw-component-context-menu-item-hint-text) tabular-nums">
+            {strings.screenShare.qualityValue(voice.screenShareQuality)}
+            <Icon name="caret-right" class="size-(--mw-component-voice-panel-caret-size) shrink-0" />
+          </span>
         </button>
+        <button type="button" role="menuitem" aria-haspopup="menu" class={menuRowClass} onclick={() => openShareMenu("sound")}>
+          <Icon
+            name={voice.isSharingScreen && voice.sharedSound === "none" ? "speaker-slash" : "speaker-high"}
+            class="size-(--mw-component-context-menu-item-icon-size) shrink-0 text-(--mw-component-context-menu-item-hint-text)"
+          />
+          <span class="type-menu-item">{strings.screenShare.sharedSoundRow}</span>
+          <span class="ms-auto flex min-w-0 items-center gap-3xs type-body-sm [overflow-wrap:anywhere] text-(--mw-component-context-menu-item-hint-text)">
+            {soundValue}
+            <Icon name="caret-right" class="size-(--mw-component-voice-panel-caret-size) shrink-0" />
+          </span>
+        </button>
+        {#if soundTip}
+          <p class={menuTipClass}>{soundTip}</p>
+        {/if}
+        {#if voice.isMutedMicrophoneHeardInShare}
+          <p class={menuTipClass}>
+            <Icon name="warning-circle" class="mt-3xs {noticeIconClass} text-(--mw-component-voice-panel-problem-icon)" />
+            <span class="min-w-0">{strings.screenShare.mutedMicrophoneHeard}</span>
+          </p>
+        {/if}
+        {#if voice.isSharingScreen}
+          <button
+            type="button"
+            role="menuitem"
+            class="mw-stop-pill mt-2xs mb-3xs flex min-h-(--mw-component-voice-panel-stop-height) w-full items-center justify-center gap-xs px-(--mw-component-voice-panel-pill-padding-inline) py-(--mw-component-voice-panel-pill-padding-block) text-center type-button"
+            onclick={stopSharing}
+          >
+            <Icon name="square" class="size-(--mw-component-voice-panel-caret-size) shrink-0" />
+            <span class="min-w-0">{strings.screenShare.stop}</span>
+          </button>
+        {/if}
+      {:else}
+        <button type="button" role="menuitem" class={menuItemClass} onclick={() => openShareMenu("main")}>
+          <Icon name="caret-left" class="size-(--mw-component-context-menu-item-icon-size) shrink-0" />
+          <span class="type-menu-item">{strings.screenShare.backToOptions}</span>
+        </button>
+        <hr class={menuSeparatorClass} />
+        {#if sharePage === "quality"}
+          <div role="group" aria-labelledby="screen-share-quality-group">
+            <p id="screen-share-quality-group" class={menuGroupLabelClass}>{strings.screenShare.qualityGroup}</p>
+            {#each SCREEN_SHARE_QUALITIES as quality (quality)}
+              {@render choice(quality === voice.screenShareQuality, quality, strings.screenShare.qualityHints[quality], () => chooseQuality(quality), true)}
+            {/each}
+          </div>
+        {:else}
+          <div role="group" aria-labelledby="screen-share-sound-group">
+            <p id="screen-share-sound-group" class={menuGroupLabelClass}>{strings.screenShare.soundGroup}</p>
+            {@render choice(
+              shownSoundDeviceId === null,
+              strings.screenShare.soundFromScreen,
+              soundAdvice === "sound-source" ? "" : strings.screenShare.soundFromScreenHint,
+              () => chooseSound(null),
+            )}
+            {#each voice.screenSoundDevices as device (device.deviceId)}
+              {@render choice(
+                device.deviceId === shownSoundDeviceId,
+                device.label,
+                device.isSystemSound ? strings.screenShare.systemSoundHint : strings.screenShare.heardWhenMutedHint,
+                () => chooseSound(device.deviceId),
+              )}
+            {/each}
+          </div>
+          {#if soundPlatform.isLinux}
+            <hr class={menuSeparatorClass} />
+            <button type="button" role="menuitem" class={menuItemClass} onclick={openSoundHelp}>
+              <span class="type-menu-item">{strings.screenShare.soundHelp.open}</span>
+            </button>
+          {/if}
+        {/if}
       {/if}
     </ContextMenu>
   {/if}
   {#if voice.phase !== "idle"}
     <ContextMenu
       bind:this={cameraMenu}
-      bind:isOpen={isCameraMenuOpen}
       id="camera-options-menu"
       label={strings.camera.optionsMenu}
       gapToken="space-2xs"

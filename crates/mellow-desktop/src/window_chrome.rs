@@ -20,21 +20,24 @@ use gpui::{
 };
 
 use crate::components::{
-    FocusNextControl, FocusPreviousControl, child_id, colour_transition, focus_ring, icon,
-    is_focus_visible, remembered_focus_handle, remembered_hover, shadow,
+    FocusNextControl, FocusPreviousControl, child_id, colour_transition, focus_ring_around, icon,
+    icon_wake, is_focus_visible, lip_shadow, pebble_corners, remembered_focus_handle,
+    remembered_hover, shadow,
 };
 use crate::i18n::strings;
+use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_WINDOW_CHROME_BAND_HEIGHT, COMPONENT_WINDOW_CHROME_BAND_PADDING_END,
-    COMPONENT_WINDOW_CHROME_BUTTON_PILL_HEIGHT, COMPONENT_WINDOW_CHROME_BUTTON_PILL_INSET_INLINE,
-    COMPONENT_WINDOW_CHROME_BUTTON_RADIUS, COMPONENT_WINDOW_CHROME_BUTTON_WIDTH,
+    COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT, COMPONENT_WINDOW_CHROME_BAND_HEIGHT,
+    COMPONENT_WINDOW_CHROME_BAND_PADDING_END, COMPONENT_WINDOW_CHROME_BUTTON_OFFSET_TOP,
+    COMPONENT_WINDOW_CHROME_BUTTON_PILL_HEIGHT, COMPONENT_WINDOW_CHROME_BUTTON_WIDTH,
     COMPONENT_WINDOW_CHROME_FRAME_BORDER_WIDTH, COMPONENT_WINDOW_CHROME_FRAME_INSET,
     COMPONENT_WINDOW_CHROME_FRAME_RADIUS, COMPONENT_WINDOW_CHROME_ICON_SIZE, SIZE_SHEET_INSET,
     SIZE_WINDOW_DEFAULT_HEIGHT, SIZE_WINDOW_DEFAULT_WIDTH, SIZE_WINDOW_MIN_HEIGHT,
     SIZE_WINDOW_MIN_WIDTH, SPACE_MD, ThemeTokens,
 };
 use crate::theme::{color, length, theme};
+use mellow_client_core::interface_sounds::InterfaceSound;
 
 pub const WINDOW_TITLE: &str = "Mellow";
 /// The Linux desktop entry's name, so docks group the window with it.
@@ -639,6 +642,39 @@ struct WindowButtonElement {
     reaches_the_window_edge: bool,
 }
 
+/// The pebble's fill, lip and icon colours, eased towards the hovered or resting ones. A pebble
+/// on its lip at rest, as the close crosses are (owner, 2026-12-08).
+fn eased_pebble_colours(
+    id: &ElementId,
+    button: WindowButton,
+    is_hovered: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (Hsla, Hsla, Hsla) {
+    let tokens = theme(cx);
+    let (hover_fill, _, hover_icon) = button_state_colours(button, tokens);
+    let target_fill = color(if is_hovered {
+        hover_fill
+    } else {
+        tokens.component_window_chrome_background
+    });
+    let target_lip = color(if is_hovered && button == WindowButton::Close {
+        tokens.component_window_chrome_close_lip
+    } else {
+        tokens.component_window_chrome_lip
+    });
+    let target_icon = color(if is_hovered {
+        hover_icon
+    } else {
+        tokens.component_window_chrome_icon
+    });
+    (
+        colour_transition(child_id(id, "background"), target_fill, window, cx),
+        colour_transition(child_id(id, "lip"), target_lip, window, cx),
+        colour_transition(child_id(id, "icon"), target_icon, window, cx),
+    )
+}
+
 impl RenderOnce for WindowButtonElement {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let button = self.button;
@@ -648,24 +684,10 @@ impl RenderOnce for WindowButtonElement {
         let focus_handle = remembered_focus_handle(&id, window, cx);
         let hover = remembered_hover(&id, window, cx);
         let is_hovered = *hover.read(cx);
-        let (hover_fill, pressed_fill, hover_icon) = button_state_colours(button, tokens);
-        let hover_fill = color(hover_fill);
-        let target_fill = if is_hovered {
-            hover_fill
-        } else {
-            // The hover colour at no opacity, so the fade does not pass through black.
-            Hsla {
-                a: 0.0,
-                ..hover_fill
-            }
-        };
-        let target_icon = color(if is_hovered {
-            hover_icon
-        } else {
-            tokens.component_window_chrome_icon
-        });
-        let fill = colour_transition(child_id(&id, "background"), target_fill, window, cx);
-        let icon_tint = colour_transition(child_id(&id, "icon"), target_icon, window, cx);
+        let (_, pressed_fill, _) = button_state_colours(button, tokens);
+        let (fill, lip, icon_tint) = eased_pebble_colours(&id, button, is_hovered, window, cx);
+        let wake = icon_wake(&id, is_hovered, false, window, cx);
+        let corners = pebble_corners(COMPONENT_WINDOW_CHROME_BUTTON_PILL_HEIGHT);
         let is_ring_shown = is_focus_visible(&focus_handle, window);
         let is_run_by_the_system = CURRENT_WINDOW_SYSTEM == WindowSystem::Windows;
         let pill_id = child_id(&id, "pill");
@@ -698,19 +720,32 @@ impl RenderOnce for WindowButtonElement {
                     .window_control_area(button.control_area())
                     // Keeps focus where it was, as the system's own buttons do; the press must
                     // still reach the system, so it is not stopped.
-                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                        play_interface_sound(InterfaceSound::Press, cx);
+                        window.prevent_default();
+                    })
             })
             .when(!is_run_by_the_system, |target| {
                 // The band would start a move or a double-click maximise from this press.
-                target.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                target.on_mouse_down(MouseButton::Left, |_, _, cx| {
+                    play_interface_sound(InterfaceSound::Press, cx);
+                    cx.stop_propagation();
+                })
             })
             .on_hover(move |is_hovered, _, cx| {
+                // The same tick as a menu row under the pointer (owner, 2026-12-08).
+                if *is_hovered {
+                    play_interface_sound(InterfaceSound::Navigate, cx);
+                }
                 hover.update(cx, |remembered, cx| {
                     *remembered = *is_hovered;
                     cx.notify();
                 });
             })
-            .on_click(move |event: &ClickEvent, window, _| {
+            .on_click(move |event: &ClickEvent, window, cx| {
+                if matches!(event, ClickEvent::Keyboard(_)) {
+                    play_interface_sound(InterfaceSound::Press, cx);
+                }
                 // On Windows the system runs a pointer's click from the hit test; only keys come here.
                 if !is_run_by_the_system || matches!(event, ClickEvent::Keyboard(_)) {
                     button.run(window);
@@ -723,21 +758,26 @@ impl RenderOnce for WindowButtonElement {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .w(length(
-                        COMPONENT_WINDOW_CHROME_BUTTON_WIDTH
-                            - 2.0 * COMPONENT_WINDOW_CHROME_BUTTON_PILL_INSET_INLINE,
-                    ))
-                    .h(length(COMPONENT_WINDOW_CHROME_BUTTON_PILL_HEIGHT))
-                    .rounded(length(COMPONENT_WINDOW_CHROME_BUTTON_RADIUS))
+                    .size(length(COMPONENT_WINDOW_CHROME_BUTTON_PILL_HEIGHT))
+                    // Lowered from the band's centre, away from the screen's top edge.
+                    .top(length(COMPONENT_WINDOW_CHROME_BUTTON_OFFSET_TOP))
+                    .rounded_tl(length(corners.top_left))
+                    .rounded_tr(length(corners.top_right))
+                    .rounded_br(length(corners.bottom_right))
+                    .rounded_bl(length(corners.bottom_left))
                     .bg(fill)
-                    .group_active(group_name, move |style| style.bg(color(pressed_fill)))
-                    .child(icon(
-                        button.icon(),
-                        COMPONENT_WINDOW_CHROME_ICON_SIZE,
-                        icon_tint,
+                    .shadow(lip_shadow(
+                        lip,
+                        COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT,
+                        window.rem_size(),
                     ))
+                    .group_active(group_name, move |style| style.bg(color(pressed_fill)))
+                    .child(
+                        icon(button.icon(), COMPONENT_WINDOW_CHROME_ICON_SIZE, icon_tint)
+                            .with_transformation(wake),
+                    )
                     .when(is_ring_shown, |pill| {
-                        pill.child(focus_ring(COMPONENT_WINDOW_CHROME_BUTTON_RADIUS, cx))
+                        pill.child(focus_ring_around(corners, color(tokens.color_focus)))
                     }),
             )
     }
@@ -1010,7 +1050,7 @@ mod tests {
     }
 
     #[test]
-    fn close_turns_red_under_the_pointer_and_the_others_stay_neutral() {
+    fn close_turns_red_under_the_pointer_and_the_others_take_the_round_hover() {
         for tokens in [&DARK_THEME, &LIGHT_THEME] {
             assert_eq!(
                 button_state_colours(WindowButton::Close, tokens).0,
@@ -1018,7 +1058,7 @@ mod tests {
             );
             assert_eq!(
                 button_state_colours(WindowButton::Minimise, tokens).0,
-                tokens.color_state_hover
+                tokens.component_window_chrome_background_hover
             );
         }
     }

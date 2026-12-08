@@ -10,6 +10,7 @@
   import Icon from "./Icon.svelte";
   import { auditChangeLines, auditEntrySentence, holds } from "./server-settings";
   import SettingsListStatus from "./SettingsListStatus.svelte";
+  import SettingsEmpty from "./SettingsEmpty.svelte";
 
   // Moderation log (DESIGN.md §5.8): who did what, newest first, one sentence each in the reader's
   // language, with what changed and the ban reason under it. Older pages load on request. Names
@@ -92,14 +93,14 @@
 {#if entries === null}
   <SettingsListStatus status={hasFailed ? "failed" : "loading"} failureText={strings.serverSettings.moderationLog.loadFailed} onretry={() => void load()} />
 {:else if entries.length === 0}
-  <p class="type-body-lg text-(--mw-component-settings-body-text)">{strings.serverSettings.moderationLog.empty}</p>
+  <SettingsEmpty text={strings.serverSettings.moderationLog.empty} />
 {:else}
-  <ol aria-label={strings.serverSettings.sections["moderation-log"]} aria-busy={isLoadingOlder}>
+  <ol aria-label={strings.serverSettings.sections["moderation-log"]} aria-busy={isLoadingOlder} class="mw-pill-list">
     {#each entries as entry (entry.id)}
       {@const actor = actorOf(entry)}
       {@const details = auditChangeLines(entry, context)}
       <li
-        class="flex min-h-(--mw-component-server-settings-row-min-height) items-start gap-(--mw-component-server-settings-row-gap) border-b border-(--mw-component-server-settings-row-divider) py-(--mw-component-server-settings-row-padding-block)"
+        class="flex min-h-(--mw-component-server-settings-row-min-height) items-start gap-(--mw-component-server-settings-row-gap) mw-pill-row py-(--mw-component-server-settings-row-padding-block)"
       >
         {#if actor}
           <Avatar user={actor} sizeToken="--mw-component-server-settings-avatar-size" />

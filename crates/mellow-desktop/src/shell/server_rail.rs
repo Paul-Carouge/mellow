@@ -53,6 +53,16 @@ enum RailMark<'a> {
 }
 
 /// The line between Home and the servers.
+/// Remembers whether Home is held down, redrawing the rail when it changes.
+fn remember_press(press: &gpui::Entity<bool>, is_pressed: bool, cx: &mut gpui::App) {
+    press.update(cx, |remembered, cx| {
+        if *remembered != is_pressed {
+            *remembered = is_pressed;
+            cx.notify();
+        }
+    });
+}
+
 fn rail_separator(cx: &gpui::App) -> AnyElement {
     div()
         .flex_none()
@@ -287,6 +297,9 @@ impl DuskShell {
             child_index,
         );
         let hover = remembered_hover(&id, window, cx);
+        // Home held down, for Melli's squash (`button:active` in `Melli.svelte`).
+        let home_press = matches!(mark, RailMark::Home(_))
+            .then(|| window.use_keyed_state(child_id(&id, "press"), cx, |_, _| false));
         let is_ring_shown = is_focus_visible(&focus_handle, window);
         let is_active = is_selected || is_menu_open || *hover.read(cx) || is_ring_shown;
         // Animated icons play while pointed at or focused, as `ServerRail.svelte`'s
@@ -357,6 +370,9 @@ impl DuskShell {
                 COMPONENT_RAIL_ITEM_SIZE,
             )
             .marks_on_accent(is_active)
+            .chime(crate::notifier::melli_chime_count(cx))
+            .hovered(*hover.read(cx))
+            .pressed(home_press.as_ref().is_some_and(|press| *press.read(cx)))
             // Melli plays while it can be seen (DESIGN.md 2.10). Under the media viewer's opaque
             // ground it cannot, and each of its frames would rebuild the whole shell.
             .still(crate::media_viewer::is_media_viewer_open(cx))
@@ -445,6 +461,19 @@ impl DuskShell {
                     *remembered = *is_hovered;
                     cx.notify();
                 });
+            })
+            .when_some(home_press, |button, press| {
+                let (down, up, up_out) = (press.clone(), press.clone(), press);
+                button
+                    .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
+                        remember_press(&down, true, cx);
+                    })
+                    .on_mouse_up(gpui::MouseButton::Left, move |_, _, cx| {
+                        remember_press(&up, false, cx);
+                    })
+                    .on_mouse_up_out(gpui::MouseButton::Left, move |_, _, cx| {
+                        remember_press(&up_out, false, cx);
+                    })
             })
             .when(is_add_server, |button| {
                 button.aria_expanded(is_menu_open).on_mouse_down(

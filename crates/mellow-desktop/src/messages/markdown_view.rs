@@ -94,6 +94,7 @@ struct BlockContext<'a> {
     selection_order: u64,
     /// Where the body's mention chips keep their hover state; `None` without a mention.
     mention_hover: Option<MentionHover>,
+    reader_id: Option<mellow_protocol::Snowflake>,
 }
 
 impl BlockContext<'_> {
@@ -122,6 +123,7 @@ impl BlockContext<'_> {
                 revealed_spoilers: self.revealed,
                 picture_em: picture_side / font_size,
                 emoji_ranges: Some(self.emoji_ranges),
+                reader_id: self.reader_id,
             },
         )
     }
@@ -410,6 +412,7 @@ impl RenderOnce for MessageMarkdown {
             next_index: 0,
             selection_order: self.selection_order,
             mention_hover,
+            reader_id: self.body.reader_id,
         };
         // A jumbo paragraph's size would carry over to "(edited)": it goes on its own line.
         let ends_in_text = !self.body.is_jumbo

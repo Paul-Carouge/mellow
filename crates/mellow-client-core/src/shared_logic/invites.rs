@@ -196,9 +196,132 @@ pub fn spoken_invite_code(code: &str) -> String {
         .join(", ")
 }
 
+/// "Join a server"'s code as three pills of four symbols (`add-server.ts`, DESIGN.md §5.2).
+pub const INVITE_CODE_PARTS: usize = 3;
+pub const INVITE_CODE_PART_LENGTH: usize = 4;
+pub const INVITE_CODE_SYMBOLS: usize = INVITE_CODE_PARTS * INVITE_CODE_PART_LENGTH;
+/// Codes from before v0.18.0: ten case-sensitive characters, previewed but never called wrong.
+pub const LEGACY_INVITE_CODE_LENGTH: usize = 10;
+
+/// The symbols in what was typed or pasted (`inviteCodeSymbols`): a link's last path segment,
+/// without spaces, dashes or anything else a code never holds, at most a code's worth. Case is
+/// kept (older codes need it).
+#[must_use]
+pub fn invite_code_symbols(typed: &str) -> String {
+    let last_segment = if typed.contains('/') {
+        typed
+            .split(['/', '?', '#'])
+            .rfind(|part| !part.trim().is_empty())
+            .unwrap_or_default()
+    } else {
+        typed
+    };
+    last_segment
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(INVITE_CODE_SYMBOLS)
+        .collect()
+}
+
+/// The code's symbols as its three pills, the last ones empty while it is being typed.
+#[must_use]
+pub fn invite_code_parts(symbols: &str) -> [String; INVITE_CODE_PARTS] {
+    std::array::from_fn(|index| {
+        symbols
+            .chars()
+            .skip(index * INVITE_CODE_PART_LENGTH)
+            .take(INVITE_CODE_PART_LENGTH)
+            .collect()
+    })
+}
+
+/// Twelve symbols the instance reads as a code (O, I and L included, as it reads them).
+#[must_use]
+pub fn is_complete_invite_code(symbols: &str) -> bool {
+    const ALPHABET: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    symbols.chars().count() == INVITE_CODE_SYMBOLS
+        && symbols.chars().all(|symbol| {
+            let read = match symbol.to_ascii_uppercase() {
+                'O' => '0',
+                'I' | 'L' => '1',
+                other => other,
+            };
+            ALPHABET.contains(read)
+        })
+}
+
+/// Where the caret goes for a caret `offset` symbols into the code: (pill, position in it). A
+/// full pill's end moves on to the next pill's start, so typing flows from one to the next.
+#[must_use]
+pub fn invite_code_caret(offset: usize, symbol_count: usize) -> (usize, usize) {
+    let clamped = offset.min(symbol_count);
+    let part = (clamped / INVITE_CODE_PART_LENGTH).min(INVITE_CODE_PARTS - 1);
+    (part, clamped - part * INVITE_CODE_PART_LENGTH)
+}
+
+/// The code once pill `part` holds `typed`, flowed again into pills of four, and where the caret
+/// goes (`caret` was its position in `typed`, in characters).
+#[must_use]
+pub fn edited_invite_code(
+    symbols: &str,
+    part: usize,
+    typed: &str,
+    caret: usize,
+) -> (String, usize) {
+    let parts = invite_code_parts(symbols);
+    let before: String = parts.iter().take(part).map(String::as_str).collect();
+    let after: String = parts.iter().skip(part + 1).map(String::as_str).collect();
+    let before_caret: String = typed.chars().take(caret).collect();
+    let kept_before_caret = invite_code_symbols(&before_caret).chars().count();
+    let edited: String = format!("{before}{}{after}", invite_code_symbols(typed))
+        .chars()
+        .take(INVITE_CODE_SYMBOLS)
+        .collect();
+    let caret = (before.chars().count() + kept_before_caret).min(edited.chars().count());
+    (edited, caret)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_a_code_typed_loosely_or_pasted_from_a_link() {
+        assert_eq!(invite_code_symbols("ae8c 78a9-k2qf"), "ae8c78a9k2qf");
+        assert_eq!(
+            invite_code_symbols("https://chat.example.org/invite/AE8C-78A9-K2QF/"),
+            "AE8C78A9K2QF"
+        );
+        assert_eq!(invite_code_symbols("AE8C-78A9-K2QF-EXTRA"), "AE8C78A9K2QF");
+        assert_eq!(invite_code_parts("AE8C78A9K"), ["AE8C", "78A9", "K"]);
+    }
+
+    #[test]
+    fn knows_a_complete_code_as_the_instance_reads_it() {
+        assert!(is_complete_invite_code("AE8C78A9K2QF"));
+        assert!(is_complete_invite_code("ae8c78a9k2qo"));
+        assert!(is_complete_invite_code("AE8C78A9KIQL"));
+        assert!(!is_complete_invite_code("AE8C78A9K2Q"));
+        assert!(!is_complete_invite_code("AE8C78A9K2QU"));
+    }
+
+    #[test]
+    fn flows_what_is_typed_across_the_pills() {
+        assert_eq!(
+            edited_invite_code("AE8C", 0, "AE8C7", 5),
+            ("AE8C7".into(), 5)
+        );
+        assert_eq!(
+            edited_invite_code("AE8C78A9", 0, "AXE8C", 2),
+            ("AXE8C78A9".into(), 2)
+        );
+        assert_eq!(
+            edited_invite_code("", 0, "ae8c-78a9-k2qf", 14),
+            ("ae8c78a9k2qf".into(), 12)
+        );
+        assert_eq!(invite_code_caret(4, 5), (1, 0));
+        assert_eq!(invite_code_caret(12, 12), (2, 4));
+    }
 
     #[test]
     fn splits_a_code_into_its_groups() {

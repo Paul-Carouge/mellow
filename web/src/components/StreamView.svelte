@@ -220,6 +220,7 @@
     {/if}
     <IconButton
       icon="x"
+      isClose
       label={strings.screenShare.close}
       aria-keyshortcuts="Escape"
       class={headerButtonClass}

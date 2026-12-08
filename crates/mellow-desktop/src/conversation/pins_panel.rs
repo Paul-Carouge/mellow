@@ -307,20 +307,16 @@ impl ConversationView {
                                     .child(pins.pinned_messages()),
                             )
                             .child(
-                                IconButton::new(
-                                    "pins-close",
-                                    IconName::X,
-                                    catalogue.common().close(),
-                                )
-                                .sizes(
-                                    COMPONENT_CHAT_HEADER_BUTTON_SIZE,
-                                    COMPONENT_CHAT_HEADER_ICON_SIZE,
-                                )
-                                .on_click(move |window, cx| {
-                                    let _ = close_view.update(cx, |view, cx| {
-                                        view.close_pins_panel(window, cx);
-                                    });
-                                }),
+                                IconButton::close("pins-close", catalogue.common().close())
+                                    .sizes(
+                                        COMPONENT_CHAT_HEADER_BUTTON_SIZE,
+                                        COMPONENT_CHAT_HEADER_ICON_SIZE,
+                                    )
+                                    .on_click(move |window, cx| {
+                                        let _ = close_view.update(cx, |view, cx| {
+                                            view.close_pins_panel(window, cx);
+                                        });
+                                    }),
                             ),
                     )
                     .child(

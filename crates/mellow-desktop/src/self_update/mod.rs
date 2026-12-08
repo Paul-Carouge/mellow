@@ -5,11 +5,14 @@
 //! Windows the staged installer does the swap once the app has exited (ADR-0060).
 
 pub mod package;
+pub mod release_notes;
 #[cfg(test)]
 mod tests;
+pub mod window;
 
 use std::hash::BuildHasher as _;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, AppContext as _, Context, Entity, Global, Subscription, Task, WeakEntity};
@@ -17,6 +20,7 @@ use mellow_update::{Release, UpdateClient};
 use semver::Version;
 
 use self::package::{Installation, Relaunch, StagedUpdate};
+use self::release_notes::ReleaseNotes;
 use crate::preferences::preferences;
 use crate::tokio_bridge::spawn_on_network_runtime;
 
@@ -107,6 +111,8 @@ fn are_automatic_updates_on(cx: &App) -> Option<bool> {
 pub struct SelfUpdate {
     status: UpdateStatus,
     staged: Option<StagedUpdate>,
+    /// The ready update's signed notes, when its release publishes them.
+    release_notes: Option<Arc<ReleaseNotes>>,
     /// Swapped in: kept until the process ends, as on macOS it holds the replaced app this
     /// process still runs from.
     applied: Option<StagedUpdate>,
@@ -143,6 +149,8 @@ pub fn install_self_update(cx: &mut App) -> Entity<SelfUpdate> {
     .detach();
     let self_update = cx.new(SelfUpdate::new);
     cx.set_global(SelfUpdateGlobal(self_update.clone()));
+    #[cfg(debug_assertions)]
+    window::preview_from_environment(&self_update, cx);
     self_update
 }
 
@@ -182,6 +190,7 @@ impl SelfUpdate {
         Self {
             status: UpdateStatus::Idle,
             staged: None,
+            release_notes: None,
             applied: None,
             restart_path_after_call: None,
             work: None,
@@ -193,6 +202,24 @@ impl SelfUpdate {
     #[must_use]
     pub fn status(&self) -> &UpdateStatus {
         &self.status
+    }
+
+    /// The notes of the ready update, shown in the update window.
+    #[must_use]
+    pub fn release_notes(&self) -> Option<Arc<ReleaseNotes>> {
+        self.release_notes.clone()
+    }
+
+    /// A ready update and its notes, as a test or a debug build's preview shows them.
+    #[cfg(any(test, debug_assertions))]
+    pub fn show_status_for_preview(
+        &mut self,
+        status: UpdateStatus,
+        release_notes: Option<ReleaseNotes>,
+        cx: &mut Context<Self>,
+    ) {
+        self.release_notes = release_notes.map(Arc::new);
+        self.finish(status, cx);
     }
 
     /// Returns when to look again.
@@ -277,19 +304,23 @@ impl SelfUpdate {
             )
             .await?;
             // Unpacking a large archive and running `codesign` block: off the network workers.
-            tokio::task::spawn_blocking(move || {
+            let staged = tokio::task::spawn_blocking(move || {
                 package::stage_package(&update.installation, version, &update.asset_name, &package)
             })
             .await
-            .unwrap_or(Err(UpdateProblem::InstallFailed))
+            .unwrap_or(Err(UpdateProblem::InstallFailed))?;
+            let release_notes =
+                package::download_release_notes(&update.client, &update.release).await;
+            Ok((staged, release_notes))
         });
         self.work = Some(cx.spawn(async move |this, cx| {
             let staged = download.await.unwrap_or(Err(UpdateProblem::InstallFailed));
             let _ = this.update(cx, |this, cx| match staged {
-                Ok(staged) => {
+                Ok((staged, release_notes)) => {
                     let version = staged.version.clone();
                     // Replacing an older ready update removes its staging directory.
                     this.staged = Some(staged);
+                    this.release_notes = release_notes.map(Arc::new);
                     this.work = None;
                     this.finish(UpdateStatus::Ready(version), cx);
                 }

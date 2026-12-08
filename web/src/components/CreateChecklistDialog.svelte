@@ -199,6 +199,7 @@
             {#if draft.items.length > 1}
               <IconButton
                 icon="x"
+      isClose
                 label={strings.checklists.removeItem(index + 1)}
                 class="size-(--mw-size-hit-web-min) text-(--mw-component-text-field-icon) hover:bg-state-hover hover:text-(--mw-component-text-field-icon-hover) focus-visible:focus-ring"
                 iconClass="size-(--mw-component-text-field-icon-size)"

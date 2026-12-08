@@ -1,4 +1,4 @@
-//! The voice panel's share row, the in-app picker and the share's states in the shell, drawn
+//! The voice panel's share pill, the in-app picker and the share's states in the shell, drawn
 //! from the engine's synthetic screen: no server, no engine (a call still starting), so only the
 //! interface's own rules run.
 
@@ -119,8 +119,11 @@ fn the_share_button_opens_the_picker_whose_cards_show_the_screens(cx: &mut TestA
         ScreenSharePhase::Off
     );
 
-    // The options: the quality chosen is remembered and shown on the button.
-    click(cx, "voice-screen-share-options-button");
+    // The options (the pill's right click): the quality chosen is remembered and shown.
+    shell.update_in(cx, |shell, window, cx| {
+        shell.open_share_menu(super::SharePage::Main, None, window, cx);
+    });
+    cx.run_until_parked();
     assert!(shell.read_with(cx, |shell, _| shell.screen_share.is_open()));
     voice.update(cx, |voice, cx| {
         voice.set_screen_share_quality(mellow_media::ScreenShareQuality::Highest, cx);
@@ -131,6 +134,29 @@ fn the_share_button_opens_the_picker_whose_cards_show_the_screens(cx: &mut TestA
     assert_eq!(
         cx.update(|_, cx| Voice::screen_share_quality(cx)),
         mellow_media::ScreenShareQuality::Highest
+    );
+}
+
+#[gpui::test]
+fn a_right_click_on_the_camera_opens_its_choice(cx: &mut TestAppContext) {
+    let (shell, _voice, cx) = shell_in_a_call(Arc::new(SyntheticScreens::default()), cx);
+    let camera = cx
+        .debug_bounds("voice-camera")
+        .expect("the camera pebble is drawn");
+    cx.simulate_mouse_down(
+        camera.center(),
+        gpui::MouseButton::Right,
+        gpui::Modifiers::none(),
+    );
+    cx.simulate_mouse_up(
+        camera.center(),
+        gpui::MouseButton::Right,
+        gpui::Modifiers::none(),
+    );
+    cx.run_until_parked();
+    assert!(
+        shell.read_with(cx, |shell, _| shell.screen_share.is_open()),
+        "the camera's menu opens"
     );
 }
 

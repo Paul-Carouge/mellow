@@ -244,6 +244,8 @@ export class VoiceSession {
   phase = $state<VoicePhase>("idle");
   /** The channel joined, or being joined. */
   channelId = $state<Snowflake | null>(null);
+  /** When media first flowed in this channel, on the monotonic clock (`performance.now()`): the call's length counts from here. */
+  joinedAt = $state<number | null>(null);
   problem = $state.raw<VoiceProblem | null>(null);
   /** Connected without a microphone: you hear, and show muted with this reason. */
   microphoneProblem = $state<MicrophoneProblem | null>(null);
@@ -433,6 +435,7 @@ export class VoiceSession {
     this.videoTracks = new Map();
     this.channelId = channelId;
     this.phase = "connecting";
+    this.joinedAt = null;
     this.reconnectAttempts = 0;
     this.hasConnectedOnce = false;
     this.hasRetriedAfterMediaTimeout = false;
@@ -1629,6 +1632,7 @@ export class VoiceSession {
     this.hasRetriedAfterMediaTimeout = false;
     if (!this.hasConnectedOnce) {
       this.hasConnectedOnce = true;
+      this.joinedAt = performance.now();
       this.onCue?.("self-join");
     }
     this.startSampling();
@@ -2158,6 +2162,7 @@ export class VoiceSession {
     this.lastLoudAt = Number.NEGATIVE_INFINITY;
     this.roundTripMilliseconds = null;
     this.channelId = null;
+    this.joinedAt = null;
     this.phase = "idle";
   }
 

@@ -9,6 +9,7 @@
 //! opens the results it is asked to ([`MessageSearchEvent`]).
 
 mod field;
+pub(crate) use field::sunken_pill_shadow;
 mod panel;
 #[cfg(test)]
 mod tests;

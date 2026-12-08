@@ -4,7 +4,7 @@
   import Icon from "./Icon.svelte";
   import RoleIcon from "./RoleIcon.svelte";
   import { hasRoleIcon } from "./role-icons";
-  import { roleColorHex } from "./server-settings";
+  import { roleColorHex } from "./server-access";
 
   // A member's roles as small chips, highest first, each with its colour dot and a quiet wash of
   // that colour (decorative: the name carries the meaning). The owner gets an "Owner" chip with a

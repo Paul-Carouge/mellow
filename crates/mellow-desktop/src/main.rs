@@ -29,7 +29,6 @@ fn main() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
-    write_errors_to_a_log_file_without_a_console();
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .init();
@@ -42,7 +41,11 @@ fn main() -> ExitCode {
     let claim = gallery_requested().is_none().then(claim_single_instance);
     let show_requests = match claim {
         None => None,
-        Some(Ok(InstanceClaim::First(show_requests))) => Some(show_requests),
+        Some(Ok(InstanceClaim::First(show_requests))) => {
+            // Only the running Mellow owns the log: a second launch would rotate it away.
+            write_errors_to_a_log_file_without_a_console();
+            Some(show_requests)
+        }
         Some(Ok(InstanceClaim::AlreadyRunning)) => {
             tracing::info!("Mellow already runs: its window was asked to show");
             return ExitCode::SUCCESS;

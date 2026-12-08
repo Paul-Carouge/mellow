@@ -666,6 +666,7 @@ impl Render for SettingsSheetHarness {
             .enumerate()
             .map(|(index, (label, focus_handle))| {
                 SettingsNavEntry::Item(SettingsNavItem {
+                    icon: None,
                     label: label.into(),
                     focus_handle: focus_handle.clone(),
                     is_selected: Some(index) == self.chosen,

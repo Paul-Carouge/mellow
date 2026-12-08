@@ -4,12 +4,13 @@
 //! active by itself, so "from:a" then Enter picks the first person).
 
 use gpui::{
-    AnyElement, App, Context, ElementId, Focusable as _, InteractiveElement as _, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement as _, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, deferred, div,
-    prelude::FluentBuilder as _,
+    AnyElement, App, BoxShadow, Context, Div, ElementId, Focusable as _, InteractiveElement as _,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, deferred, div, point,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_component::input::Input;
+use mellow_client_core::interface_sounds::InterfaceSound;
 use mellow_client_core::shared_logic::channel_order::channel_sections;
 use mellow_client_core::shared_logic::format::{display_name, format_calendar_day};
 use mellow_client_core::shared_logic::search_query::{
@@ -28,19 +29,24 @@ use crate::components::{
 };
 use crate::home::conversation_display_name;
 use crate::i18n::{Strings, strings};
+use crate::interface_sounds::play_interface_sound;
 use crate::messages::{local_day_of, picture_for_box};
 use crate::session::now_unix_milliseconds;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_CHAT_HEADER_BUTTON_SIZE, COMPONENT_CONTEXT_MENU_BORDER_WIDTH,
-    COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE, COMPONENT_CONTEXT_MENU_ITEM_RADIUS,
-    COMPONENT_SEARCH_FIELD_ICON_SIZE, COMPONENT_SEARCH_FIELD_MIN_WIDTH,
-    COMPONENT_SEARCH_FIELD_WIDTH, COMPONENT_SEARCH_FIELD_WIDTH_ACTIVE,
+    COMPONENT_CONTEXT_MENU_BORDER_WIDTH, COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE,
+    COMPONENT_CONTEXT_MENU_ITEM_RADIUS, COMPONENT_SEARCH_FIELD_HEIGHT,
+    COMPONENT_SEARCH_FIELD_ICON_SIZE, COMPONENT_SEARCH_FIELD_INSET_HEIGHT,
+    COMPONENT_SEARCH_FIELD_MIN_WIDTH, COMPONENT_SEARCH_FIELD_PADDING_END,
+    COMPONENT_SEARCH_FIELD_PADDING_START, COMPONENT_SEARCH_FIELD_WIDTH,
+    COMPONENT_SEARCH_FIELD_WIDTH_ACTIVE, COMPONENT_SEARCH_KEY_GAP, COMPONENT_SEARCH_KEY_HEIGHT,
+    COMPONENT_SEARCH_KEY_LIP_HEIGHT, COMPONENT_SEARCH_KEY_MIN_WIDTH,
+    COMPONENT_SEARCH_KEY_PADDING_INLINE, COMPONENT_SEARCH_KEY_RADIUS,
     COMPONENT_SEARCH_SUGGESTION_AVATAR_SIZE, COMPONENT_SEARCH_SUGGESTION_HEIGHT,
     COMPONENT_SEARCH_SUGGESTION_ICON_SIZE, COMPONENT_SEARCH_SUGGESTIONS_MAX_HEIGHT,
     COMPONENT_SEARCH_SUGGESTIONS_PADDING, COMPONENT_SEARCH_SUGGESTIONS_RADIUS,
-    COMPONENT_SEARCH_SUGGESTIONS_WIDTH, RADIUS_SM, RADIUS_XS, SIZE_HIT_DESKTOP_MIN, SPACE_2XS,
-    SPACE_3XS, SPACE_XS, TYPE_BODY, TYPE_BODY_SM, TYPE_CATEGORY,
+    COMPONENT_SEARCH_SUGGESTIONS_WIDTH, SIZE_HIT_DESKTOP_MIN, SPACE_2XS, SPACE_3XS, SPACE_XS,
+    TYPE_BADGE, TYPE_BODY, TYPE_BODY_SM, TYPE_CATEGORY,
 };
 use crate::theme::{color, length, theme};
 
@@ -71,6 +77,46 @@ const GO_TO_KEY_HINT: &str = if cfg!(target_os = "macos") {
 } else {
     "Ctrl K"
 };
+
+/// A shortcut as raised keycaps, one per key ("Ctrl", "F"), as in the owner's mockup (2026-12-07).
+pub(crate) fn keycaps(shortcut: &str, cx: &App) -> Div {
+    let tokens = theme(cx);
+    div()
+        .flex()
+        .flex_none()
+        .gap(length(COMPONENT_SEARCH_KEY_GAP))
+        .children(shortcut.split(' ').map(|key| {
+            with_type(div(), TYPE_BADGE)
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(length(COMPONENT_SEARCH_KEY_HEIGHT))
+                .min_w(length(COMPONENT_SEARCH_KEY_MIN_WIDTH))
+                .px(length(COMPONENT_SEARCH_KEY_PADDING_INLINE))
+                .rounded(length(COMPONENT_SEARCH_KEY_RADIUS))
+                .bg(color(tokens.component_search_key_background))
+                .text_color(color(tokens.component_search_key_text))
+                .shadow(vec![BoxShadow {
+                    color: color(tokens.component_search_key_lip),
+                    offset: point(px(0.0), px(COMPONENT_SEARCH_KEY_LIP_HEIGHT)),
+                    blur_radius: px(0.0),
+                    spread_radius: px(0.0),
+                    inset: false,
+                }])
+                .child(key.to_owned())
+        }))
+}
+
+/// The sunken pill a search field sits in: a shadow under its top edge.
+pub(crate) fn sunken_pill_shadow(cx: &App) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: color(theme(cx).component_search_field_inset),
+        offset: point(px(0.0), px(COMPONENT_SEARCH_FIELD_INSET_HEIGHT)),
+        blur_radius: px(0.0),
+        spread_radius: px(0.0),
+        inset: true,
+    }]
+}
 
 fn key_icon(key: SearchFilterKey) -> IconName {
     match key {
@@ -494,9 +540,9 @@ impl MessageSearchView {
                     .absolute()
                     .top(length(
                         if placement == FieldPlacement::Header {
-                            COMPONENT_CHAT_HEADER_BUTTON_SIZE
+                            COMPONENT_SEARCH_FIELD_HEIGHT
                         } else {
-                            SIZE_HIT_DESKTOP_MIN.max(COMPONENT_CHAT_HEADER_BUTTON_SIZE)
+                            SIZE_HIT_DESKTOP_MIN.max(COMPONENT_SEARCH_FIELD_HEIGHT)
                         } + SPACE_2XS,
                     ))
                     .when(placement == FieldPlacement::Header, |list| {
@@ -558,6 +604,10 @@ impl MessageSearchView {
             String::new()
         };
         let clear_view = cx.entity().downgrade();
+        let field_height = match placement {
+            FieldPlacement::Header => COMPONENT_SEARCH_FIELD_HEIGHT,
+            FieldPlacement::Sheet => SIZE_HIT_DESKTOP_MIN.max(COMPONENT_SEARCH_FIELD_HEIGHT),
+        };
         div()
             .relative()
             .min_w_0()
@@ -585,19 +635,25 @@ impl MessageSearchView {
                     .capture_key_down(cx.listener(move |view, event: &KeyDownEvent, window, cx| {
                         view.on_field_key_down(placement, event, window, cx);
                     }))
-                    .h(length(match placement {
-                        FieldPlacement::Header => COMPONENT_CHAT_HEADER_BUTTON_SIZE,
-                        FieldPlacement::Sheet => {
-                            SIZE_HIT_DESKTOP_MIN.max(COMPONENT_CHAT_HEADER_BUTTON_SIZE)
-                        }
-                    }))
+                    // A tap when the pointer brings focus; presses that only move the caret
+                    // stay silent.
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|view, _, window, cx| {
+                            if !view.input.read(cx).focus_handle(cx).is_focused(window) {
+                                play_interface_sound(InterfaceSound::Press, cx);
+                            }
+                        }),
+                    )
+                    .h(length(field_height))
                     .flex()
                     .items_center()
                     .gap(length(SPACE_XS))
-                    .pl(length(SPACE_XS))
-                    .pr(length(SPACE_3XS))
-                    .rounded(length(RADIUS_SM))
-                    .bg(color(tokens.color_surface_input))
+                    .pl(length(COMPONENT_SEARCH_FIELD_PADDING_START))
+                    .pr(length(COMPONENT_SEARCH_FIELD_PADDING_END))
+                    .rounded_full()
+                    .bg(color(tokens.component_search_field_background))
+                    .shadow(sunken_pill_shadow(cx))
                     .child(icon(
                         IconName::MagnifyingGlass,
                         COMPONENT_SEARCH_FIELD_ICON_SIZE,
@@ -614,7 +670,7 @@ impl MessageSearchView {
                         field.child(
                             IconButton::new("search-clear", IconName::X, search_strings.clear())
                                 .sizes(
-                                    COMPONENT_CHAT_HEADER_BUTTON_SIZE - 2.0 * SPACE_2XS,
+                                    field_height - 2.0 * SPACE_2XS,
                                     COMPONENT_SEARCH_FIELD_ICON_SIZE,
                                 )
                                 .on_click(move |window, cx| {
@@ -630,22 +686,14 @@ impl MessageSearchView {
                         draft.is_empty() && placement == FieldPlacement::Header && !has_focus,
                         |field| {
                             field.child(
-                                with_type(div(), TYPE_BODY_SM)
+                                keycaps(SEARCH_KEY_HINT, cx)
                                     .id("search-key-hint")
-                                    .aria_label(SEARCH_KEY_SHORTCUTS)
-                                    .flex_none()
-                                    .mr(length(SPACE_2XS))
-                                    .px(length(SPACE_2XS))
-                                    .rounded(length(RADIUS_XS))
-                                    .border_1()
-                                    .border_color(color(tokens.color_border_divider))
-                                    .text_color(color(tokens.color_text_muted))
-                                    .child(SEARCH_KEY_HINT),
+                                    .aria_label(SEARCH_KEY_SHORTCUTS),
                             )
                         },
                     )
                     .when(has_focus && window.last_input_was_keyboard(), |field| {
-                        field.child(focus_ring(RADIUS_SM, cx))
+                        field.child(focus_ring(field_height / 2.0, cx))
                     }),
             )
             .children(list)

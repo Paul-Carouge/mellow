@@ -39,12 +39,14 @@ mod progress;
 mod range_field;
 mod role_icon;
 mod settings_list_status;
+mod settings_parts;
 mod settings_sheet;
 mod status;
 mod switch;
 mod tabs;
 mod text_field;
 mod tooltip;
+mod track_tabs;
 mod unsaved_bar;
 
 use std::collections::HashSet;
@@ -62,16 +64,20 @@ pub use badge::{MentionBadge, RoleChip, RoleChips};
 pub use button::{
     Button, ButtonSize, ButtonVariant, IconButton, IconButtonColours, IconButtonTone,
 };
+pub(crate) use button::{
+    ButtonColours, LOOPING_ANIMATION_FRAMES_PER_SECOND, icon_wake, lip_shadow, pebble_corners,
+};
 pub use choice::{ChoiceGroup, ChoiceLegend, ChoiceOption, next_choice_index};
 pub use dialog::{ModalDialog, ModalDialogEvent};
 pub use friend_code::{FriendCode, FriendCodeCopyState};
 pub use live_region::{LiveRegion, assertive_live_region, polite_live_region};
 pub use melli::{Melli, MelliState};
 pub use menu::{
-    ContextMenu, MenuAlignment, MenuAnchor, MenuChoice, MenuEntry, MenuItem, MenuItemTone, MenuKey,
-    MenuKeys, MenuOrigin, MenuPlacement, PlacementArea, menu_top_next_to_anchor,
-    next_menu_item_index, place_menu, place_menu_in_area, popover_position_beside_anchor,
-    popover_position_beside_anchor_in_area, typeahead_menu_item_index,
+    ContextMenu, MenuAlignment, MenuAnchor, MenuChoice, MenuEntry, MenuHeader, MenuItem,
+    MenuItemTone, MenuKey, MenuKeys, MenuOrigin, MenuPlacement, PlacementArea,
+    menu_top_next_to_anchor, next_menu_item_index, place_menu, place_menu_in_area,
+    popover_position_beside_anchor, popover_position_beside_anchor_in_area,
+    typeahead_menu_item_index,
 };
 pub use menu_opening::{
     bounds_recorder, is_context_menu_keystroke, menu_origin_at_pointer, menu_origin_beside,
@@ -79,19 +85,23 @@ pub use menu_opening::{
 };
 pub use outside_click_dismissal::OutsideClickDismissal;
 pub use profile_card::{
-    ProfileCardParts, bullet_heading, presence_pill, profile_banner_veil, profile_card,
-    profile_frame_height, profile_tile,
+    ProfileCardParts, bullet_heading, dotted_rule, presence_pill, profile_banner_veil,
+    profile_card, profile_frame_height, profile_tile,
 };
 pub use progress::ProgressMeter;
 pub use range_field::{RangeBounds, RangeField};
 pub use role_icon::role_icon;
 pub use settings_list_status::{SettingsListStatus, SettingsListStatusKind};
+pub use settings_parts::{
+    DiskTone, gem, icon_disk, pill_row, settings_card, settings_empty, settings_rule,
+};
 pub use settings_sheet::{SettingsNavEntry, SettingsNavItem, SettingsSheet, SettingsSheetLabels};
 pub use status::{ShownStatus, StatusIndicator};
 pub use switch::Switch;
 pub use tabs::{Tabs, next_tab_index};
 pub use text_field::{PasswordToggle, TextField, sync_text_input_colours};
 pub use tooltip::Tooltip;
+pub use track_tabs::{TrackTab, TrackTabs};
 pub use unsaved_bar::{UnsavedChangesBar, UnsavedChangesLabels, shake_offset};
 
 use crate::theme::icons::IconName;

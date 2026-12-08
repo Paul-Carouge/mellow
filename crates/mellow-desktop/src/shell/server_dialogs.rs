@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AnyView, App, AppContext as _, Context, Entity, FocusHandle,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, Role, SharedString,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, div,
     prelude::FluentBuilder as _,
 };
@@ -33,68 +33,41 @@ use mellow_client_core::shared_logic::invites::{
     DEFAULT_INVITE_LIMITS, INVITE_LIFETIME_PRESETS_IN_SECONDS, INVITE_MAXIMUM_USES_PRESETS,
     duration_label, invite_code_groups, spoken_invite_code,
 };
-use mellow_client_core::shared_logic::server_settings::MAXIMUM_SERVER_NAME_LENGTH;
 use mellow_protocol::{
     Channel, ChannelKind, CreateChannelRequest, CreateInviteRequest, InitialCategory,
     InitialTextChannel, Invite, Permissions, Snowflake, UpdateChannelRequest,
 };
 
 use super::DuskShell;
+use super::add_server::{AddServerBody, AddServerTab, template_categories};
 use super::regions::Region;
 use crate::components::{
     Button, ButtonSize, ButtonVariant, ChoiceGroup, ChoiceLegend, ChoiceOption, ContextMenu,
     IconButton, LiveRegion as _, MenuAlignment, MenuAnchor, MenuEntry, MenuItem, MenuOrigin,
-    ModalDialog, ModalDialogEvent, TextField, focus_ring, icon, is_focus_visible, with_type,
+    ModalDialog, ModalDialogEvent, TextField, icon, with_type,
 };
 use crate::i18n::{Strings, strings};
 use crate::messages::locale;
 use crate::session::Session;
+use crate::settings::picture_upload::describe_image_failure;
 use crate::sign_in_form::describe_error;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_CATEGORY_CHEVRON_SIZE, COMPONENT_CHANNEL_ROW_MARGIN_INLINE,
-    COMPONENT_CHANNEL_ROW_PADDING_INLINE, COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE,
-    COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE, COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE,
-    COMPONENT_DIALOG_BUTTON_GAP, COMPONENT_DIALOG_COPIED_LABEL_DURATION,
-    COMPONENT_DIALOG_SECTION_GAP, COMPONENT_INVITE_CODE_BORDER_WIDTH,
-    COMPONENT_INVITE_CODE_PADDING_BLOCK, COMPONENT_INVITE_CODE_PADDING_INLINE,
-    COMPONENT_INVITE_CODE_RADIUS, COMPONENT_INVITE_FIELD_BASIS, COMPONENT_INVITE_STACK_GAP,
-    COMPONENT_TEXT_FIELD_FIELD_GAP, RADIUS_XS, SPACE_2XS, SPACE_XS, TYPE_BODY, TYPE_BODY_SM,
-    TYPE_INVITE_CODE,
+    COMPONENT_ADD_SERVER_WIDTH, COMPONENT_CATEGORY_CHEVRON_SIZE,
+    COMPONENT_CHANNEL_ROW_MARGIN_INLINE, COMPONENT_CHANNEL_ROW_PADDING_INLINE,
+    COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE, COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE,
+    COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE, COMPONENT_DIALOG_BUTTON_GAP,
+    COMPONENT_DIALOG_COPIED_LABEL_DURATION, COMPONENT_DIALOG_SECTION_GAP,
+    COMPONENT_INVITE_CODE_BORDER_WIDTH, COMPONENT_INVITE_CODE_PADDING_BLOCK,
+    COMPONENT_INVITE_CODE_PADDING_INLINE, COMPONENT_INVITE_CODE_RADIUS,
+    COMPONENT_INVITE_FIELD_BASIS, COMPONENT_INVITE_STACK_GAP, COMPONENT_TEXT_FIELD_FIELD_GAP,
+    SPACE_XS, TYPE_BODY, TYPE_BODY_SM, TYPE_INVITE_CODE,
 };
 use crate::theme::{color, delay, length, theme};
 
-/// The starter templates of "Create a server" (`server-templates.ts`), in the order listed; the
-/// first is chosen when the dialog opens.
-const TEMPLATE_COUNT: usize = 5;
-
-fn template_of(
-    words: Strings,
-    index: usize,
-) -> (
-    &'static str,
-    &'static [crate::i18n::catalogue::CategoriesEntry],
-) {
-    let templates = words.add_server().templates();
-    match index {
-        0 => (templates.friends().name(), templates.friends().categories()),
-        1 => (
-            templates.community().name(),
-            templates.community().categories(),
-        ),
-        2 => (
-            templates.study_group().name(),
-            templates.study_group().categories(),
-        ),
-        3 => (templates.gaming().name(), templates.gaming().categories()),
-        _ => (templates.blank().name(), templates.blank().categories()),
-    }
-}
-
 /// What a template sends as `initial_categories`.
 fn initial_categories_of(words: Strings, index: usize) -> Vec<InitialCategory> {
-    template_of(words, index)
-        .1
+    template_categories(words, index)
         .iter()
         .map(|category| InitialCategory {
             name: category.name.to_owned(),
@@ -108,173 +81,6 @@ fn initial_categories_of(words: Strings, index: usize) -> Vec<InitialCategory> {
                 .collect(),
         })
         .collect()
-}
-
-/// "general, photos, plans": the channels a template brings, as its row describes it.
-fn template_channel_names(words: Strings, index: usize) -> String {
-    template_of(words, index)
-        .1
-        .iter()
-        .flat_map(|category| category.channels.iter().map(|channel| channel.name))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// A sentence's link-like button ("Join a server" under "Already have an invite?").
-fn mode_link(
-    id: &'static str,
-    label: SharedString,
-    focus: &FocusHandle,
-    window: &Window,
-    cx: &App,
-    on_activate: impl Fn(&mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let tokens = theme(cx);
-    let is_ring_shown = is_focus_visible(focus, window);
-    with_type(div(), TYPE_BODY)
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .track_focus(focus)
-        .relative()
-        .px(length(SPACE_2XS))
-        .rounded(length(RADIUS_XS))
-        .font_weight(gpui::FontWeight::MEDIUM)
-        .text_color(color(tokens.component_dialog_mode_link_text))
-        .cursor_pointer()
-        .hover(gpui::Styled::underline)
-        // Enter and Space reach it as a click (GPUI's keyboard click on the release).
-        .on_click(move |_, window, cx| on_activate(window, cx))
-        .child(label)
-        .when(is_ring_shown, |link| link.child(focus_ring(RADIUS_XS, cx)))
-}
-
-// ---- "Create a server" and "Join a server" ----
-
-pub(super) struct AddServerBody {
-    is_joining: bool,
-    /// Join only when the instance keeps server creation to its administrators.
-    may_create: bool,
-    name: Entity<InputState>,
-    code: Entity<InputState>,
-    template_index: usize,
-    is_busy: bool,
-    link_focus: FocusHandle,
-    shell: WeakEntity<DuskShell>,
-}
-
-impl AddServerBody {
-    fn can_submit(&self, cx: &App) -> bool {
-        let field = if self.is_joining {
-            &self.code
-        } else {
-            &self.name
-        };
-        !self.is_busy && !field.read(cx).value().trim().is_empty()
-    }
-
-    fn field(&self) -> Entity<InputState> {
-        if self.is_joining {
-            self.code.clone()
-        } else {
-            self.name.clone()
-        }
-    }
-}
-
-impl Render for AddServerBody {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tokens = theme(cx);
-        let catalogue = strings(cx);
-        let words = catalogue.add_server();
-        let body = cx.entity().downgrade();
-        let fields: AnyElement = if self.is_joining {
-            TextField::new("join-server-invite-code", words.invite_code(), &self.code)
-                .helper(words.invite_code_helper())
-                .monospace()
-                .read_only(self.is_busy)
-                .into_any_element()
-        } else {
-            let options = (0..TEMPLATE_COUNT)
-                .map(|index| {
-                    ChoiceOption::new(template_of(catalogue, index).0)
-                        .description(template_channel_names(catalogue, index))
-                })
-                .collect();
-            div()
-                .flex()
-                .flex_col()
-                .gap(length(COMPONENT_DIALOG_SECTION_GAP))
-                .child(
-                    TextField::new("create-server-name", words.server_name(), &self.name)
-                        .read_only(self.is_busy),
-                )
-                .child(
-                    ChoiceGroup::new(
-                        "create-server-template",
-                        words.start_with(),
-                        options,
-                        self.template_index,
-                    )
-                    .legend(ChoiceLegend::Field)
-                    .on_select(move |index, _, cx| {
-                        let _ = body.update(cx, |body, cx| {
-                            if !body.is_busy {
-                                body.template_index = index;
-                                cx.notify();
-                            }
-                        });
-                    }),
-                )
-                .into_any_element()
-        };
-        let note: AnyElement = if self.may_create {
-            let shell = self.shell.clone();
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(length(SPACE_2XS))
-                .child(
-                    with_type(div(), TYPE_BODY)
-                        .text_color(color(tokens.component_dialog_hint_text))
-                        .child(if self.is_joining {
-                            words.has_no_invite()
-                        } else {
-                            words.has_invite()
-                        }),
-                )
-                .child(mode_link(
-                    "add-server-mode",
-                    if self.is_joining {
-                        words.create_title()
-                    } else {
-                        words.join_title()
-                    }
-                    .into(),
-                    &self.link_focus,
-                    window,
-                    cx,
-                    move |window, cx| {
-                        let _ = shell.update(cx, |shell, cx| {
-                            shell.switch_add_server_page(window, cx);
-                        });
-                    },
-                ))
-                .into_any_element()
-        } else {
-            with_type(div(), TYPE_BODY)
-                .text_color(color(tokens.component_dialog_hint_text))
-                .child(words.creation_reserved_to_administrators())
-                .into_any_element()
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(length(COMPONENT_DIALOG_SECTION_GAP))
-            .child(fields)
-            .child(note)
-    }
 }
 
 // ---- "Invite people" ----
@@ -1090,110 +896,61 @@ impl DuskShell {
         })
     }
 
-    /// "Create a server" (`is_joining` false) or "Join a server" (`AddServerDialog.svelte`).
+    /// "Add a server" on its Create tab (`is_joining` false) or its Join tab
+    /// (`AddServerDialog.svelte`).
     pub(super) fn open_add_server(
         &mut self,
         is_joining: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let words = strings(cx).add_server();
-        let may_create = self.state(cx).may_create_guilds();
-        let name = input(None, Some(MAXIMUM_SERVER_NAME_LENGTH), window, cx);
-        let code = input(Some(words.invite_code_placeholder()), None, window, cx);
-        let shell = cx.entity().downgrade();
-        let body = cx.new(|cx| AddServerBody {
-            is_joining: is_joining || !may_create,
-            may_create,
-            name,
-            code,
-            template_index: 0,
-            is_busy: false,
-            link_focus: cx.focus_handle().tab_stop(true),
-            shell,
-        });
-        self.server_dialogs.shown = None;
-        self.draw_add_server(&body, window, cx);
-    }
-
-    fn draw_add_server(
-        &mut self,
-        body: &Entity<AddServerBody>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
         let catalogue = strings(cx);
         let words = catalogue.add_server();
-        let is_joining = body.read(cx).is_joining;
-        let (name, code) = {
-            let body = body.read(cx);
-            (body.name.clone(), body.code.clone())
+        let may_create = self.state(cx).may_create_guilds();
+        let tab = if is_joining {
+            AddServerTab::Join
+        } else {
+            AddServerTab::Create
         };
-        let can_submit = {
-            let body = body.downgrade();
-            move |_: &DuskShell, cx: &App| {
-                body.upgrade()
-                    .is_some_and(|body| body.read(cx).can_submit(cx))
-            }
-        };
-        let subscriptions = vec![
-            Self::follow_field(&name, can_submit.clone(), cx),
-            Self::follow_field(&code, can_submit.clone(), cx),
-        ];
-        let dialog_words = DialogWords {
-            title: if is_joining {
-                words.join_title()
-            } else {
-                words.create_title()
-            }
-            .to_owned(),
-            subtitle: Some(
-                if is_joining {
-                    words.join_subtitle()
-                } else {
-                    words.create_subtitle()
-                }
-                .to_owned(),
-            ),
-            cancel: catalogue.common().cancel(),
-            submit: Some(if is_joining {
-                (words.join().to_owned(), words.joining(), false)
-            } else {
-                (words.create().to_owned(), words.creating(), false)
-            }),
-        };
+        let session = self.session.clone();
+        let body = cx.new(|cx| AddServerBody::new(tab, may_create, session, window, cx));
+        self.server_dialogs.shown = None;
+        self.server_dialogs.opener = None;
+        // The body draws the frame, its tabs and its buttons; the dialog keeps Esc, the scrim,
+        // focus and the sounds, and runs the action the body's button asks for.
         let dialog = self.show_server_dialog(
-            dialog_words,
+            DialogWords {
+                title: catalogue.rail().add_server().to_owned(),
+                subtitle: None,
+                cancel: catalogue.common().cancel(),
+                submit: Some((words.create_server().to_owned(), words.creating(), false)),
+            },
             Some(body.clone().into()),
             OpenDialog::AddServer(body.clone()),
-            subscriptions,
+            Vec::new(),
             window,
             cx,
         );
-        let is_enabled = can_submit(self, cx);
-        dialog.update(cx, |dialog, cx| dialog.set_submit_enabled(is_enabled, cx));
-        let field = body.read(cx).field();
-        field.update(cx, |input, cx| input.focus(window, cx));
-    }
-
-    /// "Already have an invite? Join a server", and back.
-    fn switch_add_server_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(ShownDialog {
-            kind: OpenDialog::AddServer(body),
-            ..
-        }) = &self.server_dialogs.shown
-        else {
-            return;
-        };
-        let body = body.clone();
-        if body.read(cx).is_busy {
-            return;
-        }
-        body.update(cx, |body, cx| {
-            body.is_joining = !body.is_joining;
-            cx.notify();
+        dialog.update(cx, |dialog, cx| {
+            dialog.set_frameless(COMPONENT_ADD_SERVER_WIDTH, cx);
         });
-        self.draw_add_server(&body, window, cx);
+        body.update(cx, |body, cx| body.attach(&dialog, cx));
+        // The action follows the body: enabled only for a name or a whole code.
+        let watched_dialog = dialog.downgrade();
+        let subscription = cx.observe(&body, move |_, body, cx| {
+            let is_enabled = body.read(cx).can_submit(cx);
+            let _ = watched_dialog.update(cx, |dialog, cx| {
+                if dialog.is_submit_enabled() != is_enabled {
+                    dialog.set_submit_enabled(is_enabled, cx);
+                }
+            });
+        });
+        if let Some(shown) = &mut self.server_dialogs.shown {
+            shown.subscriptions.push(subscription);
+        }
+        let is_enabled = body.read(cx).can_submit(cx);
+        dialog.update(cx, |dialog, cx| dialog.set_submit_enabled(is_enabled, cx));
+        body.update(cx, |body, cx| body.focus_field(window, cx));
     }
 
     /// "Connect to another instance": one session is kept at a time, so this signs out here
@@ -1626,7 +1383,7 @@ impl DuskShell {
         let kind = shown.kind.clone();
         let finish = Self::dialog_finisher(&dialog, window, cx);
         match kind {
-            OpenDialog::AddServer(body) => self.submit_add_server(&body, finish, cx),
+            OpenDialog::AddServer(body) => self.submit_add_server(&body, finish, window, cx),
             OpenDialog::AnotherInstance => self.sign_out_for_another_instance(&dialog, cx),
             OpenDialog::InvitePeople { .. } => {}
             OpenDialog::CreateChannel { guild_id, body } => {
@@ -1713,50 +1470,101 @@ impl DuskShell {
         &mut self,
         body: &Entity<AddServerBody>,
         finish: Finisher,
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
         let catalogue = strings(cx);
-        let (is_joining, typed, template_index) = {
+        let (is_joining, typed, template_index, icon) = {
             let body = body.read(cx);
-            let field = if body.is_joining {
-                &body.code
+            let is_joining = body.tab == AddServerTab::Join;
+            let typed = if is_joining {
+                body.code.clone()
             } else {
-                &body.name
+                body.name.read(cx).value().trim().to_owned()
             };
-            (
-                body.is_joining,
-                field.read(cx).value().trim().to_owned(),
-                body.template_index,
-            )
+            (is_joining, typed, body.template_index, body.icon_to_send())
         };
         body.update(cx, |body, cx| {
             body.is_busy = true;
             cx.notify();
         });
-        let on_done = {
-            let body = body.downgrade();
-            move |answer: Result<Snowflake, String>, cx: &mut App| {
-                let _ = body.update(cx, |body, cx| {
-                    body.is_busy = false;
-                    cx.notify();
-                });
-                finish(answer.map(ServerDialogOutcome::OpenServer), cx);
-            }
-        };
         let words = catalogue.add_server();
-        self.session.update(cx, |session, cx| {
-            if is_joining {
-                session.join_server(typed, words.join_failed().to_owned(), cx, on_done);
-            } else {
-                let categories = initial_categories_of(catalogue, template_index);
-                session.create_server(
+        let watched = body.downgrade();
+        let not_busy = move |cx: &mut App| {
+            let _ = watched.update(cx, |body, cx| {
+                body.is_busy = false;
+                cx.notify();
+            });
+        };
+        if is_joining {
+            self.session.update(cx, |session, cx| {
+                session.join_server(
                     typed,
-                    Some(categories),
-                    words.create_failed().to_owned(),
+                    words.join_failed().to_owned(),
                     cx,
-                    on_done,
+                    move |answer, cx| {
+                        not_busy(cx);
+                        finish(answer.map(ServerDialogOutcome::OpenServer), cx);
+                    },
                 );
-            }
+            });
+            return;
+        }
+        // The icon follows once the server exists; if it is refused, the server stays, opens,
+        // and the dialog says where to add the icon, with only Close left.
+        let weak_session = self.session.downgrade();
+        let shell = cx.entity().downgrade();
+        let window_handle = window.window_handle();
+        let watched = body.downgrade();
+        let name = typed.clone();
+        let categories = initial_categories_of(catalogue, template_index);
+        self.session.update(cx, |session, cx| {
+            session.create_server(
+                typed,
+                Some(categories),
+                words.create_failed().to_owned(),
+                cx,
+                move |answer, cx| {
+                    let (Ok(guild_id), Some((bytes, crop))) = (&answer, icon) else {
+                        not_busy(cx);
+                        finish(answer.map(ServerDialogOutcome::OpenServer), cx);
+                        return;
+                    };
+                    let guild_id = *guild_id;
+                    let _ = weak_session.update(cx, |session, cx| {
+                        session.send_settings_request(
+                            "set a new server's icon",
+                            move |rest| async move {
+                                rest.set_guild_icon(guild_id, bytes, &crop).await.map(drop)
+                            },
+                            cx,
+                            move |icon_answer, cx| {
+                                not_busy(cx);
+                                let Err(error) = icon_answer else {
+                                    finish(Ok(ServerDialogOutcome::OpenServer(guild_id)), cx);
+                                    return;
+                                };
+                                let words = strings(cx).add_server();
+                                let message = format!(
+                                    "{} {}",
+                                    describe_image_failure(&error, &words.icon_failed(&name), cx),
+                                    words.icon_later()
+                                );
+                                let _ = watched.update(cx, |body, cx| {
+                                    body.is_created_without_icon = true;
+                                    cx.notify();
+                                });
+                                finish(Err(message), cx);
+                                let _ = window_handle.update(cx, |_, window, cx| {
+                                    let _ = shell.update(cx, |shell, cx| {
+                                        shell.open_place(Some(guild_id), None, window, cx);
+                                    });
+                                });
+                            },
+                        );
+                    });
+                },
+            );
         });
     }
 
@@ -2161,21 +1969,17 @@ impl DuskShell {
                 ))
                 .child(div().flex_1().min_w_0().child(error))
                 .child(
-                    IconButton::new(
-                        "reorder-error-close",
-                        IconName::X,
-                        strings(cx).common().close(),
-                    )
-                    .sizes(
-                        COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE,
-                        COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE,
-                    )
-                    .on_click(move |_, cx| {
-                        let _ = entity.update(cx, |shell, cx| {
-                            shell.server_dialogs.reorder_error = None;
-                            cx.notify();
-                        });
-                    }),
+                    IconButton::close("reorder-error-close", strings(cx).common().close())
+                        .sizes(
+                            COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE,
+                            COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE,
+                        )
+                        .on_click(move |_, cx| {
+                            let _ = entity.update(cx, |shell, cx| {
+                                shell.server_dialogs.reorder_error = None;
+                                cx.notify();
+                            });
+                        }),
                 )
                 .into_any_element(),
         )

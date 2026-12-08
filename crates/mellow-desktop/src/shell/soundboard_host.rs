@@ -15,7 +15,7 @@ use crate::settings::server::offered_sections;
 use crate::soundboard::{SoundboardPopover, SoundboardPopoverEvent};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_USER_PANEL_BUTTON_ICON_SIZE, COMPONENT_USER_PANEL_BUTTON_SIZE,
+    COMPONENT_VOICE_PANEL_PEBBLE_ICON_SIZE, COMPONENT_VOICE_PANEL_PEBBLE_SIZE,
 };
 
 pub(super) struct SoundboardHost {
@@ -37,7 +37,7 @@ impl SoundboardHost {
 }
 
 impl DuskShell {
-    /// The panel's soundboard button, before Disconnect.
+    /// The dock's soundboard pebble, after the share pill.
     pub(super) fn render_soundboard_button(&self, cx: &mut Context<Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
         div()
@@ -50,9 +50,10 @@ impl DuskShell {
                     strings(cx).soundboard().open(),
                 )
                 .sizes(
-                    COMPONENT_USER_PANEL_BUTTON_SIZE,
-                    COMPONENT_USER_PANEL_BUTTON_ICON_SIZE,
+                    COMPONENT_VOICE_PANEL_PEBBLE_SIZE,
+                    COMPONENT_VOICE_PANEL_PEBBLE_ICON_SIZE,
                 )
+                .raised_pebble(self.soundboard.popover.is_some())
                 .expanded(self.soundboard.popover.is_some())
                 .track_focus(&self.soundboard.button_focus)
                 .on_click(move |window, cx| {

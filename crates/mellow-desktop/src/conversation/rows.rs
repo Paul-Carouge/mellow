@@ -14,8 +14,8 @@ use std::rc::Rc;
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Context, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, relative,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, fill, point,
+    prelude::FluentBuilder as _, px, relative, size,
 };
 use mellow_client_core::DownloadableFile;
 use mellow_client_core::shared_logic::markdown::{MarkdownSources, RoleMentionContext};
@@ -31,8 +31,8 @@ use mellow_protocol::{Member, Message, PublicUser, Role as GuildRole, Snowflake}
 use super::rules::{HoverBarAction, hover_bar_actions};
 use super::{ConversationView, MessageMarkupSources};
 use crate::components::{
-    Button, IconButton, IconButtonTone, LiveRegion as _, MenuAlignment, MenuAnchor, MenuOrigin,
-    Tooltip, easing, icon, inset_focus_ring, menu_origin_at_pointer, shadow, with_type,
+    Button, IconButton, IconButtonColours, LiveRegion as _, MenuAlignment, MenuAnchor, MenuOrigin,
+    Tooltip, easing, icon, inset_focus_ring, lip_shadow, menu_origin_at_pointer, shadow, with_type,
 };
 use crate::home::{OpenPersonMenu, PersonMenuRequest};
 use crate::i18n::strings;
@@ -45,19 +45,24 @@ use crate::pictures::chosen_profile_image_animation;
 use crate::session::now_unix_milliseconds;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_ACTION_BAR_BUTTON_SIZE, COMPONENT_ACTION_BAR_ICON_SIZE,
+    COMPONENT_ACTION_BAR_DISC_SIZE, COMPONENT_ACTION_BAR_ENTER_DURATION,
+    COMPONENT_ACTION_BAR_ENTER_OFFSET, COMPONENT_ACTION_BAR_ICON_SIZE,
     COMPONENT_ACTION_BAR_OFFSET_TOP, COMPONENT_ACTION_BAR_OFFSET_TRAILING,
-    COMPONENT_ACTION_BAR_RADIUS, COMPONENT_MESSAGE_AVATAR_INSET, COMPONENT_MESSAGE_AVATAR_SIZE,
-    COMPONENT_MESSAGE_BLOCKED_ICON_SIZE, COMPONENT_MESSAGE_CHANNEL_START_GAP,
-    COMPONENT_MESSAGE_CHANNEL_START_ICON_CIRCLE_SIZE, COMPONENT_MESSAGE_CHANNEL_START_ICON_SIZE,
-    COMPONENT_MESSAGE_CHANNEL_START_PADDING_BLOCK, COMPONENT_MESSAGE_GROUP_GAP,
-    COMPONENT_MESSAGE_GUTTER, COMPONENT_MESSAGE_HIGHLIGHT_DURATION,
+    COMPONENT_ACTION_BAR_PILL_GAP, COMPONENT_ACTION_BAR_PILL_LIP_HEIGHT,
+    COMPONENT_ACTION_BAR_PILL_PADDING, COMPONENT_ACTION_BAR_SEPARATOR_DOT_SIZE,
+    COMPONENT_ACTION_BAR_SEPARATOR_HEIGHT, COMPONENT_ACTION_BAR_SEPARATOR_MARGIN,
+    COMPONENT_ACTION_BAR_SEPARATOR_SPACING, COMPONENT_MESSAGE_AVATAR_INSET,
+    COMPONENT_MESSAGE_AVATAR_SIZE, COMPONENT_MESSAGE_BLOCKED_ICON_SIZE,
+    COMPONENT_MESSAGE_CHANNEL_START_GAP, COMPONENT_MESSAGE_CHANNEL_START_ICON_CIRCLE_SIZE,
+    COMPONENT_MESSAGE_CHANNEL_START_ICON_SIZE, COMPONENT_MESSAGE_CHANNEL_START_PADDING_BLOCK,
+    COMPONENT_MESSAGE_GROUP_GAP, COMPONENT_MESSAGE_GUTTER, COMPONENT_MESSAGE_HIGHLIGHT_DURATION,
     COMPONENT_MESSAGE_PADDING_BLOCK, COMPONENT_MESSAGE_PADDING_TRAILING,
     COMPONENT_MESSAGE_REPLY_AVATAR_SIZE, COMPONENT_MESSAGE_SKELETON_BAR_HEIGHT,
-    COMPONENT_MESSAGE_SKELETON_NAME_MAX_WIDTH, MOTION_DELAY_SKELETON, MOTION_EASING_EXIT, SPACE_MD,
-    SPACE_SM, SPACE_XS, TYPE_BODY, TYPE_BODY_LG, TYPE_DISPLAY, TYPE_MESSAGE,
+    COMPONENT_MESSAGE_SKELETON_NAME_MAX_WIDTH, MOTION_DELAY_SKELETON, MOTION_EASING_EXIT,
+    MOTION_EASING_SETTLE, SPACE_2XS, SPACE_MD, SPACE_SM, SPACE_XS, TYPE_BODY, TYPE_BODY_LG,
+    TYPE_DISPLAY, TYPE_MESSAGE,
 };
-use crate::theme::{animation_duration, color, delay, length, theme};
+use crate::theme::{animation_duration, color, delay, length, theme, token_pixel_scale};
 
 const HISTORY_START_KEY: &str = "history-start";
 const INITIAL_SKELETON_COUNT: usize = 5;
@@ -1129,6 +1134,14 @@ impl ConversationView {
         let actions = hover_bar_actions(facts, self.is_shift_held);
         let id = |name: &str| SharedString::from(format!("hover-{name}-{}", message_id.raw()));
         let view = cx.entity().downgrade();
+        // Quiet rounds: a muted icon, the input's fill and a light icon under the pointer.
+        let wash = color(tokens.component_action_bar_action_background_hover);
+        let action_colours = |icon_hover: u32| IconButtonColours {
+            fill: Hsla { a: 0.0, ..wash },
+            fill_hover: wash,
+            icon: color(tokens.component_action_bar_action_icon),
+            icon_hover: color(icon_hover),
+        };
         let buttons = actions.into_iter().map(|action| {
             let view = view.clone();
             let (name, icon_name, label, tone) = match action {
@@ -1136,45 +1149,46 @@ impl ConversationView {
                     "edit",
                     IconName::PencilSimple,
                     catalogue.common().edit(),
-                    IconButtonTone::Standard,
+                    tokens.component_action_bar_action_icon_hover,
                 ),
                 HoverBarAction::Reply => (
                     "reply",
                     IconName::ArrowBendUpLeft,
                     catalogue.messages().reply(),
-                    IconButtonTone::Standard,
+                    tokens.component_action_bar_action_icon_hover,
                 ),
                 HoverBarAction::Forward => (
                     "forward",
                     IconName::ArrowBendUpRight,
                     catalogue.forward().forward(),
-                    IconButtonTone::Standard,
+                    tokens.component_action_bar_action_icon_hover,
                 ),
                 HoverBarAction::CopyText => (
                     "copy",
                     IconName::Copy,
                     catalogue.messages().copy_text(),
-                    IconButtonTone::Standard,
+                    tokens.component_action_bar_action_icon_hover,
                 ),
                 HoverBarAction::Delete => (
                     "delete",
                     IconName::Trash,
                     catalogue.common().delete(),
-                    IconButtonTone::Danger,
+                    tokens.component_action_bar_icon_danger_hover,
                 ),
                 HoverBarAction::More => (
                     "more",
                     IconName::DotsThree,
                     catalogue.messages().more(),
-                    IconButtonTone::Standard,
+                    tokens.component_action_bar_action_icon_hover,
                 ),
             };
             IconButton::new(id(name), icon_name, label)
                 .sizes(
-                    COMPONENT_ACTION_BAR_BUTTON_SIZE,
+                    COMPONENT_ACTION_BAR_DISC_SIZE,
                     COMPONENT_ACTION_BAR_ICON_SIZE,
                 )
-                .tone(tone)
+                .circle()
+                .colours(action_colours(tone))
                 .on_click(move |window, cx| {
                     let _ = view.update(cx, |view, cx| match action {
                         HoverBarAction::Edit => view.start_edit(message_id, window, cx),
@@ -1200,25 +1214,136 @@ impl ConversationView {
                     });
                 })
         });
-        Some(
-            div()
-                .id(id("bar"))
-                .role(Role::Toolbar)
-                .aria_label(catalogue.messages().actions())
-                .absolute()
-                .top(length(COMPONENT_ACTION_BAR_OFFSET_TOP))
-                .right(length(COMPONENT_ACTION_BAR_OFFSET_TRAILING))
-                .flex()
-                .rounded(length(COMPONENT_ACTION_BAR_RADIUS))
-                .border_1()
-                .border_color(color(tokens.component_action_bar_border))
-                .bg(color(tokens.component_action_bar_background))
-                .shadow(shadow(tokens.component_action_bar_shadow))
-                .children(reaction_buttons)
-                .children(buttons)
-                .into_any_element(),
-        )
+        Some(hover_bar_pill(
+            message_id,
+            catalogue.messages().actions().into(),
+            reaction_buttons,
+            buttons.map(IntoElement::into_any_element).collect(),
+            window,
+            cx,
+        ))
     }
+}
+
+/// The hover bar's pill (owner's mockup A, 2026-12-08): the quick reactions, a dotted rule, then
+/// the actions, on a dark lip, springing up into place as it appears.
+fn hover_bar_pill(
+    message_id: Snowflake,
+    label: SharedString,
+    reaction_buttons: Vec<AnyElement>,
+    buttons: Vec<AnyElement>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let tokens = theme(cx);
+    let id = |name: &str| SharedString::from(format!("hover-{name}-{}", message_id.raw()));
+    let has_reactions = !reaction_buttons.is_empty();
+    // On the first visible row the bar would stand above the list and be cut: it moves down
+    // just enough, measured against the list's clip in the frame before (hidden meanwhile by
+    // its entrance, which starts transparent).
+    let bar_drop = window.use_keyed_state(id("bar-drop"), cx, |_, _| 0.0_f32);
+    let dropped_by = *bar_drop.read(cx);
+    let top = COMPONENT_ACTION_BAR_OFFSET_TOP + dropped_by;
+    let measure = canvas(
+        move |bounds, window, cx| {
+            let scale = token_pixel_scale(window);
+            let list_top = f32::from(window.content_mask().bounds.top());
+            let natural_top = f32::from(bounds.top()) + COMPONENT_ACTION_BAR_OFFSET_TOP * scale;
+            let needed = ((list_top - natural_top) / scale + SPACE_2XS).max(0.0);
+            if (needed - *bar_drop.read(cx)).abs() > 0.5 {
+                bar_drop.update(cx, |dropped_by, cx| {
+                    *dropped_by = needed;
+                    cx.notify();
+                });
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_0();
+    let bar = div()
+        .id(id("bar"))
+        .role(Role::Toolbar)
+        .aria_label(label)
+        .absolute()
+        .right(length(COMPONENT_ACTION_BAR_OFFSET_TRAILING))
+        .flex()
+        .items_center()
+        .gap(length(COMPONENT_ACTION_BAR_PILL_GAP))
+        .p(length(COMPONENT_ACTION_BAR_PILL_PADDING))
+        .rounded_full()
+        .bg(color(tokens.component_action_bar_pill_background))
+        .shadow(
+            lip_shadow(
+                color(tokens.component_action_bar_pill_lip),
+                COMPONENT_ACTION_BAR_PILL_LIP_HEIGHT,
+                window.rem_size(),
+            )
+            .into_iter()
+            .chain(shadow(tokens.component_action_bar_shadow))
+            .collect(),
+        )
+        .children(reaction_buttons)
+        .when(has_reactions, |bar| bar.child(hover_bar_rule(cx)))
+        .children(buttons);
+    // It springs up into place as it appears; reduced motion shows it at once.
+    let bar = if cx.reduce_motion() {
+        bar.top(length(top)).into_any_element()
+    } else {
+        bar.with_animation(
+            id("bar-enter"),
+            Animation::new(animation_duration(COMPONENT_ACTION_BAR_ENTER_DURATION, cx))
+                .with_easing(|progress| easing(MOTION_EASING_SETTLE).sample(progress)),
+            move |bar, progress| {
+                bar.top(length(
+                    top + COMPONENT_ACTION_BAR_ENTER_OFFSET * (1.0 - progress),
+                ))
+                .opacity(progress.clamp(0.0, 1.0))
+            },
+        )
+        .into_any_element()
+    };
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .child(measure)
+        .child(bar)
+        .into_any_element()
+}
+
+/// The dotted rule between the hover bar's reactions and its actions.
+fn hover_bar_rule(cx: &App) -> impl IntoElement {
+    let dot = color(theme(cx).component_action_bar_separator_dot);
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let scale = token_pixel_scale(window);
+            let diameter = COMPONENT_ACTION_BAR_SEPARATOR_DOT_SIZE * scale;
+            let height = f32::from(bounds.size.height);
+            let mut y = 0.0;
+            while y + diameter <= height + 0.5 {
+                window.paint_quad(
+                    fill(
+                        gpui::Bounds::new(
+                            bounds.origin + point(px(0.0), px(y)),
+                            size(px(diameter), px(diameter)),
+                        ),
+                        dot,
+                    )
+                    .corner_radii(px(diameter / 2.0)),
+                );
+                y += COMPONENT_ACTION_BAR_SEPARATOR_SPACING * scale;
+            }
+        },
+    )
+    .flex_none()
+    .w(length(COMPONENT_ACTION_BAR_SEPARATOR_DOT_SIZE))
+    .h(length(COMPONENT_ACTION_BAR_SEPARATOR_HEIGHT))
+    .mx(length(COMPONENT_ACTION_BAR_SEPARATOR_MARGIN))
 }
 
 /// Each member's highest role with an icon, by user id: its role id (`roleIconsByUserId` on the

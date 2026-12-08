@@ -591,16 +591,13 @@ impl CardForm {
                         .child(div().flex_1().min_w_0().child(field))
                         .when(can_remove, |row| {
                             row.child(
-                                IconButton::new(
-                                    ("card-dialog-remove", index),
-                                    IconName::X,
-                                    remove_label,
-                                )
-                                .sizes(SIZE_HIT_WEB_MIN, COMPONENT_TEXT_FIELD_ICON_SIZE)
-                                .on_click(move |window, cx| {
-                                    entity
-                                        .update(cx, |form, cx| form.remove_row(index, window, cx));
-                                }),
+                                IconButton::close(("card-dialog-remove", index), remove_label)
+                                    .sizes(SIZE_HIT_WEB_MIN, COMPONENT_TEXT_FIELD_ICON_SIZE)
+                                    .on_click(move |window, cx| {
+                                        entity.update(cx, |form, cx| {
+                                            form.remove_row(index, window, cx);
+                                        });
+                                    }),
                             )
                         })
                 });

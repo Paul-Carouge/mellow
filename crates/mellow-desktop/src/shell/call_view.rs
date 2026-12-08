@@ -1,10 +1,12 @@
 //! The call view and the watched screen (`CallView.svelte`, `CallTile.svelte`,
 //! `StreamView.svelte`, ADR-0035, ADR-0037), in the conversation sheet's place while the chat
-//! stays underneath. The call: the chat header's grammar (the channel, the layout toggles, full
-//! screen and Back to the chat), a dark stage with one tile per person (nine at most, the others
-//! as avatars under them) and a band of call controls. The grid is the default; the speaker view
-//! puts one person large, the one picked or else whoever talks, over a strip of the others; full
-//! screen gives that person the whole window. A shared screen is a tile too; opening it watches
+//! stays underneath. The call (the owner's keepsake-photo mockup of 2026-12-07): a head of pills
+//! (the place with its live dot, the call's length, then the layout toggles, full screen and
+//! Back to the chat), a dark stage under a faint sky of stars with one card per person (nine at
+//! most, the others as avatars under them) and a floating dock of round keys closed by "Hang
+//! up". The grid is the default; the speaker view puts one person large, the one picked or else
+//! whoever talks, over a strip of the others; full screen gives that person the whole window.
+//! Alone, one large card says so and offers to invite someone. A shared screen is a tile too; opening it watches
 //! it large with its own sound band (mute and volume, apart from the person's voice). Esc leaves
 //! full screen first, then goes back to the chat.
 //!
@@ -17,16 +19,23 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, Context, ElementId, Entity, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Toggled,
-    Window, canvas, div, prelude::FluentBuilder as _,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Bounds, BoxShadow, Context,
+    ElementId, Entity, FocusHandle, Focusable, Hsla, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, Pixels, Render, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Toggled,
+    TransformationMatrix, Window, canvas, div, fill, linear_color_stop, linear_gradient, point,
+    prelude::FluentBuilder as _, px, size,
 };
+use mellow_client_core::interface_sounds::InterfaceSound;
 use mellow_client_core::shared_logic::call_view::{
     CallLayout, CallPerson, CallVideo, MAXIMUM_CALL_TILES, WatchedStreamStatus, arrange_call_tiles,
-    featured_person_of, grid_shape_for, next_speaker, watched_pictures_of, watched_stream_status,
+    card_grid_shape_for, featured_person_of, format_call_duration, next_speaker,
+    watched_pictures_of, watched_stream_status,
 };
+use mellow_client_core::shared_logic::context_menus_places::server_menu_facts_of;
 use mellow_client_core::shared_logic::format::display_name;
+use mellow_client_core::shared_logic::group_conversations::is_group_conversation;
+use mellow_client_core::shared_logic::user_settings::UserSettingsSection;
 use mellow_client_core::shared_logic::voice_settings::{
     MAXIMUM_VOLUME_PERCENT, MINIMUM_VOLUME_PERCENT,
 };
@@ -34,31 +43,54 @@ use mellow_protocol::{PublicUser, Snowflake, VideoTileSize, VoiceState};
 
 use super::profile_picture;
 use crate::components::{
-    Avatar, AvatarPerson, GroupAvatar, IconButton, IconButtonColours, LiveRegion as _, RangeBounds,
-    RangeField, icon, inset_focus_ring, is_focus_visible, is_picture_row_pointed_at,
-    polite_live_region, remembered_focus_handle, track_picture_row_pointer, with_type,
+    Avatar, AvatarPerson, Button, ButtonVariant, GroupAvatar, IconButton, LiveRegion as _,
+    RangeBounds, RangeField, avatar_tint, focus_ring, icon, inset_focus_ring, is_focus_visible,
+    is_picture_row_pointed_at, polite_live_region, remembered_focus_handle, remembered_hover,
+    track_picture_row_pointer, with_type,
 };
 use crate::i18n::strings;
+use crate::interface_sounds::play_interface_sound;
 use crate::session::Session;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
+    COMPONENT_BUTTON_HEIGHT, COMPONENT_BUTTON_ICON_SIZE, COMPONENT_CALL_VIEW_ALONE_GAP,
     COMPONENT_CALL_VIEW_AVATAR_SIZE_LARGE, COMPONENT_CALL_VIEW_AVATAR_SIZE_SMALL,
-    COMPONENT_CALL_VIEW_CONTROL_BAR_HEIGHT, COMPONENT_CALL_VIEW_CONTROL_GAP,
-    COMPONENT_CALL_VIEW_CONTROL_SIZE, COMPONENT_CALL_VIEW_LABEL_HEIGHT,
-    COMPONENT_CALL_VIEW_LABEL_ICON_SIZE, COMPONENT_CALL_VIEW_LABEL_PADDING_INLINE,
-    COMPONENT_CALL_VIEW_LABEL_RADIUS, COMPONENT_CALL_VIEW_OVERFLOW_AVATAR_SIZE,
-    COMPONENT_CALL_VIEW_SPEAKING_RING_WIDTH, COMPONENT_CALL_VIEW_STAGE_INSET,
-    COMPONENT_CALL_VIEW_STAGE_PADDING, COMPONENT_CALL_VIEW_STAGE_RADIUS,
-    COMPONENT_CALL_VIEW_STRIP_TILE_HEIGHT, COMPONENT_CALL_VIEW_TILE_GAP,
-    COMPONENT_CALL_VIEW_TILE_RADIUS, COMPONENT_CHAT_HEADER_BUTTON_SIZE,
-    COMPONENT_CHAT_HEADER_HEIGHT, COMPONENT_CHAT_HEADER_ICON_SIZE,
-    COMPONENT_CHAT_HEADER_PADDING_INLINE, COMPONENT_LIVE_BADGE_HEIGHT,
-    COMPONENT_LIVE_BADGE_PADDING_INLINE, COMPONENT_LIVE_BADGE_RADIUS, COMPONENT_SHEET_RADIUS,
-    COMPONENT_STREAM_VIEW_AVATAR_SIZE, COMPONENT_STREAM_VIEW_ENDED_CLOSE_DELAY,
-    COMPONENT_STREAM_VIEW_SLOW_CONNECT_DELAY, COMPONENT_STREAM_VIEW_SOUND_BAR_GAP,
-    COMPONENT_STREAM_VIEW_SOUND_BAR_HEIGHT, COMPONENT_STREAM_VIEW_STAGE_INSET,
-    COMPONENT_STREAM_VIEW_STAGE_RADIUS, COMPONENT_STREAM_VIEW_VOLUME_WIDTH, SPACE_2XS, SPACE_MD,
-    SPACE_SM, SPACE_XS, TYPE_BADGE, TYPE_BODY, TYPE_BODY_SM, TYPE_HEADING_MD,
+    COMPONENT_CALL_VIEW_CAPTION_GAP, COMPONENT_CALL_VIEW_CAPTION_MIN_HEIGHT,
+    COMPONENT_CALL_VIEW_CAPTION_PADDING_BLOCK, COMPONENT_CALL_VIEW_CAPTION_PADDING_INLINE,
+    COMPONENT_CALL_VIEW_CARD_LIP_HEIGHT, COMPONENT_CALL_VIEW_CARD_PADDING,
+    COMPONENT_CALL_VIEW_CHIP_GAP, COMPONENT_CALL_VIEW_CHIP_HEIGHT,
+    COMPONENT_CALL_VIEW_CHIP_ICON_SIZE, COMPONENT_CALL_VIEW_CHIP_LIP_HEIGHT,
+    COMPONENT_CALL_VIEW_CHIP_PADDING_END, COMPONENT_CALL_VIEW_CHIP_PADDING_START,
+    COMPONENT_CALL_VIEW_CONTROL_GAP, COMPONENT_CALL_VIEW_CONTROL_ICON_SIZE,
+    COMPONENT_CALL_VIEW_CONTROL_LIP_HEIGHT, COMPONENT_CALL_VIEW_CONTROL_LIP_HEIGHT_PRESSED,
+    COMPONENT_CALL_VIEW_CONTROL_SIZE, COMPONENT_CALL_VIEW_DIVIDER_HEIGHT,
+    COMPONENT_CALL_VIEW_DIVIDER_WIDTH, COMPONENT_CALL_VIEW_DOCK_LIP_HEIGHT,
+    COMPONENT_CALL_VIEW_DOCK_MARGIN_BLOCK, COMPONENT_CALL_VIEW_DOCK_PADDING,
+    COMPONENT_CALL_VIEW_HANG_UP_GAP, COMPONENT_CALL_VIEW_HANG_UP_PADDING_END,
+    COMPONENT_CALL_VIEW_HANG_UP_PADDING_START, COMPONENT_CALL_VIEW_HEAD_GAP,
+    COMPONENT_CALL_VIEW_HEAD_PADDING_BLOCK, COMPONENT_CALL_VIEW_LABEL_ICON_SIZE,
+    COMPONENT_CALL_VIEW_LIVE_DOT_SIZE, COMPONENT_CALL_VIEW_LIVE_HALO_WIDTH,
+    COMPONENT_CALL_VIEW_OVERFLOW_AVATAR_SIZE, COMPONENT_CALL_VIEW_PILL_GAP,
+    COMPONENT_CALL_VIEW_PILL_HEIGHT, COMPONENT_CALL_VIEW_PILL_ICON_SIZE,
+    COMPONENT_CALL_VIEW_PILL_PADDING_INLINE, COMPONENT_CALL_VIEW_SHOT_RADIUS,
+    COMPONENT_CALL_VIEW_SHOT_VEIL_END, COMPONENT_CALL_VIEW_SHOT_VEIL_START,
+    COMPONENT_CALL_VIEW_SOLO_CARD_MAX_WIDTH, COMPONENT_CALL_VIEW_SPEAKING_BREATH_DURATION,
+    COMPONENT_CALL_VIEW_SPEAKING_BREATH_REST, COMPONENT_CALL_VIEW_SPEAKING_GLOW_BLUR,
+    COMPONENT_CALL_VIEW_SPEAKING_GLOW_SPREAD, COMPONENT_CALL_VIEW_SPEAKING_OUTLINE_WIDTH,
+    COMPONENT_CALL_VIEW_SPEAKING_RING_GAP, COMPONENT_CALL_VIEW_SPEAKING_RING_WIDTH,
+    COMPONENT_CALL_VIEW_STAGE_INSET, COMPONENT_CALL_VIEW_STAGE_PADDING,
+    COMPONENT_CALL_VIEW_STAGE_RADIUS, COMPONENT_CALL_VIEW_STARS_OPACITY,
+    COMPONENT_CALL_VIEW_STARS_TILE_SIZE, COMPONENT_CALL_VIEW_STRIP_TILE_HEIGHT,
+    COMPONENT_CALL_VIEW_TILE_GAP, COMPONENT_CALL_VIEW_TILE_RADIUS,
+    COMPONENT_CHAT_HEADER_BUTTON_SIZE, COMPONENT_CHAT_HEADER_HEIGHT,
+    COMPONENT_CHAT_HEADER_ICON_SIZE, COMPONENT_CHAT_HEADER_PADDING_INLINE,
+    COMPONENT_LIVE_BADGE_HEIGHT, COMPONENT_LIVE_BADGE_PADDING_INLINE, COMPONENT_LIVE_BADGE_RADIUS,
+    COMPONENT_SHEET_RADIUS, COMPONENT_STREAM_VIEW_AVATAR_SIZE,
+    COMPONENT_STREAM_VIEW_ENDED_CLOSE_DELAY, COMPONENT_STREAM_VIEW_SLOW_CONNECT_DELAY,
+    COMPONENT_STREAM_VIEW_SOUND_BAR_GAP, COMPONENT_STREAM_VIEW_SOUND_BAR_HEIGHT,
+    COMPONENT_STREAM_VIEW_STAGE_INSET, COMPONENT_STREAM_VIEW_STAGE_RADIUS,
+    COMPONENT_STREAM_VIEW_VOLUME_WIDTH, SPACE_2XS, SPACE_MD, SPACE_SM, SPACE_XS, TYPE_BADGE,
+    TYPE_BODY, TYPE_BODY_SM, TYPE_BUTTON, TYPE_HEADING_MD, TYPE_USER_PANEL_NAME,
 };
 use crate::theme::{color, length, theme};
 use crate::voice::video_view::{VideoFit, VideoPictures, video_view};
@@ -66,6 +98,14 @@ use crate::voice::{CameraPhase, ShownPicture, Voice};
 
 /// 16:9, the shape of cameras and of most screens.
 const TILE_ASPECT_RATIO: f32 = 16.0 / 9.0;
+/// The call's length moves on once a second.
+const CALL_LENGTH_TICK: Duration = Duration::from_secs(1);
+/// The speaking light's breath runs at most this often: a slow fade needs few frames.
+const BREATH_FRAMES_PER_SECOND: f32 = 30.0;
+/// The sky's pattern in a tile of `COMPONENT_CALL_VIEW_STARS_TILE_SIZE` (the mockup's 120 px
+/// tile): two stars as (centre x, centre y, size), then two dots as (centre x, centre y, radius).
+const SKY_STARS: [(f32, f32, f32); 2] = [(20.0, 17.5, 16.0), (86.0, 67.0, 10.0)];
+const SKY_DOTS: [(f32, f32, f32); 2] = [(60.0, 100.0, 1.6), (104.0, 18.0, 1.2)];
 
 /// What the call view asks of the shell, which owns the screen picker and the popovers.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,6 +117,11 @@ pub(crate) enum CallViewEvent {
         user: PublicUser,
         position: gpui::Point<Pixels>,
     },
+    /// "Invite someone", alone in the call: the server's invite dialog, or a group's "Add
+    /// friends".
+    Invite,
+    /// The dock's settings key: User settings, Voice.
+    OpenVoiceSettings,
 }
 
 impl gpui::EventEmitter<CallViewEvent> for CallView {}
@@ -110,6 +155,9 @@ pub(crate) struct CallView {
     ended_timer: Option<Task<()>>,
     /// The screen these timers are about.
     timed_stream_user_id: Option<Snowflake>,
+    /// Draws the call's length again at its next second; set again by each frame, so it stops
+    /// while the view is not drawn.
+    length_tick: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -142,8 +190,11 @@ struct TileLook {
     is_muted_for_me: bool,
     is_paused: bool,
     sentence: Option<&'static str>,
+    is_sound_off: bool,
     is_small: bool,
     is_in_strip: bool,
+    /// The card's width, for its picture's height.
+    card_width: f32,
     /// The toggle's name, whether it is on, and whether it watches a screen.
     action_label: SharedString,
     is_pressed: Option<bool>,
@@ -179,6 +230,7 @@ impl CallView {
             late_timer: None,
             ended_timer: None,
             timed_stream_user_id: None,
+            length_tick: None,
             _subscriptions: subscriptions,
         }
     }
@@ -335,6 +387,141 @@ impl CallView {
         .absolute()
         .size_full()
     }
+
+    /// Draws the view again when the call's length reaches its next second.
+    fn follow_call_length(
+        &mut self,
+        joined_at: Option<std::time::Instant>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(joined_at) = joined_at else {
+            self.length_tick = None;
+            return;
+        };
+        if self.length_tick.is_some() {
+            return;
+        }
+        let into_second = Duration::from_nanos(u64::from(joined_at.elapsed().subsec_nanos()));
+        let wait = CALL_LENGTH_TICK.saturating_sub(into_second);
+        self.length_tick = Some(cx.spawn(async move |view, cx| {
+            cx.background_executor().timer(wait).await;
+            let _ = view.update(cx, |view, cx| {
+                view.length_tick = None;
+                cx.notify();
+            });
+        }));
+    }
+}
+
+/// A card's frame around its 16:9 picture: its padding on both sides, and above with the
+/// caption and the lip under.
+fn card_chrome() -> (f32, f32) {
+    (
+        2.0 * COMPONENT_CALL_VIEW_CARD_PADDING,
+        COMPONENT_CALL_VIEW_CARD_PADDING
+            + COMPONENT_CALL_VIEW_CAPTION_MIN_HEIGHT
+            + COMPONENT_CALL_VIEW_CARD_LIP_HEIGHT,
+    )
+}
+
+/// A card of the speaker view's strip: as wide as its 16:9 picture under the strip's height.
+fn strip_card_width() -> f32 {
+    (COMPONENT_CALL_VIEW_STRIP_TILE_HEIGHT
+        - COMPONENT_CALL_VIEW_CARD_PADDING
+        - COMPONENT_CALL_VIEW_CAPTION_MIN_HEIGHT)
+        * TILE_ASPECT_RATIO
+        + 2.0 * COMPONENT_CALL_VIEW_CARD_PADDING
+}
+
+/// Alone: the height of the words and the invitation under the card, with their gaps.
+fn alone_words_height(can_invite: bool) -> f32 {
+    let words = TYPE_BODY.font_size * TYPE_BODY.line_height + 2.0 * COMPONENT_CALL_VIEW_ALONE_GAP;
+    if can_invite {
+        words + COMPONENT_BUTTON_HEIGHT
+    } else {
+        words
+    }
+}
+
+/// A solid lip under a pill or a card: a shadow without blur, `height` below it.
+fn lip(colour: Hsla, height: f32) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: colour,
+        offset: point(px(0.0), px(height)),
+        blur_radius: px(0.0),
+        spread_radius: px(0.0),
+        inset: false,
+    }]
+}
+
+/// The speaking light's strength at `delta` through a breath: full, down to the rest, back up.
+fn breath(delta: f32) -> f32 {
+    let wave = 0.5 + 0.5 * (delta * std::f32::consts::TAU).cos();
+    COMPONENT_CALL_VIEW_SPEAKING_BREATH_REST
+        + (1.0 - COMPONENT_CALL_VIEW_SPEAKING_BREATH_REST) * wave
+}
+
+/// Lets `element` breathe while someone talks; still under reduced motion.
+fn breathing(element: gpui::Div, id: ElementId, cx: &App) -> AnyElement {
+    if cx.reduce_motion() {
+        return element.into_any_element();
+    }
+    // One breath goes down and back up: twice the token, which is one way, as the web's
+    // `alternate` animation.
+    let period = Duration::from_millis(2 * COMPONENT_CALL_VIEW_SPEAKING_BREATH_DURATION.0);
+    element
+        .with_animation(
+            id,
+            Animation::new(period)
+                .repeat()
+                .with_max_fps(BREATH_FRAMES_PER_SECOND),
+            |element, delta| element.opacity(breath(delta)),
+        )
+        .into_any_element()
+}
+
+/// The very faint sky of stars behind the cards.
+fn star_sky(cx: &App) -> impl IntoElement + use<> {
+    let ink = color(theme(cx).component_call_view_stars).opacity(COMPONENT_CALL_VIEW_STARS_OPACITY);
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, cx| {
+            let tile = COMPONENT_CALL_VIEW_STARS_TILE_SIZE;
+            let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            let mut top = 0.0;
+            while top < height {
+                let mut left = 0.0;
+                while left < width {
+                    let origin = bounds.origin + point(px(left), px(top));
+                    for (x, y, side) in SKY_STARS {
+                        let star = Bounds::new(
+                            origin + point(px(x - side / 2.0), px(y - side / 2.0)),
+                            size(px(side), px(side)),
+                        );
+                        let _ = window.paint_svg(
+                            star,
+                            IconName::Star.asset_path().into(),
+                            None,
+                            TransformationMatrix::unit(),
+                            ink,
+                            cx,
+                        );
+                    }
+                    for (x, y, radius) in SKY_DOTS {
+                        let dot = Bounds::new(
+                            origin + point(px(x - radius), px(y - radius)),
+                            size(px(2.0 * radius), px(2.0 * radius)),
+                        );
+                        window.paint_quad(fill(dot, ink).corner_radii(px(radius)));
+                    }
+                    left += tile;
+                }
+                top += tile;
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// Physical pixels of a tile `width` logical pixels wide, 16:9.
@@ -468,6 +655,7 @@ impl CallView {
         let toggles = voice.toggles();
         let is_self_speaking = voice.is_self_speaking();
         let is_sharing_screen = voice.is_sharing_screen();
+        let joined_at = voice.joined_at();
         let state = self.session.read(cx).state();
         let own_user_id = state.current_user().map(|user| user.id);
         let conversation_id = voice.call_conversation_id();
@@ -535,16 +723,37 @@ impl CallView {
         } else {
             0
         };
+        // Alone, one large card says so and offers the invite flow that fits the call: the
+        // server's invite dialog where the reader may invite, a group's "Add friends".
+        let is_alone = ringing.is_none() && people.len() == 1;
+        let can_invite = match (conversation, place) {
+            (Some(conversation), _) => is_group_conversation(conversation),
+            (None, Some((guild_id, _))) => state.guild(guild_id).is_some_and(|guild| {
+                server_menu_facts_of(guild, own_user_id, false).can_invite_people
+            }),
+            (None, None) => false,
+        };
         let (stage_width, stage_height) = self.stage_size();
         let gap = COMPONENT_CALL_VIEW_TILE_GAP;
-        let grid = grid_shape_for(tiles.len(), stage_width, stage_height, gap);
+        let chrome = card_chrome();
+        let grid = card_grid_shape_for(tiles.len(), stage_width, stage_height, gap, chrome);
         let featured_height = if strip_count > 0 {
             stage_height - COMPONENT_CALL_VIEW_STRIP_TILE_HEIGHT - gap
         } else {
             stage_height
         };
-        let featured_width = grid_shape_for(1, stage_width, featured_height, 0.0).tile_width;
-        let strip_width = COMPONENT_CALL_VIEW_STRIP_TILE_HEIGHT * TILE_ASPECT_RATIO;
+        let featured_width =
+            card_grid_shape_for(1, stage_width, featured_height, 0.0, chrome).tile_width;
+        let strip_width = strip_card_width();
+        let solo_width = card_grid_shape_for(
+            1,
+            stage_width,
+            stage_height - alone_words_height(can_invite),
+            0.0,
+            chrome,
+        )
+        .tile_width
+        .min(COMPONENT_CALL_VIEW_SOLO_CARD_MAX_WIDTH);
         let scale = window.scale_factor();
         // The pictures shown, and how large: as `watchedCamerasOf`, with the drawn sizes.
         let first_user_id = tiles.first().map(|person| person.user_id);
@@ -561,87 +770,139 @@ impl CallView {
                 } else {
                     strip_width
                 };
-                shown_picture(picture.user_id, picture.size, width, scale)
+                // The picture inside the card's frame.
+                shown_picture(picture.user_id, picture.size, width - chrome.0, scale)
             })
             .collect();
         self.watch(cameras, cx);
+        self.follow_call_length(joined_at, cx);
 
         let guild_id = place.map(|(guild_id, _)| guild_id);
-        let look_of =
-            |view: &Self, person: &CallPerson, is_small: bool, is_in_strip: bool, cx: &App| {
-                let voice = view.voice.read(cx);
-                let is_own = Some(person.user_id) == own_user_id;
-                let voice_state = states
-                    .iter()
-                    .find(|candidate| candidate.user_id == person.user_id);
-                let shown = view.person_of(person.user_id, guild_id, cx);
-                let name = display_name(&shown).to_owned();
-                let is_undecodable = person.video.is_some()
-                    && !is_own
-                    && !Voice::can_show_video_in(voice_state.and_then(|state| state.video_codec));
-                let is_microphone_off = if is_own {
-                    toggles.is_muted()
-                } else {
-                    voice_state.is_some_and(|state| state.self_mute || state.suppressed)
-                };
-                let (action_label, is_pressed) =
-                    if person.video == Some(CallVideo::Screen) && !is_own {
-                        (strings.screen_share().watch(&name), None)
-                    } else {
-                        let shown_name = if is_own {
-                            strings.call().you(&name)
-                        } else {
-                            name.clone()
-                        };
-                        (
-                            strings.call().feature(&shown_name),
-                            Some(
-                                view.layout == CallLayout::Speaker
-                                    && view.picked_user_id == Some(person.user_id),
-                            ),
-                        )
-                    };
-                TileLook {
-                    person: shown,
-                    video: person.video,
-                    is_own,
-                    is_speaking: speaking.contains(&person.user_id),
-                    is_microphone_off,
-                    is_muted_for_me: !is_own
-                        && voice
-                            .effective_person_setting(person.user_id, cx)
-                            .is_locally_muted,
-                    is_paused: !is_own && voice.is_video_paused(person.user_id),
-                    sentence: if is_own && voice.camera_phase() == CameraPhase::Starting {
-                        Some(strings.call().starting_camera())
-                    } else {
-                        is_undecodable.then(|| strings.desktop().call_undecodable())
-                    },
-                    is_small,
-                    is_in_strip,
-                    action_label: action_label.into(),
-                    is_pressed,
-                }
+        let look_of = |view: &Self,
+                       person: &CallPerson,
+                       is_small: bool,
+                       is_in_strip: bool,
+                       card_width: f32,
+                       cx: &App| {
+            let voice = view.voice.read(cx);
+            let is_own = Some(person.user_id) == own_user_id;
+            let voice_state = states
+                .iter()
+                .find(|candidate| candidate.user_id == person.user_id);
+            let shown = view.person_of(person.user_id, guild_id, cx);
+            let name = display_name(&shown).to_owned();
+            let is_undecodable = person.video.is_some()
+                && !is_own
+                && !Voice::can_show_video_in(voice_state.and_then(|state| state.video_codec));
+            let is_microphone_off = if is_own {
+                toggles.is_muted()
+            } else {
+                voice_state.is_some_and(|state| state.self_mute || state.suppressed)
             };
+            let is_sound_off = if is_own {
+                toggles.is_deafened()
+            } else {
+                voice_state.is_some_and(|state| state.self_deaf)
+            };
+            let (action_label, is_pressed) = if person.video == Some(CallVideo::Screen) && !is_own {
+                (strings.screen_share().watch(&name), None)
+            } else {
+                let shown_name = if is_own {
+                    strings.call().you(&name)
+                } else {
+                    name.clone()
+                };
+                (
+                    strings.call().feature(&shown_name),
+                    Some(
+                        view.layout == CallLayout::Speaker
+                            && view.picked_user_id == Some(person.user_id),
+                    ),
+                )
+            };
+            TileLook {
+                person: shown,
+                video: person.video,
+                is_own,
+                is_speaking: speaking.contains(&person.user_id),
+                is_microphone_off,
+                is_muted_for_me: !is_own
+                    && voice
+                        .effective_person_setting(person.user_id, cx)
+                        .is_locally_muted,
+                is_paused: !is_own && voice.is_video_paused(person.user_id),
+                sentence: if is_own && voice.camera_phase() == CameraPhase::Starting {
+                    Some(strings.call().starting_camera())
+                } else {
+                    is_undecodable.then(|| strings.desktop().call_undecodable())
+                },
+                is_sound_off,
+                is_small,
+                is_in_strip,
+                card_width,
+                action_label: action_label.into(),
+                is_pressed,
+            }
+        };
 
         let tiles_area: AnyElement = if let Some((sentence, faces)) = ringing.clone() {
             Self::render_ringing_stage(sentence, &faces, window, cx)
+        } else if is_alone && let Some(person) = tiles.first() {
+            let look = look_of(self, person, false, false, solo_width, cx);
+            let view = cx.entity().downgrade();
+            div()
+                .id("call-view-alone")
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(length(COMPONENT_CALL_VIEW_ALONE_GAP))
+                .child(self.stage_probe())
+                .child(
+                    div()
+                        .id("call-view-grid")
+                        .role(Role::List)
+                        .aria_label(strings.voice().participants_in(&channel_name))
+                        .flex_none()
+                        .w(length(solo_width))
+                        .child(self.render_tile(&look, window, cx)),
+                )
+                .child(
+                    with_type(div(), TYPE_BODY)
+                        .max_w_full()
+                        .text_center()
+                        .text_color(color(tokens.component_call_view_alone_text))
+                        .child(strings.call().alone()),
+                )
+                .when(can_invite, |alone| {
+                    alone.child(
+                        Button::new("call-view-invite", strings.call().invite())
+                            .variant(ButtonVariant::Primary)
+                            .leading_icon(IconName::UserPlus, COMPONENT_BUTTON_ICON_SIZE)
+                            .debug_selector("call-view-invite")
+                            .on_click(move |_, cx| {
+                                let _ = view.update(cx, |_, cx| cx.emit(CallViewEvent::Invite));
+                            }),
+                    )
+                })
+                .into_any_element()
         } else if is_speaker {
             let featured_tile = tiles.first().map(|person| {
-                let look = look_of(self, person, false, false, cx);
+                let look = look_of(self, person, false, false, featured_width, cx);
                 div()
                     .w(length(featured_width))
-                    .h(length(featured_width / TILE_ASPECT_RATIO))
                     .child(self.render_tile(&look, window, cx))
             });
             let strip: Vec<AnyElement> = if strip_count > 0 {
                 tiles[1..]
                     .iter()
                     .map(|person| {
-                        let look = look_of(self, person, true, true, cx);
+                        let look = look_of(self, person, true, true, strip_width, cx);
                         div()
                             .flex_none()
-                            .h_full()
                             .w(length(strip_width))
                             .child(self.render_tile(&look, window, cx))
                             .into_any_element()
@@ -674,10 +935,11 @@ impl CallView {
                             .role(Role::List)
                             .aria_label(strings.voice().participants_in(&channel_name))
                             .flex_none()
-                            .h(length(COMPONENT_CALL_VIEW_STRIP_TILE_HEIGHT))
                             .flex()
+                            .items_start()
                             .justify_center()
                             .gap(length(gap))
+                            .pb(length(COMPONENT_CALL_VIEW_CARD_LIP_HEIGHT))
                             .overflow_x_scroll()
                             .children(strip),
                     )
@@ -688,11 +950,10 @@ impl CallView {
             let grid_tiles: Vec<AnyElement> = tiles
                 .iter()
                 .map(|person| {
-                    let look = look_of(self, person, is_small, false, cx);
+                    let look = look_of(self, person, is_small, false, grid.tile_width, cx);
                     div()
                         .flex_none()
                         .w(length(grid.tile_width))
-                        .h(length(grid.tile_width / TILE_ASPECT_RATIO))
                         .child(self.render_tile(&look, window, cx))
                         .into_any_element()
                 })
@@ -709,6 +970,9 @@ impl CallView {
                 .content_center()
                 .justify_center()
                 .gap(length(gap))
+                .pb(length(COMPONENT_CALL_VIEW_CARD_LIP_HEIGHT))
+                // Names that wrap make a card taller than planned: the grid scrolls, never clips.
+                .overflow_y_scroll()
                 .child(self.stage_probe())
                 .children(grid_tiles)
                 .into_any_element()
@@ -750,28 +1014,17 @@ impl CallView {
         let overflow_count = i64::try_from(overflow.len()).unwrap_or(i64::MAX);
 
         let is_call = conversation_id.is_some();
-        let header = self.render_header(
-            icon(
-                if is_call {
-                    IconName::PhoneCall
-                } else {
-                    IconName::SpeakerHigh
-                },
-                COMPONENT_CHAT_HEADER_ICON_SIZE,
-                color(tokens.component_chat_header_icon),
-            )
-            .into_any_element(),
-            if is_call {
-                strings.calls().call_with(&channel_name).into()
-            } else {
-                channel_name.clone().into()
-            },
-            None,
+        let call_length = joined_at.map(|joined_at| format_call_duration(joined_at.elapsed()));
+        let header = self.render_call_head(
+            is_call,
+            channel_name.clone().into(),
+            call_length,
             // Nothing to lay out while the others are rung.
             ringing.is_none(),
             cx,
         );
         let stage_box = div()
+            .relative()
             .when(!is_fullscreen, |stage| {
                 stage
                     .mx(length(COMPONENT_CALL_VIEW_STAGE_INSET))
@@ -785,6 +1038,7 @@ impl CallView {
             .overflow_hidden()
             .bg(color(tokens.component_call_view_stage))
             .p(length(COMPONENT_CALL_VIEW_STAGE_PADDING))
+            .child(star_sky(cx))
             .child(tiles_area)
             .when(!overflow.is_empty(), |stage| {
                 stage.child(
@@ -819,7 +1073,7 @@ impl CallView {
             .child(header)
             .child(stage_box)
             .when(!is_fullscreen, |view| {
-                view.child(self.render_controls(toggles.is_muted(), cx))
+                view.child(self.render_controls(toggles.is_muted(), window, cx))
             })
             .into_any_element()
     }
@@ -883,7 +1137,115 @@ impl CallView {
             .into_any_element()
     }
 
-    /// The chat header's grammar: a leading mark, the title, then the actions.
+    /// The call's head: its pills (the place with its live dot, the call's length), wrapping
+    /// among themselves, then the layout toggles, full screen and Back to the chat.
+    fn render_call_head(
+        &mut self,
+        is_call: bool,
+        place_name: SharedString,
+        call_length: Option<String>,
+        has_layout_toggles: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tokens = theme(cx);
+        let strings = strings(cx);
+        let chip_ink = color(tokens.component_call_view_chip_text);
+        let chip = || {
+            with_type(div(), TYPE_BUTTON)
+                .flex_none()
+                .max_w_full()
+                .min_h(length(COMPONENT_CALL_VIEW_CHIP_HEIGHT))
+                .pl(length(COMPONENT_CALL_VIEW_CHIP_PADDING_START))
+                .pr(length(COMPONENT_CALL_VIEW_CHIP_PADDING_END))
+                .flex()
+                .items_center()
+                .gap(length(COMPONENT_CALL_VIEW_CHIP_GAP))
+                .rounded_full()
+                .bg(color(tokens.component_call_view_chip_background))
+                .text_color(chip_ink)
+                .shadow(lip(
+                    color(tokens.component_call_view_chip_lip),
+                    COMPONENT_CALL_VIEW_CHIP_LIP_HEIGHT,
+                ))
+        };
+        let live_dot = div()
+            .flex_none()
+            .size(length(COMPONENT_CALL_VIEW_LIVE_DOT_SIZE))
+            .rounded_full()
+            .bg(color(tokens.component_call_view_live_dot))
+            .shadow(vec![BoxShadow {
+                color: color(tokens.component_call_view_live_halo),
+                offset: point(px(0.0), px(0.0)),
+                blur_radius: px(0.0),
+                spread_radius: px(COMPONENT_CALL_VIEW_LIVE_HALO_WIDTH),
+                inset: false,
+            }]);
+        let title: SharedString = if is_call {
+            strings.calls().call_with(&place_name).into()
+        } else {
+            place_name.clone()
+        };
+        let place_chip = chip()
+            .id("call-view-title")
+            .role(Role::Heading)
+            .aria_level(1)
+            .aria_label(title)
+            .child(live_dot)
+            .child(icon(
+                if is_call {
+                    IconName::PhoneCall
+                } else {
+                    IconName::SpeakerHigh
+                },
+                COMPONENT_CALL_VIEW_CHIP_ICON_SIZE,
+                chip_ink,
+            ))
+            .child(div().min_w_0().child(place_name));
+        let length_chip = call_length.map(|time| {
+            chip()
+                .id("call-view-length")
+                .debug_selector(|| "call-view-length".to_owned())
+                .aria_label(SharedString::from(strings.call().length(&time)))
+                .child(icon(
+                    IconName::Clock,
+                    COMPONENT_CALL_VIEW_CHIP_ICON_SIZE,
+                    chip_ink,
+                ))
+                .child(time)
+        });
+        let actions = self.render_header(
+            div().into_any_element(),
+            SharedString::default(),
+            None,
+            has_layout_toggles,
+            cx,
+        );
+        div()
+            .flex_none()
+            .min_h(length(COMPONENT_CHAT_HEADER_HEIGHT))
+            .py(length(COMPONENT_CALL_VIEW_HEAD_PADDING_BLOCK))
+            .pl(length(COMPONENT_CHAT_HEADER_PADDING_INLINE))
+            .flex()
+            .items_center()
+            .gap(length(COMPONENT_CALL_VIEW_HEAD_GAP))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(length(COMPONENT_CALL_VIEW_HEAD_GAP))
+                    .child(place_chip)
+                    .children(length_chip),
+            )
+            .child(actions)
+            .into_any_element()
+    }
+
+    /// The chat header's grammar: a leading mark, the title, then the actions. Without a title
+    /// (the call's head), only the actions.
+    #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
     fn render_header(
         &mut self,
         leading: AnyElement,
@@ -920,27 +1282,33 @@ impl CallView {
         let grid_entity = entity.clone();
         let speaker_entity = entity.clone();
         let fullscreen_entity = entity.clone();
+        let has_title = !title.is_empty();
         div()
             .flex_none()
             .h(length(COMPONENT_CHAT_HEADER_HEIGHT))
-            .pl(length(COMPONENT_CHAT_HEADER_PADDING_INLINE))
+            .when(has_title, |header| {
+                header.pl(length(COMPONENT_CHAT_HEADER_PADDING_INLINE))
+            })
             .pr(length(SPACE_XS))
             .flex()
             .items_center()
             .gap(length(SPACE_XS))
-            .child(leading)
-            .child(
-                with_type(div(), TYPE_HEADING_MD)
-                    .id("call-view-title")
-                    .role(Role::Heading)
-                    .aria_level(1)
-                    .min_w_0()
-                    .truncate()
-                    .text_color(color(tokens.component_chat_header_name_text))
-                    .child(title),
-            )
-            .children(live_chip)
-            .child(div().flex_1())
+            .when(has_title, |header| {
+                header
+                    .child(leading)
+                    .child(
+                        with_type(div(), TYPE_HEADING_MD)
+                            .id("call-view-title")
+                            .role(Role::Heading)
+                            .aria_level(1)
+                            .min_w_0()
+                            .truncate()
+                            .text_color(color(tokens.component_chat_header_name_text))
+                            .child(title),
+                    )
+                    .children(live_chip)
+                    .child(div().flex_1())
+            })
             .when(has_layout_toggles && !self.is_fullscreen, |header| {
                 header.child(
                     div()
@@ -994,9 +1362,16 @@ impl CallView {
             .into_any_element()
     }
 
-    /// The call's own controls: the microphone and hanging up.
+    /// The call's own controls: a floating pill of round keys (microphone, camera, screen,
+    /// then settings) closed by the red "Hang up".
     #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
-    fn render_controls(&self, is_muted: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn render_controls(
+        &self,
+        is_muted: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tokens = theme(cx);
         let strings = strings(cx);
         let microphone_voice = self.voice.downgrade();
         let leave_voice = self.voice.downgrade();
@@ -1011,98 +1386,174 @@ impl CallView {
             )
         };
         let view = cx.entity().downgrade();
+        let settings_view = view.clone();
         let camera_words = strings.camera();
-        div()
-            .id("call-view-controls")
-            .role(Role::Group)
-            .aria_label(strings.call().controls())
-            .flex_none()
-            .h(length(COMPONENT_CALL_VIEW_CONTROL_BAR_HEIGHT))
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(length(COMPONENT_CALL_VIEW_CONTROL_GAP))
-            .px(length(SPACE_XS))
-            .child(call_control(
-                "call-control-microphone",
-                if is_muted {
+        let microphone_words = strings.user_card();
+        let mut keys = vec![dock_key(
+            &DockKey {
+                id: "call-control-microphone",
+                icon: if is_muted {
                     IconName::MicrophoneSlash
                 } else {
                     IconName::Microphone
                 },
-                strings.user_card().mute_microphone(),
-                Some(is_muted),
-                false,
-                move |_, cx| {
-                    let _ = microphone_voice.update(cx, Voice::toggle_microphone);
-                },
-                cx,
-            ))
-            // As on the web: shown while the camera can be turned on, or to turn it off.
-            .when(
-                can_use_camera || camera_phase != CameraPhase::Off,
-                |controls| {
-                    controls.child(call_control(
-                        "call-control-camera",
-                        if camera_phase == CameraPhase::Off {
-                            IconName::VideoCameraSlash
-                        } else {
-                            IconName::VideoCamera
-                        },
-                        match camera_phase {
-                            CameraPhase::Starting => camera_words.starting(),
-                            CameraPhase::On => camera_words.turn_off(),
-                            CameraPhase::Off => camera_words.turn_on(),
-                        },
-                        Some(camera_phase != CameraPhase::Off),
-                        false,
-                        move |_, cx| {
-                            let _ = camera_voice.update(cx, Voice::toggle_camera);
-                        },
-                        cx,
-                    ))
-                },
-            )
-            // As on the web: shown while a share can start, or to stop it.
-            .when(can_share_screen || is_sharing_screen, |controls| {
-                controls.child(call_control(
-                    "call-control-screen-share",
-                    IconName::MonitorArrowUp,
-                    if is_sharing_screen {
-                        strings.screen_share().stop()
-                    } else {
-                        strings.call().share_screen()
-                    },
-                    Some(is_sharing_screen),
-                    false,
-                    move |_, cx| {
-                        let _ = view.update(cx, |_, cx| cx.emit(CallViewEvent::PressScreenShare));
-                    },
-                    cx,
-                ))
-            })
-            .child(call_control(
-                "call-control-leave",
-                IconName::PhoneDisconnect,
-                if self.voice.read(cx).call_conversation_id().is_some() {
-                    strings.calls().hang_up()
+                label: microphone_words.mute_microphone(),
+                tooltip: if is_muted {
+                    microphone_words.unmute_microphone()
                 } else {
-                    strings.voice().disconnect()
+                    microphone_words.mute_microphone()
                 },
-                None,
-                true,
+                words: None,
+                tone: if is_muted {
+                    KeyTone::Off
+                } else {
+                    KeyTone::Rest
+                },
+                is_pressed: Some(is_muted),
+            },
+            move |_, cx| {
+                let _ = microphone_voice.update(cx, Voice::toggle_microphone);
+            },
+            window,
+            cx,
+        )];
+        // As on the web: shown while the camera can be turned on, or to turn it off.
+        if can_use_camera || camera_phase != CameraPhase::Off {
+            let label = match camera_phase {
+                CameraPhase::Starting => camera_words.starting(),
+                CameraPhase::On => camera_words.turn_off(),
+                CameraPhase::Off => camera_words.turn_on(),
+            };
+            keys.push(dock_key(
+                &DockKey {
+                    id: "call-control-camera",
+                    icon: if camera_phase == CameraPhase::Off {
+                        IconName::VideoCameraSlash
+                    } else {
+                        IconName::VideoCamera
+                    },
+                    label,
+                    tooltip: label,
+                    words: None,
+                    tone: if camera_phase == CameraPhase::Off {
+                        KeyTone::Off
+                    } else {
+                        KeyTone::On
+                    },
+                    is_pressed: Some(camera_phase != CameraPhase::Off),
+                },
                 move |_, cx| {
-                    let _ = leave_voice.update(cx, Voice::leave);
+                    let _ = camera_voice.update(cx, Voice::toggle_camera);
                 },
+                window,
                 cx,
+            ));
+        }
+        // As on the web: shown while a share can start, or to stop it.
+        if can_share_screen || is_sharing_screen {
+            let label = if is_sharing_screen {
+                strings.screen_share().stop()
+            } else {
+                strings.call().share_screen()
+            };
+            keys.push(dock_key(
+                &DockKey {
+                    id: "call-control-screen-share",
+                    icon: IconName::MonitorArrowUp,
+                    label,
+                    tooltip: label,
+                    words: None,
+                    tone: if is_sharing_screen {
+                        KeyTone::On
+                    } else {
+                        KeyTone::Rest
+                    },
+                    is_pressed: Some(is_sharing_screen),
+                },
+                move |_, cx| {
+                    let _ = view.update(cx, |_, cx| cx.emit(CallViewEvent::PressScreenShare));
+                },
+                window,
+                cx,
+            ));
+        }
+        keys.push(
+            div()
+                .flex_none()
+                .w(length(COMPONENT_CALL_VIEW_DIVIDER_WIDTH))
+                .h(length(COMPONENT_CALL_VIEW_DIVIDER_HEIGHT))
+                .rounded_full()
+                .bg(color(tokens.component_call_view_divider))
+                .into_any_element(),
+        );
+        keys.push(dock_key(
+            &DockKey {
+                id: "call-control-settings",
+                icon: IconName::GearSix,
+                label: strings.call().voice_settings(),
+                tooltip: strings.call().voice_settings(),
+                words: None,
+                tone: KeyTone::Rest,
+                is_pressed: None,
+            },
+            move |_, cx| {
+                let _ = settings_view.update(cx, |_, cx| cx.emit(CallViewEvent::OpenVoiceSettings));
+            },
+            window,
+            cx,
+        ));
+        keys.push(dock_key(
+            &DockKey {
+                id: "call-control-leave",
+                icon: IconName::PhoneDisconnect,
+                label: strings.calls().hang_up(),
+                tooltip: strings.calls().hang_up(),
+                words: Some(strings.calls().hang_up()),
+                tone: KeyTone::HangUp,
+                is_pressed: None,
+            },
+            move |_, cx| {
+                let _ = leave_voice.update(cx, Voice::leave);
+            },
+            window,
+            cx,
+        ));
+        let dock = div()
+            .id("call-view-controls")
+            .role(Role::Group)
+            .aria_label(strings.call().controls())
+            .max_w_full()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_center()
+            .gap(length(COMPONENT_CALL_VIEW_CONTROL_GAP))
+            .p(length(COMPONENT_CALL_VIEW_DOCK_PADDING))
+            .rounded_full()
+            .bg(color(tokens.component_call_view_dock_background))
+            .shadow(lip(
+                color(tokens.component_call_view_chip_lip),
+                COMPONENT_CALL_VIEW_DOCK_LIP_HEIGHT,
             ))
+            .children(keys);
+        div()
+            .flex_none()
+            .flex()
+            .justify_center()
+            .px(length(COMPONENT_CALL_VIEW_STAGE_INSET))
+            .pt(length(COMPONENT_CALL_VIEW_DOCK_MARGIN_BLOCK))
+            .pb(length(
+                COMPONENT_CALL_VIEW_DOCK_MARGIN_BLOCK + COMPONENT_CALL_VIEW_DOCK_LIP_HEIGHT,
+            ))
+            .child(dock)
             .into_any_element()
     }
 
-    /// One person's tile: their picture filling it (a camera cropped, a screen letterboxed),
-    /// else their avatar with a sentence; their name in a chip at the lower start corner after a
-    /// crossed microphone; a screen adds the live chip. Whoever talks gets the lamp, a ring
-    /// inside the edge. The whole tile is one toggle.
+    /// One person's card, a keepsake photo standing on its lip: their picture in a rounded
+    /// frame (a camera cropped, a screen letterboxed), else their avatar on a veil of their
+    /// avatar tint with a sentence; under it, their name and state pills. Whoever talks gets an
+    /// apricot ring around the avatar and an apricot outline, whose light breathes. The whole
+    /// card is one toggle.
     #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
     fn render_tile(
         &self,
@@ -1134,24 +1585,39 @@ impl CallView {
         } else {
             look.sentence
         };
-        let states: Vec<&str> = [
-            (look.is_microphone_off, strings.voice().microphone_off()),
-            (look.is_muted_for_me, strings.voice().muted_for_you()),
+        let pills: Vec<(IconName, &str)> = [
+            (
+                look.is_sound_off,
+                IconName::SpeakerSlash,
+                strings.voice().sound_off(),
+            ),
+            (
+                look.is_microphone_off && !look.is_sound_off,
+                IconName::MicrophoneSlash,
+                strings.voice().microphone_off(),
+            ),
+            (
+                look.is_muted_for_me,
+                IconName::SpeakerX,
+                strings.voice().muted_for_you(),
+            ),
             (
                 look.video == Some(CallVideo::Camera),
+                IconName::VideoCamera,
                 strings.camera().camera_on(),
             ),
             (
                 look.video == Some(CallVideo::Screen),
+                IconName::MonitorArrowUp,
                 strings.screen_share().shares_screen(),
             ),
-            (look.is_paused, strings.call().paused()),
+            (look.is_paused, IconName::WifiSlash, strings.call().paused()),
         ]
         .into_iter()
-        .filter_map(|(is_shown, word)| is_shown.then_some(word))
+        .filter_map(|(is_shown, icon_name, word)| is_shown.then_some((icon_name, word)))
         .collect();
         let description = std::iter::once(shown_name.as_str())
-            .chain(states.iter().copied())
+            .chain(pills.iter().map(|(_, word)| *word))
             .collect::<Vec<_>>()
             .join(", ");
         let id = gpui::ElementId::from(("call-tile", user_id.raw()));
@@ -1168,11 +1634,193 @@ impl CallView {
             .person
             .avatar
             .map(|image| profile_picture(image, avatar_size, is_tile_active, window, cx));
+        let avatar_person = AvatarPerson::from_user(&look.person, avatar_picture);
+        let tint = avatar_tint(tokens, avatar_person.tint_number);
         let is_screen = look.video == Some(CallVideo::Screen);
         let entity = cx.entity();
         let voice = self.voice.downgrade();
         let watches_screen = is_screen && !look.is_own;
-        let label_ink = color(tokens.component_call_view_tile_text);
+        let ink = color(tokens.component_call_view_tile_text);
+        let ring = color(tokens.component_call_view_speaking_ring);
+        let card_colour = color(tokens.component_call_view_tile_background);
+        let shot_height =
+            (look.card_width - 2.0 * COMPONENT_CALL_VIEW_CARD_PADDING).max(0.0) / TILE_ASPECT_RATIO;
+        let is_speaking = look.is_speaking;
+        let ring_gap = COMPONENT_CALL_VIEW_SPEAKING_RING_GAP;
+        let ring_reach = ring_gap + COMPONENT_CALL_VIEW_SPEAKING_RING_WIDTH;
+        // The avatar, ringed in apricot (cut from the card's colour) with a soft light while
+        // they talk.
+        let face =
+            div()
+                .relative()
+                .flex_none()
+                .rounded_full()
+                .when(is_speaking, |face| {
+                    face.child(breathing(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded_full()
+                            .shadow(vec![BoxShadow {
+                                color: color(tokens.component_call_view_speaking_glow),
+                                offset: point(px(0.0), px(0.0)),
+                                blur_radius: px(COMPONENT_CALL_VIEW_SPEAKING_GLOW_BLUR),
+                                spread_radius: px(
+                                    ring_reach + COMPONENT_CALL_VIEW_SPEAKING_GLOW_SPREAD
+                                ),
+                                inset: false,
+                            }]),
+                        gpui::ElementId::from(("call-face-breath", user_id.raw())),
+                        cx,
+                    ))
+                    .child(div().absolute().inset_0().rounded_full().shadow(vec![
+                        BoxShadow {
+                            color: ring,
+                            offset: point(px(0.0), px(0.0)),
+                            blur_radius: px(0.0),
+                            spread_radius: px(ring_reach),
+                            inset: false,
+                        },
+                        BoxShadow {
+                            color: card_colour,
+                            offset: point(px(0.0), px(0.0)),
+                            blur_radius: px(0.0),
+                            spread_radius: px(ring_gap),
+                            inset: false,
+                        },
+                    ]))
+                })
+                .child(Avatar::new(avatar_person, avatar_size));
+        let shot = div()
+            .relative()
+            .flex_none()
+            .w_full()
+            .h(length(shot_height))
+            .overflow_hidden()
+            .rounded(length(COMPONENT_CALL_VIEW_SHOT_RADIUS))
+            .bg(color(tokens.component_call_view_shot_background))
+            .when_some(picture.as_ref(), |shot, picture| {
+                shot.child(
+                    div()
+                        .debug_selector(move || format!("call-picture-{}", user_id.raw()))
+                        .absolute()
+                        .inset_0()
+                        .child(video_view(
+                            picture,
+                            if is_screen {
+                                VideoFit::Contain
+                            } else {
+                                VideoFit::Cover
+                            },
+                        )),
+                )
+            })
+            .when(picture.is_none(), |shot| {
+                shot.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(length(SPACE_XS))
+                        .p(length(SPACE_XS))
+                        .bg(linear_gradient(
+                            160.0,
+                            linear_color_stop(
+                                tint.opacity(COMPONENT_CALL_VIEW_SHOT_VEIL_START),
+                                0.0,
+                            ),
+                            linear_color_stop(tint.opacity(COMPONENT_CALL_VIEW_SHOT_VEIL_END), 1.0),
+                        ))
+                        .child(face)
+                        .when_some(sentence.filter(|_| !look.is_in_strip), |stage, sentence| {
+                            let is_paused = look.is_paused;
+                            stage.child(
+                                with_type(div(), TYPE_BODY_SM)
+                                    .debug_selector(move || {
+                                        let kind = if is_paused { "paused" } else { "sentence" };
+                                        format!("call-{kind}-{}", user_id.raw())
+                                    })
+                                    .flex()
+                                    .items_center()
+                                    .gap(length(SPACE_2XS))
+                                    .text_center()
+                                    .when(look.is_paused, |line| {
+                                        line.child(icon(
+                                            IconName::WifiSlash,
+                                            COMPONENT_CALL_VIEW_LABEL_ICON_SIZE,
+                                            ink,
+                                        ))
+                                    })
+                                    .child(sentence),
+                            )
+                        }),
+                )
+            })
+            .when(is_screen, |shot| {
+                shot.child(
+                    div()
+                        .absolute()
+                        .top(length(SPACE_XS))
+                        .left(length(SPACE_XS))
+                        .child(live_chip(strings.screen_share().live(), cx)),
+                )
+            });
+        let pill_ink = color(tokens.component_call_view_pill_text);
+        let pill_fill = color(tokens.component_call_view_pill_background);
+        let is_small = look.is_small;
+        let pill_row = (!pills.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(length(COMPONENT_CALL_VIEW_PILL_GAP))
+                .children(pills.iter().map(|(icon_name, word)| {
+                    with_type(div(), TYPE_BADGE)
+                        .flex_none()
+                        .h(length(COMPONENT_CALL_VIEW_PILL_HEIGHT))
+                        .map(|pill| {
+                            // Small cards: the icon alone; its words stay in the description.
+                            if is_small {
+                                pill.w(length(COMPONENT_CALL_VIEW_PILL_HEIGHT))
+                            } else {
+                                pill.px(length(COMPONENT_CALL_VIEW_PILL_PADDING_INLINE))
+                            }
+                        })
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(length(COMPONENT_CALL_VIEW_PILL_GAP))
+                        .rounded_full()
+                        .bg(pill_fill)
+                        .text_color(pill_ink)
+                        .whitespace_nowrap()
+                        .child(icon(
+                            *icon_name,
+                            COMPONENT_CALL_VIEW_PILL_ICON_SIZE,
+                            pill_ink,
+                        ))
+                        .when(!is_small, |pill| pill.child(*word))
+                }))
+        });
+        let caption = div()
+            .min_h(length(COMPONENT_CALL_VIEW_CAPTION_MIN_HEIGHT))
+            .px(length(COMPONENT_CALL_VIEW_CAPTION_PADDING_INLINE))
+            .py(length(COMPONENT_CALL_VIEW_CAPTION_PADDING_BLOCK))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap_x(length(COMPONENT_CALL_VIEW_CAPTION_GAP))
+            .gap_y(length(COMPONENT_CALL_VIEW_PILL_GAP))
+            .child(
+                with_type(div(), TYPE_USER_PANEL_NAME)
+                    .min_w_0()
+                    .text_color(ink)
+                    .child(shown_name),
+            )
+            .children(pill_row);
         track_picture_row_pointer(div().id(id.clone()), id, window)
             .debug_selector(move || format!("call-tile-{}", user_id.raw()))
             .role(Role::Button)
@@ -1188,11 +1836,18 @@ impl CallView {
             .track_focus(&focus_handle)
             .cursor_pointer()
             .relative()
-            .size_full()
-            .overflow_hidden()
+            .w_full()
+            .flex()
+            .flex_col()
+            .px(length(COMPONENT_CALL_VIEW_CARD_PADDING))
+            .pt(length(COMPONENT_CALL_VIEW_CARD_PADDING))
             .rounded(length(COMPONENT_CALL_VIEW_TILE_RADIUS))
-            .bg(color(tokens.component_call_view_tile_background))
-            .text_color(label_ink)
+            .bg(card_colour)
+            .shadow(lip(
+                color(tokens.component_call_view_card_lip),
+                COMPONENT_CALL_VIEW_CARD_LIP_HEIGHT,
+            ))
+            .text_color(ink)
             .tooltip({
                 let label = look.action_label.clone();
                 move |_, cx| crate::components::Tooltip::view(label.clone(), cx)
@@ -1220,109 +1875,20 @@ impl CallView {
                 // it through its remembered handle.
                 window.refresh();
             })
-            .when_some(picture.as_ref(), |tile, picture| {
-                tile.child(
-                    div()
-                        .debug_selector(move || format!("call-picture-{}", user_id.raw()))
-                        .absolute()
-                        .inset_0()
-                        .child(video_view(
-                            picture,
-                            if is_screen {
-                                VideoFit::Contain
-                            } else {
-                                VideoFit::Cover
-                            },
-                        )),
-                )
-            })
-            .when(picture.is_none(), |tile| {
-                tile.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .justify_center()
-                        .gap(length(SPACE_XS))
-                        .p(length(SPACE_XS))
-                        .child(Avatar::new(
-                            AvatarPerson::from_user(&look.person, avatar_picture),
-                            avatar_size,
-                        ))
-                        .when_some(sentence.filter(|_| !look.is_in_strip), |stage, sentence| {
-                            let is_paused = look.is_paused;
-                            stage.child(
-                                with_type(div(), TYPE_BODY_SM)
-                                    .debug_selector(move || {
-                                        let kind = if is_paused { "paused" } else { "sentence" };
-                                        format!("call-{kind}-{}", user_id.raw())
-                                    })
-                                    .flex()
-                                    .items_center()
-                                    .gap(length(SPACE_2XS))
-                                    .text_center()
-                                    .when(look.is_paused, |line| {
-                                        line.child(icon(
-                                            IconName::WifiSlash,
-                                            COMPONENT_CALL_VIEW_LABEL_ICON_SIZE,
-                                            label_ink,
-                                        ))
-                                    })
-                                    .child(sentence),
-                            )
-                        }),
-                )
-            })
-            .when(is_screen, |tile| {
-                tile.child(
-                    div()
-                        .absolute()
-                        .top(length(SPACE_XS))
-                        .left(length(SPACE_XS))
-                        .child(live_chip(strings.screen_share().live(), cx)),
-                )
-            })
-            .child(
-                with_type(div(), TYPE_BODY_SM)
-                    .absolute()
-                    .left(length(SPACE_XS))
-                    .bottom(length(SPACE_XS))
-                    .max_w(gpui::relative(0.9))
-                    .h(length(COMPONENT_CALL_VIEW_LABEL_HEIGHT))
-                    .px(length(COMPONENT_CALL_VIEW_LABEL_PADDING_INLINE))
-                    .rounded(length(COMPONENT_CALL_VIEW_LABEL_RADIUS))
-                    .bg(color(tokens.component_call_view_label_background))
-                    .flex()
-                    .items_center()
-                    .gap(length(SPACE_2XS))
-                    .when(look.is_paused && look.is_in_strip, |chip| {
-                        chip.child(icon(
-                            IconName::WifiSlash,
-                            COMPONENT_CALL_VIEW_LABEL_ICON_SIZE,
-                            label_ink,
-                        ))
-                    })
-                    .when(look.is_microphone_off || look.is_muted_for_me, |chip| {
-                        chip.child(icon(
-                            IconName::MicrophoneSlash,
-                            COMPONENT_CALL_VIEW_LABEL_ICON_SIZE,
-                            label_ink,
-                        ))
-                    })
-                    .child(div().min_w_0().truncate().child(shown_name)),
-            )
-            .when(look.is_speaking, |tile| {
-                // Dusk's lamp, inside the edge so nothing shifts.
-                tile.child(
+            .child(shot)
+            .child(caption)
+            .when(is_speaking, |tile| {
+                // The apricot outline, inside the edge so nothing shifts; it breathes.
+                tile.child(breathing(
                     div()
                         .absolute()
                         .inset_0()
                         .rounded(length(COMPONENT_CALL_VIEW_TILE_RADIUS))
-                        .border(length(COMPONENT_CALL_VIEW_SPEAKING_RING_WIDTH))
-                        .border_color(color(tokens.component_call_view_speaking_ring)),
-                )
+                        .border(length(COMPONENT_CALL_VIEW_SPEAKING_OUTLINE_WIDTH))
+                        .border_color(ring),
+                    gpui::ElementId::from(("call-tile-breath", user_id.raw())),
+                    cx,
+                ))
             })
             .when(is_ring_shown, |tile| {
                 tile.child(inset_focus_ring(COMPONENT_CALL_VIEW_TILE_RADIUS, cx))
@@ -1648,45 +2214,139 @@ pub(crate) fn live_chip(label: &'static str, cx: &App) -> impl IntoElement + use
         .child(label)
 }
 
-/// A call control on the call view's band: a filled pebble in the call view's own colours.
-fn call_control(
+/// A dock key's colours: at rest, on (the apricot wash of "you, now"), off (a soft red), or
+/// the red "Hang up".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeyTone {
+    Rest,
+    On,
+    Off,
+    HangUp,
+}
+
+/// One key of the dock.
+struct DockKey {
     id: &'static str,
-    icon_name: IconName,
+    icon: IconName,
+    /// Its accessible name.
     label: &'static str,
+    /// Its tooltip: a toggle's next action.
+    tooltip: &'static str,
+    /// Words beside the icon, which make it a pill ("Hang up").
+    words: Option<&'static str>,
+    tone: KeyTone,
     is_pressed: Option<bool>,
-    is_hang_up: bool,
+}
+
+/// A round key on its lip (or a pill, with words); pressed, it sinks onto the lip.
+#[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
+fn dock_key(
+    key: &DockKey,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
-    cx: &App,
-) -> IconButton {
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let tokens = theme(cx);
-    let colours = if is_pressed == Some(true) {
-        IconButtonColours {
-            fill: color(tokens.component_call_view_control_background_active),
-            fill_hover: color(tokens.component_call_view_control_background_active_hover),
-            icon: color(tokens.component_call_view_control_text_active),
-            icon_hover: color(tokens.component_call_view_control_text_active_hover),
-        }
-    } else {
-        IconButtonColours {
-            fill: color(tokens.component_call_view_control_background),
-            fill_hover: color(tokens.component_call_view_control_background_hover),
-            icon: color(tokens.component_call_view_control_text),
-            icon_hover: color(if is_hang_up {
-                tokens.component_call_view_hang_up_text_hover
-            } else {
-                tokens.component_call_view_control_text_hover
-            }),
-        }
+    let (fill, fill_hover, ink, ink_hover, lip_colour) = match key.tone {
+        KeyTone::Rest => (
+            tokens.component_call_view_control_background,
+            tokens.component_call_view_control_background_hover,
+            tokens.component_call_view_control_text,
+            tokens.component_call_view_control_text_hover,
+            tokens.component_call_view_control_lip,
+        ),
+        KeyTone::On => (
+            tokens.component_call_view_control_background_active,
+            tokens.component_call_view_control_background_active_hover,
+            tokens.component_call_view_control_text_active,
+            tokens.component_call_view_control_text_active_hover,
+            tokens.component_call_view_control_lip,
+        ),
+        KeyTone::Off => (
+            tokens.component_call_view_control_off_background,
+            tokens.component_call_view_control_off_background_hover,
+            tokens.component_call_view_control_off_text,
+            tokens.component_call_view_control_off_text,
+            tokens.component_call_view_control_off_lip,
+        ),
+        KeyTone::HangUp => (
+            tokens.component_call_view_hang_up_background,
+            tokens.component_call_view_hang_up_background_hover,
+            tokens.component_call_view_hang_up_text,
+            tokens.component_call_view_hang_up_text,
+            tokens.component_call_view_hang_up_lip,
+        ),
     };
-    IconButton::new(id, icon_name, label)
-        .debug_selector(id)
-        .sizes(
-            COMPONENT_CALL_VIEW_CONTROL_SIZE,
-            COMPONENT_CHAT_HEADER_ICON_SIZE,
-        )
-        .colours(colours)
-        .when_some(is_pressed, IconButton::toggled)
-        .on_click(on_click)
+    let key_id = key.id;
+    let id = ElementId::from(key_id);
+    let focus_handle = remembered_focus_handle(&id, window, cx);
+    let hover = remembered_hover(&id, window, cx);
+    let is_hovered = *hover.read(cx);
+    let is_ring_shown = is_focus_visible(&focus_handle, window);
+    let ink = color(if is_hovered { ink_hover } else { ink });
+    let sink = if cx.reduce_motion() {
+        0.0
+    } else {
+        COMPONENT_CALL_VIEW_CONTROL_LIP_HEIGHT - COMPONENT_CALL_VIEW_CONTROL_LIP_HEIGHT_PRESSED
+    };
+    let tooltip = SharedString::from(key.tooltip);
+    div()
+        .id(id)
+        .debug_selector(move || key_id.to_owned())
+        .role(Role::Button)
+        .aria_label(SharedString::from(key.label))
+        .when_some(key.is_pressed, |button, is_on| {
+            button.aria_toggled(if is_on { Toggled::True } else { Toggled::False })
+        })
+        .track_focus(&focus_handle)
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(length(COMPONENT_CALL_VIEW_CONTROL_SIZE))
+        .map(|button| match key.words {
+            Some(_) => button
+                .pl(length(COMPONENT_CALL_VIEW_HANG_UP_PADDING_START))
+                .pr(length(COMPONENT_CALL_VIEW_HANG_UP_PADDING_END))
+                .gap(length(COMPONENT_CALL_VIEW_HANG_UP_GAP)),
+            None => button.w(length(COMPONENT_CALL_VIEW_CONTROL_SIZE)),
+        })
+        .rounded_full()
+        .bg(color(if is_hovered { fill_hover } else { fill }))
+        .text_color(ink)
+        .shadow(lip(
+            color(lip_colour),
+            COMPONENT_CALL_VIEW_CONTROL_LIP_HEIGHT,
+        ))
+        .active(move |style| style.top(px(sink)))
+        .cursor_pointer()
+        .tooltip(move |_, cx| crate::components::Tooltip::view(tooltip.clone(), cx))
+        .tooltip_show_delay(crate::components::Tooltip::show_delay())
+        .on_hover(move |is_hovered, _, cx| {
+            hover.update(cx, |remembered, cx| {
+                if *remembered != *is_hovered {
+                    *remembered = *is_hovered;
+                    cx.notify();
+                }
+            });
+        })
+        .on_click(move |_, window, cx| {
+            play_interface_sound(InterfaceSound::Press, cx);
+            on_click(window, cx);
+        })
+        .child(icon(key.icon, COMPONENT_CALL_VIEW_CONTROL_ICON_SIZE, ink))
+        .when_some(key.words, |button, words| {
+            button.child(
+                with_type(div(), TYPE_BUTTON)
+                    .whitespace_nowrap()
+                    .child(words),
+            )
+        })
+        .when(is_ring_shown, |button| {
+            button.child(focus_ring(COMPONENT_CALL_VIEW_CONTROL_SIZE / 2.0, cx))
+        })
+        .into_any_element()
 }
 
 impl super::DuskShell {
@@ -1707,6 +2367,10 @@ impl super::DuskShell {
                 // Lives as long as the view, which goes with the call view.
                 cx.subscribe_in(&view, window, |shell, _, event, window, cx| match event {
                     CallViewEvent::PressScreenShare => shell.press_screen_share(window, cx),
+                    CallViewEvent::Invite => shell.invite_from_call(window, cx),
+                    CallViewEvent::OpenVoiceSettings => {
+                        shell.open_user_settings_on(Some(UserSettingsSection::Voice), window, cx);
+                    }
                     CallViewEvent::OpenPerson { user, position } => {
                         let name = SharedString::from(display_name(user).to_owned());
                         shell.open_voice_person_popover(
@@ -1740,6 +2404,25 @@ impl super::DuskShell {
         self.conversation.update(cx, |conversation, cx| {
             conversation.set_covered_by_call_view(is_covered, cx);
         });
+    }
+
+    /// "Invite someone" in a call nobody else is in: the server's invite dialog in a voice
+    /// channel, the group's "Add friends" in a group's call.
+    fn invite_from_call(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(voice) = self.voice.clone() else {
+            return;
+        };
+        let (place, conversation_id) = {
+            let voice = voice.read(cx);
+            (voice.connected_place(), voice.call_conversation_id())
+        };
+        if let Some((guild_id, _)) = place {
+            self.open_invite_people(guild_id, window, cx);
+        } else if let Some(conversation_id) = conversation_id {
+            self.home.update(cx, |home, cx| {
+                home.open_people_picker(Some(conversation_id), window, cx);
+            });
+        }
     }
 
     /// The call view in the sheet's place, unless it fills the window.

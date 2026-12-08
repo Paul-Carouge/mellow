@@ -8,12 +8,12 @@ use gpui::{
     ParentElement as _, Pixels, Styled as _, Window, div,
 };
 
-use super::{ComposedMessage, Composer, ComposerEvent};
-use crate::components::{IconButton, bounds_recorder};
+use super::{ComposedMessage, Composer, ComposerEvent, toolbar_colours};
+use crate::components::{Button, ButtonVariant, IconButton, bounds_recorder};
 use crate::i18n::strings;
 use crate::theme::icons::IconName;
-use crate::theme::length;
-use crate::theme::tokens::{COMPONENT_COMPOSER_ATTACH_BUTTON_SIZE, COMPONENT_COMPOSER_ICON_SIZE};
+use crate::theme::theme;
+use crate::theme::tokens::{COMPONENT_COMPOSER_BUTTON_SIZE, COMPONENT_COMPOSER_ICON_SIZE};
 
 #[derive(Debug)]
 pub(super) struct GifButton {
@@ -94,42 +94,55 @@ impl Composer {
         cx.notify();
     }
 
-    /// The button, centred on the base row by `margin`; `None` while it has no place.
-    pub(super) fn render_gif_button(
-        &self,
-        margin: f32,
-        is_editing: bool,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        if !self.gif_button.is_available || is_editing {
-            return None;
-        }
+    pub(super) fn is_gif_picker_open(&self) -> bool {
+        self.gif_button.is_picker_open
+    }
+
+    /// Whether the GIF button has a place: the instance has GIFs and no message is being edited.
+    pub(super) fn shows_gif_button(&self, is_editing: bool) -> bool {
+        self.gif_button.is_available && !is_editing
+    }
+
+    /// The button, a round one on the base row or a quiet one in the bubble's toolbar
+    /// (`is_quiet`); the caller places it.
+    pub(super) fn render_gif_button(&self, is_quiet: bool, cx: &mut Context<Self>) -> AnyElement {
         let composer = cx.entity().downgrade();
-        Some(
-            div()
-                .relative()
-                .flex_none()
-                .my(length(margin))
-                // First, so its static place is the parent's corner.
-                .child(bounds_recorder(self.gif_button.bounds.clone()))
-                .child(
-                    IconButton::new(
-                        "composer-gif",
-                        IconName::Gif,
-                        strings(cx).gifs().choose_gif(),
-                    )
-                    .sizes(
-                        COMPONENT_COMPOSER_ATTACH_BUTTON_SIZE,
-                        COMPONENT_COMPOSER_ICON_SIZE,
-                    )
-                    .expanded(self.gif_button.is_picker_open)
-                    .track_focus(&self.gif_button.focus)
-                    .on_click(move |_, cx| {
-                        let _ =
-                            composer.update(cx, |_, cx| cx.emit(ComposerEvent::ToggleGifPicker));
-                    }),
-                )
-                .into_any_element(),
-        )
+        let toggle = move |_: &mut Window, cx: &mut App| {
+            let _ = composer.update(cx, |_, cx| cx.emit(ComposerEvent::ToggleGifPicker));
+        };
+        let label = strings(cx).gifs().choose_gif();
+        let is_open = self.gif_button.is_picker_open;
+        let button = if is_quiet {
+            IconButton::new("composer-gif", IconName::Gif, label)
+                .sizes(COMPONENT_COMPOSER_BUTTON_SIZE, COMPONENT_COMPOSER_ICON_SIZE)
+                .colours(toolbar_colours(
+                    theme(cx).component_composer_toolbar_icon,
+                    is_open,
+                    cx,
+                ))
+                .expanded(is_open)
+                .track_focus(&self.gif_button.focus)
+                .on_click(toggle)
+                .into_any_element()
+        } else {
+            // Apricot while its picker is open, as the emoji button.
+            Button::new("composer-gif", label)
+                .icon_only(IconName::Gif, COMPONENT_COMPOSER_ICON_SIZE)
+                .variant(if is_open {
+                    ButtonVariant::Primary
+                } else {
+                    ButtonVariant::Secondary
+                })
+                .expanded(is_open)
+                .track_focus(&self.gif_button.focus)
+                .on_click(toggle)
+                .into_any_element()
+        };
+        div()
+            .relative()
+            // First, so its static place is the parent's corner.
+            .child(bounds_recorder(self.gif_button.bounds.clone()))
+            .child(button)
+            .into_any_element()
     }
 }

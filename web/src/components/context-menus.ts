@@ -6,7 +6,7 @@ import { strings } from "../i18n";
 import { type Guild, Permission, type RelationshipKind, type Snowflake, hasPermission } from "../lib/protocol";
 import type { ContextMenuEntry, ContextMenuOutcome } from "./ContextMenu.svelte";
 import type { IconName } from "./Icon.svelte";
-import { canOpenServerSettings } from "./server-settings";
+import { canOpenServerSettings } from "./server-access";
 
 export type MenuAction =
   | MessageMenuAction

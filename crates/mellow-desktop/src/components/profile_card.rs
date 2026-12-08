@@ -18,9 +18,9 @@ use crate::theme::tokens::{
     COMPONENT_PROFILE_CARD_BUMP_INSET, COMPONENT_PROFILE_CARD_BUMP_RADIUS,
     COMPONENT_PROFILE_CARD_BUMP_RISE, COMPONENT_PROFILE_CARD_CONTENT_GAP,
     COMPONENT_PROFILE_CARD_DOTS_END_SIZE, COMPONENT_PROFILE_CARD_DOTS_SIZE,
-    COMPONENT_PROFILE_CARD_DOTS_SPACING, COMPONENT_PROFILE_CARD_FRAME_INSET,
-    COMPONENT_PROFILE_CARD_FRAME_RADIUS, COMPONENT_PROFILE_CARD_NAME_GAP,
-    COMPONENT_PROFILE_CARD_PADDING, COMPONENT_PROFILE_CARD_RADIUS,
+    COMPONENT_PROFILE_CARD_DOTS_SPACING, COMPONENT_PROFILE_CARD_FOOT_GAP,
+    COMPONENT_PROFILE_CARD_FRAME_INSET, COMPONENT_PROFILE_CARD_FRAME_RADIUS,
+    COMPONENT_PROFILE_CARD_NAME_GAP, COMPONENT_PROFILE_CARD_PADDING, COMPONENT_PROFILE_CARD_RADIUS,
     COMPONENT_PROFILE_CARD_STAR_BOTTOM_LARGE, COMPONENT_PROFILE_CARD_STAR_BOTTOM_SMALL,
     COMPONENT_PROFILE_CARD_STAR_INSET_LARGE, COMPONENT_PROFILE_CARD_STAR_INSET_SMALL,
     COMPONENT_PROFILE_CARD_STAR_SIZE, COMPONENT_PROFILE_CARD_STAR_SMALL_SIZE,
@@ -29,7 +29,7 @@ use crate::theme::tokens::{
     COMPONENT_PROFILE_CARD_WAVE_HEIGHT, COMPONENT_STATUS_SIZE_SMALL, SPACE_2XS, SPACE_SM, SPACE_XS,
     TYPE_BODY, TYPE_BODY_SM, TYPE_CATEGORY,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{color, length, theme, token_pixel_scale};
 
 /// The banner's framing, as the crop dialog's (5:2).
 const BANNER_WIDTH_PER_HEIGHT: f32 = 5.0 / 2.0;
@@ -95,11 +95,12 @@ fn token_bump() -> ProfileBump {
     })
 }
 
-fn bump_path(bump: ProfileBump, origin: Point<Pixels>) -> PathBuilder {
+/// The bump's outline, its token lengths multiplied by `scale` (`token_pixel_scale`).
+fn bump_path(bump: ProfileBump, origin: Point<Pixels>, scale: f32) -> PathBuilder {
     let rise = COMPONENT_PROFILE_CARD_BUMP_RISE;
-    let fillet = px(COMPONENT_PROFILE_CARD_BUMP_FILLET_RADIUS);
-    let radius = px(COMPONENT_PROFILE_CARD_BUMP_RADIUS);
-    let at = |x: f32, y: f32| origin + point(px(x), px(y));
+    let fillet = px(COMPONENT_PROFILE_CARD_BUMP_FILLET_RADIUS * scale);
+    let radius = px(COMPONENT_PROFILE_CARD_BUMP_RADIUS * scale);
+    let at = |x: f32, y: f32| origin + point(px(x * scale), px(y * scale));
     let mut builder = PathBuilder::fill();
     builder.move_to(at(0.0, bump.height));
     builder.line_to(at(0.0, rise));
@@ -129,15 +130,15 @@ fn bump_path(bump: ProfileBump, origin: Point<Pixels>) -> PathBuilder {
     builder
 }
 
-/// The wave at the card's foot, its bottom corners rounded with the card's.
-fn wave_path(bounds: Bounds<Pixels>) -> PathBuilder {
+/// The wave at the card's foot, its bottom corners rounded with the card's (`scale` as the bump's).
+fn wave_path(bounds: Bounds<Pixels>, scale: f32) -> PathBuilder {
     let width = f32::from(bounds.size.width);
     let height = f32::from(bounds.size.height);
     let (box_width, box_height) = WAVE_BOX;
     let at = |x: f32, y: f32| {
         bounds.origin + point(px(x * width / box_width), px(y * height / box_height))
     };
-    let corner = COMPONENT_PROFILE_CARD_RADIUS.min(height);
+    let corner = (COMPONENT_PROFILE_CARD_RADIUS * scale).min(height);
     let mut builder = PathBuilder::fill();
     builder.move_to(at(0.0, WAVE_START_Y));
     for [first, second, end] in WAVE_CURVES {
@@ -264,8 +265,22 @@ pub fn profile_tile(
         )
 }
 
-/// The dotted rule under the name: small dots, a larger one at each end.
-fn dotted_rule(cx: &App) -> impl IntoElement {
+/// The hover card's shadow, its own layer under the bump: on the card itself it would darken the
+/// bump's foot, which is painted before the card.
+fn raised_card_shadow(cx: &App) -> impl IntoElement {
+    div()
+        .absolute()
+        .top(length(COMPONENT_PROFILE_CARD_BUMP_RISE))
+        .bottom_0()
+        .left_0()
+        .right_0()
+        .rounded(length(COMPONENT_PROFILE_CARD_RADIUS))
+        .shadow(shadow(theme(cx).component_profile_hover_card_shadow))
+}
+
+/// The dotted rule under the name: small dots, a larger one at each end. The voice panel draws
+/// the same one under its head.
+pub fn dotted_rule(cx: &App) -> impl IntoElement {
     let tokens = theme(cx);
     let dot = color(tokens.component_profile_card_dots_color);
     let end = color(tokens.component_profile_card_dots_end_color);
@@ -273,8 +288,11 @@ fn dotted_rule(cx: &App) -> impl IntoElement {
         |_, _, _| {},
         move |bounds, (), window, _| {
             let middle = bounds.origin.y + bounds.size.height / 2.0;
-            let width = f32::from(bounds.size.width);
+            // In token pixels, scaled to the window's text size where painted.
+            let scale = token_pixel_scale(window);
+            let width = f32::from(bounds.size.width) / scale;
             let paint_dot = |window: &mut gpui::Window, x: f32, diameter: f32, colour: Hsla| {
+                let (x, diameter) = (x * scale, diameter * scale);
                 let origin = point(
                     bounds.origin.x + px(x - diameter / 2.0),
                     middle - px(diameter / 2.0),
@@ -374,7 +392,7 @@ pub fn profile_card(parts: ProfileCardParts, cx: &App) -> AnyElement {
         |_, _, _| {},
         move |bounds, (), window, _| {
             // A malformed path cannot come from the tokens; drawing nothing is harmless.
-            if let Ok(path) = bump_path(bump, bounds.origin).build() {
+            if let Ok(path) = bump_path(bump, bounds.origin, token_pixel_scale(window)).build() {
                 window.paint_path(path, surface);
             }
         },
@@ -388,7 +406,7 @@ pub fn profile_card(parts: ProfileCardParts, cx: &App) -> AnyElement {
     let foot = canvas(
         |_, _, _| {},
         move |bounds, (), window, _| {
-            if let Ok(path) = wave_path(bounds).build() {
+            if let Ok(path) = wave_path(bounds, token_pixel_scale(window)).build() {
                 window.paint_path(path, wave);
             }
         },
@@ -413,6 +431,7 @@ pub fn profile_card(parts: ProfileCardParts, cx: &App) -> AnyElement {
         .flex_none()
         .w(length(parts.width))
         .pt(length(COMPONENT_PROFILE_CARD_BUMP_RISE))
+        .when(parts.is_raised, |card| card.child(raised_card_shadow(cx)))
         .child(bump_outline)
         .child(
             div()
@@ -421,10 +440,9 @@ pub fn profile_card(parts: ProfileCardParts, cx: &App) -> AnyElement {
                 .flex_col()
                 .rounded(length(COMPONENT_PROFILE_CARD_RADIUS))
                 .bg(surface)
-                .when(parts.is_raised, |card| {
-                    card.shadow(shadow(tokens.component_profile_hover_card_shadow))
-                })
-                .pb(length(COMPONENT_PROFILE_CARD_WAVE_HEIGHT))
+                .pb(length(
+                    COMPONENT_PROFILE_CARD_WAVE_HEIGHT + COMPONENT_PROFILE_CARD_FOOT_GAP,
+                ))
                 // Painted first, so the content draws over the wave and the stars.
                 .child(foot)
                 .children(foot_stars(star))
@@ -488,12 +506,12 @@ mod tests {
             .is_some()
         );
         let origin = point(px(0.0), px(0.0));
-        assert!(bump_path(token_bump(), origin).build().is_ok());
+        assert!(bump_path(token_bump(), origin, 1.0).build().is_ok());
         let foot = Bounds::new(
             origin,
             size(px(300.0), px(COMPONENT_PROFILE_CARD_WAVE_HEIGHT)),
         );
-        assert!(wave_path(foot).build().is_ok());
+        assert!(wave_path(foot, 1.0).build().is_ok());
     }
 
     #[test]

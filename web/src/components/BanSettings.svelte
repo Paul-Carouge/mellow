@@ -10,6 +10,7 @@
   import Icon from "./Icon.svelte";
   import { focusAfterRemoval } from "./server-settings";
   import SettingsListStatus from "./SettingsListStatus.svelte";
+  import SettingsEmpty from "./SettingsEmpty.svelte";
 
   // Bans (DESIGN.md §5.8): who is banned, why and since when, newest first, with "Revoke ban".
   // No gateway event tells about bans, so the list is read when the page opens.
@@ -68,9 +69,7 @@
 {#if bans === null}
   <SettingsListStatus status={hasFailed ? "failed" : "loading"} failureText={strings.serverSettings.bans.loadFailed} onretry={() => void load()} />
 {:else if bans.length === 0}
-  <p id="{id}-empty" tabindex="-1" class="type-body-lg text-(--mw-component-settings-body-text) outline-none">
-    {strings.serverSettings.bans.empty(guild.name)}
-  </p>
+  <SettingsEmpty id="{id}-empty" text={strings.serverSettings.bans.empty(guild.name)} />
 {:else}
   <div role="alert" class="contents">
     {#if errorMessage}
@@ -80,16 +79,16 @@
       </p>
     {/if}
   </div>
-  <ul aria-label={strings.serverSettings.sections.bans}>
+  <ul aria-label={strings.serverSettings.sections.bans} class="mw-pill-list">
     {#each bans as ban (ban.user.id)}
       {@const name = displayName(ban.user)}
       <li
-        class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) border-b border-(--mw-component-server-settings-row-divider) py-(--mw-component-server-settings-row-padding-block)"
+        class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) mw-pill-row py-(--mw-component-server-settings-row-padding-block)"
       >
         <Avatar user={ban.user} sizeToken="--mw-component-server-settings-avatar-size" />
         <div class="flex min-w-0 flex-1 flex-col gap-(--mw-component-server-settings-text-gap)">
           <p class="flex min-w-0 flex-wrap items-baseline gap-x-(--mw-component-server-settings-row-gap)">
-            <span class="truncate type-member-name text-text-heading">{name}</span>
+            <span class="break-words type-member-name text-text-heading">{name}</span>
           </p>
           <p class="type-body text-(--mw-component-settings-body-text)">{ban.reason || strings.serverSettings.bans.noReason}</p>
           <p class="type-body-sm text-(--mw-component-server-settings-secondary-text)">

@@ -279,6 +279,13 @@ impl CropStage {
         Some(sample)
     }
 
+    /// The crop alone, `device_width` pixels wide: what a picture chosen before its server exists
+    /// shows until it is sent ("Create a server").
+    #[must_use]
+    pub fn cropped_still_picture(&self, device_width: f32) -> Option<RenderImage> {
+        cropped_still(&self.picture, self.crop, self.aspect(), device_width)
+    }
+
     /// Whole pixels for the query, or `None` for the centred part the instance keeps itself.
     pub fn crop_to_send(&self) -> Option<SentCrop> {
         crop_to_send(self.crop, self.picture.size, self.aspect())

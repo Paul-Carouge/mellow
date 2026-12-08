@@ -59,16 +59,16 @@
   {:else if shownMembers.length === 0}
     <p class="type-body text-(--mw-component-settings-body-text)">{strings.serverSettings.members.noMatch(query.trim())}</p>
   {:else}
-    <ul aria-label={strings.serverSettings.sections.members}>
+    <ul aria-label={strings.serverSettings.sections.members} class="mw-pill-list">
       {#each shownMembers as member (member.user.id)}
         {@const name = displayName(member.user)}
         <li
-          class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) border-b border-(--mw-component-server-settings-row-divider) py-(--mw-component-server-settings-row-padding-block)"
+          class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) mw-pill-row py-(--mw-component-server-settings-row-padding-block)"
         >
           <Avatar user={member.user} sizeToken="--mw-component-server-settings-avatar-size" />
           <div class="flex min-w-0 flex-1 flex-col gap-(--mw-component-server-settings-text-gap)">
             <p class="flex min-w-0 flex-wrap items-baseline gap-x-(--mw-component-server-settings-row-gap)">
-              <span class="truncate type-member-name text-text-heading">{name}</span>
+              <span class="break-words type-member-name text-text-heading">{name}</span>
             </p>
             <RoleChips {guild} roleIds={member.role_ids} isOwner={member.user.id === guild.owner_id} label={strings.serverSettings.members.memberRoles(name)} />
           </div>

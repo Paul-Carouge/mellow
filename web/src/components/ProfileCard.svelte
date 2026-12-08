@@ -64,6 +64,13 @@
 </script>
 
 <div class="relative pt-(--mw-component-profile-card-bump-rise)" style:--mw-profile-card-surface="var({surfaceToken})">
+  {#if isRaised}
+    <!-- The shadow is its own layer under the bump: on the card it would darken the bump's foot. -->
+    <div
+      aria-hidden="true"
+      class="absolute inset-x-0 top-(--mw-component-profile-card-bump-rise) bottom-0 rounded-(--mw-component-profile-card-radius) shadow-(--mw-component-profile-hover-card-shadow)"
+    ></div>
+  {/if}
   <svg
     aria-hidden="true"
     class="absolute top-0 start-(--mw-component-profile-card-bump-inset)"
@@ -74,10 +81,7 @@
     <path d={bump.path} fill="var(--mw-profile-card-surface)" />
   </svg>
   <div
-    class={[
-      "relative isolate flex flex-col rounded-(--mw-component-profile-card-radius) bg-(--mw-profile-card-surface) pb-(--mw-component-profile-card-wave-height)",
-      isRaised && "shadow-(--mw-component-profile-hover-card-shadow)",
-    ]}
+    class="relative isolate flex flex-col rounded-(--mw-component-profile-card-radius) bg-(--mw-profile-card-surface) pb-[calc(var(--mw-component-profile-card-wave-height)+var(--mw-component-profile-card-foot-gap))]"
   >
     <div
       class="relative mx-(--mw-component-profile-card-frame-inset) mt-(--mw-component-profile-card-frame-inset) aspect-5/2 overflow-hidden rounded-(--mw-component-profile-card-frame-radius) bg-(--mw-component-profile-popover-banner)"

@@ -27,10 +27,12 @@ use mellow_client_core::shared_logic::server_settings::focus_after_removal;
 use mellow_client_core::{ClientError, DownloadableFile};
 use mellow_protocol::{CustomEmoji, Snowflake};
 
-use super::list_rows::{list_row, secondary_line, status_notice, text_column};
+use super::list_rows::{
+    empty_sentence, list_row, pill_list, secondary_line, status_notice, text_column,
+};
 use crate::components::{
     Button, ButtonVariant, IconButton, IconButtonTone, ModalDialog, ModalDialogEvent, TextField,
-    icon, with_type,
+    icon, settings_rule, with_type,
 };
 use crate::composer::read_file_within;
 use crate::i18n::{Strings, strings};
@@ -45,9 +47,10 @@ use crate::theme::tokens::{
     COMPONENT_CUSTOM_EMOJI_SETTINGS_NAME_MAX_WIDTH,
     COMPONENT_CUSTOM_EMOJI_SETTINGS_PICTURE_PADDING,
     COMPONENT_CUSTOM_EMOJI_SETTINGS_PICTURE_RADIUS, COMPONENT_CUSTOM_EMOJI_SETTINGS_PICTURE_SIZE,
-    COMPONENT_SERVER_SETTINGS_ROW_PADDING_BLOCK, COMPONENT_SERVER_SETTINGS_TEXT_GAP,
-    COMPONENT_SERVER_SETTINGS_TOOLBAR_GAP, SIZE_HIT_WEB_MIN, SPACE_2XS, SPACE_SM, TYPE_BODY,
-    TYPE_BODY_LG, TYPE_BODY_SM, TYPE_CATEGORY,
+    COMPONENT_SERVER_SETTINGS_NAV_GROUP_GAP, COMPONENT_SERVER_SETTINGS_PILL_GAP,
+    COMPONENT_SERVER_SETTINGS_ROW_PADDING_BLOCK, COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE,
+    COMPONENT_SERVER_SETTINGS_TEXT_GAP, COMPONENT_SERVER_SETTINGS_TOOLBAR_GAP, SIZE_HIT_WEB_MIN,
+    TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM, TYPE_BUTTON,
 };
 use crate::theme::{color, length, theme};
 
@@ -642,7 +645,11 @@ impl ServerEmojiPage {
 
     // ---- Drawing ----
 
-    fn render_upload_row(upload: &Upload, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn render_upload_row(
+        upload: &Upload,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let tokens = theme(cx);
         let catalogue = strings(cx);
         let words = catalogue.server_settings().emoji();
@@ -664,7 +671,7 @@ impl ServerEmojiPage {
         };
         let retry_page = cx.entity().downgrade();
         let dismiss_page = retry_page.clone();
-        list_row(cx)
+        list_row(window, cx)
             .id(("emoji-upload", key))
             .role(Role::ListItem)
             .child(
@@ -700,9 +707,8 @@ impl ServerEmojiPage {
             })
             .when(is_failed, |row| {
                 row.child(
-                    IconButton::new(
+                    IconButton::close(
                         ("emoji-upload-dismiss", key),
-                        IconName::X,
                         words.dismiss(&upload.file_name),
                     )
                     .sizes(SIZE_HIT_WEB_MIN, COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE)
@@ -738,7 +744,7 @@ impl ServerEmojiPage {
         let escape_page = cx.entity().downgrade();
         let delete_page = escape_page.clone();
         let deleted = emoji.clone();
-        list_row(cx)
+        list_row(window, cx)
             .id(("emoji", emoji.id.raw()))
             .role(Role::ListItem)
             .child(
@@ -823,7 +829,7 @@ impl ServerEmojiPage {
         } else {
             words.count(used, maximum)
         };
-        let heading = with_type(div(), TYPE_CATEGORY)
+        let heading = with_type(div(), TYPE_BUTTON)
             .id(if is_animated {
                 "emoji-animated-heading"
             } else {
@@ -832,14 +838,17 @@ impl ServerEmojiPage {
             .role(Role::Heading)
             .aria_label(format!("{title}, {}", words.count_label(used, maximum)))
             .flex()
-            .items_baseline()
-            .justify_between()
-            .gap(length(SPACE_SM))
-            .pb(length(SPACE_2XS))
-            .border_b_1()
-            .border_color(color(tokens.component_server_settings_row_divider))
-            .text_color(color(tokens.component_settings_nav_section_text))
+            .items_center()
+            .gap(length(COMPONENT_SERVER_SETTINGS_NAV_GROUP_GAP))
+            .mb(length(COMPONENT_SERVER_SETTINGS_PILL_GAP))
+            .text_color(color(tokens.component_server_settings_nav_group_text))
             .child(title)
+            .child(
+                settings_rule(cx)
+                    .flex_1()
+                    .min_w_0()
+                    .h(length(COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE)),
+            )
             .child(
                 div()
                     .when(is_full, |count| {
@@ -856,7 +865,7 @@ impl ServerEmojiPage {
                 .child(empty)
                 .into_any_element()
         } else {
-            div()
+            pill_list()
                 .id(if is_animated {
                     "emoji-animated-list"
                 } else {
@@ -926,15 +935,10 @@ impl Render for ServerEmojiPage {
         let uploads: Vec<gpui::AnyElement> = self
             .uploads
             .iter()
-            .map(|upload| Self::render_upload_row(upload, cx))
+            .map(|upload| Self::render_upload_row(upload, window, cx))
             .collect();
         let lists: Vec<gpui::AnyElement> = if emojis.is_empty() {
-            vec![
-                with_type(div(), TYPE_BODY_LG)
-                    .text_color(color(tokens.component_settings_body_text))
-                    .child(words.empty())
-                    .into_any_element(),
-            ]
+            vec![empty_sentence("emoji-melli", words.empty(), window, cx).into_any_element()]
         } else {
             kinds_in_order(&emojis)
                 .iter()
@@ -979,7 +983,7 @@ impl Render for ServerEmojiPage {
             )
             .when(!uploads.is_empty(), |column| {
                 column.child(
-                    div()
+                    pill_list()
                         .id("emoji-uploads")
                         .role(Role::List)
                         .aria_label(words.upload())

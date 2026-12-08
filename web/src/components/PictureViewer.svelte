@@ -472,6 +472,7 @@
           <IconButton
             bind:element={closeButton}
             icon="x"
+            isClose
             label={strings.common.close}
             class="size-(--mw-component-picture-viewer-control-size) rounded-(--mw-component-picture-viewer-control-radius) text-(--mw-component-picture-viewer-control-icon) hover:bg-(--mw-component-picture-viewer-control-background-hover) focus-visible:focus-ring"
             iconClass="size-(--mw-component-picture-viewer-control-icon-size)"

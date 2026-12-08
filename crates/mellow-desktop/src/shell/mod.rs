@@ -5,6 +5,7 @@
 //! with the column widths and member sheets in the preferences. Below their breakpoints the
 //! navigator becomes a drawer and the member sheet an overlay. Every length and colour is a token.
 
+mod add_server;
 mod call_view;
 mod channel_marks;
 mod channel_sidebar;
@@ -71,6 +72,7 @@ use crate::theme::tokens::{
 use crate::theme::{SANS_FONT_FAMILY, color, length, theme, window_width_at_default_zoom};
 use crate::window_chrome::{TITLE_BAR_BAND_HEIGHT, TOP_BAND_HEIGHT};
 
+pub(crate) use self::conversation_sheet::solid_lip;
 use self::quick_switcher::{QuickSwitcher, QuickSwitcherEvent};
 pub use self::regions::Region;
 use self::regions::{NextRegion, PreviousRegion, RegionFocus};
@@ -606,8 +608,11 @@ impl DuskShell {
     }
 
     fn toggle_category(&mut self, category_id: Snowflake, cx: &mut Context<Self>) {
-        if !self.collapsed_category_ids.remove(&category_id) {
+        if self.collapsed_category_ids.remove(&category_id) {
+            play_interface_sound(InterfaceSound::Open, cx);
+        } else {
             self.collapsed_category_ids.insert(category_id);
+            play_interface_sound(InterfaceSound::Close, cx);
         }
         cx.notify();
     }
@@ -763,6 +768,7 @@ impl DuskShell {
     pub fn toggle_quick_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((switcher, _)) = self.quick_switcher.take() {
             switcher.update(cx, |switcher, cx| switcher.give_focus_back(window, cx));
+            play_interface_sound(InterfaceSound::Close, cx);
             cx.notify();
             return;
         }
@@ -774,6 +780,7 @@ impl DuskShell {
         let switcher = cx.new(|cx| QuickSwitcher::new(self.session.clone(), window, cx));
         let subscription = cx.subscribe_in(&switcher, window, Self::follow_quick_switcher);
         self.quick_switcher = Some((switcher, subscription));
+        play_interface_sound(InterfaceSound::Open, cx);
         cx.notify();
     }
 
@@ -787,6 +794,7 @@ impl DuskShell {
         match event {
             QuickSwitcherEvent::Dismissed => {
                 self.quick_switcher = None;
+                play_interface_sound(InterfaceSound::Close, cx);
                 cx.notify();
             }
             QuickSwitcherEvent::Open {
@@ -794,6 +802,7 @@ impl DuskShell {
                 channel_id,
             } => {
                 self.quick_switcher = None;
+                play_interface_sound(InterfaceSound::Close, cx);
                 self.open_place(*guild_id, *channel_id, window, cx);
                 // After a result, the conversation's composer takes focus rather than the opener.
                 window.focus(&self.root_focus, cx);
@@ -1468,6 +1477,8 @@ impl Render for DuskShell {
             .children(self.render_soundboard_popover(window, cx))
             .children(self.render_screen_share_overlays(window, cx))
             .children(self.render_fullscreen_call_view(cx))
+            // The update ready window (`self_update::window`), in the main window only.
+            .children(crate::self_update::window::follow_update_status(window, cx))
             // Above everything: a message's pictures and videos, large (`media_viewer`).
             .children(crate::media_viewer::open_media_viewer_view(cx))
             // Over that too: a call reaches the reader anywhere in the app.

@@ -18,8 +18,8 @@ Sounds the clients play, shared by the web client (imported through Vite, hashed
 ## Origin and licence of the interface sounds (`ui-*.opus`, `notification.opus`, `ringback.opus`)
 - From the "Cute & Cozy UI SFX Pack" by Case Portman Audio, chosen by the owner on 2026-12-07 ("Cute & Cozy, retravaillés").
 - Reworked for Mellow: silence trimmed, 5 ms fades, mono, 48 kHz, levelled to about −30 dB RMS, encoded to Ogg Opus 48 kbit/s, metadata removed.
-- The pack's licence allows its sounds inside a distributed project but not their redistribution as a sound pack: they ship embedded in Mellow's clients, never as a separate download. They are not covered by the repository's AGPL-3.0 licence.
-- The typing keystrokes come from the "400 Sounds Pack", bought by the owner with commercial use allowed (owner, 2026-12-07), under the same terms: embedded in the clients, never redistributed as sounds.
+- Bought by the owner with full commercial rights; the packs' authors know of Mellow and agreed to their sounds being part of it, in this repository and in the clients (owner, 2026-12-08). They are not covered by the repository's AGPL-3.0 licence: reuse outside Mellow needs the packs' own licence.
+- The typing keystrokes come from the "400 Sounds Pack", bought by the owner with commercial use allowed (owner, 2026-12-07), under the same terms.
 
 | File | Source sound |
 |---|---|

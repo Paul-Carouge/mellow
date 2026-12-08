@@ -6,30 +6,34 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, AppContext as _, Bounds, Context, ElementId, Entity, FocusHandle,
+    AnyElement, AppContext as _, Bounds, Context, ElementId, Entity, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Toggled, Window, div,
     prelude::FluentBuilder as _,
 };
+use gpui_base::motion::{Spring, spring};
+use mellow_client_core::interface_sounds::InterfaceSound;
 use mellow_client_core::shared_logic::emoji_picker::{PickerEmoji, quick_reactions};
 use mellow_client_core::state::reaction_key;
 use mellow_protocol::{Message, Snowflake};
 
 use super::ConversationView;
 use crate::components::{
-    IconButton, Tooltip, bounds_recorder, child_id, colour_transition, focus_ring,
-    is_focus_visible, remembered_bounds, remembered_focus_handle, remembered_hover,
+    Tooltip, bounds_recorder, child_id, colour_transition, focus_ring, is_focus_visible,
+    lip_shadow, remembered_bounds, remembered_focus_handle, remembered_hover,
 };
 use crate::emoji_picker::{
     EmojiPicker, EmojiPickerEvent, EmojiPickerServer, note_emoji_used, recent_emoji,
 };
 use crate::i18n::strings;
-use crate::messages::AddReactionButton;
-use crate::theme::icons::IconName;
+use crate::interface_sounds::play_interface_sound;
+use crate::messages::{AddReactionButton, add_reaction_glyph};
 use crate::theme::tokens::{
-    COMPONENT_ACTION_BAR_BUTTON_SIZE, COMPONENT_ACTION_BAR_ICON_SIZE, RADIUS_SM,
+    COMPONENT_ACTION_BAR_DISC_SIZE, COMPONENT_ACTION_BAR_QUICK_REACTION_EMOJI_SIZE,
+    COMPONENT_ACTION_BAR_QUICK_REACTION_LIFT, COMPONENT_BUTTON_LIFT_SPRING_DAMPING,
+    COMPONENT_BUTTON_LIFT_SPRING_RESPONSE, RADIUS_FULL,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{animation_duration, color, length, theme};
 
 /// What a pick does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -261,30 +265,30 @@ impl ConversationView {
         let id = ElementId::Name(format!("hover-add-reaction-{}", message_id.raw()).into());
         let bounds = remembered_bounds(&id, window, cx);
         let anchor = bounds.clone();
+        let is_picker_open = self.message_holding_the_picker() == Some(message_id);
         buttons.push(
             div()
                 .relative()
-                .child(
-                    IconButton::new(id, IconName::Smiley, catalogue.reactions().add_reaction())
-                        .sizes(
-                            COMPONENT_ACTION_BAR_BUTTON_SIZE,
-                            COMPONENT_ACTION_BAR_ICON_SIZE,
-                        )
-                        .expanded(self.message_holding_the_picker() == Some(message_id))
-                        .on_click(move |window, cx| {
-                            let Some(drawn) = *anchor.read(cx) else {
-                                return;
-                            };
-                            let _ = view.update(cx, |view, cx| {
-                                view.toggle_emoji_picker(
-                                    EmojiTarget::Message(message_id),
-                                    drawn,
-                                    window,
-                                    cx,
-                                );
-                            });
-                        }),
-                )
+                .child(add_reaction_disc(
+                    id,
+                    catalogue.reactions().add_reaction().into(),
+                    is_picker_open,
+                    window,
+                    cx,
+                    move |window, cx| {
+                        let Some(drawn) = *anchor.read(cx) else {
+                            return;
+                        };
+                        let _ = view.update(cx, |view, cx| {
+                            view.toggle_emoji_picker(
+                                EmojiTarget::Message(message_id),
+                                drawn,
+                                window,
+                                cx,
+                            );
+                        });
+                    },
+                ))
                 .child(bounds_recorder(bounds))
                 .into_any_element(),
         );
@@ -323,8 +327,9 @@ pub(super) fn is_reaction_given(message: &Message, emoji: &str) -> bool {
         .any(|reaction| reaction.me && reaction.emoji == key)
 }
 
-/// A quick reaction in the hover bar: the emoji at the icons' size, pressed when the reader gave
-/// it already (taking it back then).
+/// A quick reaction in the hover bar (owner's mockup A, 2026-12-08): the emoji in a disc that
+/// rises onto a small lip under the pointer, washed apricot when the reader gave it already
+/// (taking it back then).
 fn quick_reaction_button(
     id: ElementId,
     emoji: String,
@@ -337,40 +342,30 @@ fn quick_reaction_button(
     let tokens = theme(cx);
     let focus_handle = remembered_focus_handle(&id, window, cx);
     let hover = remembered_hover(&id, window, cx);
-    let wash = color(tokens.component_action_bar_button_background_hover);
+    let is_hovered = *hover.read(cx);
     let fill = colour_transition(
         child_id(&id, "background"),
-        if *hover.read(cx) {
-            wash
-        } else {
-            gpui::Hsla { a: 0.0, ..wash }
-        },
+        color(match (is_hovered, is_given) {
+            (true, _) => tokens.component_action_bar_quick_reaction_background_hover,
+            (false, true) => tokens.component_action_bar_quick_reaction_background_given,
+            (false, false) => tokens.component_action_bar_quick_reaction_background,
+        }),
         window,
         cx,
     );
+    let rise = disc_rise(&id, is_hovered, window, cx);
+    let lip = color(tokens.component_action_bar_pill_lip);
     let is_ring_shown = is_focus_visible(&focus_handle, window);
     let tooltip = label.clone();
-    div()
-        .id(id)
-        .role(Role::Button)
+    disc(id, &focus_handle, fill, rise, lip, window)
         .aria_label(label)
         .aria_toggled(if is_given {
             Toggled::True
         } else {
             Toggled::False
         })
-        .track_focus(&focus_handle)
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(length(COMPONENT_ACTION_BAR_BUTTON_SIZE))
-        .rounded(length(RADIUS_SM))
-        .bg(fill)
-        .text_size(length(COMPONENT_ACTION_BAR_ICON_SIZE))
-        .line_height(length(COMPONENT_ACTION_BAR_ICON_SIZE))
-        .cursor_pointer()
+        .text_size(length(COMPONENT_ACTION_BAR_QUICK_REACTION_EMOJI_SIZE))
+        .line_height(length(COMPONENT_ACTION_BAR_QUICK_REACTION_EMOJI_SIZE))
         .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
         .tooltip_show_delay(Tooltip::show_delay())
         .on_hover(move |is_hovered, _, cx| {
@@ -382,7 +377,116 @@ fn quick_reaction_button(
         .on_click(move |_, _, cx| on_click(cx))
         .child(div().child(emoji))
         .when(is_ring_shown, |button| {
-            button.child(focus_ring(RADIUS_SM, cx))
+            button.child(focus_ring(RADIUS_FULL, cx))
         })
         .into_any_element()
+}
+
+/// Add reaction in the hover bar: the smiley with its apricot "+", in a quiet round that takes
+/// the input's fill under the pointer, as the actions after it do.
+fn add_reaction_disc(
+    id: ElementId,
+    label: SharedString,
+    is_picker_open: bool,
+    window: &mut Window,
+    cx: &mut gpui::App,
+    on_click: impl Fn(&mut Window, &mut gpui::App) + 'static,
+) -> AnyElement {
+    let tokens = theme(cx);
+    let focus_handle = remembered_focus_handle(&id, window, cx);
+    let hover = remembered_hover(&id, window, cx);
+    let is_hovered = *hover.read(cx);
+    let wash = color(tokens.component_action_bar_action_background_hover);
+    let fill = colour_transition(
+        child_id(&id, "background"),
+        if is_hovered {
+            wash
+        } else {
+            Hsla { a: 0.0, ..wash }
+        },
+        window,
+        cx,
+    );
+    let tint = colour_transition(
+        child_id(&id, "icon"),
+        color(if is_hovered {
+            tokens.component_action_bar_action_icon_hover
+        } else {
+            tokens.component_action_bar_action_icon
+        }),
+        window,
+        cx,
+    );
+    let is_ring_shown = is_focus_visible(&focus_handle, window);
+    let tooltip = label.clone();
+    disc(id, &focus_handle, fill, 0.0, wash, window)
+        .aria_label(label)
+        .aria_expanded(is_picker_open)
+        .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
+        .tooltip_show_delay(Tooltip::show_delay())
+        .on_hover(move |is_hovered, _, cx| {
+            hover.update(cx, |remembered, cx| {
+                *remembered = *is_hovered;
+                cx.notify();
+            });
+        })
+        .on_click(move |_, window, cx| {
+            play_interface_sound(InterfaceSound::Press, cx);
+            on_click(window, cx);
+        })
+        .child(add_reaction_glyph(tint, cx))
+        .when(is_ring_shown, |button| {
+            button.child(focus_ring(RADIUS_FULL, cx))
+        })
+        .into_any_element()
+}
+
+/// A round button of the hover bar, `rise` above its place on a lip as tall.
+fn disc(
+    id: ElementId,
+    focus_handle: &FocusHandle,
+    fill: Hsla,
+    rise: f32,
+    lip: Hsla,
+    window: &Window,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .track_focus(focus_handle)
+        .relative()
+        .top(length(-rise))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(length(COMPONENT_ACTION_BAR_DISC_SIZE))
+        .rounded_full()
+        .bg(fill)
+        .when(rise > 0.0, |disc| {
+            disc.shadow(lip_shadow(lip, rise, window.rem_size()))
+        })
+        .cursor_pointer()
+}
+
+/// How far a quick reaction's disc stands risen, on the filled buttons' spring; none under
+/// reduced motion.
+fn disc_rise(id: &ElementId, is_hovered: bool, window: &mut Window, cx: &mut gpui::App) -> f32 {
+    let target = if is_hovered && !cx.reduce_motion() {
+        COMPONENT_ACTION_BAR_QUICK_REACTION_LIFT
+    } else {
+        0.0
+    };
+    spring(
+        child_id(id, "rise"),
+        target,
+        Spring::new(animation_duration(
+            COMPONENT_BUTTON_LIFT_SPRING_RESPONSE,
+            cx,
+        ))
+        .with_damping(COMPONENT_BUTTON_LIFT_SPRING_DAMPING),
+        window,
+        cx,
+    )
+    .max(0.0)
 }

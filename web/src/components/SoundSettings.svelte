@@ -11,6 +11,7 @@
   import { focusAfterRemoval } from "./server-settings";
   import SoundEmoji from "./SoundEmoji.svelte";
   import { previewSound } from "./soundboard-audio";
+  import SettingsEmpty from "./SettingsEmpty.svelte";
 
   // Server settings → Soundboard (docs/design/web-soundboard.md, ADR-0032), beside Emoji and with
   // the same permission. One sound at a time goes through "Add a sound" (trim, volume, name,
@@ -104,23 +105,24 @@
   </div>
 
   {#if sounds.length === 0}
-    <p class="type-body-lg text-(--mw-component-settings-body-text)">{strings.serverSettings.sounds.empty}</p>
+    <SettingsEmpty text={strings.serverSettings.sounds.empty} />
   {:else}
     <section aria-labelledby="{id}-list">
       <h3
-        class="flex items-baseline justify-between gap-sm border-b border-(--mw-component-server-settings-row-divider) pb-2xs type-category text-(--mw-component-settings-nav-section-text)"
+        class="mb-(--mw-component-server-settings-pill-gap) flex items-center gap-(--mw-component-server-settings-nav-group-gap) type-button text-(--mw-component-server-settings-nav-group-text)"
       >
         <span id="{id}-list">{strings.serverSettings.sounds.listLabel}</span>
+        <span aria-hidden="true" class="mw-settings-rule min-w-0 flex-1"></span>
         <span class={["tabular-nums", isFull && "text-(--mw-component-custom-emoji-settings-count-full-text)"]}>
           <span aria-hidden="true">{strings.serverSettings.sounds.count(sounds.length, MAXIMUM_SOUNDS_PER_GUILD)}</span>
           <span class="sr-only">{strings.serverSettings.sounds.countLabel(sounds.length, MAXIMUM_SOUNDS_PER_GUILD)}</span>
           {#if isFull}· {strings.serverSettings.sounds.full}{/if}
         </span>
       </h3>
-      <ul aria-labelledby="{id}-list">
+      <ul aria-labelledby="{id}-list" class="mw-pill-list">
         {#each sounds as sound (sound.id)}
           <li
-            class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) border-b border-(--mw-component-server-settings-row-divider) py-(--mw-component-server-settings-row-padding-block)"
+            class="flex min-h-(--mw-component-server-settings-row-min-height) items-center gap-(--mw-component-server-settings-row-gap) mw-pill-row py-(--mw-component-server-settings-row-padding-block)"
           >
             <span
               class="grid size-(--mw-component-custom-emoji-settings-picture-size) shrink-0 place-items-center rounded-(--mw-component-custom-emoji-settings-picture-radius) bg-(--mw-component-custom-emoji-settings-picture-background)"
@@ -133,7 +135,7 @@
               />
             </span>
             <div class="flex min-w-0 flex-1 flex-col gap-(--mw-component-server-settings-text-gap)">
-              <p class="truncate type-body-lg text-text-heading">{sound.name}</p>
+              <p class="break-words type-body-lg text-text-heading">{sound.name}</p>
               <p class="type-body-sm tabular-nums text-(--mw-component-server-settings-secondary-text)">
                 {strings.soundboard.duration(sound.duration_milliseconds)}{#if guild.my_join_sound_id === sound.id}<span>, {strings.soundboard.joinSound.toLocaleLowerCase()}</span>{/if}
               </p>

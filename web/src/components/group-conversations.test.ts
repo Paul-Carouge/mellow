@@ -81,8 +81,8 @@ describe("the picker", () => {
     expect(pickerRoom(7, 1)).toBe(2);
     expect(pickerRoom(10, 0)).toBe(0);
     expect(pickerRoom(10, 3)).toBe(0);
-    expect(en.groups.roomLeft(1)).toBe("You can add 1 more friend.");
-    expect(fr.groups.roomLeft(2)).toBe("Tu peux encore ajouter 2 amis.");
+    expect(en.groups.pickedOutOf(9)).toBe("of 9 people at most in a group");
+    expect(fr.groups.pickedOutOfRoom(6)).toBe("sur 6 places libres dans le groupe");
   });
 });
 

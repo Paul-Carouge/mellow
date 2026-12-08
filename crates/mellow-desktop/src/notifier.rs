@@ -79,6 +79,18 @@ struct AppNotifier(Option<Entity<Notifier>>);
 
 impl Global for AppNotifier {}
 
+/// How many alerts arrived since Mellow started: Home's Melli plays its chime once per increase
+/// (`melliChimeCount` on the web).
+#[derive(Default)]
+struct MelliChimes(u64);
+
+impl Global for MelliChimes {}
+
+#[must_use]
+pub fn melli_chime_count(cx: &App) -> u64 {
+    cx.try_global::<MelliChimes>().map_or(0, |chimes| chimes.0)
+}
+
 /// The signed-in session's notifier, made at the first need.
 pub fn notifier_of_session(session: &Entity<Session>, cx: &mut App) -> Entity<Notifier> {
     if let Some(notifier) = cx
@@ -361,6 +373,10 @@ impl Notifier {
                 ));
             }
         }
+        let chimes = &mut cx.default_global::<MelliChimes>().0;
+        *chimes = chimes.saturating_add(1);
+        // Home's Melli lives in a cached view: the rail redraws with the new count.
+        cx.refresh_windows();
         if should_chime {
             // On the voice output, through the call during one (`voice`).
             crate::voice::play_notification_chime(cx);

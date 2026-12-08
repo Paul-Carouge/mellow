@@ -34,6 +34,7 @@ pub struct TypeToken {
 }
 
 /// Colours and shadows, the values that differ per theme.
+#[allow(clippy::large_stack_arrays)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ThemeTokens {
     pub color_accent_fill: u32,
@@ -119,13 +120,81 @@ pub struct ThemeTokens {
     pub color_unread_pill: u32,
     pub color_warning_fill: u32,
     pub color_warning_on_fill: u32,
+    pub component_action_bar_action_background_hover: u32,
+    pub component_action_bar_action_icon: u32,
+    pub component_action_bar_action_icon_hover: u32,
     pub component_action_bar_background: u32,
     pub component_action_bar_border: u32,
     pub component_action_bar_button_background_hover: u32,
     pub component_action_bar_icon: u32,
     pub component_action_bar_icon_danger_hover: u32,
     pub component_action_bar_icon_hover: u32,
+    pub component_action_bar_pill_background: u32,
+    pub component_action_bar_pill_lip: u32,
+    pub component_action_bar_quick_reaction_background: u32,
+    pub component_action_bar_quick_reaction_background_given: u32,
+    pub component_action_bar_quick_reaction_background_hover: u32,
+    pub component_action_bar_separator_dot: u32,
     pub component_action_bar_shadow: &'static [ShadowLayer],
+    pub component_add_server_button_disc: u32,
+    pub component_add_server_cancel_background: u32,
+    pub component_add_server_cancel_background_hover: u32,
+    pub component_add_server_cancel_lip: u32,
+    pub component_add_server_cancel_text: u32,
+    pub component_add_server_card_background: u32,
+    pub component_add_server_card_icon: u32,
+    pub component_add_server_card_icon_text: u32,
+    pub component_add_server_card_lip: u32,
+    pub component_add_server_counter_text: u32,
+    pub component_add_server_field_background: u32,
+    pub component_add_server_field_inset: u32,
+    pub component_add_server_field_text: u32,
+    pub component_add_server_focus_ring: u32,
+    pub component_add_server_found_lip: u32,
+    pub component_add_server_found_ring: u32,
+    pub component_add_server_frame_background: u32,
+    pub component_add_server_frame_lip: u32,
+    pub component_add_server_gem_blank: u32,
+    pub component_add_server_gem_blank_icon: u32,
+    pub component_add_server_gem_community: u32,
+    pub component_add_server_gem_friends: u32,
+    pub component_add_server_gem_gaming: u32,
+    pub component_add_server_gem_icon: u32,
+    pub component_add_server_gem_shade: u32,
+    pub component_add_server_gem_study_group: u32,
+    pub component_add_server_label_text: u32,
+    pub component_add_server_notch_star: u32,
+    pub component_add_server_panel_background: u32,
+    pub component_add_server_panel_star: u32,
+    pub component_add_server_picker_background: u32,
+    pub component_add_server_picker_border: u32,
+    pub component_add_server_picker_icon: u32,
+    pub component_add_server_preview_background: u32,
+    pub component_add_server_preview_caption: u32,
+    pub component_add_server_row_background_selected: u32,
+    pub component_add_server_row_disc: u32,
+    pub component_add_server_row_disc_selected: u32,
+    pub component_add_server_row_lip_selected: u32,
+    pub component_add_server_row_text: u32,
+    pub component_add_server_row_text_selected: u32,
+    pub component_add_server_rule: u32,
+    pub component_add_server_tab_disc_background: u32,
+    pub component_add_server_tab_disc_background_selected: u32,
+    pub component_add_server_tab_disc_icon: u32,
+    pub component_add_server_tab_disc_icon_selected: u32,
+    pub component_add_server_tab_disc_lip: u32,
+    pub component_add_server_tab_text: u32,
+    pub component_add_server_tab_text_hover: u32,
+    pub component_add_server_tab_text_selected: u32,
+    pub component_add_server_template_background: u32,
+    pub component_add_server_template_background_hover: u32,
+    pub component_add_server_template_background_selected: u32,
+    pub component_add_server_template_description: u32,
+    pub component_add_server_template_description_selected: u32,
+    pub component_add_server_template_lip: u32,
+    pub component_add_server_template_lip_selected: u32,
+    pub component_add_server_template_name: u32,
+    pub component_add_server_template_name_selected: u32,
     pub component_attachment_download_icon: u32,
     pub component_attachment_download_icon_hover: u32,
     pub component_attachment_file_background: u32,
@@ -171,8 +240,13 @@ pub struct ThemeTokens {
     pub component_button_danger_background_hover: u32,
     pub component_button_danger_lip: u32,
     pub component_button_danger_text: u32,
+    pub component_button_dark_background: u32,
+    pub component_button_dark_background_hover: u32,
+    pub component_button_dark_lip: u32,
+    pub component_button_dark_text: u32,
     pub component_button_disabled_background: u32,
     pub component_button_disabled_text: u32,
+    pub component_button_disk_background: u32,
     pub component_button_gleam: u32,
     pub component_button_on_accent_background: u32,
     pub component_button_on_accent_background_hover: u32,
@@ -198,22 +272,45 @@ pub struct ThemeTokens {
     pub component_call_message_ongoing_disc: u32,
     pub component_call_message_ongoing_icon: u32,
     pub component_call_message_text: u32,
+    pub component_call_view_alone_text: u32,
     pub component_call_view_background: u32,
+    pub component_call_view_card_lip: u32,
+    pub component_call_view_chip_background: u32,
+    pub component_call_view_chip_lip: u32,
+    pub component_call_view_chip_text: u32,
     pub component_call_view_control_background: u32,
     pub component_call_view_control_background_active: u32,
     pub component_call_view_control_background_active_hover: u32,
     pub component_call_view_control_background_hover: u32,
+    pub component_call_view_control_lip: u32,
+    pub component_call_view_control_off_background: u32,
+    pub component_call_view_control_off_background_hover: u32,
+    pub component_call_view_control_off_lip: u32,
+    pub component_call_view_control_off_text: u32,
     pub component_call_view_control_text: u32,
     pub component_call_view_control_text_active: u32,
     pub component_call_view_control_text_active_hover: u32,
     pub component_call_view_control_text_hover: u32,
+    pub component_call_view_divider: u32,
+    pub component_call_view_dock_background: u32,
+    pub component_call_view_hang_up_background: u32,
+    pub component_call_view_hang_up_background_hover: u32,
+    pub component_call_view_hang_up_lip: u32,
+    pub component_call_view_hang_up_text: u32,
     pub component_call_view_hang_up_text_hover: u32,
-    pub component_call_view_label_background: u32,
     pub component_call_view_layout_background_selected: u32,
+    pub component_call_view_live_dot: u32,
+    pub component_call_view_live_halo: u32,
+    pub component_call_view_pill_background: u32,
+    pub component_call_view_pill_text: u32,
+    pub component_call_view_shot_background: u32,
+    pub component_call_view_speaking_glow: u32,
     pub component_call_view_speaking_ring: u32,
     pub component_call_view_stage: u32,
+    pub component_call_view_stars: u32,
     pub component_call_view_tile_background: u32,
     pub component_call_view_tile_text: u32,
+    pub component_category_rule_color: u32,
     pub component_category_text: u32,
     pub component_category_text_hover: u32,
     pub component_channel_drag_ghost_background: u32,
@@ -223,7 +320,21 @@ pub struct ThemeTokens {
     pub component_channel_drag_target_text: u32,
     pub component_channel_row_background_hover: u32,
     pub component_channel_row_background_selected: u32,
+    pub component_channel_row_disc_background: u32,
+    pub component_channel_row_disc_background_here: u32,
+    pub component_channel_row_disc_background_selected: u32,
+    pub component_channel_row_disc_ink_here: u32,
     pub component_channel_row_muted_icon: u32,
+    pub component_channel_row_pill_background_hover: u32,
+    pub component_channel_row_pill_background_selected: u32,
+    pub component_channel_row_pill_lip_selected: u32,
+    pub component_channel_row_pill_settings_icon_selected: u32,
+    pub component_channel_row_pill_text_selected: u32,
+    pub component_channel_row_pip_background: u32,
+    pub component_channel_row_pip_count_background: u32,
+    pub component_channel_row_pip_count_text: u32,
+    pub component_channel_row_pip_lip: u32,
+    pub component_channel_row_pip_text: u32,
     pub component_channel_row_selected_notch_color: u32,
     pub component_channel_row_settings_icon: u32,
     pub component_channel_row_settings_icon_hover: u32,
@@ -232,6 +343,7 @@ pub struct ThemeTokens {
     pub component_channel_row_text_read: u32,
     pub component_channel_row_text_selected: u32,
     pub component_channel_row_text_unread: u32,
+    pub component_channel_row_unread_dot: u32,
     pub component_channel_row_unread_pill_color: u32,
     pub component_channel_settings_override_allow_background_selected: u32,
     pub component_channel_settings_override_allow_text_selected: u32,
@@ -246,6 +358,18 @@ pub struct ThemeTokens {
     pub component_chat_header_background: u32,
     pub component_chat_header_icon: u32,
     pub component_chat_header_name_text: u32,
+    pub component_chat_header_place_background: u32,
+    pub component_chat_header_place_icon: u32,
+    pub component_chat_header_place_icon_background: u32,
+    pub component_chat_header_round_background: u32,
+    pub component_chat_header_round_background_hover: u32,
+    pub component_chat_header_round_icon: u32,
+    pub component_chat_header_round_icon_hover: u32,
+    pub component_chat_header_round_lip: u32,
+    pub component_chat_header_round_on_background: u32,
+    pub component_chat_header_round_on_background_hover: u32,
+    pub component_chat_header_round_on_icon: u32,
+    pub component_chat_header_round_on_lip: u32,
     pub component_chat_header_shadow: &'static [ShadowLayer],
     pub component_chat_header_topic_text: u32,
     pub component_checklist_done_text: u32,
@@ -277,10 +401,30 @@ pub struct ThemeTokens {
     pub component_column_resize_line_active: u32,
     pub component_column_resize_line_focus: u32,
     pub component_column_resize_line_hover: u32,
+    pub component_composer_suggestions_bubble_background: u32,
+    pub component_composer_suggestions_bubble_border: u32,
+    pub component_composer_suggestions_key_background: u32,
+    pub component_composer_suggestions_key_lip: u32,
+    pub component_composer_suggestions_key_text: u32,
+    pub component_composer_suggestions_plate_background: u32,
+    pub component_composer_suggestions_plate_background_active: u32,
+    pub component_composer_suggestions_plate_icon: u32,
+    pub component_composer_suggestions_plate_icon_active: u32,
+    pub component_composer_suggestions_plate_lip_active: u32,
+    pub component_composer_suggestions_row_background_active: u32,
+    pub component_composer_suggestions_row_description_text: u32,
+    pub component_composer_suggestions_row_name_text: u32,
+    pub component_composer_suggestions_separator_dot: u32,
+    pub component_composer_suggestions_tab_background: u32,
+    pub component_composer_suggestions_tab_lip: u32,
+    pub component_composer_suggestions_tab_text: u32,
     pub component_composer_background: u32,
     pub component_composer_error_text: u32,
+    pub component_composer_focus_halo: u32,
+    pub component_composer_focus_ring: u32,
     pub component_composer_icon: u32,
     pub component_composer_icon_hover: u32,
+    pub component_composer_lip: u32,
     pub component_composer_locked_text: u32,
     pub component_composer_placeholder: u32,
     pub component_composer_reply_bar_author_text: u32,
@@ -289,6 +433,11 @@ pub struct ThemeTokens {
     pub component_composer_reply_bar_icon: u32,
     pub component_composer_reply_bar_text: u32,
     pub component_composer_text: u32,
+    pub component_composer_toolbar_icon: u32,
+    pub component_composer_toolbar_icon_active: u32,
+    pub component_composer_toolbar_icon_attach: u32,
+    pub component_composer_toolbar_separator_dot: u32,
+    pub component_composer_toolbar_wash: u32,
     pub component_composer_tray_divider: u32,
     pub component_composer_tray_item_background: u32,
     pub component_composer_tray_item_error_border: u32,
@@ -297,6 +446,7 @@ pub struct ThemeTokens {
     pub component_composer_tray_item_name_text: u32,
     pub component_composer_tray_item_preview_background: u32,
     pub component_composer_tray_item_status_text: u32,
+    pub component_composer_typing_dot_color: u32,
     pub component_composer_typing_text: u32,
     pub component_context_menu_accent_text: u32,
     pub component_context_menu_background: u32,
@@ -311,11 +461,26 @@ pub struct ThemeTokens {
     pub component_context_menu_item_text_focus: u32,
     pub component_context_menu_separator: u32,
     pub component_context_menu_shadow: &'static [ShadowLayer],
+    pub component_conversation_row_empty_background: u32,
+    pub component_conversation_row_empty_star: u32,
     pub component_conversation_row_empty_text: u32,
+    pub component_conversation_row_friends_icon: u32,
+    pub component_conversation_row_friends_icon_background: u32,
+    pub component_conversation_row_friends_icon_background_selected: u32,
+    pub component_conversation_row_friends_icon_selected: u32,
     pub component_custom_emoji_missing_border: u32,
     pub component_custom_emoji_settings_count_full_text: u32,
     pub component_custom_emoji_settings_name_border_hover: u32,
     pub component_custom_emoji_settings_picture_background: u32,
+    pub component_dialog_frame_frame_background: u32,
+    pub component_dialog_frame_frame_lip: u32,
+    pub component_dialog_frame_lead_text: u32,
+    pub component_dialog_frame_panel_background: u32,
+    pub component_dialog_frame_panel_star: u32,
+    pub component_dialog_frame_title_disc_background: u32,
+    pub component_dialog_frame_title_disc_icon: u32,
+    pub component_dialog_frame_title_disc_lip: u32,
+    pub component_dialog_frame_title_text: u32,
     pub component_dialog_background: u32,
     pub component_dialog_body_text: u32,
     pub component_dialog_error_text: u32,
@@ -335,11 +500,19 @@ pub struct ThemeTokens {
     pub component_emoji_picker_category_icon: u32,
     pub component_emoji_picker_category_icon_current: u32,
     pub component_emoji_picker_category_icon_hover: u32,
+    pub component_emoji_picker_category_lip: u32,
     pub component_emoji_picker_cell_background_hover: u32,
+    pub component_emoji_picker_cell_hover_lip: u32,
     pub component_emoji_picker_empty_text: u32,
     pub component_emoji_picker_heading_text: u32,
+    pub component_emoji_picker_preview_background: u32,
+    pub component_emoji_picker_preview_code_text: u32,
+    pub component_emoji_picker_preview_name_text: u32,
+    pub component_emoji_picker_rail_background: u32,
     pub component_emoji_picker_search_background: u32,
     pub component_emoji_picker_search_placeholder: u32,
+    pub component_emoji_picker_search_rule_color: u32,
+    pub component_emoji_picker_search_shade: u32,
     pub component_emoji_picker_search_text: u32,
     pub component_emoji_picker_shadow: &'static [ShadowLayer],
     pub component_focus_ring_color: u32,
@@ -350,16 +523,20 @@ pub struct ThemeTokens {
     pub component_friends_action_icon_positive_hover: u32,
     pub component_friends_add_tab_background: u32,
     pub component_friends_add_tab_background_hover: u32,
+    pub component_friends_add_tab_background_selected: u32,
+    pub component_friends_add_tab_lip: u32,
     pub component_friends_add_tab_text: u32,
     pub component_friends_add_tab_text_selected: u32,
     pub component_friends_detail_text: u32,
     pub component_friends_group_text: u32,
     pub component_friends_name_text: u32,
+    pub component_friends_rail_background: u32,
     pub component_friends_result_error_text: u32,
     pub component_friends_result_positive_text: u32,
     pub component_friends_row_background_hover: u32,
     pub component_friends_tab_background_hover: u32,
     pub component_friends_tab_background_selected: u32,
+    pub component_friends_tab_lip: u32,
     pub component_friends_tab_text: u32,
     pub component_friends_tab_text_hover: u32,
     pub component_friends_tab_text_selected: u32,
@@ -411,6 +588,17 @@ pub struct ThemeTokens {
     pub component_key_chip_border_recording: u32,
     pub component_key_chip_empty_text: u32,
     pub component_key_chip_text: u32,
+    pub component_letter_field_background: u32,
+    pub component_letter_field_count_background: u32,
+    pub component_letter_field_count_low_background: u32,
+    pub component_letter_field_count_low_text: u32,
+    pub component_letter_field_count_text: u32,
+    pub component_letter_field_focus_halo: u32,
+    pub component_letter_field_focus_ring: u32,
+    pub component_letter_field_pencil: u32,
+    pub component_letter_field_rule_color: u32,
+    pub component_letter_field_tab_background: u32,
+    pub component_letter_field_tab_text: u32,
     pub component_link_preview_background: u32,
     pub component_link_preview_border: u32,
     pub component_link_preview_brand_mark_color: u32,
@@ -483,9 +671,16 @@ pub struct ThemeTokens {
     pub component_mention_background_hover: u32,
     pub component_mention_bar_color: u32,
     pub component_mention_chip_background: u32,
-    pub component_mention_chip_background_hover: u32,
+    pub component_mention_chip_background_self: u32,
+    pub component_mention_chip_disc: u32,
+    pub component_mention_chip_disc_icon: u32,
+    pub component_mention_chip_gem_neutral: u32,
+    pub component_mention_chip_gem_shade: u32,
+    pub component_mention_chip_gem_shine: u32,
+    pub component_mention_chip_lip: u32,
+    pub component_mention_chip_lip_self: u32,
     pub component_mention_chip_text: u32,
-    pub component_mention_chip_text_hover: u32,
+    pub component_mention_chip_text_self: u32,
     pub component_message_author_text: u32,
     pub component_message_background_hover: u32,
     pub component_message_blocked_action_text: u32,
@@ -526,15 +721,41 @@ pub struct ThemeTokens {
     pub component_notice_bar_invite_text: u32,
     pub component_notice_bar_warning_background: u32,
     pub component_notice_bar_warning_text: u32,
+    pub component_people_picker_check_background: u32,
+    pub component_people_picker_check_background_selected: u32,
+    pub component_people_picker_check_icon: u32,
+    pub component_people_picker_check_inset: u32,
     pub component_people_picker_checkbox_color: u32,
     pub component_people_picker_chip_background: u32,
-    pub component_people_picker_chip_icon: u32,
+    pub component_people_picker_chip_background_hover: u32,
+    pub component_people_picker_chip_lip: u32,
     pub component_people_picker_chip_text: u32,
+    pub component_people_picker_counter_number: u32,
     pub component_people_picker_counter_text: u32,
+    pub component_people_picker_empty_background: u32,
+    pub component_people_picker_empty_lip: u32,
+    pub component_people_picker_empty_text: u32,
+    pub component_people_picker_empty_title: u32,
+    pub component_people_picker_focus_ring: u32,
     pub component_people_picker_name_text: u32,
+    pub component_people_picker_name_text_selected: u32,
+    pub component_people_picker_row_background: u32,
     pub component_people_picker_row_background_hover: u32,
+    pub component_people_picker_row_background_selected: u32,
+    pub component_people_picker_row_background_selected_hover: u32,
+    pub component_people_picker_row_fill_hover: u32,
+    pub component_people_picker_row_lip: u32,
+    pub component_people_picker_row_lip_selected: u32,
+    pub component_people_picker_search_background: u32,
+    pub component_people_picker_search_inset: u32,
+    pub component_people_picker_search_placeholder: u32,
+    pub component_people_picker_search_text: u32,
+    pub component_people_picker_status_text: u32,
+    pub component_people_picker_status_text_selected: u32,
     pub component_people_picker_username_text: u32,
     pub component_permission_badge_background: u32,
+    pub component_permission_badge_disk: u32,
+    pub component_permission_badge_disk_icon: u32,
     pub component_permission_badge_text: u32,
     pub component_picture_viewer_background: u32,
     pub component_picture_viewer_control_background_hover: u32,
@@ -626,6 +847,10 @@ pub struct ThemeTokens {
     pub component_rail_pill_color: u32,
     pub component_rail_pill_color_selected: u32,
     pub component_rail_separator_color: u32,
+    pub component_reaction_add_badge_background: u32,
+    pub component_reaction_add_badge_icon: u32,
+    pub component_reaction_add_border: u32,
+    pub component_reaction_add_border_hover: u32,
     pub component_reaction_add_icon: u32,
     pub component_reaction_add_icon_hover: u32,
     pub component_reaction_background: u32,
@@ -636,6 +861,14 @@ pub struct ThemeTokens {
     pub component_reaction_border_me: u32,
     pub component_reaction_count_text: u32,
     pub component_reaction_count_text_me: u32,
+    pub component_reaction_disc_background: u32,
+    pub component_reaction_disc_background_me: u32,
+    pub component_reaction_pill_background: u32,
+    pub component_reaction_pill_background_me: u32,
+    pub component_reaction_pill_lip: u32,
+    pub component_reaction_pill_lip_me: u32,
+    pub component_reaction_pill_text: u32,
+    pub component_reaction_pill_text_me: u32,
     pub component_reaction_pinned_icon: u32,
     pub component_role_icon_editor_empty_icon: u32,
     pub component_role_icon_editor_tile_background: u32,
@@ -661,11 +894,34 @@ pub struct ThemeTokens {
     pub component_roles_swatch_check: u32,
     pub component_roles_swatch_check_plate: u32,
     pub component_roles_swatch_ring: u32,
+    pub component_screen_picker_bar: u32,
     pub component_screen_picker_card_background_hover: u32,
     pub component_screen_picker_card_hint_text: u32,
     pub component_screen_picker_card_text: u32,
+    pub component_screen_picker_check_background: u32,
+    pub component_screen_picker_check_icon: u32,
+    pub component_screen_picker_check_lip: u32,
+    pub component_screen_picker_chip_background: u32,
+    pub component_screen_picker_chip_background_hover: u32,
+    pub component_screen_picker_chip_icon: u32,
+    pub component_screen_picker_chip_icon_on: u32,
+    pub component_screen_picker_chip_lip: u32,
+    pub component_screen_picker_chip_text: u32,
+    pub component_screen_picker_count_background: u32,
+    pub component_screen_picker_count_background_selected: u32,
+    pub component_screen_picker_count_text: u32,
+    pub component_screen_picker_count_text_selected: u32,
+    pub component_screen_picker_head_icon: u32,
+    pub component_screen_picker_head_icon_background: u32,
+    pub component_screen_picker_knob_ring: u32,
+    pub component_screen_picker_sheet_background: u32,
+    pub component_screen_picker_source_background_selected: u32,
+    pub component_screen_picker_source_ring: u32,
+    pub component_screen_picker_tab_text: u32,
+    pub component_screen_picker_tab_text_selected: u32,
     pub component_screen_picker_thumbnail_background: u32,
     pub component_screen_picker_thumbnail_icon: u32,
+    pub component_screen_picker_track_dot: u32,
     pub component_screen_sound_help_command_background: u32,
     pub component_screen_sound_help_command_border: u32,
     pub component_screen_sound_help_command_text: u32,
@@ -674,10 +930,15 @@ pub struct ThemeTokens {
     pub component_search_facet_background_hover: u32,
     pub component_search_facet_count_text: u32,
     pub component_search_facet_text: u32,
+    pub component_search_field_background: u32,
     pub component_search_field_icon: u32,
     pub component_search_field_icon_hover: u32,
+    pub component_search_field_inset: u32,
     pub component_search_filter_background: u32,
     pub component_search_filter_text: u32,
+    pub component_search_key_background: u32,
+    pub component_search_key_lip: u32,
+    pub component_search_key_text: u32,
     pub component_search_match_background: u32,
     pub component_search_match_text: u32,
     pub component_search_result_background: u32,
@@ -690,13 +951,47 @@ pub struct ThemeTokens {
     pub component_server_preview_background: u32,
     pub component_server_preview_border: u32,
     pub component_server_preview_placeholder_text: u32,
+    pub component_server_settings_card_background: u32,
+    pub component_server_settings_card_lip: u32,
     pub component_server_settings_chip_background: u32,
     pub component_server_settings_chip_owner_icon: u32,
     pub component_server_settings_chip_text: u32,
     pub component_server_settings_code_text: u32,
+    pub component_server_settings_count_background: u32,
+    pub component_server_settings_count_text: u32,
+    pub component_server_settings_danger_icon: u32,
+    pub component_server_settings_dashed: u32,
+    pub component_server_settings_dashed_text: u32,
+    pub component_server_settings_dashed_text_hover: u32,
+    pub component_server_settings_disk_accent_background: u32,
+    pub component_server_settings_disk_accent_icon: u32,
+    pub component_server_settings_disk_accent_lip: u32,
+    pub component_server_settings_disk_background: u32,
+    pub component_server_settings_disk_icon: u32,
+    pub component_server_settings_disk_tint_background: u32,
+    pub component_server_settings_disk_tint_icon: u32,
+    pub component_server_settings_gem_shade: u32,
+    pub component_server_settings_gem_shine: u32,
+    pub component_server_settings_grip: u32,
+    pub component_server_settings_nav_group_text: u32,
+    pub component_server_settings_nav_row_background_hover: u32,
+    pub component_server_settings_pill_background: u32,
+    pub component_server_settings_pill_background_hover: u32,
     pub component_server_settings_row_divider: u32,
+    pub component_server_settings_rule: u32,
     pub component_server_settings_secondary_text: u32,
+    pub component_server_settings_selected_background: u32,
+    pub component_server_settings_selected_count_background: u32,
+    pub component_server_settings_selected_lip: u32,
+    pub component_server_settings_selected_text: u32,
     pub component_server_settings_skeleton_fill: u32,
+    pub component_server_settings_swatch_ring: u32,
+    pub component_server_settings_track_bar: u32,
+    pub component_server_settings_track_count_background: u32,
+    pub component_server_settings_track_count_text: u32,
+    pub component_server_settings_track_text: u32,
+    pub component_server_settings_track_text_hover: u32,
+    pub component_server_settings_track_text_selected: u32,
     pub component_settings_account_card_background: u32,
     pub component_settings_account_value_text: u32,
     pub component_settings_app_name_text: u32,
@@ -732,8 +1027,13 @@ pub struct ThemeTokens {
     pub component_side_sheet_background: u32,
     pub component_sidebar_background: u32,
     pub component_sidebar_header_background_hover: u32,
+    pub component_sidebar_header_card_background: u32,
+    pub component_sidebar_header_card_background_hover: u32,
+    pub component_sidebar_header_icon_background: u32,
+    pub component_sidebar_header_icon_text: u32,
     pub component_sidebar_header_shadow: &'static [ShadowLayer],
     pub component_sidebar_header_text: u32,
+    pub component_sidebar_lip: u32,
     pub component_slider_accent: u32,
     pub component_slider_value_text: u32,
     pub component_status_dnd: u32,
@@ -772,10 +1072,45 @@ pub struct ThemeTokens {
     pub component_unsaved_bar_background: u32,
     pub component_unsaved_bar_border: u32,
     pub component_unsaved_bar_border_attention: u32,
+    pub component_unsaved_bar_error_text: u32,
+    pub component_unsaved_bar_ghost_background_hover: u32,
+    pub component_unsaved_bar_ghost_background_wrapped: u32,
+    pub component_unsaved_bar_ghost_text: u32,
+    pub component_unsaved_bar_ghost_text_hover: u32,
+    pub component_unsaved_bar_icon: u32,
+    pub component_unsaved_bar_lip: u32,
     pub component_unsaved_bar_text: u32,
+    pub component_update_window_background: u32,
+    pub component_update_window_chip_icon: u32,
+    pub component_update_window_glow: u32,
+    pub component_update_window_hint_text: u32,
+    pub component_update_window_new_version_text: u32,
+    pub component_update_window_notes_background: u32,
+    pub component_update_window_notes_heading_text: u32,
+    pub component_update_window_notes_summary_text: u32,
+    pub component_update_window_notes_text: u32,
+    pub component_update_window_pill_text: u32,
+    pub component_update_window_progress_fill: u32,
+    pub component_update_window_progress_track: u32,
+    pub component_update_window_sentence_text: u32,
+    pub component_update_window_tab_dot: u32,
+    pub component_update_window_title_text: u32,
+    pub component_update_window_well: u32,
     pub component_user_panel_background: u32,
     pub component_user_panel_button_background_hover: u32,
     pub component_user_panel_button_icon: u32,
+    pub component_user_panel_identity_background: u32,
+    pub component_user_panel_identity_background_hover: u32,
+    pub component_user_panel_menu_check_background: u32,
+    pub component_user_panel_menu_check_icon: u32,
+    pub component_user_panel_menu_check_lip: u32,
+    pub component_user_panel_menu_lead_background: u32,
+    pub component_user_panel_menu_row_background_hover: u32,
+    pub component_user_panel_menu_row_background_selected: u32,
+    pub component_user_panel_menu_rule: u32,
+    pub component_user_panel_menu_tab_background: u32,
+    pub component_user_panel_menu_tab_lip: u32,
+    pub component_user_panel_menu_tab_text: u32,
     pub component_user_panel_name_text: u32,
     pub component_user_panel_status_text: u32,
     pub component_user_panel_status_text_hover: u32,
@@ -794,12 +1129,33 @@ pub struct ThemeTokens {
     pub component_voice_meter_threshold_mark: u32,
     pub component_voice_meter_track: u32,
     pub component_voice_panel_background: u32,
+    pub component_voice_panel_beat: u32,
+    pub component_voice_panel_beat_outline: u32,
     pub component_voice_panel_channel_text: u32,
     pub component_voice_panel_channel_text_hover: u32,
+    pub component_voice_panel_hang_up_background: u32,
+    pub component_voice_panel_hang_up_background_hover: u32,
+    pub component_voice_panel_hang_up_icon: u32,
     pub component_voice_panel_hang_up_icon_hover: u32,
+    pub component_voice_panel_hang_up_lip: u32,
     pub component_voice_panel_hint_text: u32,
+    pub component_voice_panel_live_background: u32,
+    pub component_voice_panel_live_background_pending: u32,
+    pub component_voice_panel_live_dot: u32,
+    pub component_voice_panel_live_dot_pending: u32,
+    pub component_voice_panel_menu_tip_text: u32,
     pub component_voice_panel_microphone_problem_text: u32,
     pub component_voice_panel_notice_icon: u32,
+    pub component_voice_panel_pill_background: u32,
+    pub component_voice_panel_pill_background_hover: u32,
+    pub component_voice_panel_pill_lip: u32,
+    pub component_voice_panel_pill_live_background: u32,
+    pub component_voice_panel_pill_live_background_hover: u32,
+    pub component_voice_panel_pill_live_halo: u32,
+    pub component_voice_panel_pill_live_lip: u32,
+    pub component_voice_panel_pill_live_text: u32,
+    pub component_voice_panel_pill_text: u32,
+    pub component_voice_panel_place_text: u32,
     pub component_voice_panel_problem_icon: u32,
     pub component_voice_panel_problem_text: u32,
     pub component_voice_panel_problem_title_text: u32,
@@ -817,22 +1173,39 @@ pub struct ThemeTokens {
     pub component_voice_panel_signal_unknown: u32,
     pub component_voice_panel_status_connected_text: u32,
     pub component_voice_panel_status_pending_text: u32,
+    pub component_voice_panel_stop_background: u32,
+    pub component_voice_panel_stop_background_hover: u32,
+    pub component_voice_panel_stop_lip: u32,
+    pub component_voice_panel_stop_text: u32,
+    pub component_voice_panel_stop_text_hover: u32,
+    pub component_voice_panel_sweep: u32,
+    pub component_voice_panel_warning_dot: u32,
+    pub component_voice_panel_warning_dot_ring: u32,
     pub component_voice_participant_background_hover: u32,
+    pub component_voice_participant_background_speaking: u32,
     pub component_voice_participant_limit_text: u32,
+    pub component_voice_participant_live_lamp_deep: u32,
+    pub component_voice_participant_live_lamp_gleam: u32,
+    pub component_voice_participant_live_lamp_glow: u32,
+    pub component_voice_participant_live_lamp_light: u32,
     pub component_voice_participant_local_mute_icon: u32,
     pub component_voice_participant_name_text: u32,
     pub component_voice_participant_name_text_speaking: u32,
     pub component_voice_participant_speaking_ring: u32,
     pub component_voice_participant_state_icon: u32,
+    pub component_voice_participant_thread_color: u32,
+    pub component_window_chrome_background: u32,
     pub component_window_chrome_background_hover: u32,
     pub component_window_chrome_background_pressed: u32,
     pub component_window_chrome_close_background_hover: u32,
     pub component_window_chrome_close_background_pressed: u32,
     pub component_window_chrome_close_icon_hover: u32,
+    pub component_window_chrome_close_lip: u32,
     pub component_window_chrome_frame_border: u32,
     pub component_window_chrome_frame_shadow: &'static [ShadowLayer],
     pub component_window_chrome_icon: u32,
     pub component_window_chrome_icon_hover: u32,
+    pub component_window_chrome_lip: u32,
     pub elevation_high: &'static [ShadowLayer],
     pub elevation_low: &'static [ShadowLayer],
     pub elevation_medium: &'static [ShadowLayer],
@@ -923,13 +1296,81 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     color_unread_pill: 0xF8F4_F8FF,
     color_warning_fill: 0xF0B2_32FF,
     color_warning_on_fill: 0x1A14_1AFF,
+    component_action_bar_action_background_hover: 0x312A_32FF,
+    component_action_bar_action_icon: 0xA99F_AAFF,
+    component_action_bar_action_icon_hover: 0xF8F4_F8FF,
     component_action_bar_background: 0x221B_23FF,
     component_action_bar_border: 0x3C35_3EFF,
     component_action_bar_button_background_hover: 0x221B_23FF,
     component_action_bar_icon: 0xC5BE_C6FF,
     component_action_bar_icon_danger_hover: 0xFA77_7CFF,
     component_action_bar_icon_hover: 0xD6D0_D7FF,
+    component_action_bar_pill_background: 0x2B24_2CFF,
+    component_action_bar_pill_lip: 0x0000_00B3,
+    component_action_bar_quick_reaction_background: 0x312A_32FF,
+    component_action_bar_quick_reaction_background_given: 0x6044_3AFF,
+    component_action_bar_quick_reaction_background_hover: 0x3C35_3EFF,
+    component_action_bar_separator_dot: 0x554C_56FF,
     component_action_bar_shadow: &[ShadowLayer { color: 0x0000_0029, offset_x: 0.0, offset_y: 4.0, blur: 4.0, spread: 0.0 }],
+    component_add_server_button_disc: 0x2B16_0826,
+    component_add_server_cancel_background: 0x110B_11FF,
+    component_add_server_cancel_background_hover: 0x1A14_1AFF,
+    component_add_server_cancel_lip: 0x0000_00B3,
+    component_add_server_cancel_text: 0xF8F4_F8FF,
+    component_add_server_card_background: 0x2B24_2CFF,
+    component_add_server_card_icon: 0xF2A4_6EFF,
+    component_add_server_card_icon_text: 0x2B16_08FF,
+    component_add_server_card_lip: 0x0000_00B3,
+    component_add_server_counter_text: 0xA99F_AAFF,
+    component_add_server_field_background: 0x312A_32FF,
+    component_add_server_field_inset: 0x0000_003D,
+    component_add_server_field_text: 0xF8F4_F8FF,
+    component_add_server_focus_ring: 0xF2A4_6EFF,
+    component_add_server_found_lip: 0xCC6A_2CFF,
+    component_add_server_found_ring: 0xF2A4_6EFF,
+    component_add_server_frame_background: 0x1B15_1CFF,
+    component_add_server_frame_lip: 0x0000_00B3,
+    component_add_server_gem_blank: 0x3C35_3EFF,
+    component_add_server_gem_blank_icon: 0xA99F_AAFF,
+    component_add_server_gem_community: 0x7AB6_F0FF,
+    component_add_server_gem_friends: 0xFFE4_D1FF,
+    component_add_server_gem_gaming: 0xC49B_EAFF,
+    component_add_server_gem_icon: 0x2B16_08FF,
+    component_add_server_gem_shade: 0x0000_0038,
+    component_add_server_gem_study_group: 0x7FD6_C2FF,
+    component_add_server_label_text: 0xD6D0_D7FF,
+    component_add_server_notch_star: 0xF2A4_6EFF,
+    component_add_server_panel_background: 0x221B_23FF,
+    component_add_server_panel_star: 0xFFFF_FF09,
+    component_add_server_picker_background: 0x312A_32FF,
+    component_add_server_picker_border: 0x594E_5BFF,
+    component_add_server_picker_icon: 0xA99F_AAFF,
+    component_add_server_preview_background: 0x1B15_1CFF,
+    component_add_server_preview_caption: 0xA99F_AAFF,
+    component_add_server_row_background_selected: 0xF2A4_6EFF,
+    component_add_server_row_disc: 0x312A_32FF,
+    component_add_server_row_disc_selected: 0x2B16_0826,
+    component_add_server_row_lip_selected: 0xCC6A_2CFF,
+    component_add_server_row_text: 0xD6D0_D7FF,
+    component_add_server_row_text_selected: 0x2B16_08FF,
+    component_add_server_rule: 0x554C_56FF,
+    component_add_server_tab_disc_background: 0x312A_32FF,
+    component_add_server_tab_disc_background_selected: 0xF2A4_6EFF,
+    component_add_server_tab_disc_icon: 0xA99F_AAFF,
+    component_add_server_tab_disc_icon_selected: 0x2B16_08FF,
+    component_add_server_tab_disc_lip: 0xCC6A_2CFF,
+    component_add_server_tab_text: 0xA99F_AAFF,
+    component_add_server_tab_text_hover: 0xD6D0_D7FF,
+    component_add_server_tab_text_selected: 0xF2A4_6EFF,
+    component_add_server_template_background: 0x312A_32FF,
+    component_add_server_template_background_hover: 0x362E_37FF,
+    component_add_server_template_background_selected: 0xF2A4_6EFF,
+    component_add_server_template_description: 0xA99F_AAFF,
+    component_add_server_template_description_selected: 0x7A3A_0EFF,
+    component_add_server_template_lip: 0x0000_00B3,
+    component_add_server_template_lip_selected: 0xCC6A_2CFF,
+    component_add_server_template_name: 0xF8F4_F8FF,
+    component_add_server_template_name_selected: 0x2B16_08FF,
     component_attachment_download_icon: 0xC5BE_C6FF,
     component_attachment_download_icon_hover: 0xD6D0_D7FF,
     component_attachment_file_background: 0x110B_11FF,
@@ -975,8 +1416,13 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_button_danger_background_hover: 0xA128_29FF,
     component_button_danger_lip: 0x7E1D_20FF,
     component_button_danger_text: 0xFFFF_FFFF,
+    component_button_dark_background: 0x110B_11FF,
+    component_button_dark_background_hover: 0x1A14_1AFF,
+    component_button_dark_lip: 0x0000_00B3,
+    component_button_dark_text: 0xF8F4_F8FF,
     component_button_disabled_background: 0x362E_37FF,
     component_button_disabled_text: 0xA99F_AAFF,
+    component_button_disk_background: 0x2B16_0826,
     component_button_gleam: 0xFFFF_FF47,
     component_button_on_accent_background: 0xFFE4_D1FF,
     component_button_on_accent_background_hover: 0xFFFF_FFFF,
@@ -1002,22 +1448,45 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_call_message_ongoing_disc: 0x3729_2AFF,
     component_call_message_ongoing_icon: 0xF2A4_6EFF,
     component_call_message_text: 0xD6D0_D7FF,
+    component_call_view_alone_text: 0xA99F_AAFF,
     component_call_view_background: 0x221B_23FF,
+    component_call_view_card_lip: 0x110B_11FF,
+    component_call_view_chip_background: 0x312A_32FF,
+    component_call_view_chip_lip: 0x110B_11FF,
+    component_call_view_chip_text: 0xC5BE_C6FF,
     component_call_view_control_background: 0x362E_37FF,
     component_call_view_control_background_active: 0x6044_3AFF,
     component_call_view_control_background_active_hover: 0xF2A4_6EFF,
     component_call_view_control_background_hover: 0x554C_56FF,
+    component_call_view_control_lip: 0x1A14_1AFF,
+    component_call_view_control_off_background: 0x4425_2CFF,
+    component_call_view_control_off_background_hover: 0x4425_2CFF,
+    component_call_view_control_off_lip: 0x7E1D_20FF,
+    component_call_view_control_off_text: 0xFA77_7CFF,
     component_call_view_control_text: 0xF8F4_F8FF,
     component_call_view_control_text_active: 0xFFE4_D1FF,
     component_call_view_control_text_active_hover: 0x2B16_08FF,
     component_call_view_control_text_hover: 0xFFFF_FFFF,
-    component_call_view_hang_up_text_hover: 0xFA77_7CFF,
-    component_call_view_label_background: 0x110B_11B8,
+    component_call_view_divider: 0x362E_37FF,
+    component_call_view_dock_background: 0x312A_32FF,
+    component_call_view_hang_up_background: 0xDA37_3CFF,
+    component_call_view_hang_up_background_hover: 0xA128_29FF,
+    component_call_view_hang_up_lip: 0x7E1D_20FF,
+    component_call_view_hang_up_text: 0xFFFF_FFFF,
+    component_call_view_hang_up_text_hover: 0xFFFF_FFFF,
     component_call_view_layout_background_selected: 0x362E_37FF,
+    component_call_view_live_dot: 0x23A5_5AFF,
+    component_call_view_live_halo: 0x2231_2CFF,
+    component_call_view_pill_background: 0x362E_37FF,
+    component_call_view_pill_text: 0xC5BE_C6FF,
+    component_call_view_shot_background: 0x221B_23FF,
+    component_call_view_speaking_glow: 0xF2A4_6E73,
     component_call_view_speaking_ring: 0xF2A4_6EFF,
     component_call_view_stage: 0x110B_11FF,
-    component_call_view_tile_background: 0x221B_23FF,
+    component_call_view_stars: 0xF2A4_6EFF,
+    component_call_view_tile_background: 0x2B24_2CFF,
     component_call_view_tile_text: 0xECE6_EDFF,
+    component_category_rule_color: 0x3C35_3EFF,
     component_category_text: 0xA99F_AAFF,
     component_category_text_hover: 0xD6D0_D7FF,
     component_channel_drag_ghost_background: 0x2E27_2FFF,
@@ -1027,7 +1496,21 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_channel_drag_target_text: 0xF8F4_F8FF,
     component_channel_row_background_hover: 0x221B_23FF,
     component_channel_row_background_selected: 0xF2A4_6E29,
+    component_channel_row_disc_background: 0x312A_32FF,
+    component_channel_row_disc_background_here: 0xF2A4_6EFF,
+    component_channel_row_disc_background_selected: 0xE892_5AFF,
+    component_channel_row_disc_ink_here: 0x2B16_08FF,
     component_channel_row_muted_icon: 0x988E_9AFF,
+    component_channel_row_pill_background_hover: 0x2B24_2CFF,
+    component_channel_row_pill_background_selected: 0xF2A4_6EFF,
+    component_channel_row_pill_lip_selected: 0xCC6A_2CFF,
+    component_channel_row_pill_settings_icon_selected: 0x2B16_08FF,
+    component_channel_row_pill_text_selected: 0x2B16_08FF,
+    component_channel_row_pip_background: 0xF2A4_6EFF,
+    component_channel_row_pip_count_background: 0x392F_3AFF,
+    component_channel_row_pip_count_text: 0xD6D0_D7FF,
+    component_channel_row_pip_lip: 0xCC6A_2CFF,
+    component_channel_row_pip_text: 0x2B16_08FF,
     component_channel_row_selected_notch_color: 0xF2A4_6EFF,
     component_channel_row_settings_icon: 0xA99F_AAFF,
     component_channel_row_settings_icon_hover: 0xF8F4_F8FF,
@@ -1036,6 +1519,7 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_channel_row_text_read: 0xA99F_AAFF,
     component_channel_row_text_selected: 0xF8F4_F8FF,
     component_channel_row_text_unread: 0xF8F4_F8FF,
+    component_channel_row_unread_dot: 0xF2A4_6EFF,
     component_channel_row_unread_pill_color: 0xF8F4_F8FF,
     component_channel_settings_override_allow_background_selected: 0x2231_2CFF,
     component_channel_settings_override_allow_text_selected: 0x2DC7_70FF,
@@ -1050,6 +1534,18 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_chat_header_background: 0x221B_23FF,
     component_chat_header_icon: 0xC5BE_C6FF,
     component_chat_header_name_text: 0xF8F4_F8FF,
+    component_chat_header_place_background: 0x2B24_2CFF,
+    component_chat_header_place_icon: 0xC5BE_C6FF,
+    component_chat_header_place_icon_background: 0x312A_32FF,
+    component_chat_header_round_background: 0x312A_32FF,
+    component_chat_header_round_background_hover: 0x362E_37FF,
+    component_chat_header_round_icon: 0xC5BE_C6FF,
+    component_chat_header_round_icon_hover: 0xF8F4_F8FF,
+    component_chat_header_round_lip: 0x1A14_1AFF,
+    component_chat_header_round_on_background: 0xF2A4_6EFF,
+    component_chat_header_round_on_background_hover: 0xE892_5AFF,
+    component_chat_header_round_on_icon: 0x2B16_08FF,
+    component_chat_header_round_on_lip: 0xCC6A_2CFF,
     component_chat_header_shadow: &[ShadowLayer { color: 0x0202_0233, offset_x: 0.0, offset_y: 1.0, blur: 0.0, spread: 0.0 }],
     component_chat_header_topic_text: 0xA99F_AAFF,
     component_checklist_done_text: 0x2DC7_70FF,
@@ -1081,10 +1577,30 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_column_resize_line_active: 0xF2A4_6EFF,
     component_column_resize_line_focus: 0x33B8_FFFF,
     component_column_resize_line_hover: 0x8C82_8DFF,
+    component_composer_suggestions_bubble_background: 0x2B24_2CFF,
+    component_composer_suggestions_bubble_border: 0x3C35_3EFF,
+    component_composer_suggestions_key_background: 0x1A14_1AFF,
+    component_composer_suggestions_key_lip: 0x110B_11FF,
+    component_composer_suggestions_key_text: 0xC5BE_C6FF,
+    component_composer_suggestions_plate_background: 0x3C35_3EFF,
+    component_composer_suggestions_plate_background_active: 0xF2A4_6EFF,
+    component_composer_suggestions_plate_icon: 0xC5BE_C6FF,
+    component_composer_suggestions_plate_icon_active: 0x2B16_08FF,
+    component_composer_suggestions_plate_lip_active: 0xCC6A_2CFF,
+    component_composer_suggestions_row_background_active: 0xF2A4_6E29,
+    component_composer_suggestions_row_description_text: 0xC5BE_C6FF,
+    component_composer_suggestions_row_name_text: 0xF8F4_F8FF,
+    component_composer_suggestions_separator_dot: 0x3C35_3EFF,
+    component_composer_suggestions_tab_background: 0xF2A4_6EFF,
+    component_composer_suggestions_tab_lip: 0xCC6A_2CFF,
+    component_composer_suggestions_tab_text: 0x2B16_08FF,
     component_composer_background: 0x312A_32FF,
     component_composer_error_text: 0xFA77_7CFF,
+    component_composer_focus_halo: 0xF2A4_6E29,
+    component_composer_focus_ring: 0xF2A4_6EFF,
     component_composer_icon: 0xC5BE_C6FF,
     component_composer_icon_hover: 0xD6D0_D7FF,
+    component_composer_lip: 0x1A14_1AFF,
     component_composer_locked_text: 0xA99F_AAFF,
     component_composer_placeholder: 0xA99F_AAFF,
     component_composer_reply_bar_author_text: 0xF8F4_F8FF,
@@ -1093,6 +1609,11 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_composer_reply_bar_icon: 0xC5BE_C6FF,
     component_composer_reply_bar_text: 0xC5BE_C6FF,
     component_composer_text: 0xD6D0_D7FF,
+    component_composer_toolbar_icon: 0xC5BE_C6FF,
+    component_composer_toolbar_icon_active: 0xF2A4_6EFF,
+    component_composer_toolbar_icon_attach: 0xF2A4_6EFF,
+    component_composer_toolbar_separator_dot: 0x594E_5BFF,
+    component_composer_toolbar_wash: 0xF2A4_6E29,
     component_composer_tray_divider: 0x3C35_3EFF,
     component_composer_tray_item_background: 0x110B_11FF,
     component_composer_tray_item_error_border: 0xFA77_7CFF,
@@ -1101,6 +1622,7 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_composer_tray_item_name_text: 0xD6D0_D7FF,
     component_composer_tray_item_preview_background: 0x312A_32FF,
     component_composer_tray_item_status_text: 0xA99F_AAFF,
+    component_composer_typing_dot_color: 0xF2A4_6EFF,
     component_composer_typing_text: 0xC5BE_C6FF,
     component_context_menu_accent_text: 0xF2A4_6EFF,
     component_context_menu_background: 0x2E27_2FFF,
@@ -1115,11 +1637,26 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_context_menu_item_text_focus: 0xF8F4_F8FF,
     component_context_menu_separator: 0x3C35_3EFF,
     component_context_menu_shadow: &[ShadowLayer { color: 0x0000_003D, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
+    component_conversation_row_empty_background: 0x2B24_2CFF,
+    component_conversation_row_empty_star: 0xF2A4_6EFF,
     component_conversation_row_empty_text: 0xA99F_AAFF,
+    component_conversation_row_friends_icon: 0xC5BE_C6FF,
+    component_conversation_row_friends_icon_background: 0x312A_32FF,
+    component_conversation_row_friends_icon_background_selected: 0xF2A4_6EFF,
+    component_conversation_row_friends_icon_selected: 0x2B16_08FF,
     component_custom_emoji_missing_border: 0xA99F_AAFF,
     component_custom_emoji_settings_count_full_text: 0xFA77_7CFF,
     component_custom_emoji_settings_name_border_hover: 0x8C82_8DFF,
     component_custom_emoji_settings_picture_background: 0x1A14_1AFF,
+    component_dialog_frame_frame_background: 0x1B15_1CFF,
+    component_dialog_frame_frame_lip: 0x0000_00B3,
+    component_dialog_frame_lead_text: 0xA99F_AAFF,
+    component_dialog_frame_panel_background: 0x221B_23FF,
+    component_dialog_frame_panel_star: 0xFFFF_FF09,
+    component_dialog_frame_title_disc_background: 0xF2A4_6EFF,
+    component_dialog_frame_title_disc_icon: 0x2B16_08FF,
+    component_dialog_frame_title_disc_lip: 0xCC6A_2CFF,
+    component_dialog_frame_title_text: 0xF8F4_F8FF,
     component_dialog_background: 0x2B24_2CFF,
     component_dialog_body_text: 0xD6D0_D7FF,
     component_dialog_error_text: 0xFA77_7CFF,
@@ -1135,15 +1672,23 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_drop_overlay_text: 0x2B16_08FF,
     component_emoji_picker_background: 0x2E27_2FFF,
     component_emoji_picker_border: 0x3C35_3EFF,
-    component_emoji_picker_category_background_current: 0x362E_37FF,
+    component_emoji_picker_category_background_current: 0xF2A4_6EFF,
     component_emoji_picker_category_icon: 0xA99F_AAFF,
-    component_emoji_picker_category_icon_current: 0xF8F4_F8FF,
+    component_emoji_picker_category_icon_current: 0x2B16_08FF,
     component_emoji_picker_category_icon_hover: 0xC5BE_C6FF,
+    component_emoji_picker_category_lip: 0xCC6A_2CFF,
     component_emoji_picker_cell_background_hover: 0x362E_37FF,
+    component_emoji_picker_cell_hover_lip: 0x1B15_1CFF,
     component_emoji_picker_empty_text: 0xA99F_AAFF,
     component_emoji_picker_heading_text: 0xA99F_AAFF,
+    component_emoji_picker_preview_background: 0x362E_37FF,
+    component_emoji_picker_preview_code_text: 0xA99F_AAFF,
+    component_emoji_picker_preview_name_text: 0xF8F4_F8FF,
+    component_emoji_picker_rail_background: 0x1A14_1AFF,
     component_emoji_picker_search_background: 0x1A14_1AFF,
     component_emoji_picker_search_placeholder: 0xA99F_AAFF,
+    component_emoji_picker_search_rule_color: 0x3C35_3EFF,
+    component_emoji_picker_search_shade: 0x0000_003D,
     component_emoji_picker_search_text: 0xD6D0_D7FF,
     component_emoji_picker_shadow: &[ShadowLayer { color: 0x0000_003D, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
     component_focus_ring_color: 0x33B8_FFFF,
@@ -1154,19 +1699,23 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_friends_action_icon_positive_hover: 0x2DC7_70FF,
     component_friends_add_tab_background: 0xF2A4_6EFF,
     component_friends_add_tab_background_hover: 0xE892_5AFF,
+    component_friends_add_tab_background_selected: 0xF2A4_6E29,
+    component_friends_add_tab_lip: 0xCC6A_2CFF,
     component_friends_add_tab_text: 0x2B16_08FF,
     component_friends_add_tab_text_selected: 0xF2A4_6EFF,
     component_friends_detail_text: 0xA99F_AAFF,
     component_friends_group_text: 0xA99F_AAFF,
     component_friends_name_text: 0xF8F4_F8FF,
+    component_friends_rail_background: 0x1A14_1AFF,
     component_friends_result_error_text: 0xFA77_7CFF,
     component_friends_result_positive_text: 0x2DC7_70FF,
     component_friends_row_background_hover: 0x2821_29FF,
     component_friends_tab_background_hover: 0x2821_29FF,
-    component_friends_tab_background_selected: 0x362E_37FF,
+    component_friends_tab_background_selected: 0xF2A4_6EFF,
+    component_friends_tab_lip: 0xCC6A_2CFF,
     component_friends_tab_text: 0xC5BE_C6FF,
     component_friends_tab_text_hover: 0xD6D0_D7FF,
-    component_friends_tab_text_selected: 0xF8F4_F8FF,
+    component_friends_tab_text_selected: 0x2B16_08FF,
     component_gif_ad_text: 0xC5BE_C6FF,
     component_gif_credit_text: 0xA99F_AAFF,
     component_gif_message_placeholder: 0x221B_23FF,
@@ -1215,6 +1764,17 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_key_chip_border_recording: 0xF2A4_6EFF,
     component_key_chip_empty_text: 0xC5BE_C6FF,
     component_key_chip_text: 0xF8F4_F8FF,
+    component_letter_field_background: 0x1A14_1AFF,
+    component_letter_field_count_background: 0x312A_32FF,
+    component_letter_field_count_low_background: 0xF2A4_6E29,
+    component_letter_field_count_low_text: 0xF2A4_6EFF,
+    component_letter_field_count_text: 0xC5BE_C6FF,
+    component_letter_field_focus_halo: 0xF2A4_6E29,
+    component_letter_field_focus_ring: 0xF2A4_6EFF,
+    component_letter_field_pencil: 0xA99F_AAFF,
+    component_letter_field_rule_color: 0x3C35_3EFF,
+    component_letter_field_tab_background: 0x312A_32FF,
+    component_letter_field_tab_text: 0xC5BE_C6FF,
     component_link_preview_background: 0x110B_11FF,
     component_link_preview_border: 0x3C35_3EFF,
     component_link_preview_brand_mark_color: 0xFFFF_FFFF,
@@ -1287,9 +1847,16 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_mention_background_hover: 0x3729_2AFF,
     component_mention_bar_color: 0xF2A4_6EFF,
     component_mention_chip_background: 0x6044_3AFF,
-    component_mention_chip_background_hover: 0xF2A4_6EFF,
+    component_mention_chip_background_self: 0xF2A4_6EFF,
+    component_mention_chip_disc: 0xF2A4_6EFF,
+    component_mention_chip_disc_icon: 0x2B16_08FF,
+    component_mention_chip_gem_neutral: 0xA99F_AAFF,
+    component_mention_chip_gem_shade: 0x0000_0038,
+    component_mention_chip_gem_shine: 0xFFFF_FF8C,
+    component_mention_chip_lip: 0x0000_0038,
+    component_mention_chip_lip_self: 0xCC6A_2CFF,
     component_mention_chip_text: 0xFFE4_D1FF,
-    component_mention_chip_text_hover: 0x2B16_08FF,
+    component_mention_chip_text_self: 0x2B16_08FF,
     component_message_author_text: 0xF8F4_F8FF,
     component_message_background_hover: 0x2821_29FF,
     component_message_blocked_action_text: 0x33B8_FFFF,
@@ -1330,15 +1897,41 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_notice_bar_invite_text: 0xD6D0_D7FF,
     component_notice_bar_warning_background: 0xF0B2_32FF,
     component_notice_bar_warning_text: 0x1A14_1AFF,
+    component_people_picker_check_background: 0x3C35_3EFF,
+    component_people_picker_check_background_selected: 0x2B16_08FF,
+    component_people_picker_check_icon: 0xF2A4_6EFF,
+    component_people_picker_check_inset: 0x0000_003D,
     component_people_picker_checkbox_color: 0xF2A4_6EFF,
-    component_people_picker_chip_background: 0x362E_37FF,
-    component_people_picker_chip_icon: 0xC5BE_C6FF,
-    component_people_picker_chip_text: 0xF8F4_F8FF,
+    component_people_picker_chip_background: 0xF2A4_6EFF,
+    component_people_picker_chip_background_hover: 0xE892_5AFF,
+    component_people_picker_chip_lip: 0xCC6A_2CFF,
+    component_people_picker_chip_text: 0x2B16_08FF,
+    component_people_picker_counter_number: 0xF8F4_F8FF,
     component_people_picker_counter_text: 0xA99F_AAFF,
+    component_people_picker_empty_background: 0x2821_29FF,
+    component_people_picker_empty_lip: 0x0000_00B3,
+    component_people_picker_empty_text: 0xA99F_AAFF,
+    component_people_picker_empty_title: 0xF8F4_F8FF,
+    component_people_picker_focus_ring: 0xF2A4_6EFF,
     component_people_picker_name_text: 0xF8F4_F8FF,
+    component_people_picker_name_text_selected: 0x2B16_08FF,
+    component_people_picker_row_background: 0x312A_32FF,
     component_people_picker_row_background_hover: 0x221B_23FF,
+    component_people_picker_row_background_selected: 0xF2A4_6EFF,
+    component_people_picker_row_background_selected_hover: 0xE892_5AFF,
+    component_people_picker_row_fill_hover: 0x362E_37FF,
+    component_people_picker_row_lip: 0x0000_00B3,
+    component_people_picker_row_lip_selected: 0xCC6A_2CFF,
+    component_people_picker_search_background: 0x312A_32FF,
+    component_people_picker_search_inset: 0x0000_003D,
+    component_people_picker_search_placeholder: 0xA99F_AAFF,
+    component_people_picker_search_text: 0xF8F4_F8FF,
+    component_people_picker_status_text: 0xA99F_AAFF,
+    component_people_picker_status_text_selected: 0x7A3A_0EFF,
     component_people_picker_username_text: 0xA99F_AAFF,
     component_permission_badge_background: 0x4425_2CFF,
+    component_permission_badge_disk: 0xFA77_7CFF,
+    component_permission_badge_disk_icon: 0x2B24_2CFF,
     component_permission_badge_text: 0xFA77_7CFF,
     component_picture_viewer_background: 0x110B_11FF,
     component_picture_viewer_control_background_hover: 0x362E_37FF,
@@ -1430,6 +2023,10 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_rail_pill_color: 0xF8F4_F8FF,
     component_rail_pill_color_selected: 0xF2A4_6EFF,
     component_rail_separator_color: 0x3C35_3EFF,
+    component_reaction_add_badge_background: 0xF2A4_6EFF,
+    component_reaction_add_badge_icon: 0x2B16_08FF,
+    component_reaction_add_border: 0x594E_5BFF,
+    component_reaction_add_border_hover: 0x8C82_8DFF,
     component_reaction_add_icon: 0xA99F_AAFF,
     component_reaction_add_icon_hover: 0xD6D0_D7FF,
     component_reaction_background: 0x312A_32FF,
@@ -1440,6 +2037,14 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_reaction_border_me: 0xF2A4_6EFF,
     component_reaction_count_text: 0xC5BE_C6FF,
     component_reaction_count_text_me: 0xFFE4_D1FF,
+    component_reaction_disc_background: 0x3C35_3EFF,
+    component_reaction_disc_background_me: 0x2B16_0826,
+    component_reaction_pill_background: 0x312A_32FF,
+    component_reaction_pill_background_me: 0xF2A4_6EFF,
+    component_reaction_pill_lip: 0x0000_00B3,
+    component_reaction_pill_lip_me: 0xCC6A_2CFF,
+    component_reaction_pill_text: 0xD6D0_D7FF,
+    component_reaction_pill_text_me: 0x2B16_08FF,
     component_reaction_pinned_icon: 0xA99F_AAFF,
     component_role_icon_editor_empty_icon: 0xA99F_AAFF,
     component_role_icon_editor_tile_background: 0x1A14_1AFF,
@@ -1465,11 +2070,34 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_roles_swatch_check: 0xF8F4_F8FF,
     component_roles_swatch_check_plate: 0x2E27_2FFF,
     component_roles_swatch_ring: 0xF8F4_F8FF,
+    component_screen_picker_bar: 0xF2A4_6EFF,
     component_screen_picker_card_background_hover: 0x221B_23FF,
     component_screen_picker_card_hint_text: 0xA99F_AAFF,
     component_screen_picker_card_text: 0xF8F4_F8FF,
+    component_screen_picker_check_background: 0xF2A4_6EFF,
+    component_screen_picker_check_icon: 0x2B16_08FF,
+    component_screen_picker_check_lip: 0xCC6A_2CFF,
+    component_screen_picker_chip_background: 0x312A_32FF,
+    component_screen_picker_chip_background_hover: 0x362E_37FF,
+    component_screen_picker_chip_icon: 0xA99F_AAFF,
+    component_screen_picker_chip_icon_on: 0xF2A4_6EFF,
+    component_screen_picker_chip_lip: 0x1A14_1AFF,
+    component_screen_picker_chip_text: 0xF8F4_F8FF,
+    component_screen_picker_count_background: 0x312A_32FF,
+    component_screen_picker_count_background_selected: 0xF2A4_6EFF,
+    component_screen_picker_count_text: 0xC5BE_C6FF,
+    component_screen_picker_count_text_selected: 0x2B16_08FF,
+    component_screen_picker_head_icon: 0xF2A4_6EFF,
+    component_screen_picker_head_icon_background: 0xF2A4_6E29,
+    component_screen_picker_knob_ring: 0x2B24_2CFF,
+    component_screen_picker_sheet_background: 0x2B24_2CFF,
+    component_screen_picker_source_background_selected: 0xF2A4_6E29,
+    component_screen_picker_source_ring: 0xF2A4_6EFF,
+    component_screen_picker_tab_text: 0xA99F_AAFF,
+    component_screen_picker_tab_text_selected: 0xF8F4_F8FF,
     component_screen_picker_thumbnail_background: 0x110B_11FF,
     component_screen_picker_thumbnail_icon: 0xA99F_AAFF,
+    component_screen_picker_track_dot: 0x3C35_3EFF,
     component_screen_sound_help_command_background: 0x1A14_1AFF,
     component_screen_sound_help_command_border: 0x3C35_3EFF,
     component_screen_sound_help_command_text: 0xD6D0_D7FF,
@@ -1478,10 +2106,15 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_search_facet_background_hover: 0x362E_37FF,
     component_search_facet_count_text: 0xA99F_AAFF,
     component_search_facet_text: 0xD6D0_D7FF,
+    component_search_field_background: 0x1A14_1AFF,
     component_search_field_icon: 0xA99F_AAFF,
     component_search_field_icon_hover: 0xC5BE_C6FF,
+    component_search_field_inset: 0x0000_003D,
     component_search_filter_background: 0x362E_37FF,
     component_search_filter_text: 0xF8F4_F8FF,
+    component_search_key_background: 0x2B24_2CFF,
+    component_search_key_lip: 0x110B_11FF,
+    component_search_key_text: 0xC5BE_C6FF,
     component_search_match_background: 0x5C45_27FF,
     component_search_match_text: 0xF8F4_F8FF,
     component_search_result_background: 0x221B_23FF,
@@ -1494,13 +2127,47 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_server_preview_background: 0x1B15_1CFF,
     component_server_preview_border: 0x3C35_3EFF,
     component_server_preview_placeholder_text: 0xA99F_AAFF,
+    component_server_settings_card_background: 0x2B24_2CFF,
+    component_server_settings_card_lip: 0x110B_11FF,
     component_server_settings_chip_background: 0x362E_37FF,
     component_server_settings_chip_owner_icon: 0xC5BE_C6FF,
     component_server_settings_chip_text: 0xF8F4_F8FF,
     component_server_settings_code_text: 0xF8F4_F8FF,
+    component_server_settings_count_background: 0x3C35_3EFF,
+    component_server_settings_count_text: 0xC5BE_C6FF,
+    component_server_settings_danger_icon: 0xFA77_7CFF,
+    component_server_settings_dashed: 0x594E_5BFF,
+    component_server_settings_dashed_text: 0xA99F_AAFF,
+    component_server_settings_dashed_text_hover: 0xD6D0_D7FF,
+    component_server_settings_disk_accent_background: 0xF2A4_6EFF,
+    component_server_settings_disk_accent_icon: 0x2B16_08FF,
+    component_server_settings_disk_accent_lip: 0xCC6A_2CFF,
+    component_server_settings_disk_background: 0x312A_32FF,
+    component_server_settings_disk_icon: 0xA99F_AAFF,
+    component_server_settings_disk_tint_background: 0xF2A4_6E29,
+    component_server_settings_disk_tint_icon: 0xF2A4_6EFF,
+    component_server_settings_gem_shade: 0x0000_0038,
+    component_server_settings_gem_shine: 0xFFFF_FF8C,
+    component_server_settings_grip: 0xA99F_AAFF,
+    component_server_settings_nav_group_text: 0xA99F_AAFF,
+    component_server_settings_nav_row_background_hover: 0x2B24_2CFF,
+    component_server_settings_pill_background: 0x312A_32FF,
+    component_server_settings_pill_background_hover: 0x3C35_3EFF,
     component_server_settings_row_divider: 0x3C35_3EFF,
+    component_server_settings_rule: 0x554C_56FF,
     component_server_settings_secondary_text: 0xA99F_AAFF,
+    component_server_settings_selected_background: 0xF2A4_6EFF,
+    component_server_settings_selected_count_background: 0x2B16_0826,
+    component_server_settings_selected_lip: 0xCC6A_2CFF,
+    component_server_settings_selected_text: 0x2B16_08FF,
     component_server_settings_skeleton_fill: 0x362E_37FF,
+    component_server_settings_swatch_ring: 0xF8F4_F8FF,
+    component_server_settings_track_bar: 0xF2A4_6EFF,
+    component_server_settings_track_count_background: 0xF2A4_6EFF,
+    component_server_settings_track_count_text: 0x2B16_08FF,
+    component_server_settings_track_text: 0xA99F_AAFF,
+    component_server_settings_track_text_hover: 0xD6D0_D7FF,
+    component_server_settings_track_text_selected: 0xF8F4_F8FF,
     component_settings_account_card_background: 0x110B_11FF,
     component_settings_account_value_text: 0xD6D0_D7FF,
     component_settings_app_name_text: 0xF8F4_F8FF,
@@ -1536,8 +2203,13 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_side_sheet_background: 0x1B15_1CFF,
     component_sidebar_background: 0x110B_11FF,
     component_sidebar_header_background_hover: 0x221B_23FF,
+    component_sidebar_header_card_background: 0x2B24_2CFF,
+    component_sidebar_header_card_background_hover: 0x312A_32FF,
+    component_sidebar_header_icon_background: 0x3C35_3EFF,
+    component_sidebar_header_icon_text: 0xF8F4_F8FF,
     component_sidebar_header_shadow: &[ShadowLayer { color: 0x0202_0233, offset_x: 0.0, offset_y: 1.0, blur: 0.0, spread: 0.0 }],
     component_sidebar_header_text: 0xF8F4_F8FF,
+    component_sidebar_lip: 0x110B_11FF,
     component_slider_accent: 0xF2A4_6EFF,
     component_slider_value_text: 0xC5BE_C6FF,
     component_status_dnd: 0xF45A_5EFF,
@@ -1549,11 +2221,11 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_stream_view_stage: 0x110B_11FF,
     component_stream_view_stage_text: 0xECE6_EDFF,
     component_switch_glyph_off: 0x554C_56FF,
-    component_switch_glyph_on: 0xF8F4_F8FF,
+    component_switch_glyph_on: 0xF2A4_6EFF,
     component_switch_knob_off: 0xFFFF_FFFF,
-    component_switch_knob_on: 0x221B_23FF,
+    component_switch_knob_on: 0x2B16_08FF,
     component_switch_track_off: 0x554C_56FF,
-    component_switch_track_on: 0xF8F4_F8FF,
+    component_switch_track_on: 0xF2A4_6EFF,
     component_tabs_divider: 0x3C35_3EFF,
     component_tabs_indicator: 0xD47F_47FF,
     component_tabs_text: 0xC5BE_C6FF,
@@ -1573,13 +2245,48 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_unread_divider_line: 0xF2A4_6EFF,
     component_unread_divider_pill_background: 0xF2A4_6EFF,
     component_unread_divider_pill_text: 0x2B16_08FF,
-    component_unsaved_bar_background: 0x2E27_2FFF,
+    component_unsaved_bar_background: 0x110B_11FF,
     component_unsaved_bar_border: 0x3C35_3EFF,
     component_unsaved_bar_border_attention: 0xFA77_7CFF,
-    component_unsaved_bar_text: 0xD6D0_D7FF,
+    component_unsaved_bar_error_text: 0xFA77_7CFF,
+    component_unsaved_bar_ghost_background_hover: 0x2B24_2CFF,
+    component_unsaved_bar_ghost_background_wrapped: 0x2B24_2CFF,
+    component_unsaved_bar_ghost_text: 0xA99F_AAFF,
+    component_unsaved_bar_ghost_text_hover: 0xF8F4_F8FF,
+    component_unsaved_bar_icon: 0xF0B2_32FF,
+    component_unsaved_bar_lip: 0x0000_00B3,
+    component_unsaved_bar_text: 0xF8F4_F8FF,
+    component_update_window_background: 0x2B24_2CFF,
+    component_update_window_chip_icon: 0xF2A4_6EFF,
+    component_update_window_glow: 0xF2A4_6E8C,
+    component_update_window_hint_text: 0xA99F_AAFF,
+    component_update_window_new_version_text: 0xF2A4_6EFF,
+    component_update_window_notes_background: 0x1A14_1AFF,
+    component_update_window_notes_heading_text: 0xA99F_AAFF,
+    component_update_window_notes_summary_text: 0xC5BE_C6FF,
+    component_update_window_notes_text: 0xD6D0_D7FF,
+    component_update_window_pill_text: 0xC5BE_C6FF,
+    component_update_window_progress_fill: 0xF2A4_6EFF,
+    component_update_window_progress_track: 0x312A_32FF,
+    component_update_window_sentence_text: 0xC5BE_C6FF,
+    component_update_window_tab_dot: 0xF2A4_6EFF,
+    component_update_window_title_text: 0xF8F4_F8FF,
+    component_update_window_well: 0x312A_32FF,
     component_user_panel_background: 0x221B_23FF,
     component_user_panel_button_background_hover: 0x362E_37FF,
     component_user_panel_button_icon: 0xC5BE_C6FF,
+    component_user_panel_identity_background: 0x312A_32FF,
+    component_user_panel_identity_background_hover: 0x362E_37FF,
+    component_user_panel_menu_check_background: 0xF2A4_6EFF,
+    component_user_panel_menu_check_icon: 0x2B16_08FF,
+    component_user_panel_menu_check_lip: 0xCC6A_2CFF,
+    component_user_panel_menu_lead_background: 0x362E_37FF,
+    component_user_panel_menu_row_background_hover: 0x362E_37FF,
+    component_user_panel_menu_row_background_selected: 0xF2A4_6E29,
+    component_user_panel_menu_rule: 0x3C35_3EFF,
+    component_user_panel_menu_tab_background: 0xF2A4_6EFF,
+    component_user_panel_menu_tab_lip: 0xCC6A_2CFF,
+    component_user_panel_menu_tab_text: 0x2B16_08FF,
     component_user_panel_name_text: 0xF8F4_F8FF,
     component_user_panel_status_text: 0xA99F_AAFF,
     component_user_panel_status_text_hover: 0xC5BE_C6FF,
@@ -1598,12 +2305,33 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_voice_meter_threshold_mark: 0xF8F4_F8FF,
     component_voice_meter_track: 0x1A14_1AFF,
     component_voice_panel_background: 0x221B_23FF,
+    component_voice_panel_beat: 0xDA37_3CFF,
+    component_voice_panel_beat_outline: 0xFFFF_FFFF,
     component_voice_panel_channel_text: 0xA99F_AAFF,
     component_voice_panel_channel_text_hover: 0xF8F4_F8FF,
-    component_voice_panel_hang_up_icon_hover: 0xFA77_7CFF,
+    component_voice_panel_hang_up_background: 0x4425_2CFF,
+    component_voice_panel_hang_up_background_hover: 0xDA37_3CFF,
+    component_voice_panel_hang_up_icon: 0xFA77_7CFF,
+    component_voice_panel_hang_up_icon_hover: 0xFFFF_FFFF,
+    component_voice_panel_hang_up_lip: 0x7E1D_20FF,
     component_voice_panel_hint_text: 0xC5BE_C6FF,
+    component_voice_panel_live_background: 0x2231_2CFF,
+    component_voice_panel_live_background_pending: 0x362E_37FF,
+    component_voice_panel_live_dot: 0x23A5_5AFF,
+    component_voice_panel_live_dot_pending: 0xA99F_AAFF,
+    component_voice_panel_menu_tip_text: 0xA99F_AAFF,
     component_voice_panel_microphone_problem_text: 0xC5BE_C6FF,
     component_voice_panel_notice_icon: 0xC5BE_C6FF,
+    component_voice_panel_pill_background: 0x312A_32FF,
+    component_voice_panel_pill_background_hover: 0x362E_37FF,
+    component_voice_panel_pill_lip: 0x1A14_1AFF,
+    component_voice_panel_pill_live_background: 0xF2A4_6EFF,
+    component_voice_panel_pill_live_background_hover: 0xE892_5AFF,
+    component_voice_panel_pill_live_halo: 0xF2A4_6E29,
+    component_voice_panel_pill_live_lip: 0xCC6A_2CFF,
+    component_voice_panel_pill_live_text: 0x2B16_08FF,
+    component_voice_panel_pill_text: 0xF8F4_F8FF,
+    component_voice_panel_place_text: 0xF8F4_F8FF,
     component_voice_panel_problem_icon: 0xFA77_7CFF,
     component_voice_panel_problem_text: 0xC5BE_C6FF,
     component_voice_panel_problem_title_text: 0xF8F4_F8FF,
@@ -1621,22 +2349,39 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_voice_panel_signal_unknown: 0xA99F_AAFF,
     component_voice_panel_status_connected_text: 0x2DC7_70FF,
     component_voice_panel_status_pending_text: 0xC5BE_C6FF,
-    component_voice_participant_background_hover: 0x221B_23FF,
+    component_voice_panel_stop_background: 0x4425_2CFF,
+    component_voice_panel_stop_background_hover: 0xDA37_3CFF,
+    component_voice_panel_stop_lip: 0x7E1D_20FF,
+    component_voice_panel_stop_text: 0xFA77_7CFF,
+    component_voice_panel_stop_text_hover: 0xFFFF_FFFF,
+    component_voice_panel_sweep: 0xFFFF_FF47,
+    component_voice_panel_warning_dot: 0xFA77_7CFF,
+    component_voice_panel_warning_dot_ring: 0x221B_23FF,
+    component_voice_participant_background_hover: 0x2B24_2CFF,
+    component_voice_participant_background_speaking: 0x2B24_2CFF,
     component_voice_participant_limit_text: 0xA99F_AAFF,
+    component_voice_participant_live_lamp_deep: 0xDA37_3CFF,
+    component_voice_participant_live_lamp_gleam: 0xFFFF_FFD9,
+    component_voice_participant_live_lamp_glow: 0xFF6E_648C,
+    component_voice_participant_live_lamp_light: 0xFA77_7CFF,
     component_voice_participant_local_mute_icon: 0xFA77_7CFF,
     component_voice_participant_name_text: 0xA99F_AAFF,
     component_voice_participant_name_text_speaking: 0xF8F4_F8FF,
     component_voice_participant_speaking_ring: 0xF2A4_6EFF,
     component_voice_participant_state_icon: 0xA99F_AAFF,
-    component_window_chrome_background_hover: 0x221B_23FF,
+    component_voice_participant_thread_color: 0x3C35_3EFF,
+    component_window_chrome_background: 0x312A_32FF,
+    component_window_chrome_background_hover: 0x362E_37FF,
     component_window_chrome_background_pressed: 0x362E_37FF,
     component_window_chrome_close_background_hover: 0xDA37_3CFF,
     component_window_chrome_close_background_pressed: 0xA128_29FF,
     component_window_chrome_close_icon_hover: 0xFFFF_FFFF,
+    component_window_chrome_close_lip: 0x7E1D_20FF,
     component_window_chrome_frame_border: 0x3C35_3EFF,
     component_window_chrome_frame_shadow: &[ShadowLayer { color: 0x0000_0066, offset_x: 0.0, offset_y: 1.0, blur: 3.0, spread: 0.0 }],
     component_window_chrome_icon: 0xC5BE_C6FF,
     component_window_chrome_icon_hover: 0xF8F4_F8FF,
+    component_window_chrome_lip: 0x1A14_1AFF,
     elevation_high: &[ShadowLayer { color: 0x0000_003D, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
     elevation_low: &[ShadowLayer { color: 0x0202_0233, offset_x: 0.0, offset_y: 1.0, blur: 0.0, spread: 0.0 }],
     elevation_medium: &[ShadowLayer { color: 0x0000_0029, offset_x: 0.0, offset_y: 4.0, blur: 4.0, spread: 0.0 }],
@@ -1727,13 +2472,81 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     color_unread_pill: 0x221B_23FF,
     color_warning_fill: 0xF0B2_32FF,
     color_warning_on_fill: 0x1A14_1AFF,
+    component_action_bar_action_background_hover: 0xF5F1_F6FF,
+    component_action_bar_action_icon: 0x695F_6BFF,
+    component_action_bar_action_icon_hover: 0x221B_23FF,
     component_action_bar_background: 0xFFFF_FFFF,
     component_action_bar_border: 0xE3DD_E4FF,
     component_action_bar_button_background_hover: 0xECE6_EDFF,
     component_action_bar_icon: 0x594E_5BFF,
     component_action_bar_icon_danger_hover: 0xC426_2BFF,
     component_action_bar_icon_hover: 0x392F_3AFF,
+    component_action_bar_pill_background: 0xFFFF_FFFF,
+    component_action_bar_pill_lip: 0xDFD8_DFFF,
+    component_action_bar_quick_reaction_background: 0xF5F1_F6FF,
+    component_action_bar_quick_reaction_background_given: 0xFAE7_DBFF,
+    component_action_bar_quick_reaction_background_hover: 0xE3DD_E4FF,
+    component_action_bar_separator_dot: 0xCBC5_CCFF,
     component_action_bar_shadow: &[ShadowLayer { color: 0x0000_001A, offset_x: 0.0, offset_y: 4.0, blur: 4.0, spread: 0.0 }],
+    component_add_server_button_disc: 0x2B16_0826,
+    component_add_server_cancel_background: 0xECE6_EDFF,
+    component_add_server_cancel_background_hover: 0xE3DD_E4FF,
+    component_add_server_cancel_lip: 0xCBC5_CCFF,
+    component_add_server_cancel_text: 0x221B_23FF,
+    component_add_server_card_background: 0xFFFF_FFFF,
+    component_add_server_card_icon: 0xE889_4BFF,
+    component_add_server_card_icon_text: 0x2B16_08FF,
+    component_add_server_card_lip: 0xDFD8_DFFF,
+    component_add_server_counter_text: 0x695F_6BFF,
+    component_add_server_field_background: 0xF5F1_F6FF,
+    component_add_server_field_inset: 0x0000_001A,
+    component_add_server_field_text: 0x221B_23FF,
+    component_add_server_focus_ring: 0xE889_4BFF,
+    component_add_server_found_lip: 0xA84F_1AFF,
+    component_add_server_found_ring: 0xE889_4BFF,
+    component_add_server_frame_background: 0xF5F1_F6FF,
+    component_add_server_frame_lip: 0xDFD8_DFFF,
+    component_add_server_gem_blank: 0xE3DD_E4FF,
+    component_add_server_gem_blank_icon: 0x695F_6BFF,
+    component_add_server_gem_community: 0x7AB6_F0FF,
+    component_add_server_gem_friends: 0xFFE4_D1FF,
+    component_add_server_gem_gaming: 0xC49B_EAFF,
+    component_add_server_gem_icon: 0x2B16_08FF,
+    component_add_server_gem_shade: 0x0000_0038,
+    component_add_server_gem_study_group: 0x7FD6_C2FF,
+    component_add_server_label_text: 0x392F_3AFF,
+    component_add_server_notch_star: 0xE889_4BFF,
+    component_add_server_panel_background: 0xFFFF_FFFF,
+    component_add_server_panel_star: 0xE889_4B0F,
+    component_add_server_picker_background: 0xF5F1_F6FF,
+    component_add_server_picker_border: 0xCBC5_CCFF,
+    component_add_server_picker_icon: 0x695F_6BFF,
+    component_add_server_preview_background: 0xF5F1_F6FF,
+    component_add_server_preview_caption: 0x695F_6BFF,
+    component_add_server_row_background_selected: 0xE889_4BFF,
+    component_add_server_row_disc: 0xECE6_EDFF,
+    component_add_server_row_disc_selected: 0x2B16_0826,
+    component_add_server_row_lip_selected: 0xA84F_1AFF,
+    component_add_server_row_text: 0x392F_3AFF,
+    component_add_server_row_text_selected: 0x2B16_08FF,
+    component_add_server_rule: 0xCBC5_CCFF,
+    component_add_server_tab_disc_background: 0xE3DD_E4FF,
+    component_add_server_tab_disc_background_selected: 0xE889_4BFF,
+    component_add_server_tab_disc_icon: 0x695F_6BFF,
+    component_add_server_tab_disc_icon_selected: 0x2B16_08FF,
+    component_add_server_tab_disc_lip: 0xA84F_1AFF,
+    component_add_server_tab_text: 0x695F_6BFF,
+    component_add_server_tab_text_hover: 0x392F_3AFF,
+    component_add_server_tab_text_selected: 0xA84F_1AFF,
+    component_add_server_template_background: 0xF5F1_F6FF,
+    component_add_server_template_background_hover: 0xDFD8_DFFF,
+    component_add_server_template_background_selected: 0xE889_4BFF,
+    component_add_server_template_description: 0x695F_6BFF,
+    component_add_server_template_description_selected: 0x7A3A_0EFF,
+    component_add_server_template_lip: 0xDFD8_DFFF,
+    component_add_server_template_lip_selected: 0xA84F_1AFF,
+    component_add_server_template_name: 0x221B_23FF,
+    component_add_server_template_name_selected: 0x2B16_08FF,
     component_attachment_download_icon: 0x594E_5BFF,
     component_attachment_download_icon_hover: 0x392F_3AFF,
     component_attachment_file_background: 0xF5F1_F6FF,
@@ -1779,8 +2592,13 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_button_danger_background_hover: 0xA128_29FF,
     component_button_danger_lip: 0x7E1D_20FF,
     component_button_danger_text: 0xFFFF_FFFF,
+    component_button_dark_background: 0xECE6_EDFF,
+    component_button_dark_background_hover: 0xE3DD_E4FF,
+    component_button_dark_lip: 0xCBC5_CCFF,
+    component_button_dark_text: 0x221B_23FF,
     component_button_disabled_background: 0xDFD8_DFFF,
     component_button_disabled_text: 0x695F_6BFF,
+    component_button_disk_background: 0x2B16_0826,
     component_button_gleam: 0xFFFF_FF73,
     component_button_on_accent_background: 0xFFE4_D1FF,
     component_button_on_accent_background_hover: 0xFFFF_FFFF,
@@ -1806,22 +2624,45 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_call_message_ongoing_disc: 0xFDF4_EFFF,
     component_call_message_ongoing_icon: 0xA84F_1AFF,
     component_call_message_text: 0x392F_3AFF,
+    component_call_view_alone_text: 0xA99F_AAFF,
     component_call_view_background: 0xFFFF_FFFF,
+    component_call_view_card_lip: 0x110B_11FF,
+    component_call_view_chip_background: 0xF5F1_F6FF,
+    component_call_view_chip_lip: 0xD6D0_D7FF,
+    component_call_view_chip_text: 0x594E_5BFF,
     component_call_view_control_background: 0xDFD8_DFFF,
     component_call_view_control_background_active: 0xFAE7_DBFF,
     component_call_view_control_background_active_hover: 0xE889_4BFF,
     component_call_view_control_background_hover: 0x695F_6BFF,
+    component_call_view_control_lip: 0xC5BE_C6FF,
+    component_call_view_control_off_background: 0xFBEB_ECFF,
+    component_call_view_control_off_background_hover: 0xFBEB_ECFF,
+    component_call_view_control_off_lip: 0xFA77_7CFF,
+    component_call_view_control_off_text: 0xC426_2BFF,
     component_call_view_control_text: 0x221B_23FF,
     component_call_view_control_text_active: 0x7A3A_0EFF,
     component_call_view_control_text_active_hover: 0x2B16_08FF,
     component_call_view_control_text_hover: 0xFFFF_FFFF,
-    component_call_view_hang_up_text_hover: 0xC426_2BFF,
-    component_call_view_label_background: 0x110B_11B8,
+    component_call_view_divider: 0xDFD8_DFFF,
+    component_call_view_dock_background: 0xF5F1_F6FF,
+    component_call_view_hang_up_background: 0xDA37_3CFF,
+    component_call_view_hang_up_background_hover: 0xA128_29FF,
+    component_call_view_hang_up_lip: 0x7E1D_20FF,
+    component_call_view_hang_up_text: 0xFFFF_FFFF,
+    component_call_view_hang_up_text_hover: 0xFFFF_FFFF,
     component_call_view_layout_background_selected: 0xDFD8_DFFF,
+    component_call_view_live_dot: 0x1A7F_45FF,
+    component_call_view_live_halo: 0xEDF8_F2FF,
+    component_call_view_pill_background: 0x362E_37FF,
+    component_call_view_pill_text: 0xC5BE_C6FF,
+    component_call_view_shot_background: 0x221B_23FF,
+    component_call_view_speaking_glow: 0xF2A4_6E73,
     component_call_view_speaking_ring: 0xF2A4_6EFF,
     component_call_view_stage: 0x110B_11FF,
-    component_call_view_tile_background: 0x221B_23FF,
+    component_call_view_stars: 0xF2A4_6EFF,
+    component_call_view_tile_background: 0x2B24_2CFF,
     component_call_view_tile_text: 0xECE6_EDFF,
+    component_category_rule_color: 0xE3DD_E4FF,
     component_category_text: 0x695F_6BFF,
     component_category_text_hover: 0x392F_3AFF,
     component_channel_drag_ghost_background: 0xFFFF_FFFF,
@@ -1831,7 +2672,21 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_channel_drag_target_text: 0x221B_23FF,
     component_channel_row_background_hover: 0xECE6_EDFF,
     component_channel_row_background_selected: 0xE889_4B24,
+    component_channel_row_disc_background: 0xECE6_EDFF,
+    component_channel_row_disc_background_here: 0xE889_4BFF,
+    component_channel_row_disc_background_selected: 0xE07B_39FF,
+    component_channel_row_disc_ink_here: 0x2B16_08FF,
     component_channel_row_muted_icon: 0x7268_74FF,
+    component_channel_row_pill_background_hover: 0xF5F1_F6FF,
+    component_channel_row_pill_background_selected: 0xE889_4BFF,
+    component_channel_row_pill_lip_selected: 0xA84F_1AFF,
+    component_channel_row_pill_settings_icon_selected: 0x2B16_08FF,
+    component_channel_row_pill_text_selected: 0x2B16_08FF,
+    component_channel_row_pip_background: 0xE889_4BFF,
+    component_channel_row_pip_count_background: 0xECE6_EDFF,
+    component_channel_row_pip_count_text: 0x392F_3AFF,
+    component_channel_row_pip_lip: 0xA84F_1AFF,
+    component_channel_row_pip_text: 0x2B16_08FF,
     component_channel_row_selected_notch_color: 0xA84F_1AFF,
     component_channel_row_settings_icon: 0x695F_6BFF,
     component_channel_row_settings_icon_hover: 0x221B_23FF,
@@ -1840,6 +2695,7 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_channel_row_text_read: 0x695F_6BFF,
     component_channel_row_text_selected: 0x221B_23FF,
     component_channel_row_text_unread: 0x221B_23FF,
+    component_channel_row_unread_dot: 0xA84F_1AFF,
     component_channel_row_unread_pill_color: 0x221B_23FF,
     component_channel_settings_override_allow_background_selected: 0xEDF8_F2FF,
     component_channel_settings_override_allow_text_selected: 0x1A7F_45FF,
@@ -1854,6 +2710,18 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_chat_header_background: 0xFFFF_FFFF,
     component_chat_header_icon: 0x594E_5BFF,
     component_chat_header_name_text: 0x221B_23FF,
+    component_chat_header_place_background: 0xFFFF_FFFF,
+    component_chat_header_place_icon: 0x594E_5BFF,
+    component_chat_header_place_icon_background: 0xF5F1_F6FF,
+    component_chat_header_round_background: 0xF5F1_F6FF,
+    component_chat_header_round_background_hover: 0xDFD8_DFFF,
+    component_chat_header_round_icon: 0x594E_5BFF,
+    component_chat_header_round_icon_hover: 0x221B_23FF,
+    component_chat_header_round_lip: 0xDFD8_DFFF,
+    component_chat_header_round_on_background: 0xE889_4BFF,
+    component_chat_header_round_on_background_hover: 0xE07B_39FF,
+    component_chat_header_round_on_icon: 0x2B16_08FF,
+    component_chat_header_round_on_lip: 0xA84F_1AFF,
     component_chat_header_shadow: &[ShadowLayer { color: 0x0606_0714, offset_x: 0.0, offset_y: 1.0, blur: 0.0, spread: 0.0 }],
     component_chat_header_topic_text: 0x695F_6BFF,
     component_checklist_done_text: 0x1A7F_45FF,
@@ -1885,10 +2753,30 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_column_resize_line_active: 0xA84F_1AFF,
     component_column_resize_line_focus: 0x005F_CCFF,
     component_column_resize_line_hover: 0x8C82_8DFF,
+    component_composer_suggestions_bubble_background: 0xFFFF_FFFF,
+    component_composer_suggestions_bubble_border: 0xE3DD_E4FF,
+    component_composer_suggestions_key_background: 0xF8F4_F8FF,
+    component_composer_suggestions_key_lip: 0xDFD8_DFFF,
+    component_composer_suggestions_key_text: 0x594E_5BFF,
+    component_composer_suggestions_plate_background: 0xECE6_EDFF,
+    component_composer_suggestions_plate_background_active: 0xE889_4BFF,
+    component_composer_suggestions_plate_icon: 0x594E_5BFF,
+    component_composer_suggestions_plate_icon_active: 0x2B16_08FF,
+    component_composer_suggestions_plate_lip_active: 0xA84F_1AFF,
+    component_composer_suggestions_row_background_active: 0xE889_4B24,
+    component_composer_suggestions_row_description_text: 0x594E_5BFF,
+    component_composer_suggestions_row_name_text: 0x221B_23FF,
+    component_composer_suggestions_separator_dot: 0xE3DD_E4FF,
+    component_composer_suggestions_tab_background: 0xE889_4BFF,
+    component_composer_suggestions_tab_lip: 0xA84F_1AFF,
+    component_composer_suggestions_tab_text: 0x2B16_08FF,
     component_composer_background: 0xF5F1_F6FF,
     component_composer_error_text: 0xC426_2BFF,
+    component_composer_focus_halo: 0xE889_4B24,
+    component_composer_focus_ring: 0xA84F_1AFF,
     component_composer_icon: 0x594E_5BFF,
     component_composer_icon_hover: 0x392F_3AFF,
+    component_composer_lip: 0xE3DD_E4FF,
     component_composer_locked_text: 0x695F_6BFF,
     component_composer_placeholder: 0x695F_6BFF,
     component_composer_reply_bar_author_text: 0x221B_23FF,
@@ -1897,6 +2785,11 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_composer_reply_bar_icon: 0x594E_5BFF,
     component_composer_reply_bar_text: 0x594E_5BFF,
     component_composer_text: 0x392F_3AFF,
+    component_composer_toolbar_icon: 0x594E_5BFF,
+    component_composer_toolbar_icon_active: 0xA84F_1AFF,
+    component_composer_toolbar_icon_attach: 0xA84F_1AFF,
+    component_composer_toolbar_separator_dot: 0xA99F_AAFF,
+    component_composer_toolbar_wash: 0xE889_4B24,
     component_composer_tray_divider: 0xE3DD_E4FF,
     component_composer_tray_item_background: 0xF5F1_F6FF,
     component_composer_tray_item_error_border: 0xC426_2BFF,
@@ -1905,6 +2798,7 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_composer_tray_item_name_text: 0x392F_3AFF,
     component_composer_tray_item_preview_background: 0xF5F1_F6FF,
     component_composer_tray_item_status_text: 0x695F_6BFF,
+    component_composer_typing_dot_color: 0xA84F_1AFF,
     component_composer_typing_text: 0x594E_5BFF,
     component_context_menu_accent_text: 0xA84F_1AFF,
     component_context_menu_background: 0xFFFF_FFFF,
@@ -1919,11 +2813,26 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_context_menu_item_text_focus: 0x221B_23FF,
     component_context_menu_separator: 0xE3DD_E4FF,
     component_context_menu_shadow: &[ShadowLayer { color: 0x0000_0029, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
+    component_conversation_row_empty_background: 0xF5F1_F6FF,
+    component_conversation_row_empty_star: 0xA84F_1AFF,
     component_conversation_row_empty_text: 0x695F_6BFF,
+    component_conversation_row_friends_icon: 0x594E_5BFF,
+    component_conversation_row_friends_icon_background: 0xF5F1_F6FF,
+    component_conversation_row_friends_icon_background_selected: 0xE889_4BFF,
+    component_conversation_row_friends_icon_selected: 0x2B16_08FF,
     component_custom_emoji_missing_border: 0x695F_6BFF,
     component_custom_emoji_settings_count_full_text: 0xC426_2BFF,
     component_custom_emoji_settings_name_border_hover: 0x8C82_8DFF,
     component_custom_emoji_settings_picture_background: 0xF8F4_F8FF,
+    component_dialog_frame_frame_background: 0xF5F1_F6FF,
+    component_dialog_frame_frame_lip: 0xDFD8_DFFF,
+    component_dialog_frame_lead_text: 0x695F_6BFF,
+    component_dialog_frame_panel_background: 0xFFFF_FFFF,
+    component_dialog_frame_panel_star: 0xE889_4B0F,
+    component_dialog_frame_title_disc_background: 0xE889_4BFF,
+    component_dialog_frame_title_disc_icon: 0x2B16_08FF,
+    component_dialog_frame_title_disc_lip: 0xA84F_1AFF,
+    component_dialog_frame_title_text: 0x221B_23FF,
     component_dialog_background: 0xFFFF_FFFF,
     component_dialog_body_text: 0x392F_3AFF,
     component_dialog_error_text: 0xC426_2BFF,
@@ -1939,15 +2848,23 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_drop_overlay_text: 0x2B16_08FF,
     component_emoji_picker_background: 0xFFFF_FFFF,
     component_emoji_picker_border: 0xE3DD_E4FF,
-    component_emoji_picker_category_background_current: 0xDFD8_DFFF,
+    component_emoji_picker_category_background_current: 0xE889_4BFF,
     component_emoji_picker_category_icon: 0x695F_6BFF,
-    component_emoji_picker_category_icon_current: 0x221B_23FF,
+    component_emoji_picker_category_icon_current: 0x2B16_08FF,
     component_emoji_picker_category_icon_hover: 0x594E_5BFF,
+    component_emoji_picker_category_lip: 0xA84F_1AFF,
     component_emoji_picker_cell_background_hover: 0xDFD8_DFFF,
+    component_emoji_picker_cell_hover_lip: 0xCBC5_CCFF,
     component_emoji_picker_empty_text: 0x695F_6BFF,
     component_emoji_picker_heading_text: 0x695F_6BFF,
+    component_emoji_picker_preview_background: 0xDFD8_DFFF,
+    component_emoji_picker_preview_code_text: 0x695F_6BFF,
+    component_emoji_picker_preview_name_text: 0x221B_23FF,
+    component_emoji_picker_rail_background: 0xF8F4_F8FF,
     component_emoji_picker_search_background: 0xF8F4_F8FF,
     component_emoji_picker_search_placeholder: 0x695F_6BFF,
+    component_emoji_picker_search_rule_color: 0xE3DD_E4FF,
+    component_emoji_picker_search_shade: 0x0000_0029,
     component_emoji_picker_search_text: 0x392F_3AFF,
     component_emoji_picker_shadow: &[ShadowLayer { color: 0x0000_0029, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
     component_focus_ring_color: 0x005F_CCFF,
@@ -1958,19 +2875,23 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_friends_action_icon_positive_hover: 0x1A7F_45FF,
     component_friends_add_tab_background: 0xE889_4BFF,
     component_friends_add_tab_background_hover: 0xE07B_39FF,
+    component_friends_add_tab_background_selected: 0xE889_4B24,
+    component_friends_add_tab_lip: 0xA84F_1AFF,
     component_friends_add_tab_text: 0x2B16_08FF,
     component_friends_add_tab_text_selected: 0xA84F_1AFF,
     component_friends_detail_text: 0x695F_6BFF,
     component_friends_group_text: 0x695F_6BFF,
     component_friends_name_text: 0x221B_23FF,
+    component_friends_rail_background: 0xF8F4_F8FF,
     component_friends_result_error_text: 0xC426_2BFF,
     component_friends_result_positive_text: 0x1A7F_45FF,
     component_friends_row_background_hover: 0xFBF9_FCFF,
     component_friends_tab_background_hover: 0xFBF9_FCFF,
-    component_friends_tab_background_selected: 0xDFD8_DFFF,
+    component_friends_tab_background_selected: 0xE889_4BFF,
+    component_friends_tab_lip: 0xA84F_1AFF,
     component_friends_tab_text: 0x594E_5BFF,
     component_friends_tab_text_hover: 0x392F_3AFF,
-    component_friends_tab_text_selected: 0x221B_23FF,
+    component_friends_tab_text_selected: 0x2B16_08FF,
     component_gif_ad_text: 0x594E_5BFF,
     component_gif_credit_text: 0x695F_6BFF,
     component_gif_message_placeholder: 0xECE6_EDFF,
@@ -2019,6 +2940,17 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_key_chip_border_recording: 0xA84F_1AFF,
     component_key_chip_empty_text: 0x594E_5BFF,
     component_key_chip_text: 0x221B_23FF,
+    component_letter_field_background: 0xF8F4_F8FF,
+    component_letter_field_count_background: 0xF5F1_F6FF,
+    component_letter_field_count_low_background: 0xE889_4B24,
+    component_letter_field_count_low_text: 0xA84F_1AFF,
+    component_letter_field_count_text: 0x594E_5BFF,
+    component_letter_field_focus_halo: 0xE889_4B24,
+    component_letter_field_focus_ring: 0xA84F_1AFF,
+    component_letter_field_pencil: 0x695F_6BFF,
+    component_letter_field_rule_color: 0xE3DD_E4FF,
+    component_letter_field_tab_background: 0xF5F1_F6FF,
+    component_letter_field_tab_text: 0x594E_5BFF,
     component_link_preview_background: 0xF5F1_F6FF,
     component_link_preview_border: 0xE3DD_E4FF,
     component_link_preview_brand_mark_color: 0xFFFF_FFFF,
@@ -2091,9 +3023,16 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_mention_background_hover: 0xFDF4_EFFF,
     component_mention_bar_color: 0xA84F_1AFF,
     component_mention_chip_background: 0xFAE7_DBFF,
-    component_mention_chip_background_hover: 0xE889_4BFF,
+    component_mention_chip_background_self: 0xE889_4BFF,
+    component_mention_chip_disc: 0xE889_4BFF,
+    component_mention_chip_disc_icon: 0x2B16_08FF,
+    component_mention_chip_gem_neutral: 0x695F_6BFF,
+    component_mention_chip_gem_shade: 0x0000_0038,
+    component_mention_chip_gem_shine: 0xFFFF_FF8C,
+    component_mention_chip_lip: 0x0000_0038,
+    component_mention_chip_lip_self: 0xA84F_1AFF,
     component_mention_chip_text: 0x7A3A_0EFF,
-    component_mention_chip_text_hover: 0x2B16_08FF,
+    component_mention_chip_text_self: 0x2B16_08FF,
     component_message_author_text: 0x221B_23FF,
     component_message_background_hover: 0xFBF9_FCFF,
     component_message_blocked_action_text: 0x005F_CCFF,
@@ -2134,15 +3073,41 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_notice_bar_invite_text: 0x392F_3AFF,
     component_notice_bar_warning_background: 0xF0B2_32FF,
     component_notice_bar_warning_text: 0x1A14_1AFF,
+    component_people_picker_check_background: 0xE3DD_E4FF,
+    component_people_picker_check_background_selected: 0x2B16_08FF,
+    component_people_picker_check_icon: 0xE889_4BFF,
+    component_people_picker_check_inset: 0x0000_001A,
     component_people_picker_checkbox_color: 0xA84F_1AFF,
-    component_people_picker_chip_background: 0xDFD8_DFFF,
-    component_people_picker_chip_icon: 0x594E_5BFF,
-    component_people_picker_chip_text: 0x221B_23FF,
+    component_people_picker_chip_background: 0xE889_4BFF,
+    component_people_picker_chip_background_hover: 0xE07B_39FF,
+    component_people_picker_chip_lip: 0xA84F_1AFF,
+    component_people_picker_chip_text: 0x2B16_08FF,
+    component_people_picker_counter_number: 0x221B_23FF,
     component_people_picker_counter_text: 0x695F_6BFF,
+    component_people_picker_empty_background: 0xF8F4_F8FF,
+    component_people_picker_empty_lip: 0xDFD8_DFFF,
+    component_people_picker_empty_text: 0x695F_6BFF,
+    component_people_picker_empty_title: 0x221B_23FF,
+    component_people_picker_focus_ring: 0xE889_4BFF,
     component_people_picker_name_text: 0x221B_23FF,
+    component_people_picker_name_text_selected: 0x2B16_08FF,
+    component_people_picker_row_background: 0xF5F1_F6FF,
     component_people_picker_row_background_hover: 0xECE6_EDFF,
+    component_people_picker_row_background_selected: 0xE889_4BFF,
+    component_people_picker_row_background_selected_hover: 0xE07B_39FF,
+    component_people_picker_row_fill_hover: 0xDFD8_DFFF,
+    component_people_picker_row_lip: 0xDFD8_DFFF,
+    component_people_picker_row_lip_selected: 0xA84F_1AFF,
+    component_people_picker_search_background: 0xF5F1_F6FF,
+    component_people_picker_search_inset: 0x0000_001A,
+    component_people_picker_search_placeholder: 0x695F_6BFF,
+    component_people_picker_search_text: 0x221B_23FF,
+    component_people_picker_status_text: 0x695F_6BFF,
+    component_people_picker_status_text_selected: 0x7A3A_0EFF,
     component_people_picker_username_text: 0x695F_6BFF,
     component_permission_badge_background: 0xFBEB_ECFF,
+    component_permission_badge_disk: 0xC426_2BFF,
+    component_permission_badge_disk_icon: 0xF5F1_F6FF,
     component_permission_badge_text: 0xC426_2BFF,
     component_picture_viewer_background: 0x110B_11FF,
     component_picture_viewer_control_background_hover: 0x362E_37FF,
@@ -2234,6 +3199,10 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_rail_pill_color: 0x221B_23FF,
     component_rail_pill_color_selected: 0xA84F_1AFF,
     component_rail_separator_color: 0xE3DD_E4FF,
+    component_reaction_add_badge_background: 0xE889_4BFF,
+    component_reaction_add_badge_icon: 0x2B16_08FF,
+    component_reaction_add_border: 0xCBC5_CCFF,
+    component_reaction_add_border_hover: 0x8C82_8DFF,
     component_reaction_add_icon: 0x695F_6BFF,
     component_reaction_add_icon_hover: 0x392F_3AFF,
     component_reaction_background: 0xF5F1_F6FF,
@@ -2244,6 +3213,14 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_reaction_border_me: 0xA84F_1AFF,
     component_reaction_count_text: 0x594E_5BFF,
     component_reaction_count_text_me: 0x7A3A_0EFF,
+    component_reaction_disc_background: 0xE3DD_E4FF,
+    component_reaction_disc_background_me: 0x2B16_0826,
+    component_reaction_pill_background: 0xF5F1_F6FF,
+    component_reaction_pill_background_me: 0xE889_4BFF,
+    component_reaction_pill_lip: 0xDFD8_DFFF,
+    component_reaction_pill_lip_me: 0xA84F_1AFF,
+    component_reaction_pill_text: 0x392F_3AFF,
+    component_reaction_pill_text_me: 0x2B16_08FF,
     component_reaction_pinned_icon: 0x695F_6BFF,
     component_role_icon_editor_empty_icon: 0x695F_6BFF,
     component_role_icon_editor_tile_background: 0xF8F4_F8FF,
@@ -2269,11 +3246,34 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_roles_swatch_check: 0x221B_23FF,
     component_roles_swatch_check_plate: 0xFFFF_FFFF,
     component_roles_swatch_ring: 0x221B_23FF,
+    component_screen_picker_bar: 0xE889_4BFF,
     component_screen_picker_card_background_hover: 0xECE6_EDFF,
     component_screen_picker_card_hint_text: 0x695F_6BFF,
     component_screen_picker_card_text: 0x221B_23FF,
+    component_screen_picker_check_background: 0xE889_4BFF,
+    component_screen_picker_check_icon: 0x2B16_08FF,
+    component_screen_picker_check_lip: 0xA84F_1AFF,
+    component_screen_picker_chip_background: 0xF5F1_F6FF,
+    component_screen_picker_chip_background_hover: 0xDFD8_DFFF,
+    component_screen_picker_chip_icon: 0x695F_6BFF,
+    component_screen_picker_chip_icon_on: 0xA84F_1AFF,
+    component_screen_picker_chip_lip: 0xDFD8_DFFF,
+    component_screen_picker_chip_text: 0x221B_23FF,
+    component_screen_picker_count_background: 0xF5F1_F6FF,
+    component_screen_picker_count_background_selected: 0xE889_4BFF,
+    component_screen_picker_count_text: 0x594E_5BFF,
+    component_screen_picker_count_text_selected: 0x2B16_08FF,
+    component_screen_picker_head_icon: 0xA84F_1AFF,
+    component_screen_picker_head_icon_background: 0xE889_4B24,
+    component_screen_picker_knob_ring: 0xFFFF_FFFF,
+    component_screen_picker_sheet_background: 0xF5F1_F6FF,
+    component_screen_picker_source_background_selected: 0xE889_4B24,
+    component_screen_picker_source_ring: 0xE889_4BFF,
+    component_screen_picker_tab_text: 0x695F_6BFF,
+    component_screen_picker_tab_text_selected: 0x221B_23FF,
     component_screen_picker_thumbnail_background: 0x110B_11FF,
     component_screen_picker_thumbnail_icon: 0x695F_6BFF,
+    component_screen_picker_track_dot: 0xE3DD_E4FF,
     component_screen_sound_help_command_background: 0xF8F4_F8FF,
     component_screen_sound_help_command_border: 0xE3DD_E4FF,
     component_screen_sound_help_command_text: 0x392F_3AFF,
@@ -2282,10 +3282,15 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_search_facet_background_hover: 0xDFD8_DFFF,
     component_search_facet_count_text: 0x695F_6BFF,
     component_search_facet_text: 0x392F_3AFF,
+    component_search_field_background: 0xF8F4_F8FF,
     component_search_field_icon: 0x695F_6BFF,
     component_search_field_icon_hover: 0x594E_5BFF,
+    component_search_field_inset: 0x0000_001A,
     component_search_filter_background: 0xDFD8_DFFF,
     component_search_filter_text: 0x221B_23FF,
+    component_search_key_background: 0xFFFF_FFFF,
+    component_search_key_lip: 0xDFD8_DFFF,
+    component_search_key_text: 0x594E_5BFF,
     component_search_match_background: 0xF3D8_A8FF,
     component_search_match_text: 0x221B_23FF,
     component_search_result_background: 0xF5F1_F6FF,
@@ -2298,13 +3303,47 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_server_preview_background: 0xFFFF_FFFF,
     component_server_preview_border: 0xE3DD_E4FF,
     component_server_preview_placeholder_text: 0x695F_6BFF,
+    component_server_settings_card_background: 0xF5F1_F6FF,
+    component_server_settings_card_lip: 0xDFD8_DFFF,
     component_server_settings_chip_background: 0xDFD8_DFFF,
     component_server_settings_chip_owner_icon: 0x594E_5BFF,
     component_server_settings_chip_text: 0x221B_23FF,
     component_server_settings_code_text: 0x221B_23FF,
+    component_server_settings_count_background: 0xDFD8_DFFF,
+    component_server_settings_count_text: 0x594E_5BFF,
+    component_server_settings_danger_icon: 0xC426_2BFF,
+    component_server_settings_dashed: 0xCBC5_CCFF,
+    component_server_settings_dashed_text: 0x695F_6BFF,
+    component_server_settings_dashed_text_hover: 0x392F_3AFF,
+    component_server_settings_disk_accent_background: 0xE889_4BFF,
+    component_server_settings_disk_accent_icon: 0x2B16_08FF,
+    component_server_settings_disk_accent_lip: 0xA84F_1AFF,
+    component_server_settings_disk_background: 0xECE6_EDFF,
+    component_server_settings_disk_icon: 0x695F_6BFF,
+    component_server_settings_disk_tint_background: 0xE889_4B24,
+    component_server_settings_disk_tint_icon: 0xA84F_1AFF,
+    component_server_settings_gem_shade: 0x0000_0038,
+    component_server_settings_gem_shine: 0xFFFF_FF8C,
+    component_server_settings_grip: 0x695F_6BFF,
+    component_server_settings_nav_group_text: 0x695F_6BFF,
+    component_server_settings_nav_row_background_hover: 0xF5F1_F6FF,
+    component_server_settings_pill_background: 0xF5F1_F6FF,
+    component_server_settings_pill_background_hover: 0xECE6_EDFF,
     component_server_settings_row_divider: 0xE3DD_E4FF,
+    component_server_settings_rule: 0xCBC5_CCFF,
     component_server_settings_secondary_text: 0x695F_6BFF,
+    component_server_settings_selected_background: 0xE889_4BFF,
+    component_server_settings_selected_count_background: 0x2B16_0826,
+    component_server_settings_selected_lip: 0xA84F_1AFF,
+    component_server_settings_selected_text: 0x2B16_08FF,
     component_server_settings_skeleton_fill: 0xECE6_EDFF,
+    component_server_settings_swatch_ring: 0x221B_23FF,
+    component_server_settings_track_bar: 0xE889_4BFF,
+    component_server_settings_track_count_background: 0xE889_4BFF,
+    component_server_settings_track_count_text: 0x2B16_08FF,
+    component_server_settings_track_text: 0x695F_6BFF,
+    component_server_settings_track_text_hover: 0x392F_3AFF,
+    component_server_settings_track_text_selected: 0x221B_23FF,
     component_settings_account_card_background: 0xF5F1_F6FF,
     component_settings_account_value_text: 0x392F_3AFF,
     component_settings_app_name_text: 0x221B_23FF,
@@ -2340,8 +3379,13 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_side_sheet_background: 0xFFFF_FFFF,
     component_sidebar_background: 0xF5F1_F6FF,
     component_sidebar_header_background_hover: 0xECE6_EDFF,
+    component_sidebar_header_card_background: 0xF5F1_F6FF,
+    component_sidebar_header_card_background_hover: 0xECE6_EDFF,
+    component_sidebar_header_icon_background: 0xDFD8_DFFF,
+    component_sidebar_header_icon_text: 0x221B_23FF,
     component_sidebar_header_shadow: &[ShadowLayer { color: 0x0606_0714, offset_x: 0.0, offset_y: 1.0, blur: 0.0, spread: 0.0 }],
     component_sidebar_header_text: 0x221B_23FF,
+    component_sidebar_lip: 0xDFD8_DFFF,
     component_slider_accent: 0xE889_4BFF,
     component_slider_value_text: 0x594E_5BFF,
     component_status_dnd: 0xDA37_3CFF,
@@ -2352,12 +3396,12 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_stream_view_sound_status_text: 0x695F_6BFF,
     component_stream_view_stage: 0x110B_11FF,
     component_stream_view_stage_text: 0xECE6_EDFF,
-    component_switch_glyph_off: 0x695F_6BFF,
-    component_switch_glyph_on: 0x221B_23FF,
-    component_switch_knob_off: 0xFFFF_FFFF,
+    component_switch_glyph_off: 0xFFFF_FFFF,
+    component_switch_glyph_on: 0xA84F_1AFF,
+    component_switch_knob_off: 0x695F_6BFF,
     component_switch_knob_on: 0xFFFF_FFFF,
-    component_switch_track_off: 0x8C82_8DFF,
-    component_switch_track_on: 0x221B_23FF,
+    component_switch_track_off: 0xDFD8_DFFF,
+    component_switch_track_on: 0xA84F_1AFF,
     component_tabs_divider: 0xE3DD_E4FF,
     component_tabs_indicator: 0xCC6A_2CFF,
     component_tabs_text: 0x594E_5BFF,
@@ -2377,13 +3421,48 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_unread_divider_line: 0xA84F_1AFF,
     component_unread_divider_pill_background: 0xE889_4BFF,
     component_unread_divider_pill_text: 0x2B16_08FF,
-    component_unsaved_bar_background: 0xFFFF_FFFF,
+    component_unsaved_bar_background: 0x221B_23FF,
     component_unsaved_bar_border: 0xE3DD_E4FF,
     component_unsaved_bar_border_attention: 0xC426_2BFF,
-    component_unsaved_bar_text: 0x392F_3AFF,
+    component_unsaved_bar_error_text: 0xFA77_7CFF,
+    component_unsaved_bar_ghost_background_hover: 0x2B24_2CFF,
+    component_unsaved_bar_ghost_background_wrapped: 0x2B24_2CFF,
+    component_unsaved_bar_ghost_text: 0xA99F_AAFF,
+    component_unsaved_bar_ghost_text_hover: 0xF8F4_F8FF,
+    component_unsaved_bar_icon: 0xF0B2_32FF,
+    component_unsaved_bar_lip: 0x0000_00B3,
+    component_unsaved_bar_text: 0xF8F4_F8FF,
+    component_update_window_background: 0xFFFF_FFFF,
+    component_update_window_chip_icon: 0xA84F_1AFF,
+    component_update_window_glow: 0xF2A4_6E8C,
+    component_update_window_hint_text: 0x695F_6BFF,
+    component_update_window_new_version_text: 0xA84F_1AFF,
+    component_update_window_notes_background: 0xF8F4_F8FF,
+    component_update_window_notes_heading_text: 0x695F_6BFF,
+    component_update_window_notes_summary_text: 0x594E_5BFF,
+    component_update_window_notes_text: 0x392F_3AFF,
+    component_update_window_pill_text: 0x594E_5BFF,
+    component_update_window_progress_fill: 0xE889_4BFF,
+    component_update_window_progress_track: 0xF5F1_F6FF,
+    component_update_window_sentence_text: 0x594E_5BFF,
+    component_update_window_tab_dot: 0xA84F_1AFF,
+    component_update_window_title_text: 0x221B_23FF,
+    component_update_window_well: 0xF5F1_F6FF,
     component_user_panel_background: 0xF5F1_F6FF,
     component_user_panel_button_background_hover: 0xDFD8_DFFF,
     component_user_panel_button_icon: 0x594E_5BFF,
+    component_user_panel_identity_background: 0xF5F1_F6FF,
+    component_user_panel_identity_background_hover: 0xDFD8_DFFF,
+    component_user_panel_menu_check_background: 0xE889_4BFF,
+    component_user_panel_menu_check_icon: 0x2B16_08FF,
+    component_user_panel_menu_check_lip: 0xA84F_1AFF,
+    component_user_panel_menu_lead_background: 0xDFD8_DFFF,
+    component_user_panel_menu_row_background_hover: 0xDFD8_DFFF,
+    component_user_panel_menu_row_background_selected: 0xE889_4B24,
+    component_user_panel_menu_rule: 0xE3DD_E4FF,
+    component_user_panel_menu_tab_background: 0xE889_4BFF,
+    component_user_panel_menu_tab_lip: 0xA84F_1AFF,
+    component_user_panel_menu_tab_text: 0x2B16_08FF,
     component_user_panel_name_text: 0x221B_23FF,
     component_user_panel_status_text: 0x695F_6BFF,
     component_user_panel_status_text_hover: 0x594E_5BFF,
@@ -2402,12 +3481,33 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_voice_meter_threshold_mark: 0x221B_23FF,
     component_voice_meter_track: 0xF8F4_F8FF,
     component_voice_panel_background: 0xF5F1_F6FF,
+    component_voice_panel_beat: 0xDA37_3CFF,
+    component_voice_panel_beat_outline: 0xFFFF_FFFF,
     component_voice_panel_channel_text: 0x695F_6BFF,
     component_voice_panel_channel_text_hover: 0x221B_23FF,
-    component_voice_panel_hang_up_icon_hover: 0xC426_2BFF,
+    component_voice_panel_hang_up_background: 0xFBEB_ECFF,
+    component_voice_panel_hang_up_background_hover: 0xDA37_3CFF,
+    component_voice_panel_hang_up_icon: 0xC426_2BFF,
+    component_voice_panel_hang_up_icon_hover: 0xFFFF_FFFF,
+    component_voice_panel_hang_up_lip: 0x7E1D_20FF,
     component_voice_panel_hint_text: 0x594E_5BFF,
+    component_voice_panel_live_background: 0xEDF8_F2FF,
+    component_voice_panel_live_background_pending: 0xDFD8_DFFF,
+    component_voice_panel_live_dot: 0x1A7F_45FF,
+    component_voice_panel_live_dot_pending: 0x695F_6BFF,
+    component_voice_panel_menu_tip_text: 0x695F_6BFF,
     component_voice_panel_microphone_problem_text: 0x594E_5BFF,
     component_voice_panel_notice_icon: 0x594E_5BFF,
+    component_voice_panel_pill_background: 0xF5F1_F6FF,
+    component_voice_panel_pill_background_hover: 0xDFD8_DFFF,
+    component_voice_panel_pill_lip: 0xDFD8_DFFF,
+    component_voice_panel_pill_live_background: 0xE889_4BFF,
+    component_voice_panel_pill_live_background_hover: 0xE07B_39FF,
+    component_voice_panel_pill_live_halo: 0xE889_4B24,
+    component_voice_panel_pill_live_lip: 0xA84F_1AFF,
+    component_voice_panel_pill_live_text: 0x2B16_08FF,
+    component_voice_panel_pill_text: 0x221B_23FF,
+    component_voice_panel_place_text: 0x221B_23FF,
     component_voice_panel_problem_icon: 0xC426_2BFF,
     component_voice_panel_problem_text: 0x594E_5BFF,
     component_voice_panel_problem_title_text: 0x221B_23FF,
@@ -2425,22 +3525,39 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_voice_panel_signal_unknown: 0x695F_6BFF,
     component_voice_panel_status_connected_text: 0x1A7F_45FF,
     component_voice_panel_status_pending_text: 0x594E_5BFF,
-    component_voice_participant_background_hover: 0xECE6_EDFF,
+    component_voice_panel_stop_background: 0xFBEB_ECFF,
+    component_voice_panel_stop_background_hover: 0xDA37_3CFF,
+    component_voice_panel_stop_lip: 0x7E1D_20FF,
+    component_voice_panel_stop_text: 0xC426_2BFF,
+    component_voice_panel_stop_text_hover: 0xFFFF_FFFF,
+    component_voice_panel_sweep: 0xFFFF_FF73,
+    component_voice_panel_warning_dot: 0xC426_2BFF,
+    component_voice_panel_warning_dot_ring: 0xF5F1_F6FF,
+    component_voice_participant_background_hover: 0xF5F1_F6FF,
+    component_voice_participant_background_speaking: 0xF5F1_F6FF,
     component_voice_participant_limit_text: 0x695F_6BFF,
+    component_voice_participant_live_lamp_deep: 0xDA37_3CFF,
+    component_voice_participant_live_lamp_gleam: 0xFFFF_FFD9,
+    component_voice_participant_live_lamp_glow: 0xFF6E_648C,
+    component_voice_participant_live_lamp_light: 0xFA77_7CFF,
     component_voice_participant_local_mute_icon: 0xC426_2BFF,
     component_voice_participant_name_text: 0x695F_6BFF,
     component_voice_participant_name_text_speaking: 0x221B_23FF,
     component_voice_participant_speaking_ring: 0xA84F_1AFF,
     component_voice_participant_state_icon: 0x695F_6BFF,
-    component_window_chrome_background_hover: 0xECE6_EDFF,
+    component_voice_participant_thread_color: 0xE3DD_E4FF,
+    component_window_chrome_background: 0xF5F1_F6FF,
+    component_window_chrome_background_hover: 0xDFD8_DFFF,
     component_window_chrome_background_pressed: 0xDFD8_DFFF,
     component_window_chrome_close_background_hover: 0xDA37_3CFF,
     component_window_chrome_close_background_pressed: 0xA128_29FF,
     component_window_chrome_close_icon_hover: 0xFFFF_FFFF,
+    component_window_chrome_close_lip: 0x7E1D_20FF,
     component_window_chrome_frame_border: 0xE3DD_E4FF,
     component_window_chrome_frame_shadow: &[ShadowLayer { color: 0x0000_0033, offset_x: 0.0, offset_y: 1.0, blur: 3.0, spread: 0.0 }],
     component_window_chrome_icon: 0x594E_5BFF,
     component_window_chrome_icon_hover: 0x221B_23FF,
+    component_window_chrome_lip: 0xDFD8_DFFF,
     elevation_high: &[ShadowLayer { color: 0x0000_0029, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
     elevation_low: &[ShadowLayer { color: 0x0606_0714, offset_x: 0.0, offset_y: 1.0, blur: 0.0, spread: 0.0 }],
     elevation_medium: &[ShadowLayer { color: 0x0000_001A, offset_x: 0.0, offset_y: 4.0, blur: 4.0, spread: 0.0 }],
@@ -2448,11 +3565,86 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
 };
 
 pub const COMPONENT_ACTION_BAR_BUTTON_SIZE: f32 = 32.0;
+pub const COMPONENT_ACTION_BAR_DISC_SIZE: f32 = 38.0;
+pub const COMPONENT_ACTION_BAR_ENTER_DURATION: AnimationDuration = AnimationDuration(340);
+pub const COMPONENT_ACTION_BAR_ENTER_OFFSET: f32 = 6.0;
 pub const COMPONENT_ACTION_BAR_HEIGHT: f32 = 32.0;
 pub const COMPONENT_ACTION_BAR_ICON_SIZE: f32 = 20.0;
-pub const COMPONENT_ACTION_BAR_OFFSET_TOP: f32 = -16.0;
+pub const COMPONENT_ACTION_BAR_OFFSET_TOP: f32 = -22.0;
 pub const COMPONENT_ACTION_BAR_OFFSET_TRAILING: f32 = 16.0;
+pub const COMPONENT_ACTION_BAR_PILL_GAP: f32 = 2.0;
+pub const COMPONENT_ACTION_BAR_PILL_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_ACTION_BAR_PILL_PADDING: f32 = 5.0;
+pub const COMPONENT_ACTION_BAR_QUICK_REACTION_EMOJI_SIZE: f32 = 20.0;
+pub const COMPONENT_ACTION_BAR_QUICK_REACTION_LIFT: f32 = 2.0;
 pub const COMPONENT_ACTION_BAR_RADIUS: f32 = 8.0;
+pub const COMPONENT_ACTION_BAR_SEPARATOR_DOT_SIZE: f32 = 3.0;
+pub const COMPONENT_ACTION_BAR_SEPARATOR_HEIGHT: f32 = 22.0;
+pub const COMPONENT_ACTION_BAR_SEPARATOR_MARGIN: f32 = 5.0;
+pub const COMPONENT_ACTION_BAR_SEPARATOR_SPACING: f32 = 6.0;
+pub const COMPONENT_ADD_SERVER_BAND_GAP: f32 = 28.0;
+pub const COMPONENT_ADD_SERVER_BAND_HEIGHT: f32 = 70.0;
+pub const COMPONENT_ADD_SERVER_BUTTON_DISC_SIZE: f32 = 38.0;
+pub const COMPONENT_ADD_SERVER_BUTTON_HEIGHT: f32 = 50.0;
+pub const COMPONENT_ADD_SERVER_BUTTON_MIN_WIDTH: f32 = 200.0;
+pub const COMPONENT_ADD_SERVER_CARD_ICON_SIZE: f32 = 36.0;
+pub const COMPONENT_ADD_SERVER_CARD_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_ADD_SERVER_CARD_RADIUS: f32 = 18.0;
+pub const COMPONENT_ADD_SERVER_CLOSE_INSET: f32 = 12.0;
+pub const COMPONENT_ADD_SERVER_CODE_DASH_HEIGHT: f32 = 5.0;
+pub const COMPONENT_ADD_SERVER_CODE_DASH_WIDTH: f32 = 14.0;
+pub const COMPONENT_ADD_SERVER_CODE_GAP: f32 = 10.0;
+pub const COMPONENT_ADD_SERVER_CODE_HEIGHT: f32 = 62.0;
+pub const COMPONENT_ADD_SERVER_CODE_MIN_WIDTH: f32 = 120.0;
+pub const COMPONENT_ADD_SERVER_FIELD_HEIGHT: f32 = 50.0;
+pub const COMPONENT_ADD_SERVER_FIELD_INSET_HEIGHT: f32 = 3.0;
+pub const COMPONENT_ADD_SERVER_FIELD_PADDING_INLINE: f32 = 20.0;
+pub const COMPONENT_ADD_SERVER_FOCUS_RING_WIDTH: f32 = 3.0;
+pub const COMPONENT_ADD_SERVER_FOOTER_PADDING_BLOCK: f32 = 14.0;
+pub const COMPONENT_ADD_SERVER_FOUND_ENTER_SCALE: f32 = 0.92;
+pub const COMPONENT_ADD_SERVER_FOUND_ICON_SIZE: f32 = 56.0;
+pub const COMPONENT_ADD_SERVER_FOUND_RADIUS: f32 = 28.0;
+pub const COMPONENT_ADD_SERVER_FRAME_LIP_HEIGHT: f32 = 6.0;
+pub const COMPONENT_ADD_SERVER_FRAME_PADDING: f32 = 10.0;
+pub const COMPONENT_ADD_SERVER_FRAME_RADIUS: f32 = 34.0;
+pub const COMPONENT_ADD_SERVER_GEM_ICON_SIZE: f32 = 22.0;
+pub const COMPONENT_ADD_SERVER_GEM_SHADE_HEIGHT: f32 = 4.0;
+pub const COMPONENT_ADD_SERVER_GEM_SIZE: f32 = 46.0;
+pub const COMPONENT_ADD_SERVER_LABEL_INSET: f32 = 12.0;
+pub const COMPONENT_ADD_SERVER_NOTCH_HEIGHT: f32 = 18.0;
+pub const COMPONENT_ADD_SERVER_NOTCH_STAR_SIZE: f32 = 11.0;
+pub const COMPONENT_ADD_SERVER_NOTCH_WIDTH: f32 = 64.0;
+pub const COMPONENT_ADD_SERVER_PANEL_GAP: f32 = 20.0;
+pub const COMPONENT_ADD_SERVER_PANEL_PADDING: f32 = 22.0;
+pub const COMPONENT_ADD_SERVER_PANEL_RADIUS: f32 = 26.0;
+pub const COMPONENT_ADD_SERVER_PICKER_BORDER_WIDTH: f32 = 3.0;
+pub const COMPONENT_ADD_SERVER_PICKER_ICON_SIZE: f32 = 30.0;
+pub const COMPONENT_ADD_SERVER_PICKER_PLUS_ICON_SIZE: f32 = 14.0;
+pub const COMPONENT_ADD_SERVER_PICKER_PLUS_OFFSET: f32 = 6.0;
+pub const COMPONENT_ADD_SERVER_PICKER_PLUS_SIZE: f32 = 30.0;
+pub const COMPONENT_ADD_SERVER_PICKER_SIZE: f32 = 84.0;
+pub const COMPONENT_ADD_SERVER_PREVIEW_PADDING: f32 = 12.0;
+pub const COMPONENT_ADD_SERVER_PREVIEW_RADIUS: f32 = 24.0;
+pub const COMPONENT_ADD_SERVER_PREVIEW_WIDTH: f32 = 220.0;
+pub const COMPONENT_ADD_SERVER_ROW_DISC_SIZE: f32 = 28.0;
+pub const COMPONENT_ADD_SERVER_ROW_HEIGHT: f32 = 38.0;
+pub const COMPONENT_ADD_SERVER_RULE_WIDTH: f32 = 3.0;
+pub const COMPONENT_ADD_SERVER_SECTION_GAP: f32 = 16.0;
+pub const COMPONENT_ADD_SERVER_SEPARATOR_HEIGHT: f32 = 16.0;
+pub const COMPONENT_ADD_SERVER_SEPARATOR_WIDTH: f32 = 4.0;
+pub const COMPONENT_ADD_SERVER_SPARKLE_SIZE: f32 = 18.0;
+pub const COMPONENT_ADD_SERVER_SPARKLE_SMALL_SIZE: f32 = 12.0;
+pub const COMPONENT_ADD_SERVER_TAB_DISC_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_ADD_SERVER_TAB_DISC_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_ADD_SERVER_TAB_DISC_SIZE: f32 = 30.0;
+pub const COMPONENT_ADD_SERVER_TAB_GAP: f32 = 8.0;
+pub const COMPONENT_ADD_SERVER_TEMPLATE_GAP: f32 = 10.0;
+pub const COMPONENT_ADD_SERVER_TEMPLATE_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_ADD_SERVER_TEMPLATE_MIN_HEIGHT: f32 = 64.0;
+pub const COMPONENT_ADD_SERVER_TEMPLATE_PADDING_END: f32 = 16.0;
+pub const COMPONENT_ADD_SERVER_TEMPLATE_PADDING_START: f32 = 8.0;
+pub const COMPONENT_ADD_SERVER_TITLE_RULE_GAP: f32 = 10.0;
+pub const COMPONENT_ADD_SERVER_WIDTH: f32 = 760.0;
 pub const COMPONENT_ATTACHMENT_AUDIO_VOLUME_WIDTH: f32 = 72.0;
 pub const COMPONENT_ATTACHMENT_DOWNLOAD_BUTTON_SIZE: f32 = 32.0;
 pub const COMPONENT_ATTACHMENT_DOWNLOAD_ICON_SIZE: f32 = 24.0;
@@ -2496,7 +3688,10 @@ pub const COMPONENT_BADGE_PADDING_INLINE: f32 = 4.0;
 pub const COMPONENT_BADGE_RADIUS: f32 = 9999.0;
 pub const COMPONENT_BADGE_RING_WIDTH: f32 = 3.0;
 pub const COMPONENT_BUTTON_DISABLED_OPACITY: f32 = 0.5;
+pub const COMPONENT_BUTTON_DISK_INSET: f32 = 5.0;
+pub const COMPONENT_BUTTON_DISK_SIZE: f32 = 34.0;
 pub const COMPONENT_BUTTON_GLEAM_DURATION: AnimationDuration = AnimationDuration(520);
+pub const COMPONENT_BUTTON_GLEAM_LOOP_PERIOD: Delay = Delay(2600);
 pub const COMPONENT_BUTTON_GLEAM_WIDTH: f32 = 40.0;
 pub const COMPONENT_BUTTON_HEIGHT: f32 = 40.0;
 pub const COMPONENT_BUTTON_HEIGHT_LARGE: f32 = 44.0;
@@ -2518,29 +3713,77 @@ pub const COMPONENT_CALL_BANNER_RADIUS: f32 = 12.0;
 pub const COMPONENT_CALL_MESSAGE_DISC_SIZE: f32 = 32.0;
 pub const COMPONENT_CALL_MESSAGE_GAP: f32 = 8.0;
 pub const COMPONENT_CALL_MESSAGE_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_CALL_VIEW_ALONE_GAP: f32 = 12.0;
 pub const COMPONENT_CALL_VIEW_AVATAR_SIZE_LARGE: f32 = 80.0;
 pub const COMPONENT_CALL_VIEW_AVATAR_SIZE_SMALL: f32 = 40.0;
-pub const COMPONENT_CALL_VIEW_CONTROL_BAR_HEIGHT: f32 = 48.0;
-pub const COMPONENT_CALL_VIEW_CONTROL_GAP: f32 = 8.0;
-pub const COMPONENT_CALL_VIEW_CONTROL_RADIUS: f32 = 8.0;
-pub const COMPONENT_CALL_VIEW_CONTROL_SIZE: f32 = 44.0;
-pub const COMPONENT_CALL_VIEW_LABEL_HEIGHT: f32 = 24.0;
+pub const COMPONENT_CALL_VIEW_CAPTION_GAP: f32 = 8.0;
+pub const COMPONENT_CALL_VIEW_CAPTION_MIN_HEIGHT: f32 = 44.0;
+pub const COMPONENT_CALL_VIEW_CAPTION_PADDING_BLOCK: f32 = 4.0;
+pub const COMPONENT_CALL_VIEW_CAPTION_PADDING_INLINE: f32 = 4.0;
+pub const COMPONENT_CALL_VIEW_CARD_LIP_HEIGHT: f32 = 4.0;
+pub const COMPONENT_CALL_VIEW_CARD_PADDING: f32 = 8.0;
+pub const COMPONENT_CALL_VIEW_CHIP_GAP: f32 = 8.0;
+pub const COMPONENT_CALL_VIEW_CHIP_HEIGHT: f32 = 32.0;
+pub const COMPONENT_CALL_VIEW_CHIP_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_CALL_VIEW_CHIP_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_CALL_VIEW_CHIP_PADDING_END: f32 = 12.0;
+pub const COMPONENT_CALL_VIEW_CHIP_PADDING_START: f32 = 8.0;
+pub const COMPONENT_CALL_VIEW_CONTROL_GAP: f32 = 12.0;
+pub const COMPONENT_CALL_VIEW_CONTROL_GAP_NARROW: f32 = 4.0;
+pub const COMPONENT_CALL_VIEW_CONTROL_ICON_SIZE: f32 = 24.0;
+pub const COMPONENT_CALL_VIEW_CONTROL_LIP_HEIGHT: f32 = 4.0;
+pub const COMPONENT_CALL_VIEW_CONTROL_LIP_HEIGHT_PRESSED: f32 = 1.0;
+pub const COMPONENT_CALL_VIEW_CONTROL_RADIUS: f32 = 9999.0;
+pub const COMPONENT_CALL_VIEW_CONTROL_SIZE: f32 = 52.0;
+pub const COMPONENT_CALL_VIEW_CONTROL_SIZE_NARROW: f32 = 44.0;
+pub const COMPONENT_CALL_VIEW_DIVIDER_HEIGHT: f32 = 28.0;
+pub const COMPONENT_CALL_VIEW_DIVIDER_WIDTH: f32 = 2.0;
+pub const COMPONENT_CALL_VIEW_DOCK_LIP_HEIGHT: f32 = 4.0;
+pub const COMPONENT_CALL_VIEW_DOCK_MARGIN_BLOCK: f32 = 12.0;
+pub const COMPONENT_CALL_VIEW_DOCK_PADDING: f32 = 8.0;
+pub const COMPONENT_CALL_VIEW_HANG_UP_GAP: f32 = 8.0;
+pub const COMPONENT_CALL_VIEW_HANG_UP_PADDING_END: f32 = 24.0;
+pub const COMPONENT_CALL_VIEW_HANG_UP_PADDING_END_NARROW: f32 = 16.0;
+pub const COMPONENT_CALL_VIEW_HANG_UP_PADDING_START: f32 = 16.0;
+pub const COMPONENT_CALL_VIEW_HEAD_GAP: f32 = 8.0;
+pub const COMPONENT_CALL_VIEW_HEAD_PADDING_BLOCK: f32 = 8.0;
 pub const COMPONENT_CALL_VIEW_LABEL_ICON_SIZE: f32 = 14.0;
-pub const COMPONENT_CALL_VIEW_LABEL_PADDING_INLINE: f32 = 4.0;
-pub const COMPONENT_CALL_VIEW_LABEL_RADIUS: f32 = 4.0;
+pub const COMPONENT_CALL_VIEW_LIVE_DOT_SIZE: f32 = 8.0;
+pub const COMPONENT_CALL_VIEW_LIVE_HALO_WIDTH: f32 = 3.0;
 pub const COMPONENT_CALL_VIEW_OVERFLOW_AVATAR_SIZE: f32 = 32.0;
-pub const COMPONENT_CALL_VIEW_SPEAKING_RING_WIDTH: f32 = 2.0;
+pub const COMPONENT_CALL_VIEW_PILL_GAP: f32 = 4.0;
+pub const COMPONENT_CALL_VIEW_PILL_HEIGHT: f32 = 24.0;
+pub const COMPONENT_CALL_VIEW_PILL_ICON_SIZE: f32 = 14.0;
+pub const COMPONENT_CALL_VIEW_PILL_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_CALL_VIEW_SHOT_RADIUS: f32 = 16.0;
+pub const COMPONENT_CALL_VIEW_SHOT_VEIL_END: f32 = 0.2;
+pub const COMPONENT_CALL_VIEW_SHOT_VEIL_START: f32 = 0.6;
+pub const COMPONENT_CALL_VIEW_SOLO_CARD_MAX_WIDTH: f32 = 520.0;
+pub const COMPONENT_CALL_VIEW_SPEAKING_BREATH_DURATION: Delay = Delay(2400);
+pub const COMPONENT_CALL_VIEW_SPEAKING_BREATH_REST: f32 = 0.4;
+pub const COMPONENT_CALL_VIEW_SPEAKING_GLOW_BLUR: f32 = 24.0;
+pub const COMPONENT_CALL_VIEW_SPEAKING_GLOW_SPREAD: f32 = 4.0;
+pub const COMPONENT_CALL_VIEW_SPEAKING_OUTLINE_WIDTH: f32 = 2.0;
+pub const COMPONENT_CALL_VIEW_SPEAKING_RING_GAP: f32 = 4.0;
+pub const COMPONENT_CALL_VIEW_SPEAKING_RING_WIDTH: f32 = 3.0;
 pub const COMPONENT_CALL_VIEW_STAGE_INSET: f32 = 8.0;
-pub const COMPONENT_CALL_VIEW_STAGE_PADDING: f32 = 8.0;
-pub const COMPONENT_CALL_VIEW_STAGE_RADIUS: f32 = 12.0;
-pub const COMPONENT_CALL_VIEW_STRIP_TILE_HEIGHT: f32 = 96.0;
-pub const COMPONENT_CALL_VIEW_TILE_GAP: f32 = 8.0;
-pub const COMPONENT_CALL_VIEW_TILE_RADIUS: f32 = 8.0;
+pub const COMPONENT_CALL_VIEW_STAGE_PADDING: f32 = 16.0;
+pub const COMPONENT_CALL_VIEW_STAGE_RADIUS: f32 = 24.0;
+pub const COMPONENT_CALL_VIEW_STARS_OPACITY: f32 = 0.05;
+pub const COMPONENT_CALL_VIEW_STARS_TILE_SIZE: f32 = 120.0;
+pub const COMPONENT_CALL_VIEW_STRIP_TILE_HEIGHT: f32 = 148.0;
+pub const COMPONENT_CALL_VIEW_TILE_GAP: f32 = 16.0;
+pub const COMPONENT_CALL_VIEW_TILE_RADIUS: f32 = 24.0;
 pub const COMPONENT_CATEGORY_ADD_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_CATEGORY_ADD_ROUND_ICON_SIZE: f32 = 12.0;
+pub const COMPONENT_CATEGORY_ADD_ROUND_SIZE: f32 = 26.0;
 pub const COMPONENT_CATEGORY_CHEVRON_SIZE: f32 = 12.0;
 pub const COMPONENT_CATEGORY_HEIGHT: f32 = 24.0;
 pub const COMPONENT_CATEGORY_MARGIN_TOP: f32 = 16.0;
 pub const COMPONENT_CATEGORY_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_CATEGORY_RULE_DOT_SIZE: f32 = 3.0;
+pub const COMPONENT_CATEGORY_RULE_SPACING: f32 = 6.0;
+pub const COMPONENT_CATEGORY_TITLE_GAP: f32 = 8.0;
 pub const COMPONENT_CHANNEL_DRAG_AUTOSCROLL_EDGE: f32 = 48.0;
 pub const COMPONENT_CHANNEL_DRAG_AUTOSCROLL_STEP: f32 = 8.0;
 pub const COMPONENT_CHANNEL_DRAG_GHOST_RADIUS: f32 = 8.0;
@@ -2549,6 +3792,8 @@ pub const COMPONENT_CHANNEL_DRAG_INDICATOR_HEIGHT: f32 = 2.0;
 pub const COMPONENT_CHANNEL_DRAG_LIFT_SCALE: f32 = 1.02;
 pub const COMPONENT_CHANNEL_DRAG_SOURCE_OPACITY: f32 = 0.4;
 pub const COMPONENT_CHANNEL_DRAG_START_DISTANCE: f32 = 4.0;
+pub const COMPONENT_CHANNEL_ROW_DISC_GLYPH_SIZE: f32 = 18.0;
+pub const COMPONENT_CHANNEL_ROW_DISC_SIZE: f32 = 34.0;
 pub const COMPONENT_CHANNEL_ROW_GAP: f32 = 2.0;
 pub const COMPONENT_CHANNEL_ROW_HEIGHT: f32 = 32.0;
 pub const COMPONENT_CHANNEL_ROW_ICON_GAP: f32 = 6.0;
@@ -2557,11 +3802,21 @@ pub const COMPONENT_CHANNEL_ROW_IMAGE_RADIUS: f32 = 4.0;
 pub const COMPONENT_CHANNEL_ROW_MARGIN_INLINE: f32 = 8.0;
 pub const COMPONENT_CHANNEL_ROW_MUTED_ICON_SIZE: f32 = 16.0;
 pub const COMPONENT_CHANNEL_ROW_PADDING_INLINE: f32 = 12.0;
+pub const COMPONENT_CHANNEL_ROW_PILL_GAP: f32 = 4.0;
+pub const COMPONENT_CHANNEL_ROW_PILL_HEIGHT: f32 = 46.0;
+pub const COMPONENT_CHANNEL_ROW_PILL_ICON_GAP: f32 = 10.0;
+pub const COMPONENT_CHANNEL_ROW_PILL_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_CHANNEL_ROW_PILL_PADDING_END: f32 = 12.0;
+pub const COMPONENT_CHANNEL_ROW_PILL_PADDING_START: f32 = 6.0;
+pub const COMPONENT_CHANNEL_ROW_PIP_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_CHANNEL_ROW_PIP_PADDING_INLINE: f32 = 6.0;
+pub const COMPONENT_CHANNEL_ROW_PIP_SIZE: f32 = 22.0;
 pub const COMPONENT_CHANNEL_ROW_RADIUS: f32 = 9999.0;
 pub const COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT: f32 = 16.0;
 pub const COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE: f32 = 24.0;
 pub const COMPONENT_CHANNEL_ROW_SETTINGS_ICON_SIZE: f32 = 16.0;
 pub const COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_CHANNEL_ROW_UNREAD_DOT_SIZE: f32 = 10.0;
 pub const COMPONENT_CHANNEL_ROW_UNREAD_PILL_HEIGHT: f32 = 10.0;
 pub const COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET: f32 = 4.0;
 pub const COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH: f32 = 4.0;
@@ -2578,7 +3833,18 @@ pub const COMPONENT_CHAT_HEADER_BUTTON_SIZE: f32 = 32.0;
 pub const COMPONENT_CHAT_HEADER_DIVIDER_HEIGHT: f32 = 24.0;
 pub const COMPONENT_CHAT_HEADER_HEIGHT: f32 = 48.0;
 pub const COMPONENT_CHAT_HEADER_ICON_SIZE: f32 = 24.0;
+pub const COMPONENT_CHAT_HEADER_PADDING_BLOCK: f32 = 4.0;
 pub const COMPONENT_CHAT_HEADER_PADDING_INLINE: f32 = 16.0;
+pub const COMPONENT_CHAT_HEADER_PLACE_GAP: f32 = 8.0;
+pub const COMPONENT_CHAT_HEADER_PLACE_HEIGHT: f32 = 36.0;
+pub const COMPONENT_CHAT_HEADER_PLACE_ICON_SIZE: f32 = 28.0;
+pub const COMPONENT_CHAT_HEADER_PLACE_PADDING_END: f32 = 16.0;
+pub const COMPONENT_CHAT_HEADER_PLACE_PADDING_START: f32 = 4.0;
+pub const COMPONENT_CHAT_HEADER_ROUND_ICON_SIZE: f32 = 20.0;
+pub const COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT_PRESSED: f32 = 1.0;
+pub const COMPONENT_CHAT_HEADER_ROUND_SIZE: f32 = 32.0;
+pub const COMPONENT_CHAT_HEADER_ROW_GAP: f32 = 8.0;
 pub const COMPONENT_CHECKLIST_COMPACT_WIDTH: f32 = 360.0;
 pub const COMPONENT_CHECKLIST_GAP: f32 = 12.0;
 pub const COMPONENT_CHECKLIST_HEADER_GAP: f32 = 12.0;
@@ -2613,19 +3879,79 @@ pub const COMPONENT_COLUMN_RESIZE_KEYBOARD_STEP: f32 = 16.0;
 pub const COMPONENT_COLUMN_RESIZE_LINE_INSET: f32 = 16.0;
 pub const COMPONENT_COLUMN_RESIZE_LINE_WIDTH: f32 = 2.0;
 pub const COMPONENT_COMPOSER_SUGGESTIONS_AVATAR_SIZE: f32 = 24.0;
-pub const COMPONENT_COMPOSER_SUGGESTIONS_COMMAND_LIST_WIDTH: f32 = 416.0;
-pub const COMPONENT_COMPOSER_ATTACH_BUTTON_SIZE: f32 = 32.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_BORDER_WIDTH: f32 = 1.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_PADDING: f32 = 8.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_PADDING_TOP: f32 = 12.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_BUBBLE_RADIUS: f32 = 24.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_COMMAND_LIST_WIDTH: f32 = 560.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_ICON_SIZE: f32 = 18.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_KEY_HEIGHT: f32 = 26.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_KEY_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_KEY_MIN_WIDTH: f32 = 28.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_KEY_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_KEY_RADIUS: f32 = 8.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_PLATE_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_PLATE_SIZE: f32 = 32.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_ROW_GAP: f32 = 12.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_ROW_MIN_HEIGHT: f32 = 44.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_ROW_PADDING_BLOCK: f32 = 6.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_ROW_PADDING_END: f32 = 10.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_ROW_PADDING_START: f32 = 6.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_ROW_RADIUS: f32 = 22.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_DOT_SIZE: f32 = 2.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_HEIGHT: f32 = 6.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_MARGIN_INLINE: f32 = 14.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_SEPARATOR_SPACING: f32 = 8.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_TAB_DOT_SIZE: f32 = 6.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_TAB_GAP: f32 = 8.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_TAB_HEIGHT: f32 = 28.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_TAB_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_TAB_OFFSET: f32 = 18.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_TAB_PADDING_END: f32 = 14.0;
+pub const COMPONENT_COMPOSER_SUGGESTIONS_TAB_PADDING_START: f32 = 10.0;
+pub const COMPONENT_COMPOSER_BUBBLE_FILLET: f32 = 14.0;
+pub const COMPONENT_COMPOSER_BUBBLE_INSET: f32 = 36.0;
+pub const COMPONENT_COMPOSER_BUBBLE_OVERLAP: f32 = 12.0;
+pub const COMPONENT_COMPOSER_BUBBLE_PADDING: f32 = 6.0;
+pub const COMPONENT_COMPOSER_BUBBLE_SPRING_DAMPING: f32 = 0.5;
+pub const COMPONENT_COMPOSER_BUBBLE_SPRING_RESPONSE: Delay = Delay(480);
+pub const COMPONENT_COMPOSER_BUBBLE_START_SHARE: f32 = 0.55;
+pub const COMPONENT_COMPOSER_BUTTON_SIZE: f32 = 40.0;
 pub const COMPONENT_COMPOSER_ERROR_PADDING_BLOCK: f32 = 4.0;
+pub const COMPONENT_COMPOSER_FOCUS_HALO_WIDTH: f32 = 5.0;
+pub const COMPONENT_COMPOSER_FOCUS_RING_WIDTH: f32 = 2.0;
+pub const COMPONENT_COMPOSER_HOP_DELAY: Delay = Delay(60);
+pub const COMPONENT_COMPOSER_HOP_DURATION: Delay = Delay(260);
+pub const COMPONENT_COMPOSER_HOP_EASING: [f32; 4] = [0.3, 0.7, 0.4, 1.0];
+pub const COMPONENT_COMPOSER_HOP_LAND_X: f32 = 1.1;
+pub const COMPONENT_COMPOSER_HOP_LAND_Y: f32 = 0.9;
+pub const COMPONENT_COMPOSER_HOP_LIFT_DOWN: f32 = 10.0;
+pub const COMPONENT_COMPOSER_HOP_LIFT_UP: f32 = 16.0;
+pub const COMPONENT_COMPOSER_HOP_REDUCED_DURATION: Delay = Delay(150);
+pub const COMPONENT_COMPOSER_HOP_SETTLE_X: f32 = 0.98;
+pub const COMPONENT_COMPOSER_HOP_SETTLE_Y: f32 = 1.03;
+pub const COMPONENT_COMPOSER_HOP_SQUASH_X: f32 = 1.06;
+pub const COMPONENT_COMPOSER_HOP_SQUASH_Y: f32 = 0.88;
+pub const COMPONENT_COMPOSER_HOP_STAGGER: Delay = Delay(40);
+pub const COMPONENT_COMPOSER_HOP_STRETCH_X: f32 = 0.94;
+pub const COMPONENT_COMPOSER_HOP_STRETCH_Y: f32 = 1.1;
 pub const COMPONENT_COMPOSER_ICON_SIZE: f32 = 24.0;
+pub const COMPONENT_COMPOSER_LIP_HEIGHT: f32 = 4.0;
 pub const COMPONENT_COMPOSER_MARGIN_BOTTOM: f32 = 8.0;
 pub const COMPONENT_COMPOSER_MARGIN_INLINE: f32 = 16.0;
 pub const COMPONENT_COMPOSER_MIN_HEIGHT: f32 = 56.0;
 pub const COMPONENT_COMPOSER_PADDING_INLINE: f32 = 16.0;
-pub const COMPONENT_COMPOSER_RADIUS: f32 = 16.0;
+pub const COMPONENT_COMPOSER_RADIUS: f32 = 28.0;
+pub const COMPONENT_COMPOSER_RADIUS_MULTILINE: f32 = 22.0;
 pub const COMPONENT_COMPOSER_REPLY_BAR_BUTTON_SIZE: f32 = 32.0;
 pub const COMPONENT_COMPOSER_REPLY_BAR_ICON_SIZE: f32 = 20.0;
 pub const COMPONENT_COMPOSER_REPLY_BAR_MIN_HEIGHT: f32 = 36.0;
 pub const COMPONENT_COMPOSER_REPLY_BAR_PADDING_INLINE: f32 = 16.0;
+pub const COMPONENT_COMPOSER_SEND_POP_SCALE: f32 = 0.4;
+pub const COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_HEIGHT: f32 = 18.0;
+pub const COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_MARGIN: f32 = 4.0;
+pub const COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_SPACING: f32 = 5.0;
+pub const COMPONENT_COMPOSER_TOOLBAR_SEPARATOR_WIDTH: f32 = 2.0;
 pub const COMPONENT_COMPOSER_TRAY_GAP: f32 = 8.0;
 pub const COMPONENT_COMPOSER_TRAY_ITEM_BORDER_WIDTH: f32 = 1.0;
 pub const COMPONENT_COMPOSER_TRAY_ITEM_FILE_ICON_SIZE: f32 = 48.0;
@@ -2662,7 +3988,11 @@ pub const COMPONENT_CONTEXT_MENU_SEPARATOR_MARGIN_INLINE: f32 = 8.0;
 pub const COMPONENT_CONTEXT_MENU_VIEWPORT_MARGIN: f32 = 4.0;
 pub const COMPONENT_CONVERSATION_ROW_AVATAR_GAP: f32 = 12.0;
 pub const COMPONENT_CONVERSATION_ROW_AVATAR_SIZE: f32 = 32.0;
+pub const COMPONENT_CONVERSATION_ROW_EMPTY_GAP: f32 = 8.0;
 pub const COMPONENT_CONVERSATION_ROW_EMPTY_PADDING: f32 = 16.0;
+pub const COMPONENT_CONVERSATION_ROW_EMPTY_RADIUS: f32 = 24.0;
+pub const COMPONENT_CONVERSATION_ROW_EMPTY_STAR_OPACITY: f32 = 0.3;
+pub const COMPONENT_CONVERSATION_ROW_EMPTY_STAR_SIZE: f32 = 22.0;
 pub const COMPONENT_CONVERSATION_ROW_HEIGHT: f32 = 42.0;
 pub const COMPONENT_CUSTOM_EMOJI_INLINE_SIZE: f32 = 22.0;
 pub const COMPONENT_CUSTOM_EMOJI_JUMBO_SIZE: f32 = 48.0;
@@ -2674,6 +4004,28 @@ pub const COMPONENT_CUSTOM_EMOJI_SETTINGS_PICTURE_RADIUS: f32 = 8.0;
 pub const COMPONENT_CUSTOM_EMOJI_SETTINGS_PICTURE_SIZE: f32 = 40.0;
 pub const COMPONENT_CUSTOM_EMOJI_SUGGESTION_MAX_HEIGHT: f32 = 296.0;
 pub const COMPONENT_CUSTOM_EMOJI_SUGGESTION_WIDTH: f32 = 320.0;
+pub const COMPONENT_DIALOG_FRAME_BAND_HEIGHT: f32 = 70.0;
+pub const COMPONENT_DIALOG_FRAME_BAND_PADDING_START: f32 = 24.0;
+pub const COMPONENT_DIALOG_FRAME_BUTTON_MIN_WIDTH: f32 = 200.0;
+pub const COMPONENT_DIALOG_FRAME_CLOSE_INSET: f32 = 12.0;
+pub const COMPONENT_DIALOG_FRAME_FOOTER_GAP: f32 = 10.0;
+pub const COMPONENT_DIALOG_FRAME_FOOTER_PADDING_BOTTOM: f32 = 4.0;
+pub const COMPONENT_DIALOG_FRAME_FOOTER_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_DIALOG_FRAME_FOOTER_PADDING_TOP: f32 = 14.0;
+pub const COMPONENT_DIALOG_FRAME_FRAME_LIP_HEIGHT: f32 = 6.0;
+pub const COMPONENT_DIALOG_FRAME_FRAME_PADDING: f32 = 10.0;
+pub const COMPONENT_DIALOG_FRAME_FRAME_RADIUS: f32 = 34.0;
+pub const COMPONENT_DIALOG_FRAME_PANEL_GAP: f32 = 12.0;
+pub const COMPONENT_DIALOG_FRAME_PANEL_PADDING_BLOCK: f32 = 20.0;
+pub const COMPONENT_DIALOG_FRAME_PANEL_PADDING_INLINE: f32 = 22.0;
+pub const COMPONENT_DIALOG_FRAME_PANEL_RADIUS: f32 = 26.0;
+pub const COMPONENT_DIALOG_FRAME_SPARKLE_SIZE: f32 = 18.0;
+pub const COMPONENT_DIALOG_FRAME_SPARKLE_SMALL_SIZE: f32 = 12.0;
+pub const COMPONENT_DIALOG_FRAME_TITLE_DISC_ICON_SIZE: f32 = 18.0;
+pub const COMPONENT_DIALOG_FRAME_TITLE_DISC_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_DIALOG_FRAME_TITLE_DISC_SIZE: f32 = 34.0;
+pub const COMPONENT_DIALOG_FRAME_TITLE_GAP: f32 = 10.0;
+pub const COMPONENT_DIALOG_FRAME_WIDTH: f32 = 520.0;
 pub const COMPONENT_DIALOG_BUTTON_GAP: f32 = 8.0;
 pub const COMPONENT_DIALOG_COPIED_LABEL_DURATION: Delay = Delay(2000);
 pub const COMPONENT_DIALOG_ENTER_DURATION: AnimationDuration = AnimationDuration(340);
@@ -2703,23 +4055,46 @@ pub const COMPONENT_DROP_OVERLAY_PADDING: f32 = 32.0;
 pub const COMPONENT_DROP_OVERLAY_RADIUS: f32 = 12.0;
 pub const COMPONENT_EMOJI_PICKER_BORDER_WIDTH: f32 = 1.0;
 pub const COMPONENT_EMOJI_PICKER_CATEGORY_ICON_SIZE: f32 = 18.0;
-pub const COMPONENT_EMOJI_PICKER_CATEGORY_RADIUS: f32 = 8.0;
+pub const COMPONENT_EMOJI_PICKER_CATEGORY_INSET: f32 = 2.0;
+pub const COMPONENT_EMOJI_PICKER_CATEGORY_RADIUS: f32 = 9999.0;
 pub const COMPONENT_EMOJI_PICKER_CATEGORY_SIZE: f32 = 32.0;
+pub const COMPONENT_EMOJI_PICKER_CELL_HOVER_RADIUS: f32 = 9999.0;
+pub const COMPONENT_EMOJI_PICKER_CELL_HOVER_SCALE: f32 = 1.12;
 pub const COMPONENT_EMOJI_PICKER_CELL_RADIUS: f32 = 8.0;
 pub const COMPONENT_EMOJI_PICKER_CELL_SIZE: f32 = 40.0;
 pub const COMPONENT_EMOJI_PICKER_EMOJI_SIZE: f32 = 24.0;
 pub const COMPONENT_EMOJI_PICKER_EMOJI_SIZE_COARSE: f32 = 28.0;
 pub const COMPONENT_EMOJI_PICKER_GAP: f32 = 8.0;
-pub const COMPONENT_EMOJI_PICKER_HEIGHT: f32 = 400.0;
+pub const COMPONENT_EMOJI_PICKER_HEIGHT: f32 = 456.0;
+pub const COMPONENT_EMOJI_PICKER_LIP_HEIGHT: f32 = 3.0;
 pub const COMPONENT_EMOJI_PICKER_PADDING: f32 = 8.0;
+pub const COMPONENT_EMOJI_PICKER_PREVIEW_EMOJI_SIZE: f32 = 32.0;
+pub const COMPONENT_EMOJI_PICKER_PREVIEW_GAP: f32 = 12.0;
+pub const COMPONENT_EMOJI_PICKER_PREVIEW_MIN_HEIGHT: f32 = 52.0;
+pub const COMPONENT_EMOJI_PICKER_PREVIEW_PADDING_BLOCK: f32 = 8.0;
+pub const COMPONENT_EMOJI_PICKER_PREVIEW_PADDING_INLINE: f32 = 12.0;
+pub const COMPONENT_EMOJI_PICKER_PREVIEW_RADIUS: f32 = 16.0;
 pub const COMPONENT_EMOJI_PICKER_RADIUS: f32 = 12.0;
+pub const COMPONENT_EMOJI_PICKER_RAIL_PADDING: f32 = 4.0;
+pub const COMPONENT_EMOJI_PICKER_RAIL_RADIUS: f32 = 9999.0;
 pub const COMPONENT_EMOJI_PICKER_SEARCH_HEIGHT: f32 = 36.0;
+pub const COMPONENT_EMOJI_PICKER_SEARCH_PADDING_INLINE: f32 = 16.0;
+pub const COMPONENT_EMOJI_PICKER_SEARCH_PILL_HEIGHT: f32 = 40.0;
+pub const COMPONENT_EMOJI_PICKER_SEARCH_RADIUS: f32 = 9999.0;
+pub const COMPONENT_EMOJI_PICKER_SEARCH_RULE_DOT_SIZE: f32 = 2.0;
+pub const COMPONENT_EMOJI_PICKER_SEARCH_RULE_OFFSET: f32 = 9.0;
+pub const COMPONENT_EMOJI_PICKER_SEARCH_RULE_SPACING: f32 = 7.0;
+pub const COMPONENT_EMOJI_PICKER_SEARCH_SHADE_DEPTH: f32 = 2.0;
 pub const COMPONENT_EMOJI_PICKER_WIDTH: f32 = 352.0;
 pub const COMPONENT_FOCUS_RING_OFFSET: f32 = 2.0;
 pub const COMPONENT_FOCUS_RING_WIDTH: f32 = 2.0;
 pub const COMPONENT_FRIENDS_ACTION_GAP: f32 = 8.0;
 pub const COMPONENT_FRIENDS_ACTION_ICON_SIZE: f32 = 20.0;
 pub const COMPONENT_FRIENDS_ACTION_SIZE: f32 = 36.0;
+pub const COMPONENT_FRIENDS_ADD_TAB_HEIGHT: f32 = 32.0;
+pub const COMPONENT_FRIENDS_ADD_TAB_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_FRIENDS_ADD_TAB_PADDING_END: f32 = 16.0;
+pub const COMPONENT_FRIENDS_ADD_TAB_PADDING_START: f32 = 12.0;
 pub const COMPONENT_FRIENDS_AVATAR_SIZE: f32 = 32.0;
 pub const COMPONENT_FRIENDS_CONTENT_MAX_WIDTH: f32 = 720.0;
 pub const COMPONENT_FRIENDS_EMPTY_GAP: f32 = 16.0;
@@ -2727,6 +4102,7 @@ pub const COMPONENT_FRIENDS_EMPTY_MELLI_SIZE: f32 = 128.0;
 pub const COMPONENT_FRIENDS_EMPTY_TEXT_MAX_WIDTH: f32 = 480.0;
 pub const COMPONENT_FRIENDS_GROUP_HEIGHT: f32 = 40.0;
 pub const COMPONENT_FRIENDS_LIST_PADDING_INLINE: f32 = 16.0;
+pub const COMPONENT_FRIENDS_RAIL_PADDING: f32 = 4.0;
 pub const COMPONENT_FRIENDS_RESULT_ICON_SIZE: f32 = 20.0;
 pub const COMPONENT_FRIENDS_ROW_GAP: f32 = 2.0;
 pub const COMPONENT_FRIENDS_ROW_HEIGHT: f32 = 60.0;
@@ -2734,8 +4110,9 @@ pub const COMPONENT_FRIENDS_ROW_PADDING_INLINE: f32 = 8.0;
 pub const COMPONENT_FRIENDS_ROW_RADIUS: f32 = 8.0;
 pub const COMPONENT_FRIENDS_TAB_GAP: f32 = 4.0;
 pub const COMPONENT_FRIENDS_TAB_HEIGHT: f32 = 32.0;
+pub const COMPONENT_FRIENDS_TAB_LIP_HEIGHT: f32 = 3.0;
 pub const COMPONENT_FRIENDS_TAB_PADDING_INLINE: f32 = 8.0;
-pub const COMPONENT_FRIENDS_TAB_RADIUS: f32 = 4.0;
+pub const COMPONENT_FRIENDS_TAB_RADIUS: f32 = 9999.0;
 pub const COMPONENT_FRIENDS_USERNAME_MIN_WIDTH: f32 = 192.0;
 pub const COMPONENT_GIF_MESSAGE_HEIGHT: f32 = 224.0;
 pub const COMPONENT_GIF_MESSAGE_MAX_WIDTH: f32 = 400.0;
@@ -2796,6 +4173,24 @@ pub const COMPONENT_KEY_CHIP_HEIGHT: f32 = 32.0;
 pub const COMPONENT_KEY_CHIP_MIN_WIDTH: f32 = 32.0;
 pub const COMPONENT_KEY_CHIP_PADDING_INLINE: f32 = 8.0;
 pub const COMPONENT_KEY_CHIP_RADIUS: f32 = 8.0;
+pub const COMPONENT_LETTER_FIELD_COUNT_HEIGHT: f32 = 24.0;
+pub const COMPONENT_LETTER_FIELD_COUNT_LOW_THRESHOLD: f32 = 20.0;
+pub const COMPONENT_LETTER_FIELD_COUNT_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_LETTER_FIELD_FOCUS_HALO_WIDTH: f32 = 6.0;
+pub const COMPONENT_LETTER_FIELD_FOCUS_RING_WIDTH: f32 = 2.0;
+pub const COMPONENT_LETTER_FIELD_LINE_HEIGHT: f32 = 28.0;
+pub const COMPONENT_LETTER_FIELD_PADDING_BOTTOM: f32 = 12.0;
+pub const COMPONENT_LETTER_FIELD_PADDING_INLINE: f32 = 16.0;
+pub const COMPONENT_LETTER_FIELD_PADDING_TOP: f32 = 24.0;
+pub const COMPONENT_LETTER_FIELD_PENCIL_SIZE: f32 = 16.0;
+pub const COMPONENT_LETTER_FIELD_RADIUS: f32 = 24.0;
+pub const COMPONENT_LETTER_FIELD_ROWS: f32 = 4.0;
+pub const COMPONENT_LETTER_FIELD_RULE_DOT_SIZE: f32 = 2.0;
+pub const COMPONENT_LETTER_FIELD_RULE_SPACING: f32 = 8.0;
+pub const COMPONENT_LETTER_FIELD_TAB_HEIGHT: f32 = 28.0;
+pub const COMPONENT_LETTER_FIELD_TAB_INSET: f32 = 16.0;
+pub const COMPONENT_LETTER_FIELD_TAB_PADDING_END: f32 = 12.0;
+pub const COMPONENT_LETTER_FIELD_TAB_PADDING_START: f32 = 8.0;
 pub const COMPONENT_LINK_PREVIEW_ACTION_ICON_SIZE: f32 = 16.0;
 pub const COMPONENT_LINK_PREVIEW_BORDER_WIDTH: f32 = 1.0;
 pub const COMPONENT_LINK_PREVIEW_BRAND_MARK_HEIGHT: f32 = 20.0;
@@ -2863,8 +4258,21 @@ pub const COMPONENT_MEMBER_ROW_OFFLINE_AVATAR_OPACITY: f32 = 0.5;
 pub const COMPONENT_MEMBER_ROW_PADDING_INLINE: f32 = 8.0;
 pub const COMPONENT_MEMBER_ROW_RADIUS: f32 = 9999.0;
 pub const COMPONENT_MENTION_BAR_WIDTH: f32 = 2.0;
-pub const COMPONENT_MENTION_CHIP_PADDING_INLINE: f32 = 2.0;
-pub const COMPONENT_MENTION_CHIP_RADIUS: f32 = 4.0;
+pub const COMPONENT_MENTION_CHIP_COMPOSER_FACE_GAP_SHARE: f32 = 0.0625;
+pub const COMPONENT_MENTION_CHIP_COMPOSER_FACE_SHARE: f32 = 0.875;
+pub const COMPONENT_MENTION_CHIP_COMPOSER_PADDING_END_SHARE: f32 = 0.1875;
+pub const COMPONENT_MENTION_CHIP_COMPOSER_PADDING_START_SHARE: f32 = 0.1875;
+pub const COMPONENT_MENTION_CHIP_COMPOSER_WEIGHT_STROKE: f32 = 0.5;
+pub const COMPONENT_MENTION_CHIP_FACE_GAP_SHARE: f32 = 0.25;
+pub const COMPONENT_MENTION_CHIP_FACE_INSET_SHARE: f32 = 0.1875;
+pub const COMPONENT_MENTION_CHIP_FACE_SHARE: f32 = 1.125;
+pub const COMPONENT_MENTION_CHIP_GEM_SHARE: f32 = 0.875;
+pub const COMPONENT_MENTION_CHIP_HEIGHT_SHARE: f32 = 1.375;
+pub const COMPONENT_MENTION_CHIP_ICON_SHARE: f32 = 0.6875;
+pub const COMPONENT_MENTION_CHIP_LIFT: f32 = 1.0;
+pub const COMPONENT_MENTION_CHIP_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_MENTION_CHIP_PADDING_END_SHARE: f32 = 0.5625;
+pub const COMPONENT_MENTION_CHIP_RADIUS: f32 = 9999.0;
 pub const COMPONENT_MESSAGE_AVATAR_INSET: f32 = 16.0;
 pub const COMPONENT_MESSAGE_AVATAR_SIZE: f32 = 40.0;
 pub const COMPONENT_MESSAGE_BLOCKED_ICON_SIZE: f32 = 16.0;
@@ -2913,23 +4321,51 @@ pub const COMPONENT_NOTICE_BAR_MIN_HEIGHT: f32 = 36.0;
 pub const COMPONENT_NOTICE_BAR_PADDING_BLOCK: f32 = 8.0;
 pub const COMPONENT_NOTICE_BAR_PADDING_INLINE: f32 = 16.0;
 pub const COMPONENT_PEOPLE_PICKER_AVATAR_SIZE: f32 = 32.0;
+pub const COMPONENT_PEOPLE_PICKER_CHECK_ICON_SIZE: f32 = 14.0;
+pub const COMPONENT_PEOPLE_PICKER_CHECK_INSET_HEIGHT: f32 = 2.0;
+pub const COMPONENT_PEOPLE_PICKER_CHECK_SIZE: f32 = 28.0;
 pub const COMPONENT_PEOPLE_PICKER_CHECKBOX_SIZE: f32 = 20.0;
 pub const COMPONENT_PEOPLE_PICKER_CHIP_AVATAR_SIZE: f32 = 20.0;
-pub const COMPONENT_PEOPLE_PICKER_CHIP_GAP: f32 = 4.0;
-pub const COMPONENT_PEOPLE_PICKER_CHIP_HEIGHT: f32 = 28.0;
-pub const COMPONENT_PEOPLE_PICKER_CHIP_PADDING_INLINE: f32 = 4.0;
-pub const COMPONENT_PEOPLE_PICKER_CHIP_RADIUS: f32 = 4.0;
+pub const COMPONENT_PEOPLE_PICKER_CHIP_CONTENT_GAP: f32 = 6.0;
+pub const COMPONENT_PEOPLE_PICKER_CHIP_GAP: f32 = 6.0;
+pub const COMPONENT_PEOPLE_PICKER_CHIP_HEIGHT: f32 = 26.0;
+pub const COMPONENT_PEOPLE_PICKER_CHIP_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_PEOPLE_PICKER_CHIP_PADDING_END: f32 = 10.0;
+pub const COMPONENT_PEOPLE_PICKER_CHIP_PADDING_START: f32 = 3.0;
+pub const COMPONENT_PEOPLE_PICKER_COUNTER_PADDING_INLINE: f32 = 12.0;
+pub const COMPONENT_PEOPLE_PICKER_EMPTY_GAP: f32 = 18.0;
+pub const COMPONENT_PEOPLE_PICKER_EMPTY_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_PEOPLE_PICKER_EMPTY_MELLI_SIZE: f32 = 86.0;
+pub const COMPONENT_PEOPLE_PICKER_EMPTY_PADDING: f32 = 18.0;
+pub const COMPONENT_PEOPLE_PICKER_EMPTY_RADIUS: f32 = 24.0;
+pub const COMPONENT_PEOPLE_PICKER_FOCUS_RING_WIDTH: f32 = 3.0;
+pub const COMPONENT_PEOPLE_PICKER_FRIEND_AVATAR_SIZE: f32 = 42.0;
+pub const COMPONENT_PEOPLE_PICKER_LIST_GAP: f32 = 6.0;
+pub const COMPONENT_PEOPLE_PICKER_LIST_MARGIN_TOP: f32 = 12.0;
 pub const COMPONENT_PEOPLE_PICKER_LIST_MAX_HEIGHT: f32 = 320.0;
+pub const COMPONENT_PEOPLE_PICKER_ROW_CONTENT_GAP: f32 = 12.0;
 pub const COMPONENT_PEOPLE_PICKER_ROW_GAP: f32 = 2.0;
 pub const COMPONENT_PEOPLE_PICKER_ROW_HEIGHT: f32 = 48.0;
+pub const COMPONENT_PEOPLE_PICKER_ROW_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_PEOPLE_PICKER_ROW_MIN_HEIGHT: f32 = 56.0;
+pub const COMPONENT_PEOPLE_PICKER_ROW_PADDING_END: f32 = 14.0;
 pub const COMPONENT_PEOPLE_PICKER_ROW_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_PEOPLE_PICKER_ROW_PADDING_START: f32 = 6.0;
 pub const COMPONENT_PEOPLE_PICKER_ROW_RADIUS: f32 = 8.0;
+pub const COMPONENT_PEOPLE_PICKER_SEARCH_HEIGHT: f32 = 50.0;
+pub const COMPONENT_PEOPLE_PICKER_SEARCH_INSET_HEIGHT: f32 = 3.0;
 pub const COMPONENT_PEOPLE_PICKER_SEARCH_MIN_WIDTH: f32 = 120.0;
-pub const COMPONENT_PERMISSION_BADGE_GAP: f32 = 2.0;
-pub const COMPONENT_PERMISSION_BADGE_HEIGHT: f32 = 22.0;
-pub const COMPONENT_PERMISSION_BADGE_ICON_SIZE: f32 = 14.0;
-pub const COMPONENT_PERMISSION_BADGE_PADDING_INLINE: f32 = 4.0;
-pub const COMPONENT_PERMISSION_BADGE_RADIUS: f32 = 4.0;
+pub const COMPONENT_PEOPLE_PICKER_SEARCH_PADDING_BLOCK: f32 = 12.0;
+pub const COMPONENT_PEOPLE_PICKER_SEARCH_PADDING_END: f32 = 8.0;
+pub const COMPONENT_PEOPLE_PICKER_SEARCH_PADDING_START: f32 = 18.0;
+pub const COMPONENT_PEOPLE_PICKER_STATUS_SIZE: f32 = 12.0;
+pub const COMPONENT_PERMISSION_BADGE_DISK_SIZE: f32 = 16.0;
+pub const COMPONENT_PERMISSION_BADGE_GAP: f32 = 4.0;
+pub const COMPONENT_PERMISSION_BADGE_HEIGHT: f32 = 20.0;
+pub const COMPONENT_PERMISSION_BADGE_ICON_SIZE: f32 = 10.0;
+pub const COMPONENT_PERMISSION_BADGE_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_PERMISSION_BADGE_PADDING_START: f32 = 2.0;
+pub const COMPONENT_PERMISSION_BADGE_RADIUS: f32 = 9999.0;
 pub const COMPONENT_PICTURE_VIEWER_BAND_GAP: f32 = 16.0;
 pub const COMPONENT_PICTURE_VIEWER_BAND_MIN_HEIGHT: f32 = 64.0;
 pub const COMPONENT_PICTURE_VIEWER_BAND_PADDING_BLOCK: f32 = 8.0;
@@ -2994,6 +4430,7 @@ pub const COMPONENT_PROFILE_CARD_DOTS_END_SIZE: f32 = 4.0;
 pub const COMPONENT_PROFILE_CARD_DOTS_SIZE: f32 = 2.0;
 pub const COMPONENT_PROFILE_CARD_DOTS_SPACING: f32 = 8.0;
 pub const COMPONENT_PROFILE_CARD_ENTER_SCALE: f32 = 0.85;
+pub const COMPONENT_PROFILE_CARD_FOOT_GAP: f32 = 12.0;
 pub const COMPONENT_PROFILE_CARD_FRAME_INSET: f32 = 12.0;
 pub const COMPONENT_PROFILE_CARD_FRAME_RADIUS: f32 = 12.0;
 pub const COMPONENT_PROFILE_CARD_NAME_GAP: f32 = 16.0;
@@ -3001,13 +4438,15 @@ pub const COMPONENT_PROFILE_CARD_PADDING: f32 = 12.0;
 pub const COMPONENT_PROFILE_CARD_RADIUS: f32 = 24.0;
 pub const COMPONENT_PROFILE_CARD_STAR_BOTTOM_LARGE: f32 = 16.0;
 pub const COMPONENT_PROFILE_CARD_STAR_BOTTOM_SMALL: f32 = 38.0;
+pub const COMPONENT_PROFILE_CARD_STAR_DELAY: Delay = Delay(180);
 pub const COMPONENT_PROFILE_CARD_STAR_INSET_LARGE: f32 = 40.0;
 pub const COMPONENT_PROFILE_CARD_STAR_INSET_SMALL: f32 = 20.0;
 pub const COMPONENT_PROFILE_CARD_STAR_SIZE: f32 = 22.0;
 pub const COMPONENT_PROFILE_CARD_STAR_SMALL_SIZE: f32 = 12.0;
+pub const COMPONENT_PROFILE_CARD_STAR_STAGGER: Delay = Delay(80);
 pub const COMPONENT_PROFILE_CARD_STATUS_HEIGHT: f32 = 26.0;
 pub const COMPONENT_PROFILE_CARD_TILE_GAP: f32 = 8.0;
-pub const COMPONENT_PROFILE_CARD_TILE_MIN_WIDTH: f32 = 160.0;
+pub const COMPONENT_PROFILE_CARD_TILE_MIN_WIDTH: f32 = 136.0;
 pub const COMPONENT_PROFILE_CARD_TILE_PADDING_BLOCK: f32 = 8.0;
 pub const COMPONENT_PROFILE_CARD_TILE_PADDING_INLINE: f32 = 12.0;
 pub const COMPONENT_PROFILE_CARD_TILE_RADIUS: f32 = 16.0;
@@ -3079,12 +4518,27 @@ pub const COMPONENT_RAIL_PILL_HEIGHT_UNREAD: f32 = 8.0;
 pub const COMPONENT_RAIL_PILL_WIDTH: f32 = 8.0;
 pub const COMPONENT_RAIL_TOOLTIP_DELAY: Delay = Delay(0);
 pub const COMPONENT_RAIL_WIDTH: f32 = 72.0;
+pub const COMPONENT_REACTION_ADD_BADGE_ICON_SIZE: f32 = 8.0;
+pub const COMPONENT_REACTION_ADD_BADGE_SIZE: f32 = 10.0;
+pub const COMPONENT_REACTION_ADD_BORDER_WIDTH: f32 = 3.0;
+pub const COMPONENT_REACTION_ADD_ICON_SIZE: f32 = 20.0;
+pub const COMPONENT_REACTION_ADD_WIDTH: f32 = 44.0;
 pub const COMPONENT_REACTION_BORDER_WIDTH: f32 = 1.0;
+pub const COMPONENT_REACTION_COUNT_POP_DURATION: AnimationDuration = AnimationDuration(280);
+pub const COMPONENT_REACTION_COUNT_POP_RISE: f32 = 4.0;
+pub const COMPONENT_REACTION_COUNT_POP_SCALE: f32 = 1.35;
+pub const COMPONENT_REACTION_DISC_SIZE: f32 = 26.0;
 pub const COMPONENT_REACTION_EMOJI_SIZE: f32 = 16.0;
-pub const COMPONENT_REACTION_GAP: f32 = 4.0;
-pub const COMPONENT_REACTION_HEIGHT: f32 = 28.0;
-pub const COMPONENT_REACTION_MARGIN_TOP: f32 = 4.0;
-pub const COMPONENT_REACTION_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_REACTION_GAP: f32 = 6.0;
+pub const COMPONENT_REACTION_HEIGHT: f32 = 34.0;
+pub const COMPONENT_REACTION_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_REACTION_LIP_HEIGHT_HOVER: f32 = 5.0;
+pub const COMPONENT_REACTION_LIP_HEIGHT_PRESSED: f32 = 1.0;
+pub const COMPONENT_REACTION_LIST_GAP: f32 = 6.0;
+pub const COMPONENT_REACTION_MARGIN_TOP: f32 = 8.0;
+pub const COMPONENT_REACTION_PADDING_END: f32 = 12.0;
+pub const COMPONENT_REACTION_PADDING_START: f32 = 6.0;
+pub const COMPONENT_REACTION_PILL_RADIUS: f32 = 9999.0;
 pub const COMPONENT_REACTION_PINNED_ICON_SIZE: f32 = 14.0;
 pub const COMPONENT_REACTION_RADIUS: f32 = 8.0;
 pub const COMPONENT_REACTION_ROW_GAP: f32 = 4.0;
@@ -3119,21 +4573,66 @@ pub const COMPONENT_ROLES_SWATCH_RADIUS: f32 = 8.0;
 pub const COMPONENT_ROLES_SWATCH_RING_OFFSET: f32 = 2.0;
 pub const COMPONENT_ROLES_SWATCH_RING_WIDTH: f32 = 2.0;
 pub const COMPONENT_ROLES_SWATCH_SIZE: f32 = 32.0;
+pub const COMPONENT_SCREEN_PICKER_BAR_HEIGHT: f32 = 6.0;
 pub const COMPONENT_SCREEN_PICKER_CARD_PADDING: f32 = 4.0;
 pub const COMPONENT_SCREEN_PICKER_CARD_RADIUS: f32 = 12.0;
 pub const COMPONENT_SCREEN_PICKER_CARD_WIDTH: f32 = 176.0;
+pub const COMPONENT_SCREEN_PICKER_CHECK_ICON_SIZE: f32 = 14.0;
+pub const COMPONENT_SCREEN_PICKER_CHECK_INSET: f32 = 8.0;
+pub const COMPONENT_SCREEN_PICKER_CHECK_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_SCREEN_PICKER_CHECK_SIZE: f32 = 26.0;
+pub const COMPONENT_SCREEN_PICKER_CHIP_GAP: f32 = 8.0;
+pub const COMPONENT_SCREEN_PICKER_CHIP_HEIGHT: f32 = 40.0;
+pub const COMPONENT_SCREEN_PICKER_CHIP_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_SCREEN_PICKER_CHIP_PADDING_END: f32 = 14.0;
+pub const COMPONENT_SCREEN_PICKER_CHIP_PADDING_START: f32 = 12.0;
+pub const COMPONENT_SCREEN_PICKER_COUNT_HEIGHT: f32 = 22.0;
+pub const COMPONENT_SCREEN_PICKER_COUNT_PADDING_INLINE: f32 = 6.0;
+pub const COMPONENT_SCREEN_PICKER_FOOT_GAP: f32 = 8.0;
 pub const COMPONENT_SCREEN_PICKER_GAP: f32 = 8.0;
+pub const COMPONENT_SCREEN_PICKER_HEAD_GAP: f32 = 12.0;
+pub const COMPONENT_SCREEN_PICKER_HEAD_ICON_GLYPH_SIZE: f32 = 20.0;
+pub const COMPONENT_SCREEN_PICKER_HEAD_ICON_SIZE: f32 = 36.0;
+pub const COMPONENT_SCREEN_PICKER_KNOB_RING_WIDTH: f32 = 3.0;
+pub const COMPONENT_SCREEN_PICKER_KNOB_SIZE: f32 = 14.0;
 pub const COMPONENT_SCREEN_PICKER_LIST_MAX_HEIGHT: f32 = 420.0;
+pub const COMPONENT_SCREEN_PICKER_SCREEN_COLUMNS: f32 = 2.0;
+pub const COMPONENT_SCREEN_PICKER_SHEET_GAP: f32 = 12.0;
+pub const COMPONENT_SCREEN_PICKER_SHEET_PADDING: f32 = 12.0;
+pub const COMPONENT_SCREEN_PICKER_SHEET_RADIUS: f32 = 24.0;
+pub const COMPONENT_SCREEN_PICKER_SOURCE_GAP: f32 = 8.0;
+pub const COMPONENT_SCREEN_PICKER_SOURCE_LIFT: f32 = 2.0;
+pub const COMPONENT_SCREEN_PICKER_SOURCE_PADDING: f32 = 8.0;
+pub const COMPONENT_SCREEN_PICKER_SOURCE_RADIUS: f32 = 20.0;
+pub const COMPONENT_SCREEN_PICKER_SOURCE_RING_WIDTH: f32 = 3.0;
+pub const COMPONENT_SCREEN_PICKER_TAB_GAP: f32 = 8.0;
+pub const COMPONENT_SCREEN_PICKER_TAB_HEIGHT: f32 = 44.0;
+pub const COMPONENT_SCREEN_PICKER_THUMBNAIL_ASPECT_RATIO: f32 = 1.6;
 pub const COMPONENT_SCREEN_PICKER_THUMBNAIL_HEIGHT: f32 = 99.0;
 pub const COMPONENT_SCREEN_PICKER_THUMBNAIL_ICON_SIZE: f32 = 24.0;
 pub const COMPONENT_SCREEN_PICKER_THUMBNAIL_RADIUS: f32 = 8.0;
+pub const COMPONENT_SCREEN_PICKER_TRACK_DOT_SIZE: f32 = 3.0;
+pub const COMPONENT_SCREEN_PICKER_TRACK_DOT_SPACING: f32 = 8.0;
+pub const COMPONENT_SCREEN_PICKER_TRACK_HEIGHT: f32 = 14.0;
+pub const COMPONENT_SCREEN_PICKER_TRACK_INSET: f32 = 6.0;
+pub const COMPONENT_SCREEN_PICKER_WINDOW_COLUMNS: f32 = 3.0;
 pub const COMPONENT_SCREEN_SOUND_HELP_COMMAND_PADDING: f32 = 8.0;
 pub const COMPONENT_SCREEN_SOUND_HELP_COMMAND_RADIUS: f32 = 8.0;
 pub const COMPONENT_SEARCH_FACET_HEIGHT: f32 = 28.0;
+pub const COMPONENT_SEARCH_FIELD_HEIGHT: f32 = 36.0;
 pub const COMPONENT_SEARCH_FIELD_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_SEARCH_FIELD_INSET_HEIGHT: f32 = 2.0;
 pub const COMPONENT_SEARCH_FIELD_MIN_WIDTH: f32 = 144.0;
+pub const COMPONENT_SEARCH_FIELD_PADDING_END: f32 = 8.0;
+pub const COMPONENT_SEARCH_FIELD_PADDING_START: f32 = 12.0;
 pub const COMPONENT_SEARCH_FIELD_WIDTH: f32 = 208.0;
 pub const COMPONENT_SEARCH_FIELD_WIDTH_ACTIVE: f32 = 288.0;
+pub const COMPONENT_SEARCH_KEY_GAP: f32 = 2.0;
+pub const COMPONENT_SEARCH_KEY_HEIGHT: f32 = 22.0;
+pub const COMPONENT_SEARCH_KEY_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_SEARCH_KEY_MIN_WIDTH: f32 = 26.0;
+pub const COMPONENT_SEARCH_KEY_PADDING_INLINE: f32 = 6.0;
+pub const COMPONENT_SEARCH_KEY_RADIUS: f32 = 7.0;
 pub const COMPONENT_SEARCH_MATCH_RADIUS: f32 = 4.0;
 pub const COMPONENT_SEARCH_PANEL_WIDTH: f32 = 400.0;
 pub const COMPONENT_SEARCH_PANEL_WIDTH_MAX: f32 = 560.0;
@@ -3154,6 +4653,10 @@ pub const COMPONENT_SERVER_PREVIEW_MAX_HEIGHT: f32 = 360.0;
 pub const COMPONENT_SERVER_PREVIEW_RADIUS: f32 = 16.0;
 pub const COMPONENT_SERVER_PREVIEW_WIDTH: f32 = 256.0;
 pub const COMPONENT_SERVER_SETTINGS_AVATAR_SIZE: f32 = 32.0;
+pub const COMPONENT_SERVER_SETTINGS_CARD_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_SERVER_SETTINGS_CARD_PADDING: f32 = 12.0;
+pub const COMPONENT_SERVER_SETTINGS_CARD_PADDING_INLINE: f32 = 14.0;
+pub const COMPONENT_SERVER_SETTINGS_CARD_RADIUS: f32 = 22.0;
 pub const COMPONENT_SERVER_SETTINGS_CHIP_DOT_SIZE: f32 = 10.0;
 pub const COMPONENT_SERVER_SETTINGS_CHIP_GAP: f32 = 4.0;
 pub const COMPONENT_SERVER_SETTINGS_CHIP_HEIGHT: f32 = 24.0;
@@ -3161,12 +4664,82 @@ pub const COMPONENT_SERVER_SETTINGS_CHIP_ICON_SIZE: f32 = 14.0;
 pub const COMPONENT_SERVER_SETTINGS_CHIP_PADDING_INLINE: f32 = 8.0;
 pub const COMPONENT_SERVER_SETTINGS_CHIP_RADIUS: f32 = 4.0;
 pub const COMPONENT_SERVER_SETTINGS_CHIP_ROLE_TINT: f32 = 0.18;
+pub const COMPONENT_SERVER_SETTINGS_COUNT_HEIGHT: f32 = 22.0;
+pub const COMPONENT_SERVER_SETTINGS_COUNT_PADDING_INLINE: f32 = 9.0;
+pub const COMPONENT_SERVER_SETTINGS_CREATE_DISK_SIZE: f32 = 26.0;
+pub const COMPONENT_SERVER_SETTINGS_CREATE_ICON_SIZE: f32 = 12.0;
+pub const COMPONENT_SERVER_SETTINGS_DASHED_WIDTH: f32 = 3.0;
+pub const COMPONENT_SERVER_SETTINGS_DISK_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_SERVER_SETTINGS_EMPTY_GAP: f32 = 12.0;
+pub const COMPONENT_SERVER_SETTINGS_EMPTY_MELLI_SIZE: f32 = 96.0;
+pub const COMPONENT_SERVER_SETTINGS_EMPTY_PADDING: f32 = 24.0;
+pub const COMPONENT_SERVER_SETTINGS_GEM_SHADE_RATIO: f32 = 0.133;
+pub const COMPONENT_SERVER_SETTINGS_GEM_SHINE_HEIGHT_RATIO: f32 = 0.2;
+pub const COMPONENT_SERVER_SETTINGS_GEM_SHINE_LEFT_RATIO: f32 = 0.233;
+pub const COMPONENT_SERVER_SETTINGS_GEM_SHINE_TOP_RATIO: f32 = 0.167;
+pub const COMPONENT_SERVER_SETTINGS_GEM_SHINE_WIDTH_RATIO: f32 = 0.3;
+pub const COMPONENT_SERVER_SETTINGS_GEM_SIZE: f32 = 30.0;
+pub const COMPONENT_SERVER_SETTINGS_GEM_SIZE_LARGE: f32 = 40.0;
+pub const COMPONENT_SERVER_SETTINGS_GRIP_DOT_SIZE: f32 = 3.0;
+pub const COMPONENT_SERVER_SETTINGS_GRIP_GAP: f32 = 3.0;
+pub const COMPONENT_SERVER_SETTINGS_GRIP_OPACITY: f32 = 0.5;
+pub const COMPONENT_SERVER_SETTINGS_HEADER_DISK_SIZE: f32 = 44.0;
+pub const COMPONENT_SERVER_SETTINGS_HEADER_GAP: f32 = 12.0;
+pub const COMPONENT_SERVER_SETTINGS_HEADER_ICON_SIZE: f32 = 20.0;
+pub const COMPONENT_SERVER_SETTINGS_HEADER_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_SERVER_SETTINGS_HEADER_TEXT_GAP: f32 = 2.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_CARD_GAP: f32 = 10.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_CARD_ICON_SIZE: f32 = 40.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_CARD_MARGIN_BOTTOM: f32 = 10.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_CARD_PADDING: f32 = 8.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_CARD_RADIUS: f32 = 20.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_DISK_SIZE: f32 = 34.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_GROUP_GAP: f32 = 6.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_GROUP_MARGIN_TOP: f32 = 12.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_ROW_GAP: f32 = 10.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_ROW_HEIGHT: f32 = 44.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_ROW_PADDING_END: f32 = 12.0;
+pub const COMPONENT_SERVER_SETTINGS_NAV_ROW_PADDING_START: f32 = 5.0;
+pub const COMPONENT_SERVER_SETTINGS_PERMISSION_DISK_SIZE: f32 = 36.0;
+pub const COMPONENT_SERVER_SETTINGS_PERMISSION_GAP: f32 = 12.0;
+pub const COMPONENT_SERVER_SETTINGS_PERMISSION_GROUP_GAP: f32 = 10.0;
+pub const COMPONENT_SERVER_SETTINGS_PERMISSION_GROUP_TITLE_MARGIN_TOP: f32 = 8.0;
+pub const COMPONENT_SERVER_SETTINGS_PERMISSION_ICON_SIZE: f32 = 18.0;
+pub const COMPONENT_SERVER_SETTINGS_PERMISSION_PADDING_BLOCK: f32 = 11.0;
+pub const COMPONENT_SERVER_SETTINGS_PILL_GAP: f32 = 8.0;
+pub const COMPONENT_SERVER_SETTINGS_PILL_PADDING_END: f32 = 14.0;
+pub const COMPONENT_SERVER_SETTINGS_PILL_PADDING_START: f32 = 8.0;
+pub const COMPONENT_SERVER_SETTINGS_PILL_RADIUS: f32 = 28.0;
+pub const COMPONENT_SERVER_SETTINGS_ROLE_ROW_HEIGHT: f32 = 46.0;
+pub const COMPONENT_SERVER_SETTINGS_ROLE_ROW_PADDING_END: f32 = 8.0;
+pub const COMPONENT_SERVER_SETTINGS_ROLE_ROW_PADDING_START: f32 = 6.0;
 pub const COMPONENT_SERVER_SETTINGS_ROW_GAP: f32 = 12.0;
 pub const COMPONENT_SERVER_SETTINGS_ROW_MIN_HEIGHT: f32 = 56.0;
 pub const COMPONENT_SERVER_SETTINGS_ROW_PADDING_BLOCK: f32 = 8.0;
+pub const COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE: f32 = 3.0;
+pub const COMPONENT_SERVER_SETTINGS_RULE_SPACING: f32 = 6.0;
 pub const COMPONENT_SERVER_SETTINGS_SKELETON_BAR_HEIGHT: f32 = 12.0;
+pub const COMPONENT_SERVER_SETTINGS_SWATCH_GAP: f32 = 2.0;
+pub const COMPONENT_SERVER_SETTINGS_SWATCH_HIT_SIZE: f32 = 28.0;
+pub const COMPONENT_SERVER_SETTINGS_SWATCH_RING_OFFSET: f32 = 2.0;
+pub const COMPONENT_SERVER_SETTINGS_SWATCH_RING_WIDTH: f32 = 2.0;
+pub const COMPONENT_SERVER_SETTINGS_SWATCH_SIZE: f32 = 22.0;
 pub const COMPONENT_SERVER_SETTINGS_TEXT_GAP: f32 = 2.0;
 pub const COMPONENT_SERVER_SETTINGS_TOOLBAR_GAP: f32 = 16.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_BAR_BOTTOM: f32 = 3.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_BAR_HEIGHT: f32 = 7.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_COUNT_OFFSET_X: f32 = -16.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_COUNT_OFFSET_Y: f32 = -6.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_COUNT_PADDING_INLINE: f32 = 4.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_COUNT_SIZE: f32 = 16.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_GAP: f32 = 40.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_HEIGHT: f32 = 36.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_KNOB_BOTTOM: f32 = -2.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_KNOB_RING: f32 = 3.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_KNOB_SIZE: f32 = 17.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_PADDING_BOTTOM: f32 = 14.0;
+pub const COMPONENT_SERVER_SETTINGS_TRACK_RULE_BOTTOM: f32 = 5.0;
 pub const COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP: f32 = 8.0;
 pub const COMPONENT_SETTINGS_ACCOUNT_CARD_PADDING: f32 = 16.0;
 pub const COMPONENT_SETTINGS_ACCOUNT_CARD_RADIUS: f32 = 12.0;
@@ -3214,10 +4787,17 @@ pub const COMPONENT_SHEET_RADIUS: f32 = 16.0;
 pub const COMPONENT_SIDE_SHEET_ENTER_OFFSET: f32 = 16.0;
 pub const COMPONENT_SIDE_SHEET_RADIUS: f32 = 16.0;
 pub const COMPONENT_SIDE_SHEET_WIDTH: f32 = 240.0;
+pub const COMPONENT_SIDEBAR_HEADER_CARD_GAP: f32 = 10.0;
+pub const COMPONENT_SIDEBAR_HEADER_CARD_PADDING: f32 = 8.0;
+pub const COMPONENT_SIDEBAR_HEADER_CARD_RADIUS: f32 = 20.0;
 pub const COMPONENT_SIDEBAR_HEADER_CHEVRON_SIZE: f32 = 18.0;
 pub const COMPONENT_SIDEBAR_HEADER_HEIGHT: f32 = 48.0;
+pub const COMPONENT_SIDEBAR_HEADER_ICON_SIZE: f32 = 40.0;
 pub const COMPONENT_SIDEBAR_HEADER_MENU_MARGIN: f32 = 8.0;
 pub const COMPONENT_SIDEBAR_HEADER_PADDING_INLINE: f32 = 16.0;
+pub const COMPONENT_SIDEBAR_HEADER_ROUND_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_SIDEBAR_HEADER_ROUND_SIZE: f32 = 34.0;
+pub const COMPONENT_SIDEBAR_LIP_HEIGHT: f32 = 3.0;
 pub const COMPONENT_SIDEBAR_LIST_PADDING_TOP: f32 = 8.0;
 pub const COMPONENT_SIDEBAR_WIDTH: f32 = 240.0;
 pub const COMPONENT_STATUS_RING_WIDTH: f32 = 3.0;
@@ -3234,11 +4814,11 @@ pub const COMPONENT_STREAM_VIEW_STAGE_INSET: f32 = 8.0;
 pub const COMPONENT_STREAM_VIEW_STAGE_RADIUS: f32 = 12.0;
 pub const COMPONENT_STREAM_VIEW_VOLUME_WIDTH: f32 = 160.0;
 pub const COMPONENT_SWITCH_DISABLED_OPACITY: f32 = 0.5;
-pub const COMPONENT_SWITCH_GLYPH_SIZE: f32 = 12.0;
-pub const COMPONENT_SWITCH_HEIGHT: f32 = 24.0;
+pub const COMPONENT_SWITCH_GLYPH_SIZE: f32 = 14.0;
+pub const COMPONENT_SWITCH_HEIGHT: f32 = 30.0;
 pub const COMPONENT_SWITCH_KNOB_INSET: f32 = 3.0;
-pub const COMPONENT_SWITCH_KNOB_SIZE: f32 = 18.0;
-pub const COMPONENT_SWITCH_WIDTH: f32 = 40.0;
+pub const COMPONENT_SWITCH_KNOB_SIZE: f32 = 24.0;
+pub const COMPONENT_SWITCH_WIDTH: f32 = 52.0;
 pub const COMPONENT_TABS_GAP: f32 = 32.0;
 pub const COMPONENT_TABS_HEIGHT: f32 = 40.0;
 pub const COMPONENT_TABS_INDICATOR_HEIGHT: f32 = 2.0;
@@ -3248,8 +4828,8 @@ pub const COMPONENT_TEXT_FIELD_HEIGHT: f32 = 44.0;
 pub const COMPONENT_TEXT_FIELD_HELPER_GAP: f32 = 4.0;
 pub const COMPONENT_TEXT_FIELD_ICON_SIZE: f32 = 20.0;
 pub const COMPONENT_TEXT_FIELD_LABEL_GAP: f32 = 8.0;
-pub const COMPONENT_TEXT_FIELD_PADDING_INLINE: f32 = 12.0;
-pub const COMPONENT_TEXT_FIELD_RADIUS: f32 = 4.0;
+pub const COMPONENT_TEXT_FIELD_PADDING_INLINE: f32 = 18.0;
+pub const COMPONENT_TEXT_FIELD_RADIUS: f32 = 9999.0;
 pub const COMPONENT_TOOLTIP_ARROW_SIZE: f32 = 5.0;
 pub const COMPONENT_TOOLTIP_DELAY: Delay = Delay(500);
 pub const COMPONENT_TOOLTIP_MAX_WIDTH: f32 = 190.0;
@@ -3261,22 +4841,85 @@ pub const COMPONENT_UNREAD_DIVIDER_MARGIN_BLOCK: f32 = 8.0;
 pub const COMPONENT_UNREAD_DIVIDER_PILL_HEIGHT: f32 = 16.0;
 pub const COMPONENT_UNREAD_DIVIDER_PILL_RADIUS: f32 = 9999.0;
 pub const COMPONENT_UNSAVED_BAR_BORDER_ATTENTION_WIDTH: f32 = 2.0;
-pub const COMPONENT_UNSAVED_BAR_BORDER_WIDTH: f32 = 1.0;
-pub const COMPONENT_UNSAVED_BAR_BUTTON_GAP: f32 = 8.0;
+pub const COMPONENT_UNSAVED_BAR_BORDER_WIDTH: f32 = 0.0;
+pub const COMPONENT_UNSAVED_BAR_BUTTON_GAP: f32 = 6.0;
+pub const COMPONENT_UNSAVED_BAR_BUTTON_HEIGHT: f32 = 44.0;
+pub const COMPONENT_UNSAVED_BAR_COLUMN_GAP: f32 = 14.0;
+pub const COMPONENT_UNSAVED_BAR_GHOST_PADDING_INLINE: f32 = 16.0;
+pub const COMPONENT_UNSAVED_BAR_ICON_GAP: f32 = 10.0;
+pub const COMPONENT_UNSAVED_BAR_ICON_SIZE: f32 = 18.0;
+pub const COMPONENT_UNSAVED_BAR_LIP_HEIGHT: f32 = 4.0;
 pub const COMPONENT_UNSAVED_BAR_MARGIN_BOTTOM: f32 = 24.0;
+pub const COMPONENT_UNSAVED_BAR_MIN_HEIGHT: f32 = 60.0;
 pub const COMPONENT_UNSAVED_BAR_PADDING_BLOCK: f32 = 8.0;
-pub const COMPONENT_UNSAVED_BAR_PADDING_LEADING: f32 = 16.0;
+pub const COMPONENT_UNSAVED_BAR_PADDING_LEADING: f32 = 20.0;
 pub const COMPONENT_UNSAVED_BAR_PADDING_TRAILING: f32 = 8.0;
-pub const COMPONENT_UNSAVED_BAR_RADIUS: f32 = 8.0;
+pub const COMPONENT_UNSAVED_BAR_RADIUS: f32 = 32.0;
+pub const COMPONENT_UNSAVED_BAR_ROW_GAP: f32 = 8.0;
+pub const COMPONENT_UNSAVED_BAR_SAVE_GROW: f32 = 1.4;
 pub const COMPONENT_UNSAVED_BAR_SHAKE_DISTANCE: f32 = 6.0;
 pub const COMPONENT_UNSAVED_BAR_SHAKE_STEP_DURATION: Delay = Delay(50);
 pub const COMPONENT_UNSAVED_BAR_SHAKE_SWING_COUNT: f32 = 6.0;
 pub const COMPONENT_UNSAVED_BAR_SLIDE_DURATION: AnimationDuration = AnimationDuration(200);
+pub const COMPONENT_UNSAVED_BAR_WRAP_WIDTH: f32 = 520.0;
+pub const COMPONENT_UPDATE_WINDOW_ACTIONS_GAP: f32 = 8.0;
+pub const COMPONENT_UPDATE_WINDOW_ACTIONS_TOP: f32 = 18.0;
+pub const COMPONENT_UPDATE_WINDOW_BUTTON_ICON_SIZE: f32 = 18.0;
+pub const COMPONENT_UPDATE_WINDOW_CHIP_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_UPDATE_WINDOW_CHIP_SIZE: f32 = 28.0;
+pub const COMPONENT_UPDATE_WINDOW_GLOW_BLUR: f32 = 72.0;
+pub const COMPONENT_UPDATE_WINDOW_GLOW_SIZE: f32 = 88.0;
+pub const COMPONENT_UPDATE_WINDOW_HERO_HEIGHT: f32 = 150.0;
+pub const COMPONENT_UPDATE_WINDOW_HERO_INSET: f32 = 16.0;
+pub const COMPONENT_UPDATE_WINDOW_HERO_TOP: f32 = 14.0;
+pub const COMPONENT_UPDATE_WINDOW_HINT_ICON_SIZE: f32 = 14.0;
+pub const COMPONENT_UPDATE_WINDOW_MELLI_OFFSET: f32 = 14.0;
+pub const COMPONENT_UPDATE_WINDOW_MELLI_SIZE: f32 = 116.0;
+pub const COMPONENT_UPDATE_WINDOW_NOTES_GAP: f32 = 10.0;
+pub const COMPONENT_UPDATE_WINDOW_NOTES_MAX_HEIGHT: f32 = 232.0;
+pub const COMPONENT_UPDATE_WINDOW_NOTES_PADDING: f32 = 14.0;
+pub const COMPONENT_UPDATE_WINDOW_NOTES_PADDING_TOP: f32 = 22.0;
+pub const COMPONENT_UPDATE_WINDOW_NOTES_RADIUS: f32 = 20.0;
+pub const COMPONENT_UPDATE_WINDOW_NOTES_TOP: f32 = 32.0;
+pub const COMPONENT_UPDATE_WINDOW_PADDING: f32 = 20.0;
+pub const COMPONENT_UPDATE_WINDOW_PILL_HEIGHT: f32 = 28.0;
+pub const COMPONENT_UPDATE_WINDOW_PILL_PADDING: f32 = 12.0;
+pub const COMPONENT_UPDATE_WINDOW_PROGRESS_DURATION: Delay = Delay(1800);
+pub const COMPONENT_UPDATE_WINDOW_PROGRESS_HEIGHT: f32 = 8.0;
+pub const COMPONENT_UPDATE_WINDOW_RADIUS: f32 = 28.0;
+pub const COMPONENT_UPDATE_WINDOW_SENTENCE_MAX_WIDTH: f32 = 320.0;
+pub const COMPONENT_UPDATE_WINDOW_TAB_DOT_SIZE: f32 = 6.0;
+pub const COMPONENT_UPDATE_WINDOW_TAB_PADDING_END: f32 = 14.0;
+pub const COMPONENT_UPDATE_WINDOW_TAB_PADDING_START: f32 = 10.0;
+pub const COMPONENT_UPDATE_WINDOW_TITLE_GAP: f32 = 6.0;
+pub const COMPONENT_UPDATE_WINDOW_WIDTH: f32 = 400.0;
 pub const COMPONENT_USER_PANEL_AVATAR_SIZE: f32 = 36.0;
 pub const COMPONENT_USER_PANEL_BUTTON_ICON_SIZE: f32 = 20.0;
 pub const COMPONENT_USER_PANEL_BUTTON_SIZE: f32 = 32.0;
 pub const COMPONENT_USER_PANEL_HEIGHT: f32 = 56.0;
+pub const COMPONENT_USER_PANEL_IDENTITY_PADDING_END: f32 = 12.0;
+pub const COMPONENT_USER_PANEL_IDENTITY_RADIUS: f32 = 24.0;
 pub const COMPONENT_USER_PANEL_MARGIN: f32 = 8.0;
+pub const COMPONENT_USER_PANEL_MENU_CHECK_ICON_SIZE: f32 = 14.0;
+pub const COMPONENT_USER_PANEL_MENU_CHECK_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_USER_PANEL_MENU_CHECK_SIZE: f32 = 26.0;
+pub const COMPONENT_USER_PANEL_MENU_LEAD_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_USER_PANEL_MENU_LEAD_SIZE: f32 = 32.0;
+pub const COMPONENT_USER_PANEL_MENU_PADDING: f32 = 8.0;
+pub const COMPONENT_USER_PANEL_MENU_PADDING_TOP: f32 = 24.0;
+pub const COMPONENT_USER_PANEL_MENU_RADIUS: f32 = 24.0;
+pub const COMPONENT_USER_PANEL_MENU_ROW_GAP: f32 = 12.0;
+pub const COMPONENT_USER_PANEL_MENU_ROW_MIN_HEIGHT: f32 = 44.0;
+pub const COMPONENT_USER_PANEL_MENU_ROW_PADDING_END: f32 = 8.0;
+pub const COMPONENT_USER_PANEL_MENU_ROW_PADDING_START: f32 = 4.0;
+pub const COMPONENT_USER_PANEL_MENU_RULE_DOT_SIZE: f32 = 2.0;
+pub const COMPONENT_USER_PANEL_MENU_RULE_HEIGHT: f32 = 6.0;
+pub const COMPONENT_USER_PANEL_MENU_RULE_SPACING: f32 = 8.0;
+pub const COMPONENT_USER_PANEL_MENU_TAB_DOT_SIZE: f32 = 6.0;
+pub const COMPONENT_USER_PANEL_MENU_TAB_HEIGHT: f32 = 28.0;
+pub const COMPONENT_USER_PANEL_MENU_TAB_INSET: f32 = 16.0;
+pub const COMPONENT_USER_PANEL_MENU_TAB_PADDING_END: f32 = 12.0;
+pub const COMPONENT_USER_PANEL_MENU_TAB_PADDING_START: f32 = 8.0;
 pub const COMPONENT_USER_PANEL_PADDING_INLINE: f32 = 8.0;
 pub const COMPONENT_USER_PANEL_RADIUS: f32 = 12.0;
 pub const COMPONENT_USER_PANEL_TOGGLE_STRIKE_CUT_WIDTH: f32 = 2.0;
@@ -3305,34 +4948,80 @@ pub const COMPONENT_VOICE_METER_HEIGHT: f32 = 8.0;
 pub const COMPONENT_VOICE_METER_RADIUS: f32 = 9999.0;
 pub const COMPONENT_VOICE_METER_THRESHOLD_MARK_HEIGHT: f32 = 20.0;
 pub const COMPONENT_VOICE_METER_THRESHOLD_MARK_WIDTH: f32 = 4.0;
+pub const COMPONENT_VOICE_PANEL_BEAT_DURATION: Delay = Delay(1600);
+pub const COMPONENT_VOICE_PANEL_BEAT_OUTLINE_OPACITY: f32 = 0.55;
+pub const COMPONENT_VOICE_PANEL_BEAT_OUTLINE_WIDTH: f32 = 2.0;
+pub const COMPONENT_VOICE_PANEL_BEAT_RING_SCALE: f32 = 2.6;
+pub const COMPONENT_VOICE_PANEL_BEAT_RING_WIDTH: f32 = 2.0;
+pub const COMPONENT_VOICE_PANEL_BEAT_SIZE: f32 = 10.0;
+pub const COMPONENT_VOICE_PANEL_CARET_SIZE: f32 = 14.0;
+pub const COMPONENT_VOICE_PANEL_CHIP_OPACITY: f32 = 0.14;
+pub const COMPONENT_VOICE_PANEL_CHIP_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_VOICE_PANEL_DOCK_GAP: f32 = 8.0;
+pub const COMPONENT_VOICE_PANEL_HEAD_GAP: f32 = 8.0;
+pub const COMPONENT_VOICE_PANEL_LIVE_BREATH_DURATION: Delay = Delay(2400);
+pub const COMPONENT_VOICE_PANEL_LIVE_DOT_SIZE: f32 = 8.0;
+pub const COMPONENT_VOICE_PANEL_LIVE_GAP: f32 = 8.0;
+pub const COMPONENT_VOICE_PANEL_LIVE_HALO_OPACITY: f32 = 0.3;
+pub const COMPONENT_VOICE_PANEL_LIVE_HALO_WIDTH: f32 = 4.0;
+pub const COMPONENT_VOICE_PANEL_LIVE_HEIGHT: f32 = 28.0;
+pub const COMPONENT_VOICE_PANEL_LIVE_PADDING_END: f32 = 12.0;
+pub const COMPONENT_VOICE_PANEL_LIVE_PADDING_START: f32 = 8.0;
 pub const COMPONENT_VOICE_PANEL_MARGIN: f32 = 8.0;
 pub const COMPONENT_VOICE_PANEL_PADDING_BLOCK: f32 = 8.0;
 pub const COMPONENT_VOICE_PANEL_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_VOICE_PANEL_PEBBLE_ICON_SIZE: f32 = 20.0;
+pub const COMPONENT_VOICE_PANEL_PEBBLE_SIZE: f32 = 40.0;
+pub const COMPONENT_VOICE_PANEL_PILL_GAP: f32 = 8.0;
+pub const COMPONENT_VOICE_PANEL_PILL_HEIGHT: f32 = 40.0;
+pub const COMPONENT_VOICE_PANEL_PILL_ICON_SIZE: f32 = 18.0;
+pub const COMPONENT_VOICE_PANEL_PILL_LIVE_HALO_WIDTH: f32 = 3.0;
+pub const COMPONENT_VOICE_PANEL_PILL_PADDING_BLOCK: f32 = 4.0;
+pub const COMPONENT_VOICE_PANEL_PILL_PADDING_INLINE: f32 = 16.0;
 pub const COMPONENT_VOICE_PANEL_RADIUS: f32 = 12.0;
+pub const COMPONENT_VOICE_PANEL_RULE_MARGIN_BOTTOM: f32 = 8.0;
+pub const COMPONENT_VOICE_PANEL_RULE_MARGIN_TOP: f32 = 12.0;
 pub const COMPONENT_VOICE_PANEL_SHARE_HEIGHT: f32 = 32.0;
-pub const COMPONENT_VOICE_PANEL_SHARE_RADIUS: f32 = 8.0;
+pub const COMPONENT_VOICE_PANEL_SHARE_RADIUS: f32 = 9999.0;
 pub const COMPONENT_VOICE_PANEL_SHARE_SPLIT_GAP: f32 = 2.0;
 pub const COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE: f32 = 16.0;
-pub const COMPONENT_VOICE_PARTICIPANT_AVATAR_SIZE: f32 = 20.0;
+pub const COMPONENT_VOICE_PANEL_STOP_HEIGHT: f32 = 40.0;
+pub const COMPONENT_VOICE_PANEL_SWEEP_DURATION: Delay = Delay(2800);
+pub const COMPONENT_VOICE_PANEL_SWEEP_WIDTH: f32 = 48.0;
+pub const COMPONENT_VOICE_PANEL_WARNING_DOT_RING_WIDTH: f32 = 2.0;
+pub const COMPONENT_VOICE_PANEL_WARNING_DOT_SIZE: f32 = 10.0;
+pub const COMPONENT_VOICE_PARTICIPANT_AVATAR_SIZE: f32 = 26.0;
 pub const COMPONENT_VOICE_PARTICIPANT_GAP: f32 = 8.0;
-pub const COMPONENT_VOICE_PARTICIPANT_INDENT: f32 = 26.0;
-pub const COMPONENT_VOICE_PARTICIPANT_ROW_HEIGHT: f32 = 28.0;
+pub const COMPONENT_VOICE_PARTICIPANT_INDENT: f32 = 4.0;
+pub const COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_CORE_SIZE: f32 = 10.0;
+pub const COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_HEIGHT: f32 = 3.0;
+pub const COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_INSET: f32 = 3.0;
+pub const COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_TOP: f32 = 2.0;
+pub const COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLEAM_WIDTH: f32 = 5.0;
+pub const COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLOW_BLUR: f32 = 8.0;
+pub const COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_GLOW_SPREAD: f32 = 2.0;
+pub const COMPONENT_VOICE_PARTICIPANT_LIVE_LAMP_SIZE: f32 = 14.0;
+pub const COMPONENT_VOICE_PARTICIPANT_ROW_HEIGHT: f32 = 34.0;
 pub const COMPONENT_VOICE_PARTICIPANT_SPEAKING_RING_GAP: f32 = 2.0;
 pub const COMPONENT_VOICE_PARTICIPANT_SPEAKING_RING_WIDTH: f32 = 2.0;
 pub const COMPONENT_VOICE_PARTICIPANT_STATE_ICON_SIZE: f32 = 14.0;
-pub const COMPONENT_WINDOW_CHROME_BAND_HEIGHT: f32 = 32.0;
-pub const COMPONENT_WINDOW_CHROME_BAND_PADDING_END: f32 = 6.0;
-pub const COMPONENT_WINDOW_CHROME_BUTTON_PILL_HEIGHT: f32 = 24.0;
-pub const COMPONENT_WINDOW_CHROME_BUTTON_PILL_INSET_INLINE: f32 = 2.0;
-pub const COMPONENT_WINDOW_CHROME_BUTTON_RADIUS: f32 = 8.0;
-pub const COMPONENT_WINDOW_CHROME_BUTTON_WIDTH: f32 = 44.0;
+pub const COMPONENT_VOICE_PARTICIPANT_THREAD_DOT_SIZE: f32 = 3.0;
+pub const COMPONENT_VOICE_PARTICIPANT_THREAD_INSET: f32 = 22.0;
+pub const COMPONENT_VOICE_PARTICIPANT_THREAD_PADDING: f32 = 14.0;
+pub const COMPONENT_VOICE_PARTICIPANT_THREAD_SPACING: f32 = 6.0;
+pub const COMPONENT_WINDOW_CHROME_BAND_HEIGHT: f32 = 40.0;
+pub const COMPONENT_WINDOW_CHROME_BAND_PADDING_END: f32 = 10.0;
+pub const COMPONENT_WINDOW_CHROME_BUTTON_OFFSET_TOP: f32 = 2.0;
+pub const COMPONENT_WINDOW_CHROME_BUTTON_PILL_HEIGHT: f32 = 26.0;
+pub const COMPONENT_WINDOW_CHROME_BUTTON_WIDTH: f32 = 34.0;
 pub const COMPONENT_WINDOW_CHROME_FRAME_BORDER_WIDTH: f32 = 1.0;
 pub const COMPONENT_WINDOW_CHROME_FRAME_INSET: f32 = 12.0;
 pub const COMPONENT_WINDOW_CHROME_FRAME_RADIUS: f32 = 16.0;
 pub const COMPONENT_WINDOW_CHROME_ICON_SIZE: f32 = 16.0;
 pub const FONT_FAMILY_EMOJI: &[&str] = &["Twemoji", "Noto Color Emoji"];
+pub const FONT_FAMILY_HEADING: &[&str] = &["Baloo 2", "M PLUS Rounded 1c", "Noto Sans", "sans-serif"];
 pub const FONT_FAMILY_MONO: &[&str] = &["Source Code Pro", "ui-monospace", "Menlo", "Consolas", "Noto Sans Mono", "monospace"];
-pub const FONT_FAMILY_SANS: &[&str] = &["Figtree", "Noto Sans", "sans-serif"];
+pub const FONT_FAMILY_SANS: &[&str] = &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"];
 pub const FONT_WEIGHT_BOLD: u16 = 700;
 pub const FONT_WEIGHT_EXTRABOLD: u16 = 800;
 pub const FONT_WEIGHT_MEDIUM: u16 = 500;
@@ -3420,31 +5109,31 @@ pub const SPACE_MD: f32 = 16.0;
 pub const SPACE_SM: f32 = 12.0;
 pub const SPACE_XL: f32 = 32.0;
 pub const SPACE_XS: f32 = 8.0;
-pub const TYPE_BADGE: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 12.0, font_weight: 700, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_BODY: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 400, line_height: 1.4286, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_BODY_LG: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 16.0, font_weight: 400, line_height: 1.25, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_BODY_SM: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 12.0, font_weight: 400, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_BUTTON: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 500, line_height: 1.1429, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_CATEGORY: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 13.0, font_weight: 600, line_height: 1.2308, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_CHANNEL_NAME: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 15.0, font_weight: 500, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_BADGE: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 12.0, font_weight: 700, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_BODY: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 400, line_height: 1.4286, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_BODY_LG: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 16.0, font_weight: 400, line_height: 1.25, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_BODY_SM: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 12.0, font_weight: 400, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_BUTTON: TypeToken = TypeToken { font_family: &["Baloo 2", "M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 15.0, font_weight: 700, line_height: 1.0667, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_CATEGORY: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 13.0, font_weight: 600, line_height: 1.2308, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_CHANNEL_NAME: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 15.0, font_weight: 500, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: false };
 pub const TYPE_CODE: TypeToken = TypeToken { font_family: &["Source Code Pro", "ui-monospace", "Menlo", "Consolas", "Noto Sans Mono", "monospace"], font_size: 14.0, font_weight: 400, line_height: 1.2857, letter_spacing: 0.0, scales_with_chat_font: true };
-pub const TYPE_DISPLAY: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 32.0, font_weight: 800, line_height: 1.125, letter_spacing: -0.64, scales_with_chat_font: false };
-pub const TYPE_HEADING_LG: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 20.0, font_weight: 700, line_height: 1.3, letter_spacing: -0.2, scales_with_chat_font: false };
-pub const TYPE_HEADING_MD: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 16.0, font_weight: 600, line_height: 1.25, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_HEADING_XL: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 26.0, font_weight: 700, line_height: 1.2308, letter_spacing: -0.39, scales_with_chat_font: false };
-pub const TYPE_INVITE_CODE: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 28.0, font_weight: 800, line_height: 1.2857, letter_spacing: 1.0, scales_with_chat_font: false };
-pub const TYPE_MEMBER_NAME: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 15.0, font_weight: 500, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_MENU_ITEM: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 500, line_height: 1.2857, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_MESSAGE: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 16.0, font_weight: 400, line_height: 1.5, letter_spacing: 0.0, scales_with_chat_font: true };
-pub const TYPE_MESSAGE_AUTHOR: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 16.0, font_weight: 600, line_height: 1.5, letter_spacing: 0.0, scales_with_chat_font: true };
-pub const TYPE_MESSAGE_H1: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 24.0, font_weight: 700, line_height: 1.25, letter_spacing: 0.0, scales_with_chat_font: true };
-pub const TYPE_MESSAGE_H2: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 20.0, font_weight: 700, line_height: 1.3, letter_spacing: 0.0, scales_with_chat_font: true };
-pub const TYPE_MESSAGE_H3: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 16.0, font_weight: 700, line_height: 1.5, letter_spacing: 0.0, scales_with_chat_font: true };
-pub const TYPE_MESSAGE_SUBTEXT: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 12.0, font_weight: 400, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: true };
-pub const TYPE_MESSAGE_TIMESTAMP: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 12.0, font_weight: 500, line_height: 2.0, letter_spacing: 0.0, scales_with_chat_font: true };
-pub const TYPE_TOOLTIP: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 600, line_height: 1.1429, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_TYPING: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 500, line_height: 1.7143, letter_spacing: 0.0, scales_with_chat_font: false };
-pub const TYPE_USER_PANEL_NAME: TypeToken = TypeToken { font_family: &["Figtree", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 600, line_height: 1.2857, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_DISPLAY: TypeToken = TypeToken { font_family: &["Baloo 2", "M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 32.0, font_weight: 800, line_height: 1.125, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_HEADING_LG: TypeToken = TypeToken { font_family: &["Baloo 2", "M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 22.0, font_weight: 700, line_height: 1.1818, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_HEADING_MD: TypeToken = TypeToken { font_family: &["Baloo 2", "M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 17.0, font_weight: 700, line_height: 1.1765, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_HEADING_XL: TypeToken = TypeToken { font_family: &["Baloo 2", "M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 26.0, font_weight: 700, line_height: 1.2308, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_INVITE_CODE: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 28.0, font_weight: 800, line_height: 1.2857, letter_spacing: 1.0, scales_with_chat_font: false };
+pub const TYPE_MEMBER_NAME: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 15.0, font_weight: 500, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_MENU_ITEM: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 500, line_height: 1.2857, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_MESSAGE: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 16.0, font_weight: 400, line_height: 1.5, letter_spacing: 0.0, scales_with_chat_font: true };
+pub const TYPE_MESSAGE_AUTHOR: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 16.0, font_weight: 600, line_height: 1.5, letter_spacing: 0.0, scales_with_chat_font: true };
+pub const TYPE_MESSAGE_H1: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 24.0, font_weight: 700, line_height: 1.25, letter_spacing: 0.0, scales_with_chat_font: true };
+pub const TYPE_MESSAGE_H2: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 20.0, font_weight: 700, line_height: 1.3, letter_spacing: 0.0, scales_with_chat_font: true };
+pub const TYPE_MESSAGE_H3: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 16.0, font_weight: 700, line_height: 1.5, letter_spacing: 0.0, scales_with_chat_font: true };
+pub const TYPE_MESSAGE_SUBTEXT: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 12.0, font_weight: 400, line_height: 1.3333, letter_spacing: 0.0, scales_with_chat_font: true };
+pub const TYPE_MESSAGE_TIMESTAMP: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 12.0, font_weight: 500, line_height: 2.0, letter_spacing: 0.0, scales_with_chat_font: true };
+pub const TYPE_TOOLTIP: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 600, line_height: 1.1429, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_TYPING: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 500, line_height: 1.7143, letter_spacing: 0.0, scales_with_chat_font: false };
+pub const TYPE_USER_PANEL_NAME: TypeToken = TypeToken { font_family: &["M PLUS Rounded 1c", "Noto Sans", "sans-serif"], font_size: 14.0, font_weight: 600, line_height: 1.2857, letter_spacing: 0.0, scales_with_chat_font: false };
 
 /// Window widths, in logical pixels, from which the navigator, a docked side sheet and docked
 /// search results fit (DESIGN.md §4.2); summed from the pane tokens.

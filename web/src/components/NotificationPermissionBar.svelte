@@ -69,6 +69,7 @@
       >
       <IconButton
         icon="x"
+        isClose
         label={strings.notifications.notNow}
         class="size-(--mw-size-hit-web-min) rounded-full hover:bg-state-hover"
         iconClass="size-(--mw-component-notice-bar-icon-size)"

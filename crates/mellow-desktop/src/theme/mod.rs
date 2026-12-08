@@ -18,12 +18,15 @@ use crate::preferences::{ThemeChoice, preferences};
 pub use assets::{EmbeddedAssets, YOUTUBE_MARK_ASPECT_RATIO, YOUTUBE_MARK_PATH};
 #[cfg(target_os = "linux")]
 pub use fonts::redraw_with_system_fonts_once_read;
-pub use fonts::{MONOSPACE_FONT_FAMILY, SANS_FONT_FAMILY, interface_font, register_embedded_fonts};
+pub use fonts::{
+    HEADING_FONT_FAMILY, MONOSPACE_FONT_FAMILY, SANS_FONT_FAMILY, interface_font,
+    register_embedded_fonts,
+};
 use tokens::{AnimationDuration, DARK_THEME, Delay, LIGHT_THEME, ThemeTokens};
 
 /// Token lengths are logical pixels at 100 % zoom; GPUI's rem is the window's root font size, so
 /// lengths given in rems follow a zoom set through `Window::set_rem_size` (DESIGN.md §7.5).
-const PIXELS_PER_REM_AT_DEFAULT_ZOOM: f32 = 16.0;
+pub(crate) const PIXELS_PER_REM_AT_DEFAULT_ZOOM: f32 = 16.0;
 
 /// The colours and shadows of the theme the window shows.
 #[derive(Debug, Clone, Copy)]
@@ -126,6 +129,13 @@ pub fn window_width_at_default_zoom(window: &Window) -> f32 {
     let content_width =
         window.viewport_size().width - crate::window_chrome::client_frame_horizontal_inset(window);
     pixels_at_default_zoom(content_width, window)
+}
+
+/// How many logical pixels one token pixel covers at the window's text size: what a canvas
+/// multiplies token lengths by so its drawing grows with the layout around it.
+#[must_use]
+pub fn token_pixel_scale(window: &Window) -> f32 {
+    f32::from(window.rem_size()) / PIXELS_PER_REM_AT_DEFAULT_ZOOM
 }
 
 /// A length on screen in logical pixels at 100 % zoom, as the tokens are.

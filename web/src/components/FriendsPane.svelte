@@ -260,16 +260,49 @@
     }
   }
 
-  const tabClass = (isSelected: boolean, isAdd: boolean) => [
-    "flex h-(--mw-component-friends-tab-height) shrink-0 items-center justify-center gap-2xs rounded-(--mw-component-friends-tab-radius) px-(--mw-component-friends-tab-padding-inline) type-button whitespace-nowrap transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) pointer-coarse:h-(--mw-size-hit-web-min) pointer-coarse:min-w-(--mw-size-hit-web-min)",
-    isAdd
-      ? isSelected || isNoFriendsInvitationShown
-        ? "text-(--mw-component-friends-add-tab-text-selected) hover:bg-(--mw-component-friends-tab-background-hover)"
-        : "bg-(--mw-component-friends-add-tab-background) text-(--mw-component-friends-add-tab-text) hover:bg-(--mw-component-friends-add-tab-background-hover)"
-      : isSelected
-        ? "bg-(--mw-component-friends-tab-background-selected) text-(--mw-component-friends-tab-text-selected)"
-        : "text-(--mw-component-friends-tab-text) hover:bg-(--mw-component-friends-tab-background-hover) hover:text-(--mw-component-friends-tab-text-hover)",
+  // The list tabs sit in a sunken rail; the open one is an apricot button that springs along it
+  // (`.mw-rail-thumb`), measured from the selected tab so it follows wrapping and large text.
+  const listTabClass = (isSelected: boolean) => [
+    "relative flex h-(--mw-component-friends-tab-height) shrink-0 items-center justify-center gap-2xs rounded-full px-(--mw-component-friends-tab-padding-inline) type-button whitespace-nowrap transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min) pointer-coarse:min-w-(--mw-size-hit-web-min)",
+    isSelected
+      ? "text-(--mw-component-friends-tab-text-selected)"
+      : "text-(--mw-component-friends-tab-text) hover:bg-(--mw-component-friends-tab-background-hover) hover:text-(--mw-component-friends-tab-text-hover)",
   ];
+  const addTabClass = (isSelected: boolean) => [
+    "flex h-(--mw-component-friends-add-tab-height) shrink-0 items-center justify-center gap-2xs rounded-full ps-(--mw-component-friends-add-tab-padding-start) pe-(--mw-component-friends-add-tab-padding-end) type-button whitespace-nowrap transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) focus-visible:focus-ring pointer-coarse:h-(--mw-size-hit-web-min)",
+    isSelected || isNoFriendsInvitationShown
+      ? "bg-(--mw-component-friends-add-tab-background-selected) text-(--mw-component-friends-add-tab-text-selected)"
+      : "bg-(--mw-component-friends-add-tab-background) text-(--mw-component-friends-add-tab-text) shadow-[0_var(--mw-component-friends-tab-lip-height)_0_0_var(--mw-component-friends-add-tab-lip)] hover:bg-(--mw-component-friends-add-tab-background-hover)",
+  ];
+
+  let thumb = $state({ x: 0, y: 0, width: 0, height: 0, isShown: false, isSettled: false });
+
+  /** Keeps the thumb under the open list tab; re-measures when the tab, a badge or the size changes. */
+  function followRail(rail: HTMLElement) {
+    void tab;
+    void incomingCount;
+    const place = () => {
+      const selected = rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      thumb = selected
+        ? {
+            x: selected.offsetLeft,
+            y: selected.offsetTop,
+            width: selected.offsetWidth,
+            height: selected.offsetHeight,
+            isShown: true,
+            isSettled: thumb.isSettled,
+          }
+        : { ...thumb, isShown: false };
+      if (!thumb.isSettled) {
+        // The first placement lands at once; later ones spring.
+        requestAnimationFrame(() => (thumb.isSettled = true));
+      }
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(rail);
+    return () => observer.disconnect();
+  }
 
   const actionClass = (tone: "neutral" | "positive" | "danger") =>
     [
@@ -282,8 +315,7 @@
           : "hover:text-(--mw-component-friends-action-icon-hover)",
     ].join(" ");
   const actionIconClass = "size-(--mw-component-friends-action-icon-size)";
-  const headerButtonClass =
-    "size-(--mw-component-chat-header-button-size) text-(--mw-component-chat-header-icon) hover:bg-state-hover hover:text-text-normal";
+  const headerButtonClass = "mw-round size-(--mw-component-chat-header-round-size)";
 </script>
 
 {#snippet tabList()}
@@ -291,32 +323,54 @@
   <div
     role="tablist"
     aria-label={strings.friends.title}
-    class={[
-      // The tabs wrap rather than hide one off the edge (long French labels, large text, touch).
-      "flex flex-wrap items-center gap-(--mw-component-friends-tab-gap)",
-    ]}
+    class="flex flex-wrap items-center gap-xs"
     onkeydown={moveTabFocus}
   >
-    {#each TAB_ORDER as candidate (candidate)}
-      {@const isSelected = candidate === tab}
-      <button
-        type="button"
-        role="tab"
-        id="{id}-tab-{candidate}"
-        aria-selected={isSelected}
-        aria-controls="{id}-panel"
-        aria-label={candidate === "pending" && incomingCount > 0 ? strings.friends.pendingWithCount(incomingCount) : undefined}
-        tabindex={isSelected ? 0 : -1}
-        class={tabClass(isSelected, candidate === "add")}
-        onclick={() => void chooseTab(candidate, true)}
-      >
-        {TAB_LABELS[candidate]}
-        {#if candidate === "pending" && incomingCount > 0}
-          <MentionBadge mentionCount={incomingCount} />
-        {/if}
-      </button>
-    {/each}
+    <!-- The tabs wrap rather than hide one off the edge (long French labels, large text, touch). -->
+    <div
+      class="mw-sunken-pill relative flex flex-wrap gap-(--mw-component-friends-tab-gap) rounded-[calc(var(--mw-component-friends-tab-height)/2_+_var(--mw-component-friends-rail-padding))] p-(--mw-component-friends-rail-padding) pointer-coarse:rounded-[calc(var(--mw-size-hit-web-min)/2_+_var(--mw-component-friends-rail-padding))]"
+      {@attach followRail}
+    >
+      <span
+        aria-hidden="true"
+        class={[
+          "pointer-events-none absolute top-0 left-0 rounded-full bg-(--mw-component-friends-tab-background-selected) shadow-[0_var(--mw-component-friends-tab-lip-height)_0_0_var(--mw-component-friends-tab-lip)]",
+          thumb.isSettled && "mw-rail-thumb",
+          !thumb.isShown && "opacity-0",
+        ]}
+        style:translate="{thumb.x}px {thumb.y}px"
+        style:width="{thumb.width}px"
+        style:height="{thumb.height}px"
+      ></span>
+      {#each LIST_TABS as candidate (candidate)}
+        {@render tabButton(candidate)}
+      {/each}
+    </div>
+    {@render tabButton("add")}
   </div>
+{/snippet}
+
+{#snippet tabButton(candidate: FriendsTab)}
+  {@const isSelected = candidate === tab}
+  <button
+    type="button"
+    role="tab"
+    id="{id}-tab-{candidate}"
+    aria-selected={isSelected}
+    aria-controls="{id}-panel"
+    aria-label={candidate === "pending" && incomingCount > 0 ? strings.friends.pendingWithCount(incomingCount) : undefined}
+    tabindex={isSelected ? 0 : -1}
+    class={candidate === "add" ? addTabClass(isSelected) : listTabClass(isSelected)}
+    onclick={() => void chooseTab(candidate, true)}
+  >
+    {#if candidate === "add"}
+      <Icon name="plus" class="size-(--mw-component-friends-add-tab-icon-size) shrink-0" />
+    {/if}
+    {TAB_LABELS[candidate]}
+    {#if candidate === "pending" && incomingCount > 0}
+      <MentionBadge mentionCount={incomingCount} />
+    {/if}
+  </button>
 {/snippet}
 
 {#snippet action(icon: IconName, label: string, tone: "neutral" | "positive" | "danger", onclick: (event: MouseEvent) => void, isBusy: boolean, extra: Record<string, unknown> = {})}
@@ -358,23 +412,28 @@
   ]}
 >
   <header
-    class="flex min-h-(--mw-component-chat-header-height) shrink-0 items-center gap-xs ps-(--mw-component-chat-header-padding-inline) pe-xs"
+    class="flex min-h-(--mw-component-chat-header-height) shrink-0 flex-wrap items-center gap-x-xs gap-y-(--mw-component-chat-header-row-gap) py-(--mw-component-chat-header-padding-block) ps-(--mw-component-chat-header-padding-inline) pe-xs"
   >
     {#if hasNavigationDrawer}
       <IconButton
         icon="list"
         label={strings.chat.openNavigation}
         class={headerButtonClass}
-        iconClass="size-(--mw-component-chat-header-icon-size)"
+        iconClass="size-(--mw-component-chat-header-round-icon-size)"
         onclick={onopennavigation}
       />
     {/if}
-    <div class="flex shrink-0 items-center gap-2xs text-(--mw-component-chat-header-name-text)">
-      <Icon name="users" class="size-(--mw-component-chat-header-icon-size) text-text-muted" />
+    <div
+      class="flex min-h-(--mw-component-chat-header-place-height) shrink-0 items-center gap-(--mw-component-chat-header-place-gap) rounded-full bg-(--mw-component-chat-header-place-background) ps-(--mw-component-chat-header-place-padding-start) pe-(--mw-component-chat-header-place-padding-end) text-(--mw-component-chat-header-name-text) shadow-[0_var(--mw-component-chat-header-round-lip-height)_0_0_var(--mw-component-chat-header-round-lip)]"
+    >
+      <span
+        class="grid size-(--mw-component-chat-header-place-icon-size) shrink-0 place-items-center rounded-full bg-(--mw-component-chat-header-place-icon-background) text-(--mw-component-chat-header-place-icon)"
+      >
+        <Icon name="users" class="size-(--mw-component-chat-header-round-icon-size)" />
+      </span>
       <h1 id="{id}-title" class="type-heading-md">{strings.friends.title}</h1>
     </div>
     {#if !hasNavigationDrawer}
-      <span aria-hidden="true" class="mx-xs h-(--mw-component-chat-header-divider-height) w-px shrink-0 bg-border-divider"></span>
       <!-- A narrow sheet wraps the tabs onto a second row (the header grows) rather than hiding
            Add friend behind a sideways scroll; the padding keeps the focus ring clear. -->
       <div class="min-w-0 flex-1 p-2xs">

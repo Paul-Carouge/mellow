@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { type CallPerson, arrangeCallTiles, featuredPersonOf, gridShapeFor, nextSpeaker, tileSizeOf, watchedCamerasOf } from "./call-view";
+import {
+  type CallPerson,
+  arrangeCallTiles,
+  cardGridShapeFor,
+  featuredPersonOf,
+  formatCallDuration,
+  gridShapeFor,
+  nextSpeaker,
+  tileSizeOf,
+  watchedCamerasOf,
+} from "./call-view";
 
 const person = (userId: string, video: CallPerson["video"] = null): CallPerson => ({ userId, video });
 
@@ -57,6 +67,30 @@ describe("gridShapeFor", () => {
 
   it("never gives a negative size", () => {
     expect(gridShapeFor(9, 0, 0, 8).tileWidth).toBe(0);
+  });
+});
+
+describe("cardGridShapeFor", () => {
+  it("fits each card's frame around its 16:9 picture", () => {
+    // One card in 1000 × 600 with a 16 px frame and a 76 px caption and padding: the picture is 524 px tall at most.
+    expect(cardGridShapeFor(1, 1000, 600, 16, { width: 16, height: 76 })).toEqual({ columns: 1, tileWidth: Math.floor(524 * (16 / 9) + 16) });
+    expect(cardGridShapeFor(1, 300, 600, 16, { width: 16, height: 76 }).tileWidth).toBe(300);
+  });
+
+  it("puts cards side by side once the caption makes stacking smaller, and draws none without room", () => {
+    expect(cardGridShapeFor(2, 1000, 600, 16, { width: 16, height: 76 }).columns).toBe(2);
+    expect(cardGridShapeFor(4, 0, 0, 16, { width: 16, height: 76 }).tileWidth).toBe(0);
+  });
+});
+
+describe("formatCallDuration", () => {
+  it("says minutes and seconds, then hours past an hour", () => {
+    expect(formatCallDuration(0)).toBe("00:00");
+    expect(formatCallDuration(7_999)).toBe("00:07");
+    expect(formatCallDuration(12 * 60_000 + 48_000)).toBe("12:48");
+    expect(formatCallDuration(3_600_000 - 1)).toBe("59:59");
+    expect(formatCallDuration(3_600_000 + 2 * 60_000 + 5_000)).toBe("1:02:05");
+    expect(formatCallDuration(-5)).toBe("00:00");
   });
 });
 

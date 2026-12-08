@@ -28,17 +28,36 @@
     suggestEmoji,
     withEmojiNamesAsMarkup,
   } from "./custom-emoji";
+  import { hopButtons } from "./composer-hop";
+  import {
+    type BubbleSize,
+    barRadiusAtProgress,
+    bubbleAtProgress,
+    composerOutlinePath,
+    fitsOnOneLine,
+    springStep,
+  } from "./composer-outline";
+  import ComposerRoundButton from "./ComposerRoundButton.svelte";
   import ComposerSuggestions from "./ComposerSuggestions.svelte";
   import CustomEmojiImage from "./CustomEmojiImage.svelte";
   import { displayName, humanFileSize } from "./format";
-  import Icon from "./Icon.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import { typingSound } from "../lib/interface-sounds";
+  import { prefersReducedMotion } from "../lib/motion.svelte";
   import { playInterfaceSound } from "./interface-sounds.svelte";
-  import { EVERYONE_MENTION_WORD, type MentionSuggestionQuery, mentionSuggestionQuery, suggestMentions } from "./mentions";
+  import { composerMentionChips, mentionChipDeletedByKey } from "./composer-mention-chips";
+  import {
+    EVERYONE_MENTION_WORD,
+    type MentionSuggestionQuery,
+    memoizedMentionablePeople,
+    mentionSuggestionQuery,
+    suggestMentions,
+  } from "./mentions";
   import { type RoleMentionSuggestion, suggestRoleMentions, withRoleNamesAsMarkup } from "./role-mentions";
-  import { NO_ROLE_COLOR, roleColorHex } from "./server-settings";
+  import { NO_ROLE_COLOR, roleColorHex } from "./server-access";
   import { MESSAGE_LENGTH_COUNTER_THRESHOLD, messageCharactersLeft } from "./message-length";
+  import { filesToAttachFromPaste } from "./pasted-files";
   import { createPopoverToggle } from "./popover-toggle";
   import { noteEmojiUsed } from "./recent-emoji.svelte";
   import {
@@ -54,6 +73,7 @@
     suggestSlashCommands,
     toggleInlineMarks,
   } from "./slash-commands";
+  import { durationTokenInMilliseconds, lengthTokenInPixels, numberTokenValue } from "./tokens";
 
   // The chat's composer zone (DESIGN.md §5.5, ADR-0022 §4): the notices above it, the typing row,
   // the field with its reply bar and tray, or the sentence that says why it is locked.
@@ -75,8 +95,6 @@
     canAttachFiles: boolean;
     /** The other person of a conversation locked by a block (ADR-0025). */
     blockedRecipient: PublicUser | null;
-    /** The phone layout always shows the send button. */
-    hasNavigationDrawer: boolean;
     typing: readonly { text: string; isName: boolean }[];
     /** Information rather than a failure (a search result too far back): quiet, not red. */
     notice: string;
@@ -115,7 +133,6 @@
     canSendMessages,
     canAttachFiles,
     blockedRecipient,
-    hasNavigationDrawer,
     typing,
     notice,
     actionError = $bindable(),
@@ -139,10 +156,6 @@
   const MAXIMUM_ATTACHMENTS_PER_MESSAGE = 10;
   const TOO_MANY_ATTACHMENTS_SENTENCE = strings.chat.tooManyAttachments(MAXIMUM_ATTACHMENTS_PER_MESSAGE);
   const UPLOADS_RUNNING_SENTENCE = strings.chat.uploadsRunning;
-  // The composer's buttons sit centred on its base row, which is as tall as the user card.
-  const BUTTON_CLASS =
-    "my-[calc((var(--mw-size-dock-height)_-_var(--mw-component-composer-attach-button-size))/2)] pointer-coarse:my-[calc((var(--mw-size-dock-height)_-_var(--mw-size-hit-web-min))/2)] size-(--mw-component-composer-attach-button-size) text-(--mw-component-composer-icon) hover:bg-state-hover hover:text-(--mw-component-composer-icon-hover)";
-
   let field = $state<HTMLTextAreaElement | null>(null);
   let emojiButton = $state<HTMLButtonElement | null>(null);
   const emojiPickerToggle = createPopoverToggle(() => isEmojiPickerOpen);
@@ -161,6 +174,35 @@
   const uploadedAttachments = $derived(
     drafts.trayItems.flatMap((item) => (item.status === "uploaded" && item.attachment ? [item.attachment] : [])),
   );
+  // The people the draft mentions, drawn as chips under the field (owner's mockup, 2026-12-08).
+  const mentionablePeopleOf = memoizedMentionablePeople();
+  const draftMentionChips = $derived(composerMentionChips(drafts.text, mentionablePeopleOf(mentionCandidates)));
+  /** The draft cut at its chips, for the layer under the field. */
+  const draftWithChips = $derived.by(() => {
+    const pieces: ({ kind: "text"; text: string } | { kind: "chip"; name: string; user: PublicUser })[] = [];
+    let copiedUpTo = 0;
+    for (const chip of draftMentionChips) {
+      pieces.push({ kind: "text", text: drafts.text.slice(copiedUpTo, chip.start) });
+      pieces.push({ kind: "chip", name: drafts.text.slice(chip.start + 1, chip.end), user: chip.user });
+      copiedUpTo = chip.end;
+    }
+    pieces.push({ kind: "text", text: drafts.text.slice(copiedUpTo) });
+    return pieces;
+  });
+  let chipLayer = $state<HTMLElement | null>(null);
+
+  /** The chips' layer scrolls with the field. */
+  function followFieldScroll() {
+    if (chipLayer && field) {
+      chipLayer.scrollTop = field.scrollTop;
+    }
+  }
+
+  $effect(() => {
+    void draftWithChips;
+    void tick().then(followFieldScroll);
+  });
+
   // Usernames: a role named like someone stays that person's mention.
   const peopleNames = $derived(new Set(mentionCandidates.map((person) => person.username.toLowerCase())));
   /** The text as sent: ":name:" and a picked role's "@Name" become their markup (ADR-0028, ADR-0040). */
@@ -221,6 +263,215 @@
   // The instance would refuse it: say why at the first try, until the text fits again.
   let hasTriedSendingTooLong = $state(false);
   const canSend = $derived((drafts.text.trim() !== "" || uploadedAttachments.length > 0) && !isUploading && !isTooLong);
+  // The send button pops in once there is something to send (owner's mockup, 2026-12-07).
+  const hasSomethingToSend = $derived(drafts.text.trim() !== "" || drafts.trayItems.length > 0);
+
+  // From two lines on, the buttons hop into a bubble the bar grows on its top edge, and the text
+  // takes the bar's whole width (DESIGN.md §5.5, owner's mockups of 2026-12-08).
+  let pill = $state<HTMLElement | null>(null);
+  let row = $state<HTMLElement | null>(null);
+  let pillWidth = $state(0);
+  let pillHeight = $state(0);
+  let isMultiline = $state(false);
+  /** The bubble's spring: 0 gone, 1 grown, past 1 in its bounce. */
+  let bubbleProgress = $state(0);
+  /** Measured while the bubble is out, kept while it melts back. */
+  let bubbleSize = $state<BubbleSize | null>(null);
+  /** Each button's place from the bubble's end, so the toolbar lays itself out in CSS. */
+  const toolSlots = $derived.by(() => {
+    const tools = [
+      canAttachFiles ? "attach" : null,
+      canChooseGifs ? "gif" : null,
+      "emoji",
+      hasSomethingToSend ? "send" : null,
+    ].filter((tool) => tool !== null);
+    return new Map(tools.map((tool, index) => [tool, tools.length - 1 - index]));
+  });
+  /** Lengths the outline needs in pixels, read again when the composer resizes (font size). */
+  function readOutlineLengths() {
+    return {
+      radius: lengthTokenInPixels("component-composer-radius"),
+      multilineRadius: lengthTokenInPixels("component-composer-radius-multiline"),
+      typingHeight: lengthTokenInPixels("component-composer-typing-height"),
+      roomGap: lengthTokenInPixels("space-xs"),
+    };
+  }
+  let outlineLengths = $state(readOutlineLengths());
+  const barRadius = $derived(barRadiusAtProgress(outlineLengths.radius, outlineLengths.multilineRadius, bubbleProgress));
+  const shownBubble = $derived(bubbleSize ? bubbleAtProgress(bubbleSize, bubbleProgress) : null);
+  const outlinePath = $derived(composerOutlinePath(pillWidth, pillHeight, barRadius, shownBubble));
+  /** The composer zone keeps the bubble's rise free above the bar, so the messages make room. */
+  const bubbleReservedHeight = $derived(
+    bubbleSize
+      ? Math.max(
+          0,
+          bubbleSize.rise * Math.min(Math.max(bubbleProgress, 0), 1) - outlineLengths.typingHeight,
+        )
+      : 0,
+  );
+  /** The typing row's text wraps before the bubble. */
+  const bubbleRoom = $derived(
+    bubbleSize && bubbleProgress > 0 ? pillWidth - (bubbleSize.end - bubbleSize.width) + outlineLengths.roomGap : 0,
+  );
+
+  function toolElements(): HTMLElement[] {
+    return pill ? Array.from(pill.querySelectorAll<HTMLElement>("[data-composer-tool]")) : [];
+  }
+
+  let measuringContext: CanvasRenderingContext2D | null = null;
+
+  /** The width `text` takes on one line in the field's font. */
+  function textWidthInField(text: string, textarea: HTMLTextAreaElement): number {
+    measuringContext ??= document.createElement("canvas").getContext("2d");
+    if (!measuringContext) {
+      // No canvas (a test's document): the field's own wrapping says it.
+      return textarea.scrollHeight > textarea.clientHeight ? Number.POSITIVE_INFINITY : 0;
+    }
+    const style = getComputedStyle(textarea);
+    measuringContext.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    measuringContext.letterSpacing = style.letterSpacing;
+    return measuringContext.measureText(text).width;
+  }
+
+  /**
+   * The field's text width on the one-line layout, whichever layout shows: with the bubble out the
+   * field is wider by the buttons it gave up. Deciding from it alone leaves no width at which the
+   * layouts would flip back and forth.
+   */
+  function singleLineTextWidth(textarea: HTMLTextAreaElement): number {
+    const style = getComputedStyle(textarea);
+    const textBox = textarea.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    if (!isMultiline || !row) {
+      return textBox;
+    }
+    const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
+    return textBox - toolElements().reduce((room, tool) => room + tool.offsetWidth + gap, 0);
+  }
+
+  function measureBubble() {
+    const tools = toolElements();
+    if (!pill || tools.length === 0) {
+      return;
+    }
+    const padding = lengthTokenInPixels("component-composer-bubble-padding");
+    const start = Math.min(...tools.map((tool) => tool.offsetLeft)) - padding;
+    const end = Math.max(...tools.map((tool) => tool.offsetLeft + tool.offsetWidth)) + padding;
+    const rise = padding - Math.min(...tools.map((tool) => tool.offsetTop));
+    bubbleSize = {
+      end,
+      width: end - start,
+      rise,
+      fillet: lengthTokenInPixels("component-composer-bubble-fillet"),
+      topRadius: (rise + lengthTokenInPixels("component-composer-bubble-overlap")) / 2,
+      startShare: numberTokenValue("component-composer-bubble-start-share"),
+    };
+  }
+
+  let springFrame = 0;
+  let springVelocity = 0;
+  let springTarget = 0;
+  let springTime = 0;
+  /** Under this distance and speed the bubble's spring is at rest. */
+  const SPRING_REST = 0.001;
+
+  function springBubbleTo(target: number) {
+    springTarget = target;
+    if (springFrame === 0) {
+      springTime = performance.now();
+      springFrame = requestAnimationFrame(stepBubble);
+    }
+  }
+
+  function stepBubble(now: number) {
+    // A frame held back (a hidden tab) must not throw the spring.
+    const elapsedSeconds = Math.min((now - springTime) / 1_000, 0.05);
+    springTime = now;
+    if (prefersReducedMotion.current) {
+      // No bounce: a short straight change, as the buttons' fade.
+      const step = elapsedSeconds / (durationTokenInMilliseconds("component-composer-hop-reduced-duration") / 1_000);
+      bubbleProgress += Math.sign(springTarget - bubbleProgress) * Math.min(step, Math.abs(springTarget - bubbleProgress));
+      springVelocity = 0;
+    } else {
+      const next = springStep(
+        bubbleProgress,
+        springVelocity,
+        springTarget,
+        durationTokenInMilliseconds("component-composer-bubble-spring-response") / 1_000,
+        numberTokenValue("component-composer-bubble-spring-damping"),
+        elapsedSeconds,
+      );
+      bubbleProgress = next.position;
+      springVelocity = next.velocity;
+    }
+    if (Math.abs(springTarget - bubbleProgress) < SPRING_REST && Math.abs(springVelocity) < SPRING_REST) {
+      bubbleProgress = springTarget;
+      springVelocity = 0;
+      springFrame = 0;
+      return;
+    }
+    springFrame = requestAnimationFrame(stepBubble);
+  }
+
+  async function switchLines(toMultiline: boolean) {
+    const before = new Map(toolElements().map((tool) => [tool, tool.getBoundingClientRect()]));
+    for (const tool of before.keys()) {
+      for (const animation of tool.getAnimations()) {
+        animation.cancel();
+      }
+    }
+    isMultiline = toMultiline;
+    await tick();
+    if (toMultiline) {
+      measureBubble();
+    }
+    springBubbleTo(toMultiline ? 1 : 0);
+    hopButtons(toolElements(), before, toMultiline, prefersReducedMotion.current);
+  }
+
+  let lineDecisionFrame = 0;
+  /** Decided a frame after the text or the width changes, once the field has laid itself out. */
+  function scheduleLineDecision() {
+    if (lineDecisionFrame !== 0) {
+      return;
+    }
+    lineDecisionFrame = requestAnimationFrame(() => {
+      lineDecisionFrame = 0;
+      const textarea = field;
+      const wantsMultiline =
+        textarea !== null && canSendMessages && !fitsOnOneLine(drafts.text, textWidthInField(drafts.text, textarea), singleLineTextWidth(textarea));
+      if (wantsMultiline !== isMultiline) {
+        void switchLines(wantsMultiline);
+      } else if (isMultiline) {
+        measureBubble();
+      }
+    });
+  }
+
+  $effect(() => {
+    void drafts.text;
+    void canSendMessages;
+    void toolSlots;
+    scheduleLineDecision();
+  });
+
+  $effect(() => {
+    if (!pill) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      outlineLengths = readOutlineLengths();
+      pillWidth = pill?.offsetWidth ?? 0;
+      pillHeight = pill?.offsetHeight ?? 0;
+      scheduleLineDecision();
+    });
+    observer.observe(pill);
+    return () => observer.disconnect();
+  });
+
+  $effect(() => () => {
+    cancelAnimationFrame(springFrame);
+    cancelAnimationFrame(lineDecisionFrame);
+  });
 
   /** A read-only channel has no field to focus. */
   export function focus() {
@@ -343,7 +594,10 @@
   }
 
   function handlePaste(event: ClipboardEvent) {
-    const files = Array.from(event.clipboardData?.files ?? []);
+    const files = filesToAttachFromPaste(
+      Array.from(event.clipboardData?.files ?? []),
+      event.clipboardData?.getData("text/plain") ?? "",
+    );
     if (files.length === 0 || !canAttachFiles) {
       return;
     }
@@ -452,6 +706,13 @@
     void insertAt(composerTextOf(suggestion.emoji), suggestionQuery);
   }
 
+  /** Formatting first, then the commands (a text or a dialog): a dotted rule between them. */
+  function startsCommandGroup(previous: ComposerSuggestion | undefined, suggestion: ComposerSuggestion): boolean {
+    const isCommand = (row: ComposerSuggestion | undefined) =>
+      row?.kind === "command" && (row.named.command.effect.kind === "text" || row.named.command.effect.kind === "dialog");
+    return previous?.kind === "command" && !isCommand(previous) && isCommand(suggestion);
+  }
+
   function suggestionKey(suggestion: ComposerSuggestion): string {
     switch (suggestion.kind) {
       case "person":
@@ -469,6 +730,14 @@
     }
   }
 
+  /** Moves the highlight to `index` with a soft tick; the row already highlighted stays silent. */
+  function highlightSuggestion(index: number): void {
+    if (index !== activeSuggestion) {
+      playInterfaceSound("navigate");
+    }
+    activeSuggestionIndex = index;
+  }
+
   /** Arrows, Enter and Tab work the suggestions while they show; true when the key was theirs. */
   function handleSuggestionKeydown(event: KeyboardEvent): boolean {
     if (suggestions.length === 0) {
@@ -476,10 +745,11 @@
     }
     const last = suggestions.length - 1;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      activeSuggestionIndex =
+      highlightSuggestion(
         event.key === "ArrowDown"
           ? activeSuggestion >= last ? 0 : activeSuggestion + 1
-          : activeSuggestion <= 0 ? last : activeSuggestion - 1;
+          : activeSuggestion <= 0 ? last : activeSuggestion - 1,
+      );
     } else if ((event.key === "Enter" && !event.shiftKey) || (event.key === "Tab" && !event.shiftKey)) {
       const chosen = suggestions[activeSuggestion];
       if (chosen) {
@@ -497,6 +767,19 @@
   function handleKeydown(event: KeyboardEvent) {
     if (event.isComposing || handleSuggestionKeydown(event)) {
       return;
+    }
+    if (field && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      // A chip goes in one keystroke, as it came in one choice.
+      const chip = mentionChipDeletedByKey(draftMentionChips, event.key, field.selectionStart, field.selectionEnd);
+      if (chip) {
+        event.preventDefault();
+        void writeEdit({
+          text: field.value.slice(0, chip.start) + field.value.slice(chip.end),
+          selectionStart: chip.start,
+          selectionEnd: chip.start,
+        });
+        return;
+      }
     }
     if (event.key.toLowerCase() === "e" && (event.ctrlKey || event.metaKey) && !event.altKey && emojiButton) {
       // Discord's shortcut for the emoji picker (DESIGN.md §5.5).
@@ -527,26 +810,46 @@
   }
 </script>
 
-{#snippet suggestionRow(suggestion: ComposerSuggestion)}
+<!-- A round plate holding an icon; apricot on its lip on the active row. -->
+{#snippet iconPlate(icon: IconName, isActive: boolean)}
+  <span
+    aria-hidden="true"
+    class={[
+      "grid size-(--mw-component-composer-suggestions-plate-size) shrink-0 place-items-center rounded-full transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard)",
+      isActive
+        ? "bg-(--mw-component-composer-suggestions-plate-background-active) text-(--mw-component-composer-suggestions-plate-icon-active) shadow-[0_var(--mw-component-composer-suggestions-plate-lip-height)_0_var(--mw-component-composer-suggestions-plate-lip-active)]"
+        : "bg-(--mw-component-composer-suggestions-plate-background) text-(--mw-component-composer-suggestions-plate-icon)",
+    ]}
+  >
+    <Icon name={icon} class="size-(--mw-component-composer-suggestions-icon-size)" />
+  </span>
+{/snippet}
+
+{#snippet suggestionRow(suggestion: ComposerSuggestion, isActive: boolean)}
   {#if suggestion.kind === "command"}
-    <span aria-hidden="true" class="grid size-(--mw-component-composer-suggestions-avatar-size) shrink-0 place-items-center">
-      <Icon name={suggestion.named.command.icon} class="size-(--mw-component-context-menu-item-icon-size)" />
-    </span>
-    <span class="min-w-0 truncate">{suggestion.named.name}</span>
-    <span class="min-w-0 flex-1 truncate text-text-secondary">{suggestion.named.description}</span>
-    <!-- What the command writes, as inline code shows in messages: the menu teaches the Markdown. -->
+    {@render iconPlate(suggestion.named.command.icon, isActive)}
+    <span class="max-w-1/2 shrink-0 type-menu-item break-words text-(--mw-component-composer-suggestions-row-name-text)"
+      >{suggestion.named.name}</span
+    >
+    <span class="min-w-0 flex-1 break-words text-(--mw-component-composer-suggestions-row-description-text)"
+      >{suggestion.named.description}</span
+    >
+    <!-- What the command writes, as a key to press: the menu teaches the Markdown. -->
     {#if suggestion.named.command.markup}
-      <code class="min-w-0 truncate rounded-xs bg-(--mw-component-message-code-background) px-3xs type-code text-text-normal">{suggestion.named.command.markup}</code>
+      <kbd
+        class="grid h-(--mw-component-composer-suggestions-key-height) min-w-(--mw-component-composer-suggestions-key-min-width) shrink-0 place-items-center rounded-(--mw-component-composer-suggestions-key-radius) bg-(--mw-component-composer-suggestions-key-background) px-(--mw-component-composer-suggestions-key-padding-inline) type-code whitespace-nowrap text-(--mw-component-composer-suggestions-key-text) shadow-[0_var(--mw-component-composer-suggestions-key-lip-height)_0_var(--mw-component-composer-suggestions-key-lip)]"
+        >{suggestion.named.command.markup}</kbd
+      >
     {/if}
   {:else if suggestion.kind === "person"}
     <Avatar user={suggestion.person} sizeToken="--mw-component-composer-suggestions-avatar-size" />
-    <span class="min-w-0 flex-1 truncate">{displayName(suggestion.person)}</span>
+    <span class="min-w-0 flex-1 break-words">{displayName(suggestion.person)}</span>
   {:else if suggestion.kind === "everyone"}
-    <span aria-hidden="true" class="grid size-(--mw-component-composer-suggestions-avatar-size) shrink-0 place-items-center">
-      <Icon name="users" class="size-(--mw-component-context-menu-item-icon-size)" />
-    </span>
-    <span class="min-w-0 truncate">@{EVERYONE_MENTION_WORD}</span>
-    <span class="min-w-0 flex-1 truncate text-text-secondary" title={strings.chat.everyoneMentionHint}>{strings.chat.everyoneMentionHint}</span>
+    {@render iconPlate("users", isActive)}
+    <span class="min-w-0 break-words">@{EVERYONE_MENTION_WORD}</span>
+    <span class="min-w-0 flex-1 break-words text-(--mw-component-composer-suggestions-row-description-text)"
+      >{strings.chat.everyoneMentionHint}</span
+    >
   {:else if suggestion.kind === "role"}
     <span aria-hidden="true" class="grid size-(--mw-component-composer-suggestions-avatar-size) shrink-0 place-items-center">
       <span
@@ -557,8 +860,10 @@
         style:background-color={suggestion.role.color === NO_ROLE_COLOR ? undefined : roleColorHex(suggestion.role.color)}
       ></span>
     </span>
-    <span class="min-w-0 truncate">@{suggestion.role.name}</span>
-    <span class="min-w-0 flex-1 truncate text-text-secondary">{strings.chat.roleMentionHint}</span>
+    <span class="min-w-0 break-words">@{suggestion.role.name}</span>
+    <span class="min-w-0 flex-1 break-words text-(--mw-component-composer-suggestions-row-description-text)"
+      >{strings.chat.roleMentionHint}</span
+    >
   {:else}
     <span
       aria-hidden="true"
@@ -570,7 +875,7 @@
         {suggestion.emoji}
       {/if}
     </span>
-    <span class="min-w-0 flex-1 truncate">{suggestion.kind === "custom" ? `:${suggestion.emoji.name}:` : suggestion.name}</span>
+    <span class="min-w-0 flex-1 break-words">{suggestion.kind === "custom" ? `:${suggestion.emoji.name}:` : suggestion.name}</span>
     {#if suggestion.kind === "unicode"}
       <!-- The built-in emoji itself, for screen readers that only read the word. -->
       <span class="sr-only">{suggestion.emoji}</span>
@@ -604,6 +909,7 @@
      which rests on the composer from under them (MessageList). -->
 <div
   class="pointer-events-none relative shrink-0 px-(--mw-component-composer-margin-inline) pb-(--mw-size-dock-margin) [&>*:not([data-typing-row])]:pointer-events-auto"
+  style:padding-top={bubbleReservedHeight > 0 ? `${bubbleReservedHeight}px` : undefined}
 >
   {#if canSendMessages && suggestionQuery && suggestions.length > 0}
     <div class="absolute inset-x-(--mw-component-composer-margin-inline) top-0">
@@ -615,12 +921,13 @@
             ? strings.chat.slashCommandSuggestionsTitle(suggestionQuery.query)
             : strings.chat.mentionSuggestionsTitle(suggestionQuery.query)}
         isWide={suggestionQuery.kind === "command"}
+        startsGroup={(suggestion, index) => index > 0 && startsCommandGroup(suggestions[index - 1], suggestion)}
         {suggestions}
         keyOf={suggestionKey}
         activeIndex={activeSuggestion}
         row={suggestionRow}
         onchoose={chooseSuggestion}
-        onhover={(index) => (activeSuggestionIndex = index)}
+        onhover={highlightSuggestion}
       />
     </div>
   {/if}
@@ -637,26 +944,41 @@
     aria-hidden="true"
     data-typing-row
     class="flex h-(--mw-component-composer-typing-height) min-w-0 items-center gap-2xs ps-xs type-typing text-(--mw-component-composer-typing-text)"
+    style:padding-inline-end={bubbleRoom > 0 ? `${bubbleRoom}px` : undefined}
   >
     {#if typing.length > 0}
       <span class="typing-dots inline-flex shrink-0 gap-(--mw-component-composer-typing-dot-gap)">
         <i></i><i></i><i></i>
       </span>
-      <span class="truncate"
+      <span class="min-w-0 break-words"
         >{#each typing as segment, index (index)}{#if segment.isName}<b class="font-bold">{segment.text}</b
             >{:else}{segment.text}{/if}{/each}</span
       >
     {/if}
   </p>
-  <!-- The field is focused almost all the time and matches :focus-visible on a click too, so the
-       ring shows only when focus came from the keyboard (input-modality.ts, DESIGN.md §7.2). -->
+  <!-- A pill on its lip; while the field has focus, an apricot ring and a soft halo (owner's
+       mockup, 2026-12-07), which is also its focus indicator. Drawn as one outline with the bubble
+       its buttons hop into from two lines on (owner's mockups, 2026-12-08). -->
   <div
+    bind:this={pill}
     data-popover-edge
-    class="overflow-hidden rounded-(--mw-component-composer-radius) bg-(--mw-component-composer-background) in-data-[input-modality=keyboard]:has-[textarea:focus]:focus-ring"
+    data-multiline={isMultiline || undefined}
+    class="composer-pill relative isolate"
+    style:--composer-radius-now="{barRadius}px"
   >
+    <svg class="composer-outline pointer-events-none absolute inset-0 -z-1 size-full overflow-visible" aria-hidden="true">
+      <path class="outline-halo" d={outlinePath} />
+      <path class="outline-lip" d={outlinePath} />
+      <path class="outline-ring" d={outlinePath} />
+      <path class="outline-fill" d={outlinePath} />
+    </svg>
     {#if replyingTo && canSendMessages}
+      <!-- Its own corners now the pill no longer clips; one surface with the bar under the bubble. -->
       <div
-        class="reply-bar flex min-h-(--mw-component-composer-reply-bar-min-height) items-center gap-xs bg-(--mw-component-composer-reply-bar-background) ps-(--mw-component-composer-reply-bar-padding-inline) pe-2xs type-body text-(--mw-component-composer-reply-bar-text)"
+        class={[
+          "reply-bar flex min-h-(--mw-component-composer-reply-bar-min-height) items-center gap-xs rounded-t-(--composer-radius-now) ps-(--mw-component-composer-reply-bar-padding-inline) pe-2xs type-body text-(--mw-component-composer-reply-bar-text)",
+          !isMultiline && "bg-(--mw-component-composer-reply-bar-background)",
+        ]}
       >
         <p class="min-w-0 flex-1 truncate">
           {strings.chat.replyingTo} <span class="font-semibold text-(--mw-component-composer-reply-bar-author-text)"
@@ -683,16 +1005,28 @@
         onsendoriginal={(item) => item.compressionAbort.abort()}
       />
     {/if}
-    <div class="flex items-end gap-2xs px-xs">
+    <div bind:this={row} class="composer-row flex items-start gap-2xs px-(--composer-button-inset)">
       {#if canSendMessages}
         {#if canAttachFiles}
-          <IconButton
-            icon="plus-circle"
+          <ComposerRoundButton
+            icon="plus"
             label={strings.chat.attachFiles}
-            class={BUTTON_CLASS}
-            iconClass="size-(--mw-component-composer-icon-size)"
+            variant="primary"
+            isQuiet={isMultiline}
+            isAccentInk
+            data-composer-tool
+            style="--composer-tool-slot: {toolSlots.get('attach')}; --composer-tool-rule: 1"
             onclick={() => fileInput?.click()}
           />
+          {#if isMultiline}
+            <!-- Between attach and the rest of the toolbar. -->
+            <span
+              class="composer-toolbar-rule"
+              style="--composer-tool-slot: {toolSlots.get('attach')}"
+              style:opacity={Math.min(Math.max(bubbleProgress, 0), 1)}
+              aria-hidden="true"
+            ></span>
+          {/if}
           <!-- Opened by the attach button only; the button is the control people reach. -->
           <input
             bind:this={fileInput}
@@ -713,6 +1047,21 @@
         <!-- The emoji suggestions are owned as a textbox's list, without role="combobox" (nor
              aria-expanded, which needs it): ARIA's combobox is a single-line field, and screen
              readers would stop announcing a multi-line text box where Shift+Enter adds lines. -->
+        <!-- The chips are drawn under the field, which keeps "@name" as typed and draws its own text
+             clear over them: the caret, the selection and the wrapping stay the field's. -->
+        <div class="relative flex min-w-0 flex-1">
+        {#if draftMentionChips.length > 0}
+          <div
+            bind:this={chipLayer}
+            aria-hidden="true"
+            class="composer-chip-layer pointer-events-none absolute inset-0 overflow-y-auto px-2xs py-[calc((var(--mw-size-dock-height)_-_var(--mw-type-message-font-size)_*_var(--mw-type-message-line-height))/2)] type-message break-words whitespace-pre-wrap text-(--mw-component-composer-text)"
+          >{#each draftWithChips as piece, index (index)}{#if piece.kind === "text"}{piece.text}{:else}<span class="composer-chip"
+                ><span class="composer-chip-at">@<span class="composer-chip-face"
+                    ><Avatar user={piece.user} sizeToken="--composer-chip-face-size" /></span
+                  ></span
+                >{piece.name}</span
+              >{/if}{/each}{"​"}</div>
+        {/if}
         <textarea
           bind:this={field}
           bind:value={drafts.text}
@@ -725,7 +1074,9 @@
             .filter(Boolean)
             .join(" ") || undefined}
           placeholder={label}
-          class="min-h-(--mw-size-dock-height) min-w-0 flex-1 resize-none bg-transparent px-2xs py-[calc((var(--mw-size-dock-height)_-_var(--mw-type-message-font-size)_*_var(--mw-type-message-line-height))/2)] type-message text-(--mw-component-composer-text) text-ellipsis outline-none placeholder:truncate placeholder:text-(--mw-component-composer-placeholder)"
+          class:has-mention-chips={draftMentionChips.length > 0}
+          onscroll={followFieldScroll}
+          class="relative min-h-(--mw-size-dock-height) min-w-0 flex-1 resize-none bg-transparent px-2xs py-[calc((var(--mw-size-dock-height)_-_var(--mw-type-message-font-size)_*_var(--mw-type-message-line-height))/2)] type-message text-(--mw-component-composer-text) text-ellipsis outline-none placeholder:truncate placeholder:text-(--mw-component-composer-placeholder)"
           aria-autocomplete="list"
           aria-controls={suggestions.length > 0 ? `${suggestionsId}-listbox` : undefined}
           aria-activedescendant={suggestions.length > 0 ? `${suggestionsId}-option-${activeSuggestion}` : undefined}
@@ -745,6 +1096,7 @@
           }}
           {@attach autosize(() => drafts.text, maximumHeight)}
         ></textarea>
+        </div>
         {#if charactersLeft <= MESSAGE_LENGTH_COUNTER_THRESHOLD}
           <!-- Discord's counter: only near the limit, the number alone on screen. -->
           <span
@@ -765,13 +1117,16 @@
         {/if}
         <!-- Before the emoji, as on Discord. -->
         {#if canChooseGifs}
-          <IconButton
+          <ComposerRoundButton
             icon="gif"
             label={strings.gifs.chooseGif}
+            variant={isGifPickerOpen ? "primary" : "secondary"}
+            isQuiet={isMultiline}
+            isOpen={isGifPickerOpen}
+            data-composer-tool
+            style="--composer-tool-slot: {toolSlots.get('gif')}"
             aria-haspopup="dialog"
             aria-expanded={isGifPickerOpen}
-            class={BUTTON_CLASS}
-            iconClass="size-(--mw-component-composer-icon-size)"
             onpointerdown={gifPickerToggle.notePress}
             onclick={(event) => {
               if (gifPickerToggle.shouldOpenOnClick()) {
@@ -780,15 +1135,19 @@
             }}
           />
         {/if}
-        <IconButton
+        <!-- Apricot while its picker is open. -->
+        <ComposerRoundButton
           bind:element={emojiButton}
           icon="smiley"
           label={strings.chat.chooseEmoji}
+          variant={isEmojiPickerOpen ? "primary" : "secondary"}
+          isQuiet={isMultiline}
+          isOpen={isEmojiPickerOpen}
+          data-composer-tool
+          style="--composer-tool-slot: {toolSlots.get('emoji')}"
           aria-haspopup="dialog"
           aria-expanded={isEmojiPickerOpen}
           aria-keyshortcuts="Control+E"
-          class={BUTTON_CLASS}
-          iconClass="size-(--mw-component-composer-icon-size)"
           onpointerdown={emojiPickerToggle.notePress}
           onclick={(event) => {
             if (emojiPickerToggle.shouldOpenOnClick()) {
@@ -796,18 +1155,19 @@
             }
           }}
         />
-        <!-- Phones have no Enter-to-send habit: the send button shows in the phone layout and
-             under a coarse pointer (DESIGN.md §4.3). -->
-        <span class={hasNavigationDrawer ? "contents" : "hidden pointer-coarse:contents"}>
-          <IconButton
+        <!-- Pops in once there is something to send; Enter still sends. -->
+        {#if hasSomethingToSend}
+          <ComposerRoundButton
             icon="paper-plane-right"
             label={strings.chat.sendMessage}
-            aria-disabled={!canSend}
-            class="{BUTTON_CLASS} aria-disabled:opacity-(--mw-component-button-disabled-opacity)"
-            iconClass="size-(--mw-component-composer-icon-size)"
+            variant="primary"
+            isDimmed={!canSend}
+            data-composer-tool
+            style="--composer-tool-slot: {toolSlots.get('send')}"
+            class="composer-send"
             onclick={send}
           />
-        </span>
+        {/if}
       {:else}
         {#if blockedRecipient}
           {@const recipient = blockedRecipient}
@@ -831,12 +1191,69 @@
 <p class="sr-only" aria-live="polite">{uploadAnnouncement}</p>
 
 <style>
+  /* Registered so the face's size is worked out in pixels on the chip, where 1em is the field's. */
+  @property --composer-chip-face-size {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+
+  /* The field draws its text clear over the chips' layer, which draws it again, chips included. */
+  .has-mention-chips {
+    color: transparent;
+    caret-color: var(--mw-component-composer-text);
+  }
+
+  /* Selected text stays clear too: the wash shows the layer's words through it. */
+  .has-mention-chips::selection {
+    background: var(--mw-component-message-selection-background);
+    color: transparent;
+  }
+
+  .composer-chip-layer {
+    scrollbar-color: transparent transparent;
+  }
+
+  /* A chip may not take more room than "@name": it reaches into the spaces around it with padding
+     its negative margins give back, and its face covers the "@". The field's inline box is the
+     chip's height (the font's ascent and descent at the field's size). */
+  .composer-chip {
+    --composer-chip-face-size: calc(var(--mw-component-mention-chip-composer-face-share) * 1em);
+    margin-inline: calc(-1em * var(--mw-component-mention-chip-composer-padding-start-share))
+      calc(-1em * var(--mw-component-mention-chip-composer-padding-end-share));
+    border-radius: var(--mw-component-mention-chip-radius);
+    background: var(--mw-component-mention-chip-background);
+    padding-inline: calc(1em * var(--mw-component-mention-chip-composer-padding-start-share))
+      calc(1em * var(--mw-component-mention-chip-composer-padding-end-share));
+    color: var(--mw-component-mention-chip-text);
+    -webkit-text-stroke: var(--mw-component-mention-chip-composer-weight-stroke) currentColor;
+    box-decoration-break: clone;
+  }
+
+  .composer-chip-at {
+    position: relative;
+    color: transparent;
+    -webkit-text-stroke: 0 transparent;
+  }
+
+  .composer-chip-face {
+    position: absolute;
+    top: 50%;
+    right: calc(1em * var(--mw-component-mention-chip-composer-face-gap-share));
+    display: grid;
+    width: var(--composer-chip-face-size);
+    height: var(--composer-chip-face-size);
+    translate: 0 -50%;
+    line-height: 1;
+    -webkit-text-stroke: 0 transparent;
+  }
+
   /* Loops only while someone types; under reduced motion the dots hold still (ADR-0022 §3). */
   .typing-dots i {
     width: var(--mw-component-composer-typing-dot-size);
     height: var(--mw-component-composer-typing-dot-size);
     border-radius: var(--mw-radius-full);
-    background: currentColor;
+    background: var(--mw-component-composer-typing-dot-color);
     animation: mw-typing-dot var(--mw-component-composer-typing-dot-duration) ease-in-out infinite;
   }
   .typing-dots i:nth-child(2) {
@@ -847,6 +1264,111 @@
   }
   .reply-bar {
     animation: mw-fade-in var(--mw-motion-duration-fast) var(--mw-motion-easing-standard) both;
+  }
+  /* The round buttons, lip included, sit centred on the base row with this inset above and below,
+     which is also the row's inset at its ends: one line of text is centred with them, and with
+     more lines they stay on the first one, as Discord's do (owner, 2026-12-08). */
+  .composer-row {
+    --composer-button-inset: calc(
+      (var(--mw-size-dock-height) - var(--mw-component-composer-button-size) - var(--mw-component-button-lip-height)) / 2
+    );
+  }
+  @media (pointer: coarse) {
+    .composer-row {
+      --composer-button-inset: calc(
+        (var(--mw-size-dock-height) - var(--mw-size-hit-web-min) - var(--mw-component-button-lip-height)) / 2
+      );
+    }
+  }
+  /* The outline under the content: the halo and the ring as strokes whose inner half the fill
+     covers, the lip as the outline again one lip lower. The ring goes over the lip, unbroken along
+     the bottom too, and the lip then sits below the ring (owner, 2026-12-08). */
+  .outline-fill {
+    fill: var(--mw-component-composer-background);
+  }
+  .outline-lip {
+    fill: var(--mw-component-composer-lip);
+    translate: 0 var(--mw-component-composer-lip-height);
+    transition: translate var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+  .composer-pill:has(textarea:focus) .outline-lip {
+    translate: 0 calc(var(--mw-component-composer-lip-height) + var(--mw-component-composer-focus-ring-width));
+  }
+  .outline-ring,
+  .outline-halo {
+    fill: none;
+    opacity: 0;
+    transition: opacity var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+  .outline-ring {
+    stroke: var(--mw-component-composer-focus-ring);
+    stroke-width: calc(2 * var(--mw-component-composer-focus-ring-width));
+  }
+  .outline-halo {
+    stroke: var(--mw-component-composer-focus-halo);
+    stroke-width: calc(2 * (var(--mw-component-composer-focus-ring-width) + var(--mw-component-composer-focus-halo-width)));
+  }
+  .composer-pill:has(textarea:focus) :is(.outline-ring, .outline-halo) {
+    opacity: 1;
+  }
+  /* With the bubble out, the buttons leave the row for a toolbar along its top, laid out from its
+     end: each knows its place from there (`--composer-tool-slot`), attach also the rule's room. */
+  .composer-pill {
+    --composer-tool-size: var(--mw-component-composer-button-size);
+    --composer-tool-step: calc(var(--composer-tool-size) + var(--mw-space-2xs));
+    --composer-toolbar-end: calc(var(--mw-component-composer-bubble-inset) + var(--mw-component-composer-bubble-padding));
+    --composer-toolbar-top: calc(
+      var(--mw-component-composer-bubble-overlap) - var(--mw-component-composer-bubble-padding) -
+        var(--composer-tool-size) - var(--mw-component-button-lip-height)
+    );
+    --composer-rule-room: calc(
+      2 * var(--mw-component-composer-toolbar-separator-margin) + var(--mw-component-composer-toolbar-separator-width) +
+        var(--mw-space-2xs)
+    );
+  }
+  @media (pointer: coarse) {
+    .composer-pill {
+      --composer-tool-size: var(--mw-size-hit-web-min);
+    }
+  }
+  .composer-pill[data-multiline] :global([data-composer-tool]) {
+    position: absolute;
+    margin: 0;
+    top: var(--composer-toolbar-top);
+    right: calc(
+      var(--composer-toolbar-end) + var(--composer-tool-slot) * var(--composer-tool-step) + var(--composer-tool-rule, 0) *
+        var(--composer-rule-room)
+    );
+  }
+  /* The lip goes with the disc as it fades, not before. */
+  .composer-pill :global(.mw-icon-button[data-composer-tool]) {
+    transition-property: color, background-color, transform, box-shadow;
+  }
+  .composer-toolbar-rule {
+    position: absolute;
+    top: calc(var(--composer-toolbar-top) + (var(--composer-tool-size) - var(--mw-component-composer-toolbar-separator-height)) / 2);
+    right: calc(
+      var(--composer-toolbar-end) + var(--composer-tool-slot) * var(--composer-tool-step) +
+        var(--mw-component-composer-toolbar-separator-margin)
+    );
+    width: var(--mw-component-composer-toolbar-separator-width);
+    height: var(--mw-component-composer-toolbar-separator-height);
+    background: radial-gradient(
+        circle,
+        var(--mw-component-composer-toolbar-separator-dot) calc(var(--mw-component-composer-toolbar-separator-width) / 2),
+        transparent calc(var(--mw-component-composer-toolbar-separator-width) / 2 + 0.5px)
+      )
+      50% 0 / var(--mw-component-composer-toolbar-separator-width) var(--mw-component-composer-toolbar-separator-spacing) repeat-y;
+  }
+  /* The send button pops in on the icon spring; reduced motion zeroes the duration. */
+  .composer-pill :global(.composer-send) {
+    animation: composer-send-pop calc(2 * var(--mw-component-icon-button-icon-spring-response)) var(--mw-icon-spring) both;
+  }
+  @keyframes composer-send-pop {
+    from {
+      scale: var(--mw-component-composer-send-pop-scale);
+      opacity: 0;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .typing-dots i {
