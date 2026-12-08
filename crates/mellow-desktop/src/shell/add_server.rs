@@ -1707,7 +1707,9 @@ impl AddServerBody {
                     chosen_profile_image_animation(&icon, true, cx),
                     window,
                 ))
-                .size_full()
+                // GPUI does not clip a picture to its parent's corners: it rounds itself.
+                .size(length(icon_side))
+                .rounded(length(COMPONENT_ADD_SERVER_TICKET_ICON_RADIUS))
                 .object_fit(ObjectFit::Cover)
                 .into_any_element()
             });
