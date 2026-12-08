@@ -223,7 +223,7 @@ mod tests {
     fn a_video_shows_its_player_until_it_cannot_play_here(cx: &mut TestAppContext) {
         let too_large = video("video/mp4", MAXIMUM_PLAYED_ATTACHMENT_BYTES + 1);
         let mut cx = shown(too_large.clone(), cx);
-        let is_played_here = cfg!(any(target_os = "linux", target_os = "macos"));
+        let is_played_here = cfg!(any(target_os = "linux", target_os = "macos", windows));
         assert_eq!(cx.debug_bounds("video-controls").is_some(), is_played_here);
         assert_eq!(cx.debug_bounds("audio-note").is_some(), !is_played_here);
 

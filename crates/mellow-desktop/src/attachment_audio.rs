@@ -1236,7 +1236,7 @@ mod tests {
         let mp4 = attachment("video/mp4", 10);
         assert_eq!(
             is_video_played_in_app(&mp4),
-            cfg!(any(target_os = "linux", target_os = "macos"))
+            cfg!(any(target_os = "linux", target_os = "macos", windows))
         );
         assert!(!is_played_in_app(&mp4), "a video is not a sound card");
         assert_eq!(

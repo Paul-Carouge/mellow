@@ -14,14 +14,28 @@ use serde_json::Value;
 use tokio::io::AsyncReadExt as _;
 
 use crate::youtube_video::{
-    MAXIMUM_STREAM_LINES, PictureCandidate, PictureCodec, SoundCandidate, YouTubeFailure,
-    YouTubeTracks, choose_picture_track, choose_sound_track,
+    MAXIMUM_STREAM_LINES, PLAYS_OPUS_TRACKS, PictureCandidate, PictureCodec, SoundCandidate,
+    YouTubeFailure, YouTubeTracks, choose_picture_track, choose_sound_track,
 };
 
+#[cfg(not(windows))]
 const EXECUTABLE: &str = "yt-dlp";
-/// The folders yt-dlp is looked for in: the system's and the user's own (pip, pipx).
+#[cfg(windows)]
+const EXECUTABLE: &str = "yt-dlp.exe";
+/// The folders yt-dlp is looked for in: the system's, and the user's own, under the home folder
+/// (pip and pipx, uv's tools; Scoop's shims on Windows).
+#[cfg(not(windows))]
 const SYSTEM_FOLDERS: [&str; 2] = ["/usr/bin", "/usr/local/bin"];
-const USER_FOLDER: &str = ".local/bin";
+#[cfg(not(windows))]
+const USER_FOLDERS: [&str; 1] = [".local/bin"];
+#[cfg(windows)]
+const USER_FOLDERS: [&str; 2] = [".local/bin", "scoop/shims"];
+/// winget's links, under the user's local application data (Windows).
+#[cfg(windows)]
+const WINGET_LINKS: &str = "Microsoft/WinGet/Links";
+/// Keeps yt-dlp, a console program, from opening a console window over Mellow's.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// yt-dlp answers in a few seconds (more when it solves YouTube's challenges in JavaScript).
 const TIMEOUT: Duration = Duration::from_secs(45);
 /// One video's description with every format and caption list: a few megabytes at most.
@@ -32,13 +46,26 @@ const PLAYBACK_WAIT: Duration = Duration::from_secs(6);
 /// Enough of its errors to tell why it failed.
 const MAXIMUM_ERROR_BYTES: u64 = 64 * 1024;
 
+/// The folders yt-dlp may be installed in, all absolute.
+fn folders() -> Vec<PathBuf> {
+    #[cfg(not(windows))]
+    let mut folders: Vec<PathBuf> = SYSTEM_FOLDERS.iter().map(PathBuf::from).collect();
+    #[cfg(windows)]
+    let mut folders: Vec<PathBuf> = dirs::data_local_dir()
+        .map(|folder| folder.join(WINGET_LINKS))
+        .into_iter()
+        .collect();
+    if let Some(home) = dirs::home_dir() {
+        folders.extend(USER_FOLDERS.iter().map(|folder| home.join(folder)));
+    }
+    folders
+}
+
 /// Where yt-dlp is installed, if it is.
 fn executable() -> Option<PathBuf> {
-    let user_folder = dirs::home_dir().map(|home| home.join(USER_FOLDER));
-    SYSTEM_FOLDERS
-        .iter()
-        .map(PathBuf::from)
-        .chain(user_folder)
+    folders()
+        .into_iter()
+        .filter(|folder| folder.is_absolute())
         .map(|folder| folder.join(EXECUTABLE))
         .find(|candidate| candidate.is_file())
 }
@@ -57,7 +84,10 @@ async fn run(executable: PathBuf, video_id: &str) -> Result<YouTubeTracks, YouTu
         .prefix("mellow-yt-dlp-")
         .tempdir()
         .map_err(|_| YouTubeFailure::CannotRead)?;
-    let mut child = tokio::process::Command::new(executable)
+    let mut command = tokio::process::Command::new(executable);
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    let mut child = command
         .args([
             "--ignore-config",
             "--no-cookies",
@@ -206,17 +236,9 @@ pub(crate) fn tracks_of(description: &Value) -> Result<YouTubeTracks, YouTubeFai
     let picture_candidates: Vec<PictureCandidate> = pictures
         .iter()
         .map(|format| PictureCandidate {
-            codec: text(format, "vcodec").and_then(|codec| {
-                if codec.starts_with("vp9") || codec.starts_with("vp09") {
-                    Some(PictureCodec::Vp9)
-                } else if codec.starts_with("avc1") {
-                    Some(PictureCodec::H264)
-                } else if codec.starts_with("av01") {
-                    Some(PictureCodec::Av1)
-                } else {
-                    None
-                }
-            }),
+            codec: text(format, "vcodec")
+                .and_then(picture_codec)
+                .filter(|codec| codec.is_decoded_here()),
             width: whole(format, "width"),
             height: whole(format, "height"),
             is_excluded: is_excluded(format) || picture_mime(format).is_none(),
@@ -235,7 +257,7 @@ pub(crate) fn tracks_of(description: &Value) -> Result<YouTubeTracks, YouTubeFai
                     .unwrap_or(0)
                     * 2
                     - i64::from(text(format, "format_id").is_some_and(|id| id.contains("drc"))),
-                is_playable: codec == "opus" || codec.starts_with("mp4a"),
+                is_playable: (codec == "opus" && PLAYS_OPUS_TRACKS) || codec.starts_with("mp4a"),
                 is_opus: codec == "opus",
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 // Kilobits per second, a few hundred at most.
@@ -268,6 +290,19 @@ pub(crate) fn tracks_of(description: &Value) -> Result<YouTubeTracks, YouTubeFai
         pictures: track_of(&picture)?,
         sound: track_of(&sound)?,
     })
+}
+
+/// The picture codec yt-dlp names (`vp09.00.31.08`, `avc1.4d401f`, `av01.0.05M.08`).
+fn picture_codec(codec: &str) -> Option<PictureCodec> {
+    if codec.starts_with("vp9") || codec.starts_with("vp09") {
+        Some(PictureCodec::Vp9)
+    } else if codec.starts_with("avc1") {
+        Some(PictureCodec::H264)
+    } else if codec.starts_with("av01") {
+        Some(PictureCodec::Av1)
+    } else {
+        None
+    }
 }
 
 fn picture_mime(format: &Value) -> Option<&'static str> {
@@ -342,6 +377,7 @@ mod tests {
         ]
     }"#;
 
+    #[cfg(not(windows))]
     #[test]
     fn the_tracks_are_the_720p_vp9_pictures_and_the_opus_sound() {
         let description: Value = serde_json::from_str(DESCRIPTION).unwrap();
@@ -360,6 +396,26 @@ mod tests {
         )
         .unwrap()
         .with_headers([("User-Agent", "Mozilla/5.0")]);
+        assert_eq!(tracks.sound, expected_sound);
+    }
+
+    /// Media Foundation reads H.264 in MP4 and symphonia AAC: never the `WebM` tracks.
+    #[cfg(windows)]
+    #[test]
+    fn the_tracks_are_the_720p_h264_pictures_and_the_aac_sound_on_windows() {
+        let description: Value = serde_json::from_str(DESCRIPTION).unwrap();
+        let tracks = tracks_of(&description).unwrap();
+        let expected_pictures = RemoteTrack::new(
+            "https://rr1---sn-a.googlevideo.com/videoplayback?itag=136",
+            "video/mp4",
+        )
+        .unwrap();
+        assert_eq!(tracks.pictures, expected_pictures);
+        let expected_sound = RemoteTrack::new(
+            "https://rr1---sn-a.googlevideo.com/videoplayback?itag=140",
+            "audio/mp4",
+        )
+        .unwrap();
         assert_eq!(tracks.sound, expected_sound);
     }
 

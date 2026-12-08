@@ -237,7 +237,7 @@ mod tests {
         );
         assert_eq!(
             plays_klipy_video("https://static.klipy.com/ii/a/b/md.mp4"),
-            cfg!(any(target_os = "linux", target_os = "macos"))
+            cfg!(any(target_os = "linux", target_os = "macos", windows))
         );
     }
 
