@@ -266,6 +266,17 @@ describe("GatewayConnection", () => {
     expect(FakeWebSocket.opened).toHaveLength(2);
   });
 
+  it("checks the open socket when the phone switches networks without going offline", () => {
+    const connection = new EventTarget();
+    vi.stubGlobal("navigator", { connection });
+    attachedGateway();
+    const socket = FakeWebSocket.opened[0]!;
+
+    connection.dispatchEvent(new Event("change"));
+
+    expect(socket.sentFrames.at(-1)).toEqual({ op: "heartbeat" });
+  });
+
   it("stops listening for the page showing again once closed", () => {
     const gateway = gatewayWaitingToReconnect();
     gateway.close();

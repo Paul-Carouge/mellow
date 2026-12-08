@@ -23,6 +23,11 @@ export type GatewayUpdate =
   /** The socket answered that check: it is still live. */
   | { kind: "link-answered" };
 
+/** `navigator.connection` is not in TypeScript's DOM library: Chrome and Android only. */
+interface NavigatorWithConnection extends Navigator {
+  readonly connection?: EventTarget;
+}
+
 interface ResumableSession {
   sessionId: string;
   lastSequence: number;
@@ -68,6 +73,12 @@ export class GatewayConnection {
       this.pageListeners = new AbortController();
       const { signal } = this.pageListeners;
       window.addEventListener("online", () => this.linkMayHaveDied(), { signal });
+      // Switching from Wi-Fi to mobile data fires no `online` (Network Information API, Chrome).
+      (globalThis.navigator as NavigatorWithConnection | undefined)?.connection?.addEventListener(
+        "change",
+        () => this.linkMayHaveDied(),
+        { signal },
+      );
       // A phone freezes a page in the background and its network drops the socket without a
       // `close`: once the page shows again, the link is checked at once instead of after up to
       // two heartbeat intervals.
