@@ -5269,6 +5269,7 @@ dependencies = [
  "objc2-video-toolbox",
  "ogg",
  "opus",
+ "opusic-sys",
  "reqwest 0.13.5",
  "rtrb",
  "rubato",

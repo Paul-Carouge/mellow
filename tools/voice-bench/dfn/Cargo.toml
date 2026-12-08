@@ -1,0 +1,22 @@
+# DeepFilterNet 3 (libDF with tract) on the bench's raw f32 files, frame by frame as an engine
+# would run it, timed. Its own workspace: never part of Mellow's build (docs/voice-quality-bench.md).
+[package]
+name = "voice-bench-dfn"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-or-later"
+
+[dependencies]
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "7b14b895fe7fc42cab72b4a4c1e49c982bd6404b", default-features = false, features = ["tract", "default-model"] }
+ndarray = "0.15"
+# libDF asks for `^0.21.4`; later 0.21 releases changed the API it uses.
+tract-core = "=0.21.4"
+tract-hir = "=0.21.4"
+tract-onnx = "=0.21.4"
+tract-pulse = "=0.21.4"
+
+[profile.release]
+debug = false
+
+[workspace]

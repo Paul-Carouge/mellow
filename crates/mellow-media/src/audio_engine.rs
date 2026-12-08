@@ -101,7 +101,7 @@ pub(crate) struct AudioSettings {
 
 /// One audio receive m-line: its jitter buffer, decoder and steering.
 #[derive(Debug)]
-struct ReceiveSlot {
+pub(crate) struct ReceiveSlot {
     mid: Mid,
     kind: ReceiveSlotKind,
     user_id: Option<Snowflake>,
@@ -115,7 +115,7 @@ struct ReceiveSlot {
 }
 
 impl ReceiveSlot {
-    fn new(mid: Mid, kind: ReceiveSlotKind) -> Result<Self, AudioEngineError> {
+    pub(crate) fn new(mid: Mid, kind: ReceiveSlotKind) -> Result<Self, AudioEngineError> {
         Ok(Self {
             mid,
             kind,
@@ -142,7 +142,7 @@ impl ReceiveSlot {
     }
 
     /// The next 10 ms of this slot; `false` when it has nothing to play.
-    fn render(&mut self, output: &mut Frame) -> Result<bool, ResamplingError> {
+    pub(crate) fn render(&mut self, output: &mut Frame) -> Result<bool, ResamplingError> {
         if self.jitter_buffer.is_idle() && self.decoded.len() < SAMPLES_PER_FRAME {
             self.decoded.clear();
             return Ok(false);
@@ -164,6 +164,21 @@ impl ReceiveSlot {
             *sample = decoded;
         }
         Ok(true)
+    }
+}
+
+/// The voice bench's way in (`lab.rs`): what `receive_packets` does with one packet.
+#[cfg(feature = "voice-lab")]
+impl ReceiveSlot {
+    pub(crate) fn push_for_lab(
+        &mut self,
+        rtp_timestamp: u64,
+        arrival_samples: u64,
+        payload: Arc<[u8]>,
+    ) {
+        let duration = packet_duration_samples(&payload);
+        self.jitter_buffer
+            .push(rtp_timestamp, arrival_samples, payload, duration);
     }
 }
 
