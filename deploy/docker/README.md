@@ -53,9 +53,10 @@ sudo mellow-update             # latest release
 sudo mellow-update 0.2.0       # a given version
 ```
 `mellow-update` (set `MELLOW_STACK_DIR` if the stack is not in `/srv/stacks/mellow`) first has the
-running server back up its database and attachments into `backups/backup-<time>` of the data
-directory (the three newest are kept; `MELLOW_KEEP_BACKUPS` changes that, `0` skips the backup;
-the master key is never copied, keep it apart), keeps `compose.yaml` as `compose.yaml.previous`,
+running server back up its database and attachments into `backups/before-updates/` of the data
+directory, after checking there is room ([ADR-0065](../../docs/adr/0065-back-up-before-docker-updates.md);
+the three newest are kept, older ones in that folder only are removed; `MELLOW_KEEP_BACKUPS` changes
+that, `0` skips the backup; the master key is never copied, keep it apart), keeps `compose.yaml` as `compose.yaml.previous`,
 then moves both version strings of `compose.yaml` forward, builds the image (download, signature check, fresh
 Debian base), starts it and waits for the health check to report the new version. If the new
 version does not come up and the database was not touched, it puts the previous `compose.yaml`
@@ -64,7 +65,7 @@ nothing back, since an older server refuses a migrated database, and prints how 
 backup ([ADR-0018](../../docs/adr/0018-roll-back-the-executable-only-and-guard-the-install-location.md)).
 
 From another machine, in one command, without installing anything on the host (the SSH user
-must be in the `docker` group):
+must be in the `docker` group and able to write the stack directory):
 ```bash
 deploy/docker/deploy-over-ssh.sh admin@host 0.56.0 -- -i ~/.ssh/deploy_key
 ```
