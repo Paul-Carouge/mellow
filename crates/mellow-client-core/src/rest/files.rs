@@ -67,6 +67,54 @@ pub enum DownloadableFile {
     Sound(Snowflake),
     /// The site icon of a profile link (ADR-0050).
     LinkIcon(Snowflake),
+    /// The icon of the guild an invite opens, served to whoever holds the code
+    /// (`InvitePreview::icon`). Immutable, like an icon.
+    InviteIcon {
+        code: InviteCode,
+        icon_id: Snowflake,
+    },
+    /// Its first frame, when animated.
+    InviteIconStill {
+        code: InviteCode,
+        icon_id: Snowflake,
+    },
+}
+
+/// An invite code as typed or shown (`AE8C-78A9-K2QF`), kept inline so `DownloadableFile` stays
+/// `Copy`: letters, digits and dashes only, as a path segment needs no escaping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct InviteCode {
+    bytes: [u8; Self::MAXIMUM_LENGTH],
+    length: u8,
+}
+
+impl InviteCode {
+    /// Twelve symbols and two dashes, with room to spare.
+    const MAXIMUM_LENGTH: usize = 24;
+
+    /// `None` for anything but 1 to 24 ASCII letters, digits and dashes.
+    #[must_use]
+    pub fn new(code: &str) -> Option<Self> {
+        let is_valid = (1..=Self::MAXIMUM_LENGTH).contains(&code.len())
+            && code
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+        if !is_valid {
+            return None;
+        }
+        let mut bytes = [0; Self::MAXIMUM_LENGTH];
+        bytes[..code.len()].copy_from_slice(code.as_bytes());
+        Some(Self {
+            bytes,
+            length: u8::try_from(code.len()).ok()?,
+        })
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        // Only ASCII was ever stored.
+        std::str::from_utf8(&self.bytes[..usize::from(self.length)]).unwrap_or_default()
+    }
 }
 
 impl DownloadableFile {
@@ -87,6 +135,12 @@ impl DownloadableFile {
             ),
             Self::Sound(id) => format!("api/v1/sounds/{id}"),
             Self::LinkIcon(id) => format!("api/v1/link-icons/{id}"),
+            Self::InviteIcon { code, icon_id } => {
+                format!("api/v1/invites/{}/icons/{icon_id}", code.as_str())
+            }
+            Self::InviteIconStill { code, icon_id } => {
+                format!("api/v1/invites/{}/icons/{icon_id}/still", code.as_str())
+            }
         }
     }
 }
@@ -544,6 +598,24 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn invite_icons_are_asked_for_by_code_and_only_plain_codes_are_kept() {
+        let code = InviteCode::new("AE8C-78A9-K2QF").unwrap();
+        let icon_id = Snowflake::from_raw(7);
+        assert_eq!(
+            DownloadableFile::InviteIcon { code, icon_id }.path(),
+            "api/v1/invites/AE8C-78A9-K2QF/icons/7"
+        );
+        assert_eq!(
+            DownloadableFile::InviteIconStill { code, icon_id }.path(),
+            "api/v1/invites/AE8C-78A9-K2QF/icons/7/still"
+        );
+        assert_eq!(code.as_str(), "AE8C-78A9-K2QF");
+        for refused in ["", "AE8C/..", "a b", "é", &"A".repeat(25)] {
+            assert_eq!(InviteCode::new(refused), None, "{refused:?}");
+        }
+    }
 
     #[test]
     fn the_transfer_deadline_grows_with_the_size_like_the_web_clients() {

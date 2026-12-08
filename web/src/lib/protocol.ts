@@ -90,6 +90,12 @@ export function iconUrl(image: ProfileImage, isAnimationWanted: boolean): string
   return image.is_animated && !isAnimationWanted ? `${base}/still` : base;
 }
 
+/** The icon an invite's preview shows, served to whoever holds the code (`InvitePreview.icon`). */
+export function inviteIconUrl(code: string, image: ProfileImage, isAnimationWanted: boolean): string {
+  const base = `/api/v1/invites/${encodeURIComponent(code)}/icons/${image.id}`;
+  return image.is_animated && !isAnimationWanted ? `${base}/still` : base;
+}
+
 /**
  * A guild's custom emoji (ADR-0028). Messages write it `<:name:id>` (`<a:name:id>` when animated),
  * reactions key it `:id`; members load its picture with `emojiUrl`.
@@ -808,6 +814,8 @@ export interface Invite {
 export interface InvitePreview {
   guild_id: Snowflake;
   guild_name: string;
+  /** The guild's icon, served to whoever holds the code at `GET /invites/{code}/icons/{id}` (and `/still`). */
+  icon?: ProfileImage;
   member_count: number;
   /** Members online now, invisible ones left out. */
   online_count: number;

@@ -1,9 +1,9 @@
 //! Guild invites and joining through them.
 
-use mellow_protocol::Snowflake;
+use mellow_protocol::{ProfileImage, Snowflake};
 
 use super::Database;
-use super::guilds::{BEGIN_WRITE_TRANSACTION, GuildStorageError, to_count};
+use super::guilds::{BEGIN_WRITE_TRANSACTION, GuildStorageError, guild_icon, to_count};
 use crate::storage::audit_log::{NewAuditEntry, insert_audit_entry};
 use crate::storage::sqlite_integers::{convert_integer, to_snowflake, to_sqlite_integer};
 
@@ -156,10 +156,14 @@ pub(crate) async fn find_invite_guild_id(
 pub(crate) struct UsableInviteGuild {
     pub(crate) guild_id: Snowflake,
     pub(crate) name: String,
+    pub(crate) icon: Option<ProfileImage>,
     pub(crate) member_count: u32,
     pub(crate) is_member: bool,
     pub(crate) is_banned: bool,
 }
+
+/// Id, name, icon id and animation, member count, membership and ban of `find_usable_invite_guild`.
+type UsableInviteRow = (i64, String, Option<i64>, i64, i64, bool, bool);
 
 /// The guild of a usable invite (known, not expired, not used up) as `user_id` would join it;
 /// `None` otherwise, as `join_with_invite` refuses it. One read, nothing written.
@@ -174,8 +178,8 @@ pub(crate) async fn find_usable_invite_guild(
 ) -> Result<Option<UsableInviteGuild>, GuildStorageError> {
     let user_id = to_sqlite_integer(user_id.raw())?;
     let now = to_sqlite_integer(now_unix_milliseconds)?;
-    let row: Option<(i64, String, i64, bool, bool)> = sqlx::query_as(
-        "SELECT guilds.id, guilds.name, \
+    let row: Option<UsableInviteRow> = sqlx::query_as(
+        "SELECT guilds.id, guilds.name, guilds.icon_id, guilds.icon_is_animated, \
          (SELECT COUNT(*) FROM guild_members WHERE guild_members.guild_id = guilds.id), \
          EXISTS (SELECT 1 FROM guild_members WHERE guild_members.guild_id = guilds.id \
          AND guild_members.user_id = ?), \
@@ -192,10 +196,12 @@ pub(crate) async fn find_usable_invite_guild(
     .fetch_optional(database.readers())
     .await?;
     row.map(
-        |(guild_id, name, member_count, is_member, is_banned)| -> Result<_, GuildStorageError> {
+        |(guild_id, name, icon_id, icon_is_animated, member_count, is_member, is_banned)|
+         -> Result<_, GuildStorageError> {
             Ok(UsableInviteGuild {
                 guild_id: to_snowflake(guild_id)?,
                 name,
+                icon: guild_icon(icon_id, icon_is_animated)?,
                 member_count: convert_integer(member_count)?,
                 is_member,
                 is_banned,

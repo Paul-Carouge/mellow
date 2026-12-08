@@ -167,6 +167,9 @@ impl PictureRequest {
                 DownloadableFile::ProfileImageStill(id)
             }
             (Animation::StillFrame, DownloadableFile::Icon(id)) => DownloadableFile::IconStill(id),
+            (Animation::StillFrame, DownloadableFile::InviteIcon { code, icon_id }) => {
+                DownloadableFile::InviteIconStill { code, icon_id }
+            }
             (_, file) => file,
         })
     }

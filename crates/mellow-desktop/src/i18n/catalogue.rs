@@ -7063,6 +7063,24 @@ impl AddServerStrings {
         }
     }
 
+    pub fn ticket_kicker(self) -> &'static str {
+        "Invitation"
+    }
+
+    pub fn ticket_number(self, code: &str) -> String {
+        match self.language {
+            Language::English => format!("No. {code}"),
+            Language::French => format!("N°\u{a0}{code}"),
+        }
+    }
+
+    pub fn ticket_number_spoken(self, spoken: &str) -> String {
+        match self.language {
+            Language::English => format!("Ticket number {spoken}"),
+            Language::French => format!("Billet numéro {spoken}"),
+        }
+    }
+
     pub fn open_server(self) -> &'static str {
         match self.language {
             Language::English => "Open server",

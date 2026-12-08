@@ -6,6 +6,7 @@ use std::time::Instant;
 use axum::Json;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
 use mellow_protocol::{
     AuditLogEntry, AuditLogQuery, Ban, Channel, CreateBanRequest, CreateChannelRequest,
     CreateGuildRequest, CreateInviteRequest, CreateRoleRequest, Guild, GuildInvite, GuildSummary,
@@ -19,6 +20,7 @@ use crate::http::AppState;
 use crate::http::api_error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::http::authentication::AuthenticatedUser;
 use crate::http::client_address::client_address_key;
+use crate::http::profile_image_routes::{picture_response, record_download};
 use crate::http::rate_limit::{
     GUILD_WRITES_PER_USER, INVITE_ATTEMPTS_PER_ADDRESS, INVITE_ATTEMPTS_PER_USER,
 };
@@ -174,6 +176,8 @@ pub(crate) async fn delete_invite(
 #[derive(Clone, Copy)]
 enum InviteAttempt {
     Preview,
+    /// The icon a preview shows, fetched right after it.
+    PreviewIcon,
     Join,
 }
 
@@ -196,6 +200,7 @@ fn record_invite_attempt(
     ) && state.rate_limiter.record_event(
         &match attempt {
             InviteAttempt::Preview => format!("invite-preview-user:{user_id}"),
+            InviteAttempt::PreviewIcon => format!("invite-preview-icon-user:{user_id}"),
             InviteAttempt::Join => format!("invite-user:{user_id}"),
         },
         INVITE_ATTEMPTS_PER_USER,
@@ -223,6 +228,54 @@ pub(crate) async fn preview_invite(
             .preview_invite(user.id, &code, now_unix_milliseconds())
             .await?,
     ))
+}
+
+/// `GET /api/v1/invites/{code}/icons/{id}`: the icon of the guild a usable invite opens, cached
+/// as the members' icon route is (each version has its own id).
+pub(crate) async fn get_invite_icon(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath((code, icon_id)): ApiPath<(String, Snowflake)>,
+) -> Result<Response, ApiError> {
+    serve_invite_icon(&state, peer, &headers, user.id, &code, icon_id, false).await
+}
+
+/// `GET /api/v1/invites/{code}/icons/{id}/still`: its first frame, when animated.
+pub(crate) async fn get_invite_icon_still(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath((code, icon_id)): ApiPath<(String, Snowflake)>,
+) -> Result<Response, ApiError> {
+    serve_invite_icon(&state, peer, &headers, user.id, &code, icon_id, true).await
+}
+
+async fn serve_invite_icon(
+    state: &AppState,
+    peer: SocketAddr,
+    headers: &HeaderMap,
+    user_id: Snowflake,
+    code: &str,
+    icon_id: Snowflake,
+    is_still_wanted: bool,
+) -> Result<Response, ApiError> {
+    record_invite_attempt(state, peer, headers, user_id, InviteAttempt::PreviewIcon)?;
+    record_download(state, user_id)?;
+    let file_id = state
+        .guilds
+        .readable_invite_icon_file_id(
+            user_id,
+            code,
+            icon_id,
+            is_still_wanted,
+            now_unix_milliseconds(),
+        )
+        .await?;
+    let (bytes, permit) = state.profile_images.read_file(file_id).await?;
+    Ok(picture_response(bytes, permit))
 }
 
 pub(crate) async fn join_with_invite(

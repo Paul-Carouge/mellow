@@ -198,6 +198,136 @@ async fn the_previews_shown_before_joining_never_use_up_the_joins() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // One scenario: who may read an invite's icon, and when.
+async fn an_invite_shows_its_guild_icon_to_whoever_holds_a_valid_code_only() {
+    use crate::domain::image_processing::tests::{animated_gif, png};
+    use mellow_protocol::{Guild, Invite, InvitePreview};
+
+    let (_directory, database) = migrated_database().await;
+    let state = test_state(database.clone(), RegistrationMode::Open);
+    let (owner, _guest, guild_id, _) = guild_with_guest(&state).await;
+    let newcomer = registered_token(&state, "newcomer").await;
+    let banned = registered_token(&state, "banned").await;
+    let (_, body) = send(
+        &state,
+        authorized(
+            "POST",
+            &format!("/api/v1/guilds/{guild_id}/invites"),
+            &owner,
+            Some(serde_json::json!({})),
+        ),
+    )
+    .await;
+    let code = json::<Invite>(&body).code;
+    let preview_path = format!("/api/v1/invites/{code}");
+    let (_, body) = send(&state, authorized("GET", &preview_path, &newcomer, None)).await;
+    let without_icon = json::<InvitePreview>(&body).icon;
+
+    let (_, body) = send(
+        &state,
+        picture_request(
+            "PUT",
+            &format!("/api/v1/guilds/{guild_id}/icon"),
+            &owner,
+            animated_gif(64, 64, 3),
+        ),
+    )
+    .await;
+    let icon = json::<Guild>(&body).icon.unwrap();
+    let (_, body) = send(&state, authorized("GET", &preview_path, &newcomer, None)).await;
+    let previewed = json::<InvitePreview>(&body).icon;
+    let icon_path = format!("{preview_path}/icons/{}", icon.id);
+    let ((status, _), animated_headers) = send_from(
+        &state,
+        TEST_PEER,
+        authorized("GET", &icon_path, &newcomer, None),
+    )
+    .await;
+    let (still_status, _) = send(
+        &state,
+        authorized("GET", &format!("{icon_path}/still"), &newcomer, None),
+    )
+    .await;
+    let (wrong_code, _) = send(
+        &state,
+        authorized(
+            "GET",
+            &format!("/api/v1/invites/ZZZZ-ZZZZ-ZZZZ/icons/{}", icon.id),
+            &newcomer,
+            None,
+        ),
+    )
+    .await;
+    let (members_route, _) = send(
+        &state,
+        authorized(
+            "GET",
+            &format!("/api/v1/icons/{}", icon.id),
+            &newcomer,
+            None,
+        ),
+    )
+    .await;
+
+    // An older icon of the guild is no longer behind the code once replaced.
+    let (_, body) = send(
+        &state,
+        picture_request(
+            "PUT",
+            &format!("/api/v1/guilds/{guild_id}/icon"),
+            &owner,
+            png(64, 64),
+        ),
+    )
+    .await;
+    let replacement = json::<Guild>(&body).icon.unwrap();
+    let (older_icon, _) = send(&state, authorized("GET", &icon_path, &newcomer, None)).await;
+
+    let (_, body) = send(
+        &state,
+        authorized("GET", "/api/v1/users/@me", &banned, None),
+    )
+    .await;
+    let banned_id = json::<mellow_protocol::CurrentUser>(&body).id;
+    let (ban_status, _) = send(
+        &state,
+        authorized(
+            "PUT",
+            &format!("/api/v1/guilds/{guild_id}/bans/{banned_id}"),
+            &owner,
+            Some(serde_json::json!({})),
+        ),
+    )
+    .await;
+    let (banned_read, _) = send(
+        &state,
+        authorized(
+            "GET",
+            &format!("{preview_path}/icons/{}", replacement.id),
+            &banned,
+            None,
+        ),
+    )
+    .await;
+    database.close().await;
+
+    assert_eq!(without_icon, None);
+    assert_eq!(previewed, Some(icon));
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        animated_headers.get("cache-control").unwrap(),
+        "private, max-age=31536000, immutable",
+        "cached as the members' icon route is"
+    );
+    assert_eq!(still_status, StatusCode::OK);
+    assert_ne!(wrong_code, StatusCode::OK);
+    assert_eq!(members_route, StatusCode::NOT_FOUND, "not a member yet");
+    assert_eq!(older_icon, StatusCode::NOT_FOUND);
+    assert!(ban_status.is_success(), "{ban_status}");
+    assert_eq!(banned_read, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn an_invite_previews_its_guild_as_typed_and_tells_members_apart() {
     use mellow_protocol::{Invite, InvitePreview};
 

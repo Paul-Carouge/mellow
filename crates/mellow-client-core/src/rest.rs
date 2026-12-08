@@ -22,7 +22,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use zeroize::Zeroizing;
 
-pub use self::files::{Download, DownloadableFile, DownloadedFile, UploadProgress};
+pub use self::files::{Download, DownloadableFile, DownloadedFile, InviteCode, UploadProgress};
 use crate::error::ClientError;
 use crate::instance::InstanceAddress;
 

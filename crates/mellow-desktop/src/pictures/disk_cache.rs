@@ -31,6 +31,9 @@ pub(crate) fn disk_file_name(file: DownloadableFile) -> Option<String> {
         DownloadableFile::ProfileImageStill(id) => Some(format!("profile-still-{id}")),
         DownloadableFile::Icon(id) => Some(format!("icon-{id}")),
         DownloadableFile::IconStill(id) => Some(format!("icon-still-{id}")),
+        // The same icon a member gets at its own route: the id names the picture.
+        DownloadableFile::InviteIcon { icon_id, .. } => Some(format!("icon-{icon_id}")),
+        DownloadableFile::InviteIconStill { icon_id, .. } => Some(format!("icon-still-{icon_id}")),
         DownloadableFile::Attachment(_)
         | DownloadableFile::AttachmentPreview(_)
         | DownloadableFile::LinkPreviewImage { .. }
