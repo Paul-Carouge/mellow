@@ -5,6 +5,7 @@ import {
   CHANNEL_PERMISSION_GROUPS,
   addableMembers,
   addableRoles,
+  bitrateOf,
   canChangeChannelPermission,
   canEditTarget,
   canRemoveOverwrite,
@@ -15,6 +16,7 @@ import {
   overwriteTargets,
   rebaseOverwriteEdit,
   visibleChannelSections,
+  voiceBitrateChoicesFor,
   withOverwriteState,
 } from "./channel-settings";
 import type { RoleManager } from "./server-settings";
@@ -245,6 +247,22 @@ describe("channelOverviewChanges", () => {
     const unlimited = { name: "lounge", topic: "" };
     expect(channelOverviewChanges(unlimited, { name: null, topic: null, userLimit: "unlimited" })).toEqual({});
     expect(channelOverviewChanges(unlimited, { name: null, topic: null, userLimit: 1 })).toEqual({ user_limit: 1 });
+  });
+
+  it("sends a voice channel's new bitrate, reading an absent one as 64 kbit/s", () => {
+    const unset = { name: "lounge", topic: "" };
+    expect(channelOverviewChanges(unset, { name: null, topic: null, bitrate: 64_000 })).toEqual({});
+    expect(channelOverviewChanges(unset, { name: null, topic: null, bitrate: 96_000 })).toEqual({ bitrate: 96_000 });
+    const set = { name: "lounge", topic: "", bitrate: 96_000 };
+    expect(channelOverviewChanges(set, { name: null, topic: null, bitrate: 64_000 })).toEqual({ bitrate: 64_000 });
+    expect(channelOverviewChanges(set, { name: null, topic: null, bitrate: null })).toEqual({});
+  });
+});
+
+describe("voiceBitrateChoicesFor", () => {
+  it("offers the presets, and keeps a stored bitrate set elsewhere in its place", () => {
+    expect(voiceBitrateChoicesFor(bitrateOf({}))).toEqual([32_000, 48_000, 64_000, 96_000, 128_000]);
+    expect(voiceBitrateChoicesFor(bitrateOf({ bitrate: 80_000 }))).toEqual([32_000, 48_000, 64_000, 80_000, 96_000, 128_000]);
   });
 });
 

@@ -287,6 +287,13 @@ describe("moderation log", () => {
     expect(auditChangeLines(hidden, context)).toEqual(["Members no longer displayed separately"]);
   });
 
+  it("says a voice channel's new bitrate, the default when cleared", () => {
+    const raised = entry({ action: "channel_update", target_id: "300", changes: [{ key: "bitrate", old_value: "", new_value: "96000" }] });
+    const cleared = entry({ action: "channel_update", target_id: "300", changes: [{ key: "bitrate", old_value: "96000", new_value: "" }] });
+    expect(auditChangeLines(raised, context)).toEqual(["Bitrate: 96 kbit/s"]);
+    expect(auditChangeLines(cleared, context)).toEqual(["Bitrate: 64 kbit/s"]);
+  });
+
   it("says whether anyone may mention a role", () => {
     const opened = entry({ action: "role_update", target_id: "404", changes: [{ key: "mentionable", old_value: "false", new_value: "true" }] });
     const closed = entry({ action: "role_update", target_id: "404", changes: [{ key: "mentionable", old_value: "true", new_value: "false" }] });

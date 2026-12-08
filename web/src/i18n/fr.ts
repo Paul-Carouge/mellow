@@ -1917,6 +1917,7 @@ export const fr: Catalogue = {
       nameChange: (before, after) => `Nom${NO_BREAK_SPACE}: ${before}, devenu ${after}`,
       topicChange: (topic) => `Nouveau sujet${NO_BREAK_SPACE}: ${topic}`,
       topicCleared: "Sujet retiré",
+      bitrateChange: (kilobits) => `Débit audio${NO_BREAK_SPACE}: ${count(kilobits)}${NO_BREAK_SPACE}kbit/s`,
       colorChange: "Couleur changée",
       displayedSeparatelyChange: (isOn) => (isOn ? "Membres désormais affichés à part" : "Membres de nouveau affichés avec les autres"),
       mentionableChange: (isOn) => (isOn ? "Tout le monde peut désormais mentionner ce rôle" : "Seuls les membres autorisés à mentionner tous les rôles peuvent désormais le mentionner"),
@@ -1951,6 +1952,10 @@ export const fr: Catalogue = {
       topicHelper: `Affiché en haut du salon. Jusqu’à 1${NARROW_NO_BREAK_SPACE}024 caractères.`,
       nameRequired: "Donne un nom au salon.",
       saveFailed: "Impossible d’enregistrer le salon",
+      bitrate: "Débit audio",
+      bitrateHelper: "Plus il est élevé, plus les voix sont claires, mais plus chaque auditeur consomme de données.",
+      bitrateOption: (kilobits) => `${count(kilobits)}${NO_BREAK_SPACE}kbit/s`,
+      bitrateRecommended: "Recommandé",
     },
 
     permissions: {

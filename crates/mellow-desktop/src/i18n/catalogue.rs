@@ -12090,6 +12090,14 @@ impl ServerSettingsModerationLogStrings {
         }
     }
 
+    pub fn bitrate_change(self, kilobits: i64) -> String {
+        let kilobits = kilobits as f64;
+        match self.language {
+            Language::English => format!("Bitrate: {} kbit/s", super::format_count(Language::English, kilobits)),
+            Language::French => format!("Débit audio\u{a0}: {}\u{a0}kbit/s", super::format_count(Language::French, kilobits)),
+        }
+    }
+
     pub fn color_change(self) -> &'static str {
         match self.language {
             Language::English => "Colour changed",
@@ -12229,6 +12237,35 @@ impl ChannelSettingsOverviewStrings {
         match self.language {
             Language::English => "Couldn't save the channel",
             Language::French => "Impossible d’enregistrer le salon",
+        }
+    }
+
+    pub fn bitrate(self) -> &'static str {
+        match self.language {
+            Language::English => "Bitrate",
+            Language::French => "Débit audio",
+        }
+    }
+
+    pub fn bitrate_helper(self) -> &'static str {
+        match self.language {
+            Language::English => "Higher is clearer, but uses more data for each listener.",
+            Language::French => "Plus il est élevé, plus les voix sont claires, mais plus chaque auditeur consomme de données.",
+        }
+    }
+
+    pub fn bitrate_option(self, kilobits: i64) -> String {
+        let kilobits = kilobits as f64;
+        match self.language {
+            Language::English => format!("{} kbit/s", super::format_count(Language::English, kilobits)),
+            Language::French => format!("{}\u{a0}kbit/s", super::format_count(Language::French, kilobits)),
+        }
+    }
+
+    pub fn bitrate_recommended(self) -> &'static str {
+        match self.language {
+            Language::English => "Recommended",
+            Language::French => "Recommandé",
         }
     }
 }

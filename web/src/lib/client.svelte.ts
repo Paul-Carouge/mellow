@@ -115,6 +115,8 @@ export interface ChannelChanges {
   name?: string;
   topic?: string;
   user_limit?: number | null;
+  /** A voice channel's bitrate, in bits per second. */
+  bitrate?: number;
 }
 
 export interface PendingMessage {

@@ -1,8 +1,16 @@
 <script lang="ts">
   import { strings } from "../i18n";
   import { type MellowClient, describeError } from "../lib/client.svelte";
-  import { type Channel, MAXIMUM_CHANNEL_NAME_LENGTH, MAXIMUM_CHANNEL_TOPIC_LENGTH } from "../lib/protocol";
-  import { type ChannelOverviewDrafts, channelNameAsSaved, channelOverviewChanges, userLimitChoiceOf } from "./channel-settings";
+  import { type Channel, DEFAULT_VOICE_BITRATE, MAXIMUM_CHANNEL_NAME_LENGTH, MAXIMUM_CHANNEL_TOPIC_LENGTH } from "../lib/protocol";
+  import {
+    type ChannelOverviewDrafts,
+    bitrateOf,
+    channelNameAsSaved,
+    channelOverviewChanges,
+    userLimitChoiceOf,
+    voiceBitrateChoicesFor,
+  } from "./channel-settings";
+  import ChoiceOption from "./ChoiceOption.svelte";
   import Icon from "./Icon.svelte";
   import IconEditor from "./IconEditor.svelte";
   import TextField from "./TextField.svelte";
@@ -10,7 +18,7 @@
   import UserLimitField from "./UserLimitField.svelte";
 
   // Channel Overview (DESIGN.md §5.8): the icon, saved at once, then the name and the topic (a voice
-  // channel: its user limit), saved together through the unsaved-changes bar. A change by someone else to a field not typed in shows
+  // channel: its user limit and bitrate), saved together through the unsaved-changes bar. A change by someone else to a field not typed in shows
   // at once; a typed field is kept until saved or reset, and only typed fields are sent.
   interface Props {
     client: MellowClient;
@@ -23,7 +31,7 @@
   let { client, channel, attention, onunsavedchange }: Props = $props();
 
   /** Each field typed and not yet stored, apart: a change by someone else to the other one shows. */
-  let drafts = $state<ChannelOverviewDrafts>({ name: null, topic: null, userLimit: null });
+  let drafts = $state<ChannelOverviewDrafts>({ name: null, topic: null, userLimit: null, bitrate: null });
   /** Saved, and waiting for the gateway to bring it: not an unsaved change any more. */
   let saved = $state<ChannelOverviewDrafts | null>(null);
   let isSaving = $state(false);
@@ -35,12 +43,30 @@
     name: drafts.name ?? channel.name,
     topic: drafts.topic ?? channel.topic,
     userLimit: drafts.userLimit ?? userLimitChoiceOf(channel),
+    bitrate: drafts.bitrate ?? bitrateOf(channel),
   });
+  const bitrateChoices = $derived(voiceBitrateChoicesFor(bitrateOf(channel)));
+  /** The radio group's value is text; the draft keeps bits per second. */
+  const bitrateChoice = {
+    get value(): string {
+      return String(shown.bitrate);
+    },
+    set value(bitrate: string) {
+      drafts.bitrate = Number(bitrate);
+      notice = "";
+    },
+  };
   const changes = $derived(channelOverviewChanges(channel, drafts));
 
   const isChanged = $derived(
     Object.keys(changes).length > 0 &&
-      !(saved !== null && saved.name === drafts.name && saved.topic === drafts.topic && saved.userLimit === drafts.userLimit),
+      !(
+        saved !== null &&
+        saved.name === drafts.name &&
+        saved.topic === drafts.topic &&
+        saved.userLimit === drafts.userLimit &&
+        saved.bitrate === drafts.bitrate
+      ),
   );
 
   $effect(() => {
@@ -60,7 +86,10 @@
     if (drafts.userLimit != null && drafts.userLimit === userLimitChoiceOf(channel)) {
       drafts.userLimit = null;
     }
-    if (drafts.name === null && drafts.topic === null && drafts.userLimit == null) {
+    if (drafts.bitrate != null && drafts.bitrate === bitrateOf(channel)) {
+      drafts.bitrate = null;
+    }
+    if (drafts.name === null && drafts.topic === null && drafts.userLimit == null && drafts.bitrate == null) {
       saved = null;
     }
   });
@@ -71,7 +100,7 @@
   }
 
   function reset() {
-    drafts = { name: null, topic: null, userLimit: null };
+    drafts = { name: null, topic: null, userLimit: null, bitrate: null };
     saved = null;
     errorMessage = "";
   }
@@ -133,6 +162,23 @@
           notice = "";
         }}
       />
+      <fieldset aria-describedby="{id}-bitrate-helper" class="flex flex-col gap-(--mw-component-choice-list-gap)">
+        <legend class="mb-(--mw-component-text-field-label-gap) type-category text-(--mw-component-text-field-label-text)">
+          {strings.channelSettings.overview.bitrate}
+        </legend>
+        {#each bitrateChoices as bitrate (bitrate)}
+          <ChoiceOption
+            name="{id}-bitrate"
+            value={String(bitrate)}
+            bind:group={bitrateChoice.value}
+            label={strings.channelSettings.overview.bitrateOption(bitrate / 1_000)}
+            description={bitrate === DEFAULT_VOICE_BITRATE ? strings.channelSettings.overview.bitrateRecommended : ""}
+          />
+        {/each}
+        <p id="{id}-bitrate-helper" class="type-body text-(--mw-component-text-field-helper-text)">
+          {strings.channelSettings.overview.bitrateHelper}
+        </p>
+      </fieldset>
     {:else}
       <TextField
         id="{id}-topic"
