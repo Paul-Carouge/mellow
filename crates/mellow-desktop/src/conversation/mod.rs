@@ -272,26 +272,7 @@ impl ConversationView {
                 cx.notify();
             }),
         ];
-        // The call banner follows the call view opening and closing.
-        // A call stopping ringing here makes it joinable in the banner.
-        if let Some(calls) = crate::calls::calls(cx) {
-            subscriptions.push(cx.observe(&calls, |_, _, cx| cx.notify()));
-        }
-        // Only what the banner reads: the voice changes a few times a second during a call.
-        if let Some(voice) = crate::voice::voice(cx) {
-            subscriptions.push(cx.observe(&voice, |view, voice, cx| {
-                let voice = voice.read(cx);
-                let look = (
-                    voice.call_conversation_id(),
-                    voice.is_call_view_open(),
-                    voice.watched_stream_user_id().is_some(),
-                );
-                if look != view.shown_call_look {
-                    view.shown_call_look = look;
-                    cx.notify();
-                }
-            }));
-        }
+        subscriptions.extend(Self::follow_call_banner(cx));
         Self {
             session,
             composer,
@@ -340,6 +321,31 @@ impl ConversationView {
             cards: cards::CardsState::default(),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// The call banner follows the call view opening and closing.
+    fn follow_call_banner(cx: &mut Context<Self>) -> Vec<gpui::Subscription> {
+        let mut subscriptions = Vec::new();
+        // A call stopping ringing here makes it joinable in the banner.
+        if let Some(calls) = crate::calls::calls(cx) {
+            subscriptions.push(cx.observe(&calls, |_, _, cx| cx.notify()));
+        }
+        // Only what the banner reads: the voice changes a few times a second during a call.
+        if let Some(voice) = crate::voice::voice(cx) {
+            subscriptions.push(cx.observe(&voice, |view, voice, cx| {
+                let voice = voice.read(cx);
+                let look = (
+                    voice.call_conversation_id(),
+                    voice.is_call_view_open(),
+                    voice.watched_stream_user_id().is_some(),
+                );
+                if look != view.shown_call_look {
+                    view.shown_call_look = look;
+                    cx.notify();
+                }
+            }));
+        }
+        subscriptions
     }
 
     #[must_use]
