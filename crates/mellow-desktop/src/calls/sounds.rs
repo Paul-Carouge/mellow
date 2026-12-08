@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use mellow_client_core::ringtones::{RINGBACK_CYCLE_MILLISECONDS, RINGBACK_OGG_OPUS, Ringtone};
+use mellow_client_core::ringtones::{RINGBACK_CYCLE_MILLISECONDS, Ringtone};
 use mellow_media::{LocalSound, decode_sound_source};
 
 /// Mono samples per second: the sound player's rate.
@@ -52,11 +52,11 @@ fn exponential_ramp(from: f32, to: f32, progress: f32) -> f32 {
     from * (to / from).powf(progress.clamp(0.0, 1.0))
 }
 
-/// The waiting tone's melody as mono 48 kHz samples, decoded off the interface thread. `None`
+/// The season's waiting tone as mono 48 kHz samples, decoded off the interface thread. `None`
 /// when the embedded file cannot be read (only a broken build).
 #[must_use]
-pub(crate) fn decode_ringback() -> Option<LocalSound> {
-    match decode_sound_source(Arc::from(RINGBACK_OGG_OPUS)) {
+pub(crate) fn decode_ringback(ringtone: Ringtone) -> Option<LocalSound> {
+    match decode_sound_source(Arc::from(ringtone.ringback_ogg_opus_bytes())) {
         Ok(samples) if !samples.is_empty() => Some(samples.into()),
         Ok(_) => None,
         Err(error) => {
@@ -144,9 +144,15 @@ mod tests {
 
     #[test]
     fn the_ringback_repeats_its_melody_every_cycle() {
-        let melody = decode_ringback().expect("the embedded melody decodes");
-        let cycle = samples_in_milliseconds(RINGBACK_CYCLE_MILLISECONDS);
-        assert!(melody.len() < cycle, "a pause between two melodies");
+        for ringtone in [Ringtone::Standard, Ringtone::Christmas] {
+            the_ringback_repeats(ringtone);
+        }
+    }
+
+    fn the_ringback_repeats(ringtone: Ringtone) {
+        let melody = decode_ringback(ringtone).expect("the embedded melody decodes");
+        // At least the cycle; a longer melody loops at its own length.
+        let cycle = samples_in_milliseconds(RINGBACK_CYCLE_MILLISECONDS).max(melody.len() + 1);
         let tone = ringback_over(&melody, 2 * cycle + 10);
         assert_eq!(tone.len(), 2 * cycle + 10);
         let loudness = |range: std::ops::Range<usize>| {
@@ -155,7 +161,8 @@ mod tests {
                 .map(|sample| sample.abs())
                 .fold(0.0, f32::max)
         };
-        assert!(loudness(0..melody.len()) > 0.3, "heard");
+        // Levelled by loudness (EBU R128), not peak: an even melody peaks lower.
+        assert!(loudness(0..melody.len()) > 0.2, "heard");
         assert!(loudness(melody.len()..cycle) <= f32::EPSILON);
         assert!((tone[cycle + 1000] - tone[1000]).abs() <= f32::EPSILON);
         assert!(tone.iter().all(|sample| sample.abs() <= 1.0));

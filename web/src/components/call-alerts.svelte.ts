@@ -9,7 +9,7 @@ import { onMount, untrack } from "svelte";
 import { strings } from "../i18n";
 import type { MellowClient } from "../lib/client.svelte";
 import type { Call } from "../lib/protocol";
-import { ringtoneFor, ringtoneUrl } from "../lib/ringtones";
+import { ringbackUrl, ringtoneFor, ringtoneUrl } from "../lib/ringtones";
 import { type StopSound, playCallWaitingCue, startRingback, startRingtone } from "./call-audio";
 import { type PlannedCallSound, plannedIncomingSound, plannedRingback } from "./call-alert-plan";
 import { announceIncomingCall } from "./call-announcement.svelte";
@@ -81,7 +81,7 @@ export function alertCallsWhileMounted(currentClient: () => MellowClient): void 
         playCallWaitingCue();
         return () => {};
       case "ringback":
-        return startRingback(outputVolume);
+        return startRingback(ringbackUrl(ringtoneFor(new Date(Date.now()))), outputVolume);
     }
   }
   playWhilePlanned(() => incomingPlan, () => isAudioAllowed, start);
