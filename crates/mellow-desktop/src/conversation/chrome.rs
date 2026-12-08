@@ -21,8 +21,8 @@ use mellow_protocol::{PublicUser, Snowflake};
 use super::ConversationView;
 use super::rules::typing_segments;
 use crate::components::{
-    Avatar, AvatarPerson, Button, ButtonSize, ButtonVariant, LOOPING_ANIMATION_FRAMES_PER_SECOND,
-    LiveRegion as _, icon, polite_live_region, with_type,
+    Avatar, AvatarPerson, Button, ButtonSize, ButtonVariant, LiveRegion as _, icon,
+    polite_live_region, with_type,
 };
 use crate::i18n::strings;
 use crate::local_widgets::error_line;
@@ -70,8 +70,12 @@ fn typing_dot_height(phase: f32) -> f32 {
     }
 }
 
+/// The typing dots' frame rate (the other endless loops use `LOOPING_ANIMATION_FRAMES_PER_SECOND`).
+const TYPING_DOTS_FRAMES_PER_SECOND: f32 = 20.0;
+
 /// Someone typing in the open conversation.
-struct TypingPerson {
+#[derive(Clone)]
+pub(super) struct TypingPerson {
     user_id: Snowflake,
     name: String,
     /// `None` while they are not known here yet.
@@ -201,10 +205,11 @@ fn typing_dots(cx: &gpui::App) -> AnyElement {
     );
     pill.with_animation(
         "typing-dots",
-        // Capped as the app's other endless loops: someone may type for a long while.
+        // Capped lower than the app's other endless loops: each frame redraws the conversation,
+        // and someone may type for a long while; three small dots hop smoothly at this rate.
         Animation::new(wave)
             .repeat()
-            .with_max_fps(LOOPING_ANIMATION_FRAMES_PER_SECOND),
+            .with_max_fps(TYPING_DOTS_FRAMES_PER_SECOND),
         move |pill, progress| {
             pill.children((0..3_u8).map(|index| {
                 let height = typing_dot_height(
@@ -465,6 +470,15 @@ impl ConversationView {
     /// The people typing here, in the order they started; someone not known here yet is
     /// "Someone" on their initial's tint.
     fn typing_people(&self, cx: &gpui::App) -> Vec<TypingPerson> {
+        if let Some(people) = self.typing_people_cache.borrow().as_ref() {
+            return people.clone();
+        }
+        let people = self.resolve_typing_people(cx);
+        self.typing_people_cache.replace(Some(people.clone()));
+        people
+    }
+
+    fn resolve_typing_people(&self, cx: &gpui::App) -> Vec<TypingPerson> {
         let catalogue = strings(cx);
         let state = self.session.read(cx).state();
         let guild_id = self
