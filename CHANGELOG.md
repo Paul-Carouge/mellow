@@ -4,6 +4,21 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-08
+**Clear Voice.** Voices keep their words whole in calls on the web and the desktop: noise suppression never lowers anything by more than 10 dB, Opus no longer pauses in silences, and each voice channel has its own bitrate, 64 kbit/s by default. One migration runs at start (0047).
+
+### Added
+- Voice channels have a bitrate, 32 to 128 kbit/s (64 by default), chosen by their managers in the channel's settings on the web and recorded in the moderation log. Browsers take it when they join, the desktop at once (ADR-0066).
+
+### Changed
+- Noise suppression (RNNoise) mixes its own input back in, so it lowers noise by at most 10 dB and no longer cuts the starts and ends of words (in the voice bench, speech cut 7.3 % → 0.4 % on a clean voice, 11.6 % → 2.0 % in noise).
+- The desktop's automatic gain runs after the noise suppression, capped at 12 dB, so it no longer pumps inside words.
+- Opus is sent without DTX, at 64 kbit/s instead of 32: no more lost word endings, a voice closer to the microphone.
+- The speaking indicator and who is heard in a full channel follow the voice over each person's background noise.
+
+### Fixed
+- Web: opening Friends looped in its tabs' bar (`effect_update_depth_exceeded`) since 0.55.
+
 ## [0.56.0] - 2026-12-08
 **Soft Cards.** Messages, menus and lists finish their Soft Anime look on the web and the desktop: sounds, links, checklists, progress bars and polls stand on raised cards, every menu is made of pills, and conversations, members and who is typing get faces. The desktop plays YouTube and videos inside the app on Windows too. The protocol only grows; two migrations run at start (0045, 0046).
 
