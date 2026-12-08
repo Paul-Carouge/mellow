@@ -1109,13 +1109,13 @@ impl Composer {
     }
 
     fn save_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.text(cx);
+        // Compared as sent: `:party:` typed over `<:party:500>` is no change.
+        let text = self.text_as_sent(&self.text(cx));
         let is_unchanged = self
             .edit_session
             .as_ref()
             .and_then(|session| session.original_text.as_deref())
             .is_some_and(|original_text| original_text.trim() == text.trim());
-        let text = self.text_as_sent(&text);
         let is_too_long = message_characters_left(&text) < 0;
         let Some((message_id, text)) = self.editor.take_text_to_save(text, is_too_long) else {
             cx.notify();
