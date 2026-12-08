@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { connectionTrouble, isComingBackOnline, troubleToRemember } from "./connection-notice";
+import { connectionTrouble, isComingBackOnline, shownConnectionTrouble, troubleToRemember } from "./connection-notice";
 
 describe("connectionTrouble", () => {
   it("says nothing while connected and online", () => {
@@ -61,5 +61,17 @@ describe("troubleToRemember", () => {
 
   it("forgets the check once the socket is found dead", () => {
     expect(troubleToRemember("offline", "reconnecting")).toBe("reconnecting");
+  });
+});
+
+describe("shownConnectionTrouble", () => {
+  it("holds the first connection's notice on phones, so a quick start shows no bar that then goes", () => {
+    expect(shownConnectionTrouble("connecting", true)).toBeNull();
+    expect(shownConnectionTrouble("connecting", false)).toBe("connecting");
+  });
+
+  it("never holds a lost connection or being offline", () => {
+    expect(shownConnectionTrouble("reconnecting", true)).toBe("reconnecting");
+    expect(shownConnectionTrouble("offline", true)).toBe("offline");
   });
 });

@@ -40,6 +40,18 @@ export function connectionTrouble(
   }
 }
 
+/** On phones the first connection's "Connecting…" waits this long: most starts end sooner, and a
+ * bar shown then taken away moves the whole conversation (layout shift). Not a motion token. */
+export const FIRST_CONNECTION_NOTICE_DELAY_MILLISECONDS = 3_000;
+
+/** What the bar shows: the first connection's notice may be held for a moment (phones). */
+export function shownConnectionTrouble(
+  trouble: ConnectionTrouble | null,
+  isFirstConnectionNoticeHeld: boolean,
+): ConnectionTrouble | null {
+  return trouble === "connecting" && isFirstConnectionNoticeHeld ? null : trouble;
+}
+
 /** A socket check keeps the trouble before it: it ends in "Back online" only if that was a loss. */
 export function troubleToRemember(
   previous: ConnectionTrouble | null,
