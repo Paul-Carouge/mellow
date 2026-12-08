@@ -124,7 +124,8 @@ pub struct ChainVariant {
     pub is_echo_cancellation_on: bool,
     pub denoiser: Denoiser,
     pub gain_control: Option<GainControl>,
-    /// Automatic gain after `RNNoise`; the desktop runs it inside WebRTC's processing, before.
+    /// Automatic gain after `RNNoise`, as the desktop runs it; otherwise inside WebRTC's
+    /// processing, before it (the desktop until the bench measured it).
     pub is_gain_after_denoiser: bool,
     pub voice_enhancement: Option<EqualizerDecibels>,
     pub input_volume: f32,
@@ -143,7 +144,7 @@ impl ChainVariant {
                 NoiseSuppressionMode::Advanced => Denoiser::RnNoise,
             },
             gain_control: settings.is_automatic_gain_on.then(GainControl::product),
-            is_gain_after_denoiser: false,
+            is_gain_after_denoiser: settings.noise_suppression == NoiseSuppressionMode::Advanced,
             voice_enhancement: settings.voice_enhancement,
             input_volume: settings.input_volume,
         }
@@ -159,7 +160,12 @@ impl ChainVariant {
         };
         let is_gain_as_the_desktop_has_it = match self.gain_control {
             None => true,
-            Some(gain) => gain == GainControl::product() && !self.is_gain_after_denoiser,
+            // The desktop runs the gain after RNNoise (`processing.rs`), ahead of WebRTC's.
+            Some(gain) => {
+                // Without RNNoise the flag changes nothing (`LabProcessor::new`).
+                gain == GainControl::product()
+                    && (self.is_gain_after_denoiser || self.denoiser != Denoiser::RnNoise)
+            }
         };
         is_gain_as_the_desktop_has_it.then_some(ProcessingSettings {
             is_echo_cancellation_on: self.is_echo_cancellation_on,
