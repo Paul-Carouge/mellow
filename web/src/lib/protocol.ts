@@ -90,6 +90,12 @@ export function iconUrl(image: ProfileImage, isAnimationWanted: boolean): string
   return image.is_animated && !isAnimationWanted ? `${base}/still` : base;
 }
 
+/** The icon an invite's preview shows, served to whoever holds the code (`InvitePreview.icon`). */
+export function inviteIconUrl(code: string, image: ProfileImage, isAnimationWanted: boolean): string {
+  const base = `/api/v1/invites/${encodeURIComponent(code)}/icons/${image.id}`;
+  return image.is_animated && !isAnimationWanted ? `${base}/still` : base;
+}
+
 /**
  * A guild's custom emoji (ADR-0028). Messages write it `<:name:id>` (`<a:name:id>` when animated),
  * reactions key it `:id`; members load its picture with `emojiUrl`.

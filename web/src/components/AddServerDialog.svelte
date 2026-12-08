@@ -9,6 +9,7 @@
     MAXIMUM_SERVER_NAME_LENGTH,
     PICTURE_UPLOAD_TYPES,
     type InvitePreview,
+    inviteIconUrl,
     profileImageFileProblem,
   } from "../lib/protocol";
   import {
@@ -24,6 +25,9 @@
   } from "./add-server";
   import AddServerPreview from "./AddServerPreview.svelte";
   import { humanFileSize, serverInitials } from "./format";
+  import { spokenInviteCode } from "./invites";
+  import { isPictureAnimationWanted } from "../lib/motion.svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import Icon, { type IconName } from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import { playInterfaceSound } from "./interface-sounds.svelte";
@@ -127,6 +131,8 @@
 
   const template = $derived(templates.find((candidate) => candidate.id === templateId) ?? templates[0]);
   const codeParts = $derived(inviteCodeParts(inviteSymbols));
+  /** Icons that failed to load fall back to the server's initials. */
+  const failedTicketIconIds = new SvelteSet<string>();
   const shownPreview = $derived(invitePreview?.symbols === inviteSymbols ? invitePreview.preview : null);
   const shownPreviewError = $derived(invitePreviewError?.symbols === inviteSymbols ? invitePreviewError.text : "");
   const shownError = $derived(error?.tab === tab ? error.text : "");
@@ -701,15 +707,32 @@
             </div>
             {#if shownPreview}
               {@const isOnline = shownPreview.online_count > 0}
-              <div
-                class="add-server-found mt-lg flex items-center gap-sm rounded-(--mw-component-add-server-found-radius) bg-(--mw-component-add-server-card-background) py-xs ps-xs pe-sm"
-              >
-                <span
-                  aria-hidden="true"
-                  class="mw-pebble-shape grid size-(--mw-component-add-server-found-icon-size) shrink-0 place-items-center bg-(--mw-component-add-server-card-icon) type-heading-lg text-(--mw-component-add-server-card-icon-text)"
-                  >{serverInitials(shownPreview.guild_name)}</span
-                >
-                <div class="flex min-w-0 flex-col gap-3xs">
+              {@const ticketNumber = codeParts.filter((part) => part !== "").join("-")}
+              <!-- An admission ticket (owner's mockup C1): the apricot stub holding the server's
+                   icon, a perforation with two notches cut through the card, the code as its number. -->
+              <div class="add-server-ticket mt-lg">
+                <div class="add-server-ticket-card flex min-h-(--mw-component-add-server-ticket-stub-width) bg-(--mw-component-add-server-card-background)">
+                <span class="grid w-(--mw-component-add-server-ticket-stub-width) shrink-0 place-items-center bg-(--mw-component-add-server-ticket-stub-background)">
+                  {#if shownPreview.icon && !failedTicketIconIds.has(shownPreview.icon.id)}
+                    {@const icon = shownPreview.icon}
+                    <img
+                      src={inviteIconUrl(ticketNumber, icon, isPictureAnimationWanted(true))}
+                      alt=""
+                      draggable="false"
+                      class="add-server-ticket-icon object-cover"
+                      onerror={() => failedTicketIconIds.add(icon.id)}
+                    />
+                  {:else}
+                    <span
+                      aria-hidden="true"
+                      class="add-server-ticket-icon grid place-items-center bg-(--mw-component-add-server-card-icon) type-heading-lg text-(--mw-component-add-server-card-icon-text)"
+                      >{serverInitials(shownPreview.guild_name)}</span
+                    >
+                  {/if}
+                </span>
+                <span aria-hidden="true" class="add-server-ticket-perforation"></span>
+                <div class="flex min-w-0 flex-1 flex-col gap-3xs p-(--mw-component-add-server-ticket-padding)">
+                  <p class="type-category text-(--mw-component-add-server-ticket-kicker-text) uppercase">{words.ticketKicker}</p>
                   <p class="type-heading-md [overflow-wrap:anywhere] text-text-heading">{shownPreview.guild_name}</p>
                   <p class="flex flex-wrap items-center gap-x-sm type-body text-text-muted">
                     <span class="flex items-center gap-2xs">
@@ -724,6 +747,10 @@
                   {#if shownPreview.is_member}
                     <p class="type-body-sm text-text-secondary">{words.alreadyMember}</p>
                   {/if}
+                  <p class="mt-3xs type-body-sm tracking-[0.12em] text-(--mw-component-add-server-ticket-serial-text)" aria-label={words.ticketNumberSpoken(spokenInviteCode(ticketNumber))}>
+                    {words.ticketNumber(ticketNumber)}
+                  </p>
+                </div>
                 </div>
               </div>
             {/if}
@@ -893,15 +920,42 @@
   .add-server-gem {
     box-shadow: inset 0 calc(-1 * var(--mw-component-add-server-gem-shade-height)) 0 0 var(--mw-component-add-server-gem-shade);
   }
-  /* A recognised code's server pops in on the icon spring, ringed in apricot on its lip. */
-  .add-server-found {
-    box-shadow:
-      0 0 0 var(--mw-component-add-server-focus-ring-width) var(--mw-component-add-server-found-ring),
-      0 var(--mw-component-add-server-frame-lip-height) 0 var(--mw-component-add-server-focus-ring-width) var(--mw-component-add-server-found-lip);
+  /* A recognised code's ticket pops in on the icon spring and stands on its lip. The lip is a
+     drop shadow on the wrapper: the card's mask would cut a box shadow along with the notches. */
+  .add-server-ticket {
+    filter: drop-shadow(0 var(--mw-component-add-server-card-lip-height) 0 var(--mw-component-add-server-card-lip));
     animation: add-server-found-in calc(2 * var(--mw-component-icon-button-icon-spring-response)) var(--mw-icon-spring) both;
   }
+  .add-server-ticket-card {
+    overflow: hidden;
+    border-radius: var(--mw-component-add-server-ticket-radius);
+    mask:
+      radial-gradient(
+          circle at var(--mw-component-add-server-ticket-stub-width) 0,
+          transparent var(--mw-component-add-server-ticket-notch-radius),
+          #000 calc(var(--mw-component-add-server-ticket-notch-radius) + 0.5px)
+        )
+        top / 100% 51% no-repeat,
+      radial-gradient(
+          circle at var(--mw-component-add-server-ticket-stub-width) 100%,
+          transparent var(--mw-component-add-server-ticket-notch-radius),
+          #000 calc(var(--mw-component-add-server-ticket-notch-radius) + 0.5px)
+        )
+        bottom / 100% 51% no-repeat;
+  }
+  .add-server-ticket-icon {
+    width: var(--mw-component-add-server-ticket-icon-size);
+    height: var(--mw-component-add-server-ticket-icon-size);
+    border-radius: var(--mw-component-add-server-ticket-icon-radius);
+    box-shadow: 0 var(--mw-component-add-server-ticket-icon-lip-height) 0 0 var(--mw-component-add-server-ticket-icon-lip);
+  }
+  .add-server-ticket-perforation {
+    flex: none;
+    margin-block: var(--mw-component-add-server-ticket-perforation-inset);
+    border-inline-start: var(--mw-component-add-server-ticket-perforation-width) dotted var(--mw-component-add-server-ticket-perforation);
+  }
   @media (prefers-reduced-motion: reduce) {
-    .add-server-found {
+    .add-server-ticket {
       animation: none;
     }
     .add-server-template:active {
