@@ -253,6 +253,46 @@ export function limitNoiseSuppressor(
   return { input, output, nodes: [input, suppressor, wet, delay, dry, output] };
 }
 
+type ResumableAudioContext = Pick<AudioContext, "state" | "resume" | "addEventListener" | "removeEventListener">;
+type PageVisibility = Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
+
+/**
+ * iOS suspends a page's audio in the background and during a phone call (an "interrupted" context,
+ * a paused element) and never restarts it: the microphone would send silence and the voices stay
+ * quiet once the reader is back. `resume` runs when the page shows again, or at the next touch
+ * where the browser wants one, while `isStalled`. Returns what stops watching.
+ */
+function resumeAfterBackground(isStalled: () => boolean, resume: () => Promise<unknown>, page: PageVisibility): () => void {
+  const resumeIfStalled = () => {
+    if (isStalled() && page.visibilityState === "visible") {
+      resume().catch((error: unknown) => console.warn("couldn't resume audio after the background", error));
+    }
+  };
+  page.addEventListener("visibilitychange", resumeIfStalled);
+  page.addEventListener("pointerdown", resumeIfStalled, true);
+  return () => {
+    page.removeEventListener("visibilitychange", resumeIfStalled);
+    page.removeEventListener("pointerdown", resumeIfStalled, true);
+  };
+}
+
+/** Also resumes a context suspended while the page shows. */
+export function keepAudioContextRunning(context: ResumableAudioContext, page: PageVisibility = document): () => void {
+  const isStalled = () => context.state !== "running" && context.state !== "closed";
+  const resume = () => context.resume();
+  const stopWatchingPage = resumeAfterBackground(isStalled, resume, page);
+  const resumeIfStalled = () => {
+    if (isStalled() && page.visibilityState === "visible") {
+      resume().catch((error: unknown) => console.warn("couldn't resume audio after the background", error));
+    }
+  };
+  context.addEventListener("statechange", resumeIfStalled);
+  return () => {
+    stopWatchingPage();
+    context.removeEventListener("statechange", resumeIfStalled);
+  };
+}
+
 /**
  * The chain in an AudioContext of its own, into a track of its own. RNNoise needs 48 kHz; Firefox
  * refuses a microphone at another rate, which rejects here and falls back to the browser's filter.
@@ -267,6 +307,7 @@ async function processMicrophone(
   }
   const context = new AudioContext(processing.isNoiseSuppressorOn ? { sampleRate: NOISE_SUPPRESSOR_SAMPLE_RATE_HERTZ } : {});
   let stopWatching = () => {};
+  const stopKeepingRunning = keepAudioContextRunning(context);
   try {
     const bands = new Map<EqualizerBand, BiquadFilterNode>();
     const source = context.createMediaStreamSource(new MediaStream([track]));
@@ -305,6 +346,7 @@ async function processMicrophone(
       },
       stop: () => {
         stopWatching();
+        stopKeepingRunning();
         processedTrack.stop();
         for (const node of nodes) {
           node.disconnect();
@@ -316,6 +358,7 @@ async function processMicrophone(
     };
   } catch (error) {
     stopWatching();
+    stopKeepingRunning();
     context.close().catch((closeError: unknown) => console.warn("couldn't close the microphone processing", closeError));
     throw error;
   }
@@ -342,6 +385,7 @@ let amplifiedPlayback: {
   destination: MediaStreamAudioDestinationNode;
   element: HTMLAudioElement;
   voiceCount: number;
+  stopKeepingRunning: () => void;
 } | null = null;
 
 function useAmplifiedPlayback(deviceId: string | null) {
@@ -351,7 +395,7 @@ function useAmplifiedPlayback(deviceId: string | null) {
     const element = new Audio();
     element.srcObject = destination.stream;
     element.play().catch((error: unknown) => console.warn("couldn't play amplified voices", error));
-    amplifiedPlayback = { context, destination, element, voiceCount: 0 };
+    amplifiedPlayback = { context, destination, element, voiceCount: 0, stopKeepingRunning: keepAudioContextRunning(context) };
   }
   amplifiedPlayback.voiceCount += 1;
   if (amplifiedPlayback.context.state === "suspended") {
@@ -369,8 +413,9 @@ function leaveAmplifiedPlayback(): void {
   if (amplifiedPlayback.voiceCount > 0) {
     return;
   }
-  const { context, element } = amplifiedPlayback;
+  const { context, element, stopKeepingRunning } = amplifiedPlayback;
   amplifiedPlayback = null;
+  stopKeepingRunning();
   element.pause();
   element.srcObject = null;
   context.close().catch((error: unknown) => console.warn("couldn't close the amplified voices", error));
@@ -388,6 +433,7 @@ function playTrack(track: MediaStreamTrack): AudioOutput {
   audio.autoplay = true;
   audio.srcObject = stream;
   audio.play().catch((error: unknown) => console.warn("couldn't play a voice", error));
+  const stopKeepingPlaying = resumeAfterBackground(() => audio.paused && audio.srcObject !== null, () => audio.play(), document);
   let deviceId: string | null = null;
   let amplified: { source: MediaStreamAudioSourceNode; gain: GainNode } | null = null;
   const stopAmplifying = () => {
@@ -424,6 +470,7 @@ function playTrack(track: MediaStreamTrack): AudioOutput {
       }
     },
     stop: () => {
+      stopKeepingPlaying();
       stopAmplifying();
       audio.pause();
       audio.srcObject = null;
