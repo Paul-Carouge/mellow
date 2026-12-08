@@ -269,6 +269,115 @@ def dropouts_per_minute(reference: np.ndarray, output: np.ndarray, activity: np.
     return float(np.count_nonzero(lengths >= 2) / (count / 6_000))
 
 
+def coherent_sdr(reference: np.ndarray, output: np.ndarray) -> float:
+    """Signal-to-distortion ratio blind to phase: from the magnitude-squared coherence C between
+    reference and output (21 ms segments), SDR(f) = C / (1 - C), averaged over 100 Hz to 12 kHz
+    weighted by the voice's spectrum. A fixed filter (a high-pass's phase turn, WebRTC's band
+    split) costs nothing; noise left in, or a gain that moves within words, does."""
+    frequencies, coherence = scipy.signal.coherence(reference, output, fs=RATE, nperseg=1_024)
+    _, weight = scipy.signal.welch(reference, fs=RATE, nperseg=1_024)
+    band = (frequencies >= 100) & (frequencies <= 12_000)
+    coherence = np.clip(coherence[band], 0.0, 0.9999)
+    ratio = coherence / (1 - coherence)
+    return float(10 * np.log10(np.sum(weight[band] * ratio) / np.sum(weight[band])))
+
+
+@lru_cache(maxsize=1)
+def high_pass_250() -> np.ndarray:
+    return scipy.signal.butter(4, 250, "highpass", fs=RATE, output="sos")
+
+
+def block_si_sdr(reference: np.ndarray, output: np.ndarray, activity: np.ndarray) -> float:
+    """SI-SDR over 1 s blocks that hold speech, averaged: fair to a slowly moving gain (AGC).
+
+    Both signals are first high-passed at 250 Hz without phase shift: a rumble filter's phase
+    turn under 200 Hz changes the waveform a lot and the sound not at all.
+    """
+    reference = scipy.signal.sosfiltfilt(high_pass_250(), reference)
+    output = scipy.signal.sosfiltfilt(high_pass_250(), output)
+    values = []
+    for start in range(0, min(reference.size, output.size) - RATE + 1, RATE):
+        frames = activity[start // FRAME: (start + RATE) // FRAME]
+        if frames.mean() < 0.3:
+            continue
+        values.append(si_sdr(reference[start: start + RATE], output[start: start + RATE]))
+    return float(np.mean(values)) if values else math.nan
+
+
+def speech_cuts(reference: np.ndarray, output: np.ndarray, activity: np.ndarray) -> dict[str, float]:
+    """Cuts: 50 ms speech segments whose gain falls more than 6 dB under the clip's median gain
+    (above 150 Hz, so gentle rumble removal does not count), and the mean energy so lost."""
+    ref = decibels(frame_power(speech_band(reference), 2_400))
+    out = decibels(frame_power(speech_band(output), 2_400))
+    active = activity[: activity.size // 5 * 5].reshape(-1, 5).mean(axis=1) > 0.6
+    count = min(ref.size, out.size, active.size)
+    gain = (out - ref)[:count][active[:count]]
+    if gain.size < 10:
+        return {"cut_segments_pct": math.nan, "lost_speech_db": math.nan}
+    deficit = np.median(gain) - gain
+    return {"cut_segments_pct": float(100 * np.mean(deficit > 6)),
+            "lost_speech_db": float(np.mean(np.clip(deficit, 0, 40)))}
+
+
+OCTAVES = [63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000]
+
+
+def octave_deviation(reference: np.ndarray, output: np.ndarray, activity: np.ndarray) -> dict[str, float]:
+    """Long-term spectrum of the speech, output against reference, per octave band (dB), with
+    the 250 Hz to 4 kHz mean taken out: positive is too much, negative too little."""
+    frames = np.flatnonzero(activity[: min(reference.size, output.size) // FRAME])
+    if frames.size < 50:
+        return {}
+    def spectrum(signal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        pieces = np.stack([signal[f * FRAME: f * FRAME + 2 * FRAME] for f in frames
+                           if f * FRAME + 2 * FRAME <= signal.size])
+        power = (np.abs(np.fft.rfft(pieces * np.hanning(2 * FRAME), axis=1)) ** 2).mean(axis=0)
+        return np.fft.rfftfreq(2 * FRAME, 1 / RATE), power
+    frequencies, ref_power = spectrum(reference)
+    _, out_power = spectrum(output)
+    deviations = {}
+    for centre in OCTAVES:
+        band = (frequencies >= centre / math.sqrt(2)) & (frequencies < min(centre * math.sqrt(2), 24_000))
+        deviations[centre] = float(decibels(out_power[band].sum()) - decibels(max(ref_power[band].sum(), 1e-20)))
+    middle = np.mean([deviations[c] for c in [250, 500, 1_000, 2_000, 4_000]])
+    result = {f"octave_{c}": deviations[c] - middle for c in OCTAVES}
+    result["spectral_deviation_db"] = float(np.sqrt(np.mean([result[f"octave_{c}"] ** 2
+                                                            for c in OCTAVES[1:8]])))
+    return result
+
+
+@lru_cache(maxsize=1)
+def low_pass_200() -> np.ndarray:
+    """60 to 200 Hz: plosive thumps, without the sub-bass rumble a high-pass rightly removes."""
+    return scipy.signal.butter(4, [60, 200], "bandpass", fs=RATE, output="sos")
+
+
+@lru_cache(maxsize=1)
+def band_4k_16k() -> np.ndarray:
+    return scipy.signal.butter(4, [4_000, 16_000], "bandpass", fs=RATE, output="sos")
+
+
+def pop_count(signal: np.ndarray) -> int:
+    """Low-frequency thumps: 5 ms bursts in 60 to 200 Hz at least 15 dB over the surrounding 200 ms
+    and above -45 dBFS (plosive pops, a gate or DTX snapping shut on a low tone)."""
+    low = scipy.signal.sosfilt(low_pass_200(), signal)
+    step = 120  # 2.5 ms
+    energy = scipy.ndimage.uniform_filter1d(low ** 2, size=240)[::step]
+    background = scipy.ndimage.median_filter(energy, size=81)
+    is_pop = (energy > 31.6 * np.maximum(background, 1e-12)) & (energy > 10 ** (-45 / 10))
+    starts = np.flatnonzero(is_pop & ~np.roll(is_pop, 1))
+    return 0 if starts.size == 0 else int(1 + np.count_nonzero(np.diff(starts) > 8))
+
+
+def hiss_level(output: np.ndarray, silent: np.ndarray) -> float:
+    """The 4 to 16 kHz level in the silences between words (dBFS): breath of the noise floor."""
+    high = scipy.signal.sosfilt(band_4k_16k(), output)
+    power = frame_power(high)
+    count = min(power.size, silent.size)
+    chosen = power[:count][silent[:count]]
+    return float(decibels(chosen.mean())) if chosen.size else math.nan
+
+
 def band_balance(signal: np.ndarray) -> float:
     """Energy 8 to 20 kHz against 300 Hz to 4 kHz, dB."""
     frequencies, power = scipy.signal.welch(signal, fs=RATE, nperseg=4_096)
@@ -308,6 +417,12 @@ def measure(reference: np.ndarray, output: np.ndarray, dnsmos: Dnsmos | None,
         "gain_wobble_db": gain_wobble(reference, output, activity),
         "dropouts_per_min": dropouts_per_minute(reference, output, activity),
         "hf_balance_db": band_balance(output) - band_balance(reference),
+        "block_si_sdr": block_si_sdr(reference, output, activity),
+        "coherent_sdr": coherent_sdr(reference, output),
+        "hiss_dbfs": hiss_level(output, silent),
+        "pops_per_min": max(0, pop_count(output) - pop_count(reference)) / (reference.size / RATE / 60),
+        **speech_cuts(reference, output, activity),
+        **octave_deviation(reference, output, activity),
         **edge_losses(reference, output, activity),
     }
     if noisy is not None:

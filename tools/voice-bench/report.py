@@ -133,7 +133,9 @@ def levels_section(data: Path) -> str:
     if not entries:
         return ""
     out = ["## Automatic gain (levels suite: speech at -42, -36, -26, -16 dBFS over a -62 dBFS fan)\n"]
-    order = ["input", "product", "rnnoise_agc_after", "agc_slow", "agc_slow_after", "agc_off", "streamer_enhancement"]
+    order = ["input", "product", "rnnoise_agc_after", "agc_slow", "agc_slow_after", "agc_off", "streamer_enhancement",
+             "rn_limit_10db", "rn_limit_10db_agc_max_gain_12db", "rn_limit_10db_fixed_6db_limiter",
+             "rn_limit_10db_agc_off"]
     for metric in ["speech_dbfs", "gain_wobble_db", "residual_dbfs", "pesq_wb", "dnsmos_ovrl", "onset_loss_db"]:
         out.append(f"\n### {metric} by input level\n")
         rows = []
@@ -259,6 +261,57 @@ def extra_section(data: Path) -> str:
     return "\n".join(out)
 
 
+FIDELITY_PRIMARY = [("coherent_sdr", 1), ("pesq_wb", 1), ("stoi", 1), ("cut_segments_pct", -1)]
+FIDELITY_COLUMNS = ["coherent_sdr", "block_si_sdr", "pesq_wb", "stoi", "cut_segments_pct", "lost_speech_db", "onset_loss_db",
+                    "spectral_deviation_db", "octave_125", "octave_8000", "residual_re_speech_db", "hiss_dbfs",
+                    "clicks_per_min", "pops_per_min", "dnsmos_ovrl", "latency_ms"]
+
+
+def fidelity_ranking(entries: list[dict], select=lambda condition: True) -> list[list]:
+    """Variants sorted by a fidelity index: the mean, over coherent SDR, PESQ-WB, STOI and
+    the share of cut speech, of each variant's rank among the variants (1 is best, 0 worst)."""
+    by_variant = grouped([e for e in entries if select(parts(e)[1])], lambda e: parts(e)[2])
+    means = {variant: {key: mean(e.get(key) for e in group) for key in FIDELITY_COLUMNS}
+             for variant, group in by_variant.items()}
+    names = list(means)
+    index = {name: 0.0 for name in names}
+    for key, sign in FIDELITY_PRIMARY:
+        values = sorted(names, key=lambda name: sign * means[name][key])
+        for position, name in enumerate(values):
+            index[name] += position / max(1, len(values) - 1) / len(FIDELITY_PRIMARY)
+    ordered = sorted(names, key=lambda name: -index[name])
+    return [[name, index[name]] + [means[name][key] for key in FIDELITY_COLUMNS] + [len(by_variant[name])]
+            for name in ordered]
+
+
+def fidelity_section(data: Path, suite: str, title: str) -> str:
+    entries = load(data, suite)
+    if not entries:
+        return ""
+    header = ["variant", "fidelity index"] + FIDELITY_COLUMNS + ["n"]
+    out = [f"## {title}\n", "### All conditions (clean and 7 noises at 20, 10, 5 dB, 4 voices)\n",
+           table(header, fidelity_ranking(entries)),
+           "\n### Clean voice only\n", table(header, fidelity_ranking(entries, lambda c: c.endswith("__clean")))]
+    for snr in ["20", "10", "5"]:
+        out.append(f"\n### {snr} dB SNR only\n")
+        out.append(table(header, fidelity_ranking(entries, lambda c, snr=snr: c.endswith(f"__{snr}"))))
+    noises = ["fan", "keyboard", "mouse_click", "street", "children", "dog", "babble"]
+    for metric in ["pesq_wb", "cut_segments_pct", "residual_re_speech_db"]:
+        out.append(f"\n### {metric} by noise\n")
+        rows = []
+        for variant in sorted({parts(e)[2] for e in entries}):
+            rows.append([variant] + [mean(e.get(metric) for e in entries if parts(e)[2] == variant
+                                          and parts(e)[1].split("__")[1:2] == [noise]) for noise in noises])
+        out.append(table(["variant"] + noises, rows))
+    out.append("\n### Octave bands of the voice, output against reference (dB, 250 Hz to 4 kHz mean removed)\n")
+    rows = []
+    for variant in sorted({parts(e)[2] for e in entries}):
+        rows.append([variant] + [mean(e.get(f"octave_{c}") for e in entries if parts(e)[2] == variant)
+                                 for c in [63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]])
+    out.append(table(["variant", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"], rows))
+    return "\n".join(out)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", type=Path, required=True)
@@ -283,6 +336,9 @@ def main() -> None:
                         ["pesq_wb", "dnsmos_ovrl", "clicks_per_min", "dropouts_per_min", "latency_ms"],
                         split_conditions=True),
         extra_section(data),
+        fidelity_section(data, "fidelity", "Iteration 2, stage A: suppressors, fidelity first"),
+        fidelity_section(data, "fidelity_b", "Iteration 2, stage B: around the best chain"),
+        fidelity_section(data, "fidelity_c", "Iteration 2, stage C: the recommended chain"),
     ]
     (data / "report.md").write_text("\n\n".join(s for s in sections if s), encoding="utf-8")
     print(data / "report.md")

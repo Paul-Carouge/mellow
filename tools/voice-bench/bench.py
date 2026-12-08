@@ -229,6 +229,12 @@ LEVEL_VARIANTS: dict[str, dict] = {
     "agc_slow_after": {"agc": {"max_change_db_per_s": 3.0}, "agc_after_denoiser": True},
     "agc_off": {"agc": False},
     "streamer_enhancement": {"enhancement": STREAMER},
+    "rn_limit_10db": {"agc_after_denoiser": True, "shaping": {"dry": 0.316}},
+    "rn_limit_10db_agc_max_gain_12db": {"agc_after_denoiser": True, "shaping": {"dry": 0.316},
+                                        "agc": {"max_gain_db": 12, "initial_gain_db": 6}},
+    "rn_limit_10db_fixed_6db_limiter": {"agc_after_denoiser": True, "shaping": {"dry": 0.316}, "agc": False,
+                                        "post": {"fixed_gain_db": 6}},
+    "rn_limit_10db_agc_off": {"agc_after_denoiser": True, "shaping": {"dry": 0.316}, "agc": False},
 }
 
 
@@ -395,6 +401,108 @@ def dissect_suite(signals: Signals) -> list[Job]:
     return jobs
 
 
+# Iteration 2 (fidelity first): every chain runs the gain after RNNoise unless it says otherwise,
+# as the desktop branch feat/voice-quality now does.
+AFTER = {"agc_after_denoiser": True}
+FIDELITY: dict[str, dict] = {
+    "product": {"chain": {}},
+    "agc_after": {"chain": AFTER},
+    "no_ns": {"chain": {"denoiser": "off"}},
+    "webrtc_low": {"chain": {"denoiser": "webrtc-low"}},
+    "rn_wet70_3db": {"chain": {**AFTER, "shaping": {"dry": 0.7}}},
+    "rn_limit_6db": {"chain": {**AFTER, "shaping": {"dry": 0.5}}},
+    "rn_limit_10db": {"chain": {**AFTER, "shaping": {"dry": 0.316}}},
+    "rn_limit_15db": {"chain": {**AFTER, "shaping": {"dry": 0.178}}},
+    "rn_limit_20db": {"chain": {**AFTER, "shaping": {"dry": 0.1}}},
+    "rn_band_floor_10db": {"chain": {**AFTER, "shaping": {"floor_db": -10}}},
+    "rn_band_floor_15db": {"chain": {**AFTER, "shaping": {"floor_db": -15}}},
+    "rn_smooth_floor_15db": {"chain": {**AFTER, "shaping": {"floor_db": -15, "release_ms": 80}}},
+    "rn_smooth_lookahead_floor_10db": {"chain": {**AFTER, "shaping": {"floor_db": -10, "release_ms": 80,
+                                                                       "lookahead": 2}}},
+    "rn_smooth_lookahead_floor_15db": {"chain": {**AFTER, "shaping": {"floor_db": -15, "release_ms": 80,
+                                                                       "lookahead": 2}}},
+    "rn_smooth_lookahead_floor_20db": {"chain": {**AFTER, "shaping": {"floor_db": -20, "release_ms": 80,
+                                                                       "lookahead": 2}}},
+    "dfn_limit_6db": {"chain": {"denoiser": "off"}, "dfn": 6},
+    "dfn_limit_10db": {"chain": {"denoiser": "off"}, "dfn": 10},
+    "dfn_limit_15db": {"chain": {"denoiser": "off"}, "dfn": 15},
+    "dfn_limit_20db": {"chain": {"denoiser": "off"}, "dfn": 20},
+    "dfn_full": {"chain": {"denoiser": "off"}, "dfn": 100},
+}
+FIDELITY_SNRS = [20, 10, 5]
+# Stage B: around the best chain of stage A (set once stage A is read; see the doc).
+# Stage A's winner (fidelity first, then residual noise and cost): RNNoise limited to 10 dB.
+BEST: dict = {**AFTER, "shaping": {"dry": 0.316}}
+DE_ESSER = [-10, 6]
+
+
+def stage_b(best: dict) -> dict[str, dict]:
+    """Gain, tone, gate and Opus around `best` (a chain JSON)."""
+    without_after = {key: value for key, value in best.items() if key != "agc_after_denoiser"}
+    perfect = {"network": {"loss": "none"}}
+    return {
+        "best": {"chain": best},
+        "best_agc_before": {"chain": without_after},
+        "best_agc_off": {"chain": {**best, "agc": False}},
+        "best_agc_slow": {"chain": {**best, "agc": {"max_change_db_per_s": 3.0}}},
+        "best_agc_max_gain_12db": {"chain": {**best, "agc": {"max_gain_db": 12, "initial_gain_db": 6}}},
+        "best_limiter_only": {"chain": {**best, "agc": False, "post": {"fixed_gain_db": 0}}},
+        "best_fixed_gain_6db_limiter": {"chain": {**best, "agc": False, "post": {"fixed_gain_db": 6}}},
+        "best_high_pass_90": {"chain": {**best, "post": {"high_pass_hz": 90}}},
+        "best_de_esser": {"chain": {**best, "post": {"de_esser": DE_ESSER}}},
+        "best_high_pass_90_de_esser": {"chain": {**best, "post": {"high_pass_hz": 90, "de_esser": DE_ESSER}}},
+        "best_gate_50": {"chain": best, "gate": {"mode": "threshold", "threshold_db": -50}},
+        "best_gate_50_fades": {"chain": best, "gate": {"mode": "smooth", "threshold_db": -50, "hold_ms": 300,
+                                                         "fade_in_ms": 5, "fade_out_ms": 60}},
+        "best_opus_32": {"chain": best, "codec": {**perfect}},
+        "best_opus_32_dtx_off": {"chain": best, "codec": {"dtx": False, **perfect}},
+        "best_opus_48": {"chain": best, "codec": {"bitrate": 48_000, **perfect}},
+        "best_opus_48_dtx_off": {"chain": best, "codec": {"bitrate": 48_000, "dtx": False, **perfect}},
+        "best_opus_64": {"chain": best, "codec": {"bitrate": 64_000, **perfect}},
+        "best_opus_64_dtx_off": {"chain": best, "codec": {"bitrate": 64_000, "dtx": False, **perfect}},
+        "product_opus_32": {"chain": {}, "codec": {**perfect}},
+    }
+
+
+FIDELITY_B: dict[str, dict] = stage_b(BEST)
+
+# Stage C: stage B's winner (AGC2 capped at 12 dB of gain), WebRTC's processing at 48 kHz, the
+# codec on it, and a stronger option.
+RECOMMENDED: dict = {**BEST, "agc": {"max_gain_db": 12, "initial_gain_db": 6}}
+STRONGER: dict = {**AFTER, "shaping": {"dry": 0.178}, "agc": {"max_gain_db": 12, "initial_gain_db": 6}}
+OPUS_48_NO_DTX = {"bitrate": 48_000, "dtx": False, "network": {"loss": "none"}}
+FIDELITY_C: dict[str, dict] = {
+    "recommended": {"chain": RECOMMENDED},
+    "recommended_48k": {"chain": {**RECOMMENDED, "rate_48k": True}},
+    "recommended_48k_opus_48_dtx_off": {"chain": {**RECOMMENDED, "rate_48k": True}, "codec": OPUS_48_NO_DTX},
+    "recommended_opus_48_dtx_off": {"chain": RECOMMENDED, "codec": OPUS_48_NO_DTX},
+    "recommended_opus_64_dtx_off": {"chain": RECOMMENDED,
+                                    "codec": {**OPUS_48_NO_DTX, "bitrate": 64_000}},
+    "recommended_opus_32_dtx_on": {"chain": RECOMMENDED, "codec": {"network": {"loss": "none"}}},
+    "stronger_15db": {"chain": STRONGER},
+    "stronger_15db_48k": {"chain": {**STRONGER, "rate_48k": True}},
+    "stronger_15db_opus_48_dtx_off": {"chain": STRONGER, "codec": OPUS_48_NO_DTX},
+    "product": {"chain": {}},
+    "product_opus_32": {"chain": {}, "codec": {"network": {"loss": "none"}}},
+}
+
+
+def fidelity_jobs(signals: Signals, suite: str, variants: dict[str, dict]) -> list[Job]:
+    jobs = []
+    for voice in VOICES:
+        clean = signals.clean(voice)
+        scenes = [(f"{voice}__clean", clean)] + [
+            (f"{voice}__{noise}__{snr}", signals.noisy(voice, noise, snr))
+            for noise in NOISES for snr in FIDELITY_SNRS]
+        for condition, microphone in scenes:
+            for variant, spec in variants.items():
+                jobs.append(Job(suite, condition, variant, microphone, clean,
+                                {"chain": spec["chain"], "gate": spec.get("gate", {"mode": "automatic"}),
+                                 "codec": spec.get("codec")},
+                                noisy=microphone, dfn=spec.get("dfn")))
+    return jobs
+
+
 def run_suite(jobs: list[Job], data: Path, bench: Path, dfn: Path | None, threads: int) -> None:
     outputs = data / "outputs"
     rust_jobs = []
@@ -528,8 +636,14 @@ def _edges(task: tuple[str, str, str, str | None, int | None, tuple[int, int] | 
     if span is not None:
         reference, output = reference[span[0]: span[1]], output[span[0]: span[1]]
     activity = metrics.voice_activity(reference)
+    minutes = reference.size / metrics.RATE / 60
     return {"id": job_id, "gain_wobble_db": metrics.gain_wobble(reference, output, activity),
             "dropouts_per_min": metrics.dropouts_per_minute(reference, output, activity),
+            "block_si_sdr": metrics.block_si_sdr(reference, output, activity),
+            "coherent_sdr": metrics.coherent_sdr(reference, output),
+            "pops_per_min": max(0, metrics.pop_count(output) - metrics.pop_count(reference)) / minutes,
+            **metrics.speech_cuts(reference, output, activity),
+            **metrics.octave_deviation(reference, output, activity),
             **metrics.edge_losses(reference, output, activity)}
 
 
@@ -679,6 +793,17 @@ def resample_suite(data: Path, bench: Path) -> list[dict]:
     return rows
 
 
+def cpu2_suite(signals: Signals, data: Path, bench: Path) -> list[dict]:
+    """Iteration 2's chains, one thread, the same clip as `cpu_suite`."""
+    microphone = signals.noisy("en_male", "fan", 10)
+    rust_jobs = [{"kind": "pipeline", "id": f"cpu2/{name}", "microphone": str(microphone),
+                  "variant": {"chain": spec["chain"], "gate": spec.get("gate", {}), "codec": spec.get("codec")}}
+                 for name, spec in {**FIDELITY, **FIDELITY_B, **FIDELITY_C}.items() if "dfn" not in spec]
+    (data / "results" / "cpu2.json").unlink(missing_ok=True)
+    run_rust(bench, rust_jobs, data / "results" / "cpu2.json", 1)
+    return json.loads((data / "results" / "cpu2.json").read_text())
+
+
 def cpu_suite(signals: Signals, data: Path, bench: Path) -> list[dict]:
     """Each stage alone on one thread, on one 28 s noisy clip, so the timings are comparable."""
     microphone = signals.noisy("en_male", "fan", 10)
@@ -770,9 +895,15 @@ def main() -> None:
         "network": lambda: network_suite(signals),
         "drift": lambda: drift_suite(signals),
         "dissect": lambda: dissect_suite(signals),
+        "fidelity": lambda: fidelity_jobs(signals, "fidelity", FIDELITY),
+        "fidelity_b": lambda: fidelity_jobs(signals, "fidelity_b", FIDELITY_B),
+        "fidelity_c": lambda: fidelity_jobs(signals, "fidelity_c", FIDELITY_C),
     }
     for suite in suites:
         print(f"== {suite}", file=sys.stderr)
+        if suite == "cpu2":
+            report["cpu2"] = cpu2_suite(signals, data, arguments.bench)
+            continue
         if suite in builders:
             jobs = builders[suite]()
             if suite == "echo":
