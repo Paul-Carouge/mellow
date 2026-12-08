@@ -54,6 +54,13 @@ mod h264_stream;
 mod h264_videotoolbox;
 mod input_gate;
 mod jitter_buffer;
+// The offline voice bench (`examples/voice_bench.rs`, `docs/voice-quality-bench.md`), never built
+// into the desktop. Raw libopus calls reach the decoder's complexity and DRED, which the `opus`
+// crate does not expose; each states its invariant.
+#[cfg(feature = "voice-lab")]
+#[doc(hidden)]
+#[allow(unsafe_code)]
+pub mod lab;
 mod level;
 mod microphone_test;
 mod mixer;

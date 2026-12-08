@@ -1,6 +1,9 @@
-//! Microphone processing, in the web client's order (ADR-0031): echo cancellation against what
-//! the speakers play, then noise suppression (WebRTC's, or `RNNoise` for "advanced"), automatic
-//! gain or the voice enhancement (which replaces it), then the input volume. WebRTC's processing is `sonora`, a pure Rust port of its APM.
+//! Microphone processing (ADR-0031): echo cancellation against what the speakers play, then noise
+//! suppression (WebRTC's, or `RNNoise` for "advanced"), automatic gain or the voice enhancement
+//! (which replaces it), then the input volume. WebRTC's processing is `sonora`, a pure Rust port
+//! of its APM. With `RNNoise` the gain runs after it, in a second `sonora` instance: ahead of it,
+//! the gain lifted the noise `RNNoise` then cut with the starts of words (the voice bench:
+//! onsets of a loud voice lost 10.2 dB, 1.8 dB once the gain moved, `docs/voice-quality-bench.md`).
 
 use nnnoiseless::DenoiseState;
 use sonora::config::{
@@ -56,6 +59,8 @@ pub(crate) struct VoiceProcessor {
     settings: ProcessingSettings,
     audio_processing: AudioProcessing,
     rnnoise: Option<Box<DenoiseState<'static>>>,
+    /// The automatic gain alone, after `RNNoise`.
+    gain_after_rnnoise: Option<AudioProcessing>,
     enhancer: Option<VoiceEnhancer>,
     scratch: Frame,
 }
@@ -72,16 +77,25 @@ impl std::fmt::Debug for VoiceProcessor {
 impl VoiceProcessor {
     pub(crate) fn new(settings: ProcessingSettings) -> Self {
         let mono_48_kilohertz = StreamConfig::new(VOICE_SAMPLE_RATE, 1);
-        let audio_processing = AudioProcessing::builder()
-            .config(sonora_config(settings))
-            .capture_config(mono_48_kilohertz)
-            .render_config(mono_48_kilohertz)
-            .build();
+        let processing = |config| {
+            AudioProcessing::builder()
+                .config(config)
+                .capture_config(mono_48_kilohertz)
+                .render_config(mono_48_kilohertz)
+                .build()
+        };
+        let is_rnnoise_on = settings.noise_suppression == NoiseSuppressionMode::Advanced;
+        let gain_after_rnnoise = (is_rnnoise_on && is_automatic_gain_wanted(settings)).then(|| {
+            processing(Config {
+                gain_controller2: Some(automatic_gain()),
+                ..Config::default()
+            })
+        });
         Self {
             settings,
-            audio_processing,
-            rnnoise: (settings.noise_suppression == NoiseSuppressionMode::Advanced)
-                .then(DenoiseState::new),
+            audio_processing: processing(sonora_config(settings)),
+            rnnoise: is_rnnoise_on.then(DenoiseState::new),
+            gain_after_rnnoise,
             enhancer: settings.voice_enhancement.map(VoiceEnhancer::new),
             scratch: [0.0; SAMPLES_PER_FRAME],
         }
@@ -150,6 +164,15 @@ impl VoiceProcessor {
                 *sample /= RNNOISE_SCALE;
             }
         }
+        if let Some(gain) = self.gain_after_rnnoise.as_mut() {
+            self.scratch.copy_from_slice(frame);
+            if gain
+                .process_capture_f32(&[&self.scratch[..]], &mut [&mut frame[..]])
+                .is_err()
+            {
+                frame.copy_from_slice(&self.scratch);
+            }
+        }
         if let Some(enhancer) = self.enhancer.as_mut() {
             enhancer.process(frame);
         }
@@ -162,7 +185,22 @@ impl VoiceProcessor {
     }
 }
 
+/// The automatic gain is on unless the voice enhancement's compressor sets the loudness.
+fn is_automatic_gain_wanted(settings: ProcessingSettings) -> bool {
+    settings.is_automatic_gain_on && settings.voice_enhancement.is_none()
+}
+
+fn automatic_gain() -> GainController2 {
+    GainController2 {
+        adaptive_digital: Some(AdaptiveDigital::default()),
+        ..GainController2::default()
+    }
+}
+
 fn sonora_config(settings: ProcessingSettings) -> Config {
+    // With RNNoise the gain runs after it (`VoiceProcessor::gain_after_rnnoise`).
+    let is_gain_here = is_automatic_gain_wanted(settings)
+        && settings.noise_suppression != NoiseSuppressionMode::Advanced;
     Config {
         high_pass_filter: Some(HighPassFilter::default()),
         echo_canceller: settings
@@ -170,11 +208,7 @@ fn sonora_config(settings: ProcessingSettings) -> Config {
             .then(EchoCanceller::default),
         noise_suppression: (settings.noise_suppression == NoiseSuppressionMode::Standard)
             .then(NoiseSuppression::default),
-        gain_controller2: (settings.is_automatic_gain_on && settings.voice_enhancement.is_none())
-            .then(|| GainController2 {
-                adaptive_digital: Some(AdaptiveDigital::default()),
-                ..GainController2::default()
-            }),
+        gain_controller2: is_gain_here.then(automatic_gain),
         ..Config::default()
     }
 }
