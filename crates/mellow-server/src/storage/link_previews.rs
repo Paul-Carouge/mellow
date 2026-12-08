@@ -33,11 +33,11 @@ pub(crate) struct StoredLinkPreview {
     pub(crate) embed: Option<LinkEmbed>,
     /// The fetch gave nothing to show: kept only so the link is not fetched again too soon.
     pub(crate) is_empty: bool,
-    /// The site's icon is stored with the preview (migration 0045).
+    /// The site's icon is stored with the preview (migration 0046).
     pub(crate) has_icon: bool,
 }
 
-/// A preview's site icon as stored: a sealed file in the shared file store (migration 0045).
+/// A preview's site icon as stored: a sealed file in the shared file store (migration 0046).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StoredPreviewIcon {
     pub(crate) file_id: Snowflake,

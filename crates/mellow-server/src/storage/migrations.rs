@@ -2310,6 +2310,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sites_recorded_without_an_icon_are_asked_again_and_others_keep_their_date() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = open_encrypted_database(&directory.path().join("mellow.db"), &test_key())
+            .await
+            .unwrap();
+        MIGRATOR.run_to(44, database.writer()).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO profile_link_icons (host, file_id, size_bytes,              refresh_after_unix_milliseconds) VALUES ('github.com', NULL, NULL, 9000),              ('example.org', 77, 120, 9000);",
+        )
+        .execute(database.writer())
+        .await
+        .unwrap();
+        migrate_with_backup(&database, &directory.path().join("backups"))
+            .await
+            .unwrap();
+        let refreshes: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT host, refresh_after_unix_milliseconds FROM profile_link_icons ORDER BY host",
+        )
+        .fetch_all(database.writer())
+        .await
+        .unwrap();
+        database.close().await;
+
+        assert_eq!(
+            refreshes,
+            [
+                ("example.org".to_owned(), 9000),
+                ("github.com".to_owned(), 0)
+            ]
+        );
+    }
+
+    #[tokio::test]
     async fn call_records_go_with_their_message_and_unfinished_ones_end_at_start() {
         let directory = tempfile::tempdir().unwrap();
         let database = open_encrypted_database(&directory.path().join("mellow.db"), &test_key())
@@ -2546,7 +2579,7 @@ mod tests {
 
     #[tokio::test]
     async fn previews_stored_before_site_icons_keep_their_card_and_have_no_icon() {
-        const LAST_VERSION_BEFORE_ICONS: i64 = 44;
+        const LAST_VERSION_BEFORE_ICONS: i64 = 45;
         let directory = tempfile::tempdir().unwrap();
         let database = open_encrypted_database(&directory.path().join("mellow.db"), &test_key())
             .await
