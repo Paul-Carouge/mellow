@@ -598,7 +598,10 @@ impl Render for UpdateWindow {
                     .child(self.render_actions(state, cx))
                     .child(div().mt(length(SPACE_XS)).child(hint)),
                 UpdateWindowState::WaitingForCall => body.child(self.render_actions(state, cx)),
-                UpdateWindowState::Installing => body.child(Self::render_progress(words.update_window_installing_title(), cx)),
+                UpdateWindowState::Installing => body.child(Self::render_progress(
+                    words.update_window_installing_title(),
+                    cx,
+                )),
             });
 
         let is_dark = *tokens == DARK_THEME;
