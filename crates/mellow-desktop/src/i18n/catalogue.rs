@@ -53,6 +53,10 @@ impl Strings {
         ConnectionStrings { language: self.language }
     }
 
+    pub fn client_update(self) -> ClientUpdateStrings {
+        ClientUpdateStrings { language: self.language }
+    }
+
     pub fn time(self) -> TimeStrings {
         TimeStrings { language: self.language }
     }
@@ -680,6 +684,34 @@ impl ConnectionStrings {
         match self.language {
             Language::English => "Back online",
             Language::French => "De retour en ligne",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClientUpdateStrings {
+    language: Language,
+}
+
+impl ClientUpdateStrings {
+    pub fn ready(self) -> &'static str {
+        match self.language {
+            Language::English => "A new version of Mellow is ready.",
+            Language::French => "Une nouvelle version de Mellow est prête.",
+        }
+    }
+
+    pub fn ready_short(self) -> &'static str {
+        match self.language {
+            Language::English => "New version ready",
+            Language::French => "Nouvelle version prête",
+        }
+    }
+
+    pub fn apply(self) -> &'static str {
+        match self.language {
+            Language::English => "Update",
+            Language::French => "Mettre à jour",
         }
     }
 }

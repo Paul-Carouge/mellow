@@ -76,6 +76,40 @@ function precompressBuildOutput(): Plugin {
   };
 }
 
+const STARTUP_GUARD_SOURCE_NAME = "startup-guard.js";
+
+/**
+ * `startup-guard.js` must run before the modules, as a classic script (the CSP allows no inline
+ * script), so a startup file lost on a flaky network reloads instead of leaving a blank page. It is
+ * emitted under `assets/` with a content hash: cached for good, never revalidated at launch.
+ */
+function emitStartupGuard(): Plugin {
+  return {
+    name: "mellow-startup-guard",
+    apply: "build",
+    buildStart() {
+      this.emitFile({
+        type: "asset",
+        name: STARTUP_GUARD_SOURCE_NAME,
+        originalFileName: STARTUP_GUARD_SOURCE_NAME,
+        source: readFileSync(STARTUP_GUARD_SOURCE_NAME),
+      });
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, context) {
+        const guard = Object.values(context.bundle ?? {}).find(
+          (output) => output.type === "asset" && output.originalFileNames.includes(STARTUP_GUARD_SOURCE_NAME),
+        );
+        if (guard === undefined) {
+          throw new Error(`the build has no ${STARTUP_GUARD_SOURCE_NAME}`);
+        }
+        return [{ tag: "script", attrs: { src: `/${guard.fileName}` }, injectTo: "head-prepend" }];
+      },
+    },
+  };
+}
+
 /** The font is referenced only from the stylesheet; preloading it starts its download with the CSS. */
 function preloadUprightFont(): Plugin {
   return {
@@ -105,7 +139,7 @@ function preloadUprightFont(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), svelte(), preloadUprightFont(), precompressBuildOutput()],
+  plugins: [tailwindcss(), svelte(), emitStartupGuard(), preloadUprightFont(), precompressBuildOutput()],
   server: {
     port: DEVELOPMENT_PORT,
     strictPort: true,

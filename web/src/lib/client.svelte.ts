@@ -26,6 +26,7 @@ import {
   localRingMilliseconds,
   ringKeyOf,
 } from "./calls";
+import { isNewerClientServed, runningEntryScriptPath } from "./client-version";
 import { GatewayConnection, type GatewayUpdate } from "./gateway";
 import { channelSections } from "./channels";
 import { CustomEmojiLibrary } from "./custom-emoji-library.svelte";
@@ -164,6 +165,8 @@ export function errorReason(error: unknown): string {
 
 export class MellowClient {
   status = $state<ConnectionStatus>("signed-out");
+  /** The instance serves a newer build of this client (deployed while the page stayed open). */
+  isNewerClientAvailable = $state(false);
   user = $state<CurrentUser | null>(null);
   guilds = $state<Guild[]>([]);
   /** Most recent activity first. */
@@ -491,6 +494,15 @@ export class MellowClient {
     this.gateway.open();
   }
 
+  private async checkForNewerClient(): Promise<void> {
+    // Tests run without a document.
+    const runningEntry = typeof document === "undefined" ? null : runningEntryScriptPath();
+    // Only ever set: a later check that could not read the page must not hide a known update.
+    if (runningEntry !== null && !this.isNewerClientAvailable && (await isNewerClientServed(runningEntry))) {
+      this.isNewerClientAvailable = true;
+    }
+  }
+
   private async isTokenRefused(): Promise<boolean> {
     try {
       await this.rest.currentUser();
@@ -566,6 +578,8 @@ export class MellowClient {
         this.status = "connected";
         this.voice.noteGatewayReady();
         void this.resendFailedMessages();
+        // An update restarts the instance, so every open page gets here right after it.
+        void this.checkForNewerClient();
         break;
       case "event":
         this.applyEvent(update.event, Date.now());
@@ -611,11 +625,22 @@ export class MellowClient {
       }
     }
     this.conversations = sortByLastActivity(conversations);
+    const openChannelId = this.selectedChannelId;
+    const openChannelMessages = openChannelId === null ? [] : this.messages(openChannelId);
     this.messagesByChannel.clear();
     this.historyGeneration += 1;
     this.reachedStartChannelIds.clear();
     this.membersByGuild.clear();
     this.requestedHistory.clear();
+    // A reconnection that could not resume (the instance restarted) would empty the open channel
+    // and reload it from its newest message, throwing the reader's place away: it stays on screen
+    // while the same stretch is fetched again, then the fresh one takes its place in one go.
+    const keptOldest = openChannelMessages[0];
+    if (openChannelId !== null && keptOldest !== undefined && this.isKnownChannel(openChannelId)) {
+      this.messagesByChannel.set(openChannelId, openChannelMessages);
+      this.requestedHistory.add(openChannelId);
+      void this.fetchOpenChannelAgain(openChannelId, openChannelMessages);
+    }
     this.requestedMembers.clear();
     this.failedHistoryChannelIds.clear();
     this.failedMemberGuildIds.clear();
@@ -1351,6 +1376,79 @@ export class MellowClient {
       this.requestedHistory.delete(channelId);
       this.failedHistoryChannelIds.add(channelId);
       this.reportError(error, "load messages");
+    }
+  }
+
+  /**
+   * Fetches the newest messages of `channelId` back to the oldest kept one (or as far as a jump to
+   * a message goes), then replaces the kept ones: a message deleted meanwhile goes; what the gateway
+   * or an older page brought during the fetch stays.
+   */
+  private async fetchOpenChannelAgain(channelId: Snowflake, kept: readonly Message[]): Promise<void> {
+    const generation = this.historyGeneration;
+    const keptOldestId = kept[0]?.id;
+    const keptNewestId = kept.at(-1)?.id ?? null;
+    // Events replace a message's object: one not in this set changed during the fetch.
+    const keptUnchanged = new Set(kept);
+    const fresh: Message[] = [];
+    let hasReachedStart = false;
+    try {
+      for (let pages = 0; pages < MAXIMUM_PAGES_LOADED_TO_REACH_A_MESSAGE; pages += 1) {
+        const page = await this.rest.listMessages(channelId, fresh[0]?.id, MAXIMUM_HISTORY_PAGE_SIZE);
+        if (generation !== this.historyGeneration) {
+          return;
+        }
+        fresh.unshift(...[...page].sort((left, right) => compareSnowflakes(left.id, right.id)));
+        hasReachedStart = page.length < MAXIMUM_HISTORY_PAGE_SIZE;
+        const oldest = fresh[0];
+        if (hasReachedStart || oldest === undefined || keptOldestId === undefined || compareSnowflakes(oldest.id, keptOldestId) <= 0) {
+          break;
+        }
+      }
+    } catch (error) {
+      if (generation !== this.historyGeneration) {
+        return;
+      }
+      // As a failed first page: the list offers "Try again", which loads from the newest.
+      this.messagesByChannel.delete(channelId);
+      this.requestedHistory.delete(channelId);
+      this.failedHistoryChannelIds.add(channelId);
+      this.reportError(error, "load messages");
+      return;
+    }
+    const freshOldestId = fresh[0]?.id;
+    const reachesKeptOldest =
+      hasReachedStart || (freshOldestId !== undefined && keptOldestId !== undefined && compareSnowflakes(freshOldestId, keptOldestId) <= 0);
+    const newestKnownId = newestOf(fresh.at(-1)?.id ?? null, keptNewestId);
+    const cached = this.messages(channelId);
+    const cachedById = new Map(cached.map((message) => [message.id, message]));
+    const isChangedSinceFetchStarted = (message: Message) => !keptUnchanged.has(message);
+    // Pages loaded during the fetch sit right above it: they stay when nothing is missing between.
+    const olderLoadedMeanwhile =
+      reachesKeptOldest && freshOldestId !== undefined && !hasReachedStart
+        ? cached.filter((message) => compareSnowflakes(message.id, freshOldestId) < 0 && isChangedSinceFetchStarted(message))
+        : [];
+    const refreshed = fresh
+      .filter((message) => !this.deletedMessageIds.has(message.id))
+      .map((message) => {
+        const current = cachedById.get(message.id);
+        const isNewerHere =
+          current !== undefined &&
+          isChangedSinceFetchStarted(current) &&
+          (current.edited_at_unix_milliseconds ?? 0) >= (message.edited_at_unix_milliseconds ?? 0);
+        return isNewerHere ? current : message;
+      });
+    const broughtSince = cached.filter(
+      (message) => newestKnownId === null || compareSnowflakes(message.id, newestKnownId) > 0,
+    );
+    this.messagesByChannel.set(channelId, [...olderLoadedMeanwhile, ...refreshed, ...broughtSince]);
+    if (hasReachedStart) {
+      this.reachedStartChannelIds.add(channelId);
+    }
+    if (channelId === this.selectedChannelId) {
+      this.acknowledgeSelectedChannel();
+    } else {
+      this.trimHistory(channelId);
     }
   }
 
