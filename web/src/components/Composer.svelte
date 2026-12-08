@@ -40,7 +40,7 @@
   import ComposerRoundButton from "./ComposerRoundButton.svelte";
   import ComposerSuggestions from "./ComposerSuggestions.svelte";
   import CustomEmojiImage from "./CustomEmojiImage.svelte";
-  import { displayName, humanFileSize } from "./format";
+  import { displayName, humanFileSize, MAXIMUM_TYPING_NAMES_LISTED, type TypingPerson, typingSegments } from "./format";
   import Icon, { type IconName } from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import { typingSound } from "../lib/interface-sounds";
@@ -95,7 +95,8 @@
     canAttachFiles: boolean;
     /** The other person of a conversation locked by a block (ADR-0025). */
     blockedRecipient: PublicUser | null;
-    typing: readonly { text: string; isName: boolean }[];
+    /** The people typing here, in the order they started. */
+    typing: readonly TypingPerson[];
     /** Information rather than a failure (a search result too far back): quiet, not red. */
     notice: string;
     /** Shared with the chat's own actions: the last failure, said above the composer. */
@@ -940,22 +941,42 @@
           ? strings.chat.slashCommandSuggestionsCount(suggestions.length)
           : strings.chat.emojiSuggestionsCount(suggestions.length)}
   </p>
-  <p
+  <!-- Who is typing (owner's mockup 9A, 2026-12-08): their faces stacked, the sentence that wraps
+       and is never cut, then the hopping dots. The row keeps two lines' height, so the messages
+       never move. -->
+  <div
     aria-hidden="true"
     data-typing-row
-    class="flex h-(--mw-component-composer-typing-height) min-w-0 items-center gap-2xs ps-xs type-typing text-(--mw-component-composer-typing-text)"
+    class="flex min-h-(--mw-component-composer-typing-height) min-w-0 items-center gap-(--mw-component-composer-typing-gap) ps-xs type-typing text-(--mw-component-composer-typing-text)"
     style:padding-inline-end={bubbleRoom > 0 ? `${bubbleRoom}px` : undefined}
   >
     {#if typing.length > 0}
-      <span class="typing-dots inline-flex shrink-0 gap-(--mw-component-composer-typing-dot-gap)">
-        <i></i><i></i><i></i>
+      {@const moreCount = typing.length - MAXIMUM_TYPING_NAMES_LISTED}
+      <span class="flex shrink-0">
+        {#each typing.slice(0, MAXIMUM_TYPING_NAMES_LISTED) as person (person.face.id)}
+          <span class="typing-face">
+            <Avatar user={person.face} sizeToken="--mw-component-composer-typing-avatar-size" />
+          </span>
+        {/each}
+        {#if moreCount > 0}
+          <span
+            class="typing-face grid h-(--mw-component-composer-typing-avatar-size) min-w-(--mw-component-composer-typing-avatar-size) place-items-center bg-(--mw-component-composer-typing-more-background) px-(--mw-component-composer-typing-more-padding-inline) type-category font-bold text-(--mw-component-composer-typing-more-text) tabular-nums"
+            >{strings.typing.moreFaces(moreCount)}</span
+          >
+        {/if}
       </span>
       <span class="min-w-0 break-words"
-        >{#each typing as segment, index (index)}{#if segment.isName}<b class="font-bold">{segment.text}</b
+        >{#each typingSegments(typing.map((person) => person.name)) as segment, index (index)}{#if segment.isName}<b
+              class="font-bold text-(--mw-component-composer-typing-name-text)">{segment.text}</b
             >{:else}{segment.text}{/if}{/each}</span
       >
+      <span
+        class="typing-dots inline-flex shrink-0 gap-(--mw-component-composer-typing-dot-gap) rounded-full bg-(--mw-component-composer-typing-dots-background) px-(--mw-component-composer-typing-dots-padding-inline) py-(--mw-component-composer-typing-dots-padding-block)"
+      >
+        <i></i><i></i><i></i>
+      </span>
     {/if}
-  </p>
+  </div>
   <!-- A pill on its lip; while the field has focus, an apricot ring and a soft halo (owner's
        mockup, 2026-12-07), which is also its focus indicator. Drawn as one outline with the bubble
        its buttons hop into from two lines on (owner's mockups, 2026-12-08). -->
@@ -1246,6 +1267,16 @@
     translate: 0 -50%;
     line-height: 1;
     -webkit-text-stroke: 0 transparent;
+  }
+
+  /* Each face slides under the one before it, parted by a ring of the conversation's colour. */
+  .typing-face {
+    display: flex;
+    border-radius: var(--mw-radius-full);
+    box-shadow: 0 0 0 var(--mw-component-composer-typing-avatar-ring-width) var(--mw-component-composer-typing-avatar-ring);
+  }
+  .typing-face + .typing-face {
+    margin-inline-start: calc(-1 * var(--mw-component-composer-typing-avatar-overlap));
   }
 
   /* Loops only while someone types; under reduced motion the dots hold still (ADR-0022 §3). */

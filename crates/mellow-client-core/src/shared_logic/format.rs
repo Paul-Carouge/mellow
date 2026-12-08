@@ -13,8 +13,8 @@ const MILLISECONDS_PER_SECOND: i64 = 1_000;
 const SECONDS_PER_MINUTE: i64 = 60;
 const SECONDS_PER_DAY: i64 = 86_400;
 const MAXIMUM_SERVER_INITIALS: usize = 3;
-/// Beyond this many, DESIGN.md §5.5 stops counting: "Several people are typing…".
-const MAXIMUM_TYPING_PEOPLE_COUNTED: usize = 5;
+/// Named, with their faces, in the typing row; the others are counted.
+const MAXIMUM_TYPING_NAMES_LISTED: usize = 3;
 /// `color.avatar.tint-1` to `tint-8` in design/tokens.json.
 const AVATAR_TINT_COUNT: u32 = 8;
 const FNV_OFFSET_BASIS: u32 = 0x811c_9dc5;
@@ -441,36 +441,24 @@ pub fn avatar_tint_number(user_id: &str) -> u32 {
     hash % AVATAR_TINT_COUNT + 1
 }
 
-/// Who is typing, for the line under the composer (DESIGN.md §5.5); names are set in bold.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TypingLine<'a> {
-    Nobody,
-    /// "Ana is typing…"
-    One(&'a str),
-    /// "Ana and Léo are typing…"
-    Two(&'a str, &'a str),
-    /// "Ana, Léo and 3 others are typing…"
-    TwoAndOthers {
-        first: &'a str,
-        second: &'a str,
-        others: usize,
-    },
-    /// "Several people are typing…"
-    Several,
+/// Who is typing, for the row above the composer (DESIGN.md §5.5, owner's mockup 9A): up to three
+/// people named and shown by their faces, the others counted, however many: "Ana is typing",
+/// "Ana and Bob are typing", "Ana, Bob and Chloé are typing", "Ana, Bob, Chloé and 6 others are
+/// typing". Names are set in bold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypingLine<'a> {
+    /// The first people to type, in order; empty for nobody.
+    pub named: &'a [String],
+    /// Typing too, beyond the named ones: "+6".
+    pub others: usize,
 }
 
 #[must_use]
 pub fn typing_line(names: &[String]) -> TypingLine<'_> {
-    match names {
-        [] => TypingLine::Nobody,
-        _ if names.len() > MAXIMUM_TYPING_PEOPLE_COUNTED => TypingLine::Several,
-        [first] => TypingLine::One(first),
-        [first, second] => TypingLine::Two(first, second),
-        [first, second, rest @ ..] => TypingLine::TwoAndOthers {
-            first,
-            second,
-            others: rest.len(),
-        },
+    let listed = &names[..names.len().min(MAXIMUM_TYPING_NAMES_LISTED)];
+    TypingLine {
+        named: listed,
+        others: names.len() - listed.len(),
     }
 }
 
@@ -877,31 +865,26 @@ mod tests {
                 .map(|name| (*name).to_owned())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(typing_line(&[]), TypingLine::Nobody);
-        assert_eq!(typing_line(&names(&["Ana"])), TypingLine::One("Ana"));
+        let line = |list: &[&str]| {
+            let people = names(list);
+            let TypingLine { named, others } = typing_line(&people);
+            (named.to_vec(), others)
+        };
+        assert_eq!(line(&[]), (Vec::new(), 0));
+        assert_eq!(line(&["Ana"]), (names(&["Ana"]), 0));
+        assert_eq!(line(&["Ana", "Bob"]), (names(&["Ana", "Bob"]), 0));
         assert_eq!(
-            typing_line(&names(&["Ana", "Léo"])),
-            TypingLine::Two("Ana", "Léo")
+            line(&["Ana", "Bob", "Chloé"]),
+            (names(&["Ana", "Bob", "Chloé"]), 0)
         );
         assert_eq!(
-            typing_line(&names(&["Ana", "Léo", "Zoé"])),
-            TypingLine::TwoAndOthers {
-                first: "Ana",
-                second: "Léo",
-                others: 1
-            }
+            line(&["Ana", "Bob", "Chloé", "Dan"]),
+            (names(&["Ana", "Bob", "Chloé"]), 1)
         );
+        // However many type, the first three are named and the others counted.
         assert_eq!(
-            typing_line(&names(&["A", "B", "C", "D", "E"])),
-            TypingLine::TwoAndOthers {
-                first: "A",
-                second: "B",
-                others: 3
-            }
-        );
-        assert_eq!(
-            typing_line(&names(&["A", "B", "C", "D", "E", "F"])),
-            TypingLine::Several
+            line(&["A", "B", "C", "D", "E", "F", "G", "H", "I"]),
+            (names(&["A", "B", "C"]), 6)
         );
     }
 

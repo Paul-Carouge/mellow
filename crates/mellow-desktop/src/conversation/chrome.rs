@@ -4,39 +4,218 @@
 //! panel, message menu, emoji picker, confirmation).
 
 use gpui::{
-    AnyElement, Context, ExternalPaths, FontWeight, HighlightStyle, InteractiveElement as _,
-    IntoElement, ModifiersChangedEvent, ParentElement as _, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledText, Window, div, list,
+    Animation, AnimationExt as _, AnyElement, Context, ExternalPaths, FontWeight, HighlightStyle,
+    InteractiveElement as _, IntoElement, ModifiersChangedEvent, ParentElement as _, Render, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, Window, div, list,
     prelude::FluentBuilder as _,
 };
-use mellow_client_core::shared_logic::format::display_name;
+use mellow_client_core::DownloadableFile;
+use mellow_client_core::shared_logic::format::{
+    TypingLine, avatar_tint_number, display_name, typing_line,
+};
 use mellow_client_core::shared_logic::message_rows::{
     UnreadMarker, arrivals_since_leaving_present, unread_summary,
 };
-use mellow_protocol::Snowflake;
+use mellow_protocol::{PublicUser, Snowflake};
 
 use super::ConversationView;
 use super::rules::typing_segments;
 use crate::components::{
-    Button, ButtonSize, ButtonVariant, LiveRegion as _, icon, polite_live_region, with_type,
+    Avatar, AvatarPerson, Button, ButtonSize, ButtonVariant, LOOPING_ANIMATION_FRAMES_PER_SECOND,
+    LiveRegion as _, icon, polite_live_region, with_type,
 };
 use crate::i18n::strings;
 use crate::local_widgets::error_line;
-use crate::messages::{local_date_time, message_timestamp_label};
+use crate::messages::{local_date_time, message_timestamp_label, picture_for_box};
+use crate::pictures::chosen_profile_image_animation;
 use crate::session::now_unix_milliseconds;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_COMPOSER_ERROR_PADDING_BLOCK, COMPONENT_COMPOSER_MARGIN_INLINE,
-    COMPONENT_COMPOSER_RADIUS, COMPONENT_COMPOSER_TYPING_HEIGHT,
-    COMPONENT_DROP_OVERLAY_BORDER_INSET, COMPONENT_DROP_OVERLAY_BORDER_WIDTH,
-    COMPONENT_DROP_OVERLAY_GAP, COMPONENT_DROP_OVERLAY_ICON_SIZE, COMPONENT_DROP_OVERLAY_MAX_WIDTH,
+    COMPONENT_COMPOSER_RADIUS, COMPONENT_COMPOSER_TYPING_AVATAR_OVERLAP,
+    COMPONENT_COMPOSER_TYPING_AVATAR_RING_WIDTH, COMPONENT_COMPOSER_TYPING_AVATAR_SIZE,
+    COMPONENT_COMPOSER_TYPING_DOT_DURATION, COMPONENT_COMPOSER_TYPING_DOT_GAP,
+    COMPONENT_COMPOSER_TYPING_DOT_LIFT, COMPONENT_COMPOSER_TYPING_DOT_OPACITY_PEAK,
+    COMPONENT_COMPOSER_TYPING_DOT_OPACITY_REST, COMPONENT_COMPOSER_TYPING_DOT_OPACITY_STILL,
+    COMPONENT_COMPOSER_TYPING_DOT_SIZE, COMPONENT_COMPOSER_TYPING_DOT_STAGGER,
+    COMPONENT_COMPOSER_TYPING_DOTS_PADDING_BLOCK, COMPONENT_COMPOSER_TYPING_DOTS_PADDING_INLINE,
+    COMPONENT_COMPOSER_TYPING_GAP, COMPONENT_COMPOSER_TYPING_HEIGHT,
+    COMPONENT_COMPOSER_TYPING_MORE_PADDING_INLINE, COMPONENT_DROP_OVERLAY_BORDER_INSET,
+    COMPONENT_DROP_OVERLAY_BORDER_WIDTH, COMPONENT_DROP_OVERLAY_GAP,
+    COMPONENT_DROP_OVERLAY_ICON_SIZE, COMPONENT_DROP_OVERLAY_MAX_WIDTH,
     COMPONENT_DROP_OVERLAY_PADDING, COMPONENT_DROP_OVERLAY_RADIUS, COMPONENT_JUMP_BAR_HEIGHT,
     COMPONENT_JUMP_BAR_ICON_SIZE, COMPONENT_JUMP_BAR_RADIUS, COMPONENT_NOTICE_BAR_ICON_SIZE,
-    SPACE_2XS, SPACE_MD, SPACE_SM, SPACE_XS, TYPE_BODY, TYPE_HEADING_XL, TYPE_TYPING,
+    SPACE_2XS, SPACE_MD, SPACE_SM, SPACE_XS, TYPE_BODY, TYPE_CATEGORY, TYPE_HEADING_XL,
+    TYPE_TYPING,
 };
-use crate::theme::{color, length, theme};
+use crate::theme::{color, delay, length, theme};
 
 const LIST_KEY_CONTEXT: &str = "MessageList";
+/// The web's `mw-typing-dot`: a dot rises until 30 % of its wave and is back down at 60 %.
+const TYPING_DOT_PEAK_SHARE: f32 = 0.3;
+const TYPING_DOT_LANDING_SHARE: f32 = 0.6;
+
+/// How high a typing dot is, 0 to 1, at `phase` (0 to 1) of its wave: up and down with the web's
+/// `ease-in-out`, then a rest.
+fn typing_dot_height(phase: f32) -> f32 {
+    let smooth = |share: f32| share * share * (3.0 - 2.0 * share);
+    if phase < TYPING_DOT_PEAK_SHARE {
+        smooth(phase / TYPING_DOT_PEAK_SHARE)
+    } else if phase < TYPING_DOT_LANDING_SHARE {
+        1.0 - smooth(
+            (phase - TYPING_DOT_PEAK_SHARE) / (TYPING_DOT_LANDING_SHARE - TYPING_DOT_PEAK_SHARE),
+        )
+    } else {
+        0.0
+    }
+}
+
+/// Someone typing in the open conversation.
+struct TypingPerson {
+    user_id: Snowflake,
+    name: String,
+    /// `None` while they are not known here yet.
+    user: Option<PublicUser>,
+}
+
+/// The faces of the named people, each sliding under the one before it, parted by a ring of the
+/// conversation's colour, then "+6" for the others.
+fn typing_faces(
+    named: &[TypingPerson],
+    others: usize,
+    window: &mut Window,
+    cx: &gpui::App,
+) -> impl IntoElement {
+    let tokens = theme(cx);
+    let ring = color(tokens.component_composer_typing_avatar_ring);
+    let ringed = |index: usize, face: AnyElement| {
+        div()
+            .flex_none()
+            .rounded_full()
+            .bg(ring)
+            .p(length(COMPONENT_COMPOSER_TYPING_AVATAR_RING_WIDTH))
+            .when(index > 0, |face| {
+                face.ml(-length(
+                    COMPONENT_COMPOSER_TYPING_AVATAR_OVERLAP
+                        + 2.0 * COMPONENT_COMPOSER_TYPING_AVATAR_RING_WIDTH,
+                ))
+            })
+            .child(face)
+            .into_any_element()
+    };
+    let mut faces: Vec<AnyElement> = Vec::with_capacity(named.len() + 1);
+    for (index, person) in named.iter().enumerate() {
+        let face = match &person.user {
+            Some(user) => {
+                // Still, as the mention chips' faces.
+                let picture = user.avatar.as_ref().map(|avatar| {
+                    picture_for_box(
+                        DownloadableFile::ProfileImage(avatar.id),
+                        COMPONENT_COMPOSER_TYPING_AVATAR_SIZE,
+                        COMPONENT_COMPOSER_TYPING_AVATAR_SIZE,
+                        chosen_profile_image_animation(avatar, false, cx),
+                        window,
+                    )
+                });
+                AvatarPerson::from_user(user, picture)
+            }
+            None => AvatarPerson {
+                initial: person.name.chars().take(1).collect::<String>().into(),
+                tint_number: avatar_tint_number(&person.user_id.to_string()),
+                picture: None,
+            },
+        };
+        faces.push(ringed(
+            index,
+            Avatar::new(face, COMPONENT_COMPOSER_TYPING_AVATAR_SIZE).into_any_element(),
+        ));
+    }
+    if others > 0 {
+        faces.push(ringed(
+            faces.len(),
+            with_type(div(), TYPE_CATEGORY)
+                .h(length(COMPONENT_COMPOSER_TYPING_AVATAR_SIZE))
+                .min_w(length(COMPONENT_COMPOSER_TYPING_AVATAR_SIZE))
+                .px(length(COMPONENT_COMPOSER_TYPING_MORE_PADDING_INLINE))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .bg(color(tokens.component_composer_typing_more_background))
+                .text_color(color(tokens.component_composer_typing_more_text))
+                .font_weight(FontWeight::BOLD)
+                .child(
+                    strings(cx)
+                        .typing()
+                        .more_faces(i64::try_from(others).unwrap_or(i64::MAX)),
+                )
+                .into_any_element(),
+        ));
+    }
+    div()
+        .flex_none()
+        .h(length(
+            COMPONENT_COMPOSER_TYPING_AVATAR_SIZE
+                + 2.0 * COMPONENT_COMPOSER_TYPING_AVATAR_RING_WIDTH,
+        ))
+        .flex()
+        .items_center()
+        .children(faces)
+}
+
+/// Three apricot dots hopping one after the other in a small pill, while someone types; still
+/// under reduced motion (ADR-0022 §3).
+fn typing_dots(cx: &gpui::App) -> AnyElement {
+    let tokens = theme(cx);
+    let dot_colour = color(tokens.component_composer_typing_dot_color);
+    let dot = move |height: f32, opacity: f32| {
+        div()
+            .size(length(COMPONENT_COMPOSER_TYPING_DOT_SIZE))
+            .rounded_full()
+            .bg(dot_colour)
+            .opacity(opacity)
+            .mt(-length(COMPONENT_COMPOSER_TYPING_DOT_LIFT * height))
+            .mb(length(COMPONENT_COMPOSER_TYPING_DOT_LIFT * height))
+    };
+    let pill = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(length(COMPONENT_COMPOSER_TYPING_DOT_GAP))
+        .px(length(COMPONENT_COMPOSER_TYPING_DOTS_PADDING_INLINE))
+        .py(length(COMPONENT_COMPOSER_TYPING_DOTS_PADDING_BLOCK))
+        .rounded_full()
+        .bg(color(tokens.component_composer_typing_dots_background));
+    if cx.reduce_motion() {
+        let still = COMPONENT_COMPOSER_TYPING_DOT_OPACITY_STILL;
+        return pill
+            .children((0..3).map(|_| dot(0.0, still)))
+            .into_any_element();
+    }
+    let wave = delay(COMPONENT_COMPOSER_TYPING_DOT_DURATION);
+    let stagger_share =
+        delay(COMPONENT_COMPOSER_TYPING_DOT_STAGGER).as_secs_f32() / wave.as_secs_f32();
+    let (rest, peak) = (
+        COMPONENT_COMPOSER_TYPING_DOT_OPACITY_REST,
+        COMPONENT_COMPOSER_TYPING_DOT_OPACITY_PEAK,
+    );
+    pill.with_animation(
+        "typing-dots",
+        // Capped as the app's other endless loops: someone may type for a long while.
+        Animation::new(wave)
+            .repeat()
+            .with_max_fps(LOOPING_ANIMATION_FRAMES_PER_SECOND),
+        move |pill, progress| {
+            pill.children((0..3_u8).map(|index| {
+                let height = typing_dot_height(
+                    (progress - f32::from(index) * stagger_share).rem_euclid(1.0),
+                );
+                dot(height, rest + (peak - rest) * height)
+            }))
+        },
+    )
+    .into_any_element()
+}
 
 impl ConversationView {
     /// "3 new messages since today at 14:32", while the visit's unread messages are not seen.
@@ -224,48 +403,25 @@ impl ConversationView {
         )
     }
 
-    /// "Ana is typing…" above the composer; its row keeps its height, so nothing moves. Empty
-    /// while the jump bar covers it, as the web's bar hides it.
-    fn render_typing_line(&self, is_covered: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    /// Who is typing, above the composer (owner's mockup 9A, 2026-12-08): their faces stacked,
+    /// the sentence, which wraps and is never cut, then the hopping dots. The row keeps two
+    /// lines' height, so nothing moves. Empty while the jump bar covers it, as the web's bar hides
+    /// it.
+    fn render_typing_line(
+        &self,
+        is_covered: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let tokens = theme(cx);
         let catalogue = strings(cx);
-        let state = self.session.read(cx).state();
-        let guild_id = self
-            .open_conversation
-            .as_ref()
-            .and_then(|open| open.guild_id);
-        let channel_id = self.open_channel_id();
-        let typing_user_ids: &[Snowflake] = if is_covered {
-            &[]
+        let people = if is_covered {
+            Vec::new()
         } else {
-            &self.typing_line_user_ids
+            self.typing_people(cx)
         };
-        let names: Vec<String> = typing_user_ids
-            .iter()
-            .map(|&user_id| {
-                let member = guild_id.and_then(|guild_id| {
-                    state
-                        .members(guild_id)
-                        .iter()
-                        .find(|member| member.user.id == user_id)
-                        .map(|member| display_name(&member.user).to_owned())
-                });
-                let recipient = || {
-                    channel_id
-                        .and_then(|channel_id| state.direct_message_channel(channel_id))
-                        .and_then(|conversation| {
-                            conversation
-                                .recipients
-                                .iter()
-                                .find(|recipient| recipient.id == user_id)
-                                .map(|recipient| display_name(recipient).to_owned())
-                        })
-                };
-                member
-                    .or_else(recipient)
-                    .unwrap_or_else(|| catalogue.common().someone().to_owned())
-            })
-            .collect();
+        let names: Vec<String> = people.iter().map(|person| person.name.clone()).collect();
+        let TypingLine { named, others } = typing_line(&names);
         let mut sentence = String::new();
         let mut name_ranges = Vec::new();
         for segment in typing_segments(&names, catalogue) {
@@ -275,25 +431,80 @@ impl ConversationView {
                 name_ranges.push((
                     start..sentence.len(),
                     HighlightStyle {
+                        color: Some(color(tokens.component_composer_typing_name_text)),
                         font_weight: Some(FontWeight::BOLD),
                         ..HighlightStyle::default()
                     },
                 ));
             }
         }
-        let sentence = SharedString::from(sentence);
+        let faces = typing_faces(&people[..named.len()], others, window, cx);
         with_type(div(), TYPE_TYPING)
             .id("typing-line")
             .flex_none()
-            .h(length(COMPONENT_COMPOSER_TYPING_HEIGHT))
-            .pl(length(SPACE_MD))
+            .min_h(length(COMPONENT_COMPOSER_TYPING_HEIGHT))
+            // The ring of the first face sits in the inset, as the web's ring is drawn outside.
+            .pl(length(
+                SPACE_MD - COMPONENT_COMPOSER_TYPING_AVATAR_RING_WIDTH,
+            ))
             // The composer's bubble rises beside the line's end: the sentence stops before it.
             .pr(length(SPACE_MD.max(self.composer.read(cx).bubble_room())))
             .flex()
             .items_center()
-            .overflow_hidden()
+            .gap(length(COMPONENT_COMPOSER_TYPING_GAP))
             .text_color(color(tokens.component_composer_typing_text))
-            .child(StyledText::new(sentence).with_highlights(name_ranges))
+            .when(!named.is_empty(), |row| {
+                row.child(faces)
+                    .child(div().min_w_0().flex_shrink_1().child(
+                        StyledText::new(SharedString::from(sentence)).with_highlights(name_ranges),
+                    ))
+                    .child(typing_dots(cx))
+            })
+    }
+
+    /// The people typing here, in the order they started; someone not known here yet is
+    /// "Someone" on their initial's tint.
+    fn typing_people(&self, cx: &gpui::App) -> Vec<TypingPerson> {
+        let catalogue = strings(cx);
+        let state = self.session.read(cx).state();
+        let guild_id = self
+            .open_conversation
+            .as_ref()
+            .and_then(|open| open.guild_id);
+        let channel_id = self.open_channel_id();
+        self.typing_line_user_ids
+            .iter()
+            .map(|&user_id| {
+                let member = guild_id.and_then(|guild_id| {
+                    state
+                        .members(guild_id)
+                        .iter()
+                        .find(|member| member.user.id == user_id)
+                        .map(|member| member.user.clone())
+                });
+                let recipient = || {
+                    channel_id
+                        .and_then(|channel_id| state.direct_message_channel(channel_id))
+                        .and_then(|conversation| {
+                            conversation
+                                .recipients
+                                .iter()
+                                .find(|recipient| recipient.id == user_id)
+                                .cloned()
+                        })
+                };
+                let user = member.or_else(recipient);
+                let name = user.as_ref().map_or_else(
+                    || catalogue.common().someone().to_owned(),
+                    |user| display_name(user).to_owned(),
+                );
+                TypingPerson {
+                    user_id,
+                    name,
+                    user,
+                }
+            })
+            .collect()
     }
 
     /// "Drop to attach to #general" over the whole conversation while files are dragged over it
@@ -478,7 +689,7 @@ impl Render for ConversationView {
                     .children(unread_bar)
                     .children(jump_bar),
             )
-            .child(self.render_typing_line(is_jump_bar_shown, cx))
+            .child(self.render_typing_line(is_jump_bar_shown, window, cx))
             .children(notice)
             .children(action_error)
             .child(div().flex_none().child(self.composer.clone()))
@@ -501,5 +712,21 @@ impl Render for ConversationView {
             .when_some(self.gif_picker.as_ref(), |slot, (picker, _)| {
                 slot.child(picker.clone())
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::typing_dot_height;
+
+    #[test]
+    fn a_typing_dot_rises_to_its_peak_lands_then_rests_as_on_the_web() {
+        assert!(typing_dot_height(0.0).abs() < f32::EPSILON);
+        assert!((typing_dot_height(0.3) - 1.0).abs() < f32::EPSILON);
+        assert!(typing_dot_height(0.15) > 0.0 && typing_dot_height(0.15) < 1.0);
+        assert!(typing_dot_height(0.45) > 0.0 && typing_dot_height(0.45) < 1.0);
+        for phase in [0.6, 0.8, 0.999] {
+            assert!(typing_dot_height(phase).abs() < f32::EPSILON);
+        }
     }
 }

@@ -6,9 +6,14 @@ import { unixMillisecondsOfSnowflake } from "../lib/snowflake-time";
 
 export { unixMillisecondsOfSnowflake };
 const MAXIMUM_SERVER_INITIALS = 3;
-const MAXIMUM_TYPING_NAMES_LISTED = 2;
-/** Beyond this many, DESIGN.md §5.5 stops counting: "Several people are typing…". */
-const MAXIMUM_TYPING_PEOPLE_COUNTED = 5;
+/** Named, and shown as faces, in the typing row; the others are counted ("+6"). */
+export const MAXIMUM_TYPING_NAMES_LISTED = 3;
+
+/** Someone typing: the name the row says, and the face shown for them. */
+export interface TypingPerson {
+  name: string;
+  face: Pick<PublicUser, "id" | "display_name" | "username" | "avatar">;
+}
 
 function isSameLocalDay(left: Date, right: Date): boolean {
   return (
@@ -142,26 +147,29 @@ export function displayName(user: Pick<PublicUser, "display_name" | "username">)
   return user.display_name.trim() || user.username;
 }
 
-/** "Ana is typing…" up to "Several people are typing…" (DESIGN.md §5.5); empty for nobody. */
-/** The typing line in pieces, so the names can be set in bold (as in the Dusk mockup). */
+/**
+ * "Ana is typing", "Ana and Bob are typing", "Ana, Bob and Chloé are typing", then "Ana, Bob,
+ * Chloé and 6 others are typing" (DESIGN.md §5.5); empty for nobody. In pieces, so the names can be
+ * set in bold.
+ */
 export function typingSegments(names: readonly string[]): { text: string; isName: boolean }[] {
-  const [first, second] = names;
-  const name = (text: string) => ({ text, isName: true });
-  const words = (text: string) => ({ text, isName: false });
-  if (first === undefined) {
+  const listed = names.slice(0, MAXIMUM_TYPING_NAMES_LISTED);
+  const others = names.length - listed.length;
+  const segments = listed.flatMap((listedName, index) => {
+    const isLastOfAll = index === listed.length - 1 && others === 0;
+    const separator = index === 0 ? [] : [{ text: isLastOfAll ? strings.typing.and : strings.typing.listSeparator, isName: false }];
+    return [...separator, { text: listedName, isName: true }];
+  });
+  if (listed.length === 0) {
     return [];
   }
-  if (names.length > MAXIMUM_TYPING_PEOPLE_COUNTED) {
-    return [words(strings.typing.several)];
-  }
-  if (second === undefined) {
-    return [name(first), words(strings.typing.isTyping)];
-  }
-  if (names.length === MAXIMUM_TYPING_NAMES_LISTED) {
-    return [name(first), words(strings.typing.and), name(second), words(strings.typing.areTyping)];
-  }
-  const others = names.length - MAXIMUM_TYPING_NAMES_LISTED;
-  return [name(first), words(strings.typing.listSeparator), name(second), words(strings.typing.andOthersAreTyping(others))];
+  const ending =
+    others > 0
+      ? strings.typing.andOthersAreTyping(others)
+      : listed.length === 1
+        ? strings.typing.isTyping
+        : strings.typing.areTyping;
+  return [...segments, { text: ending, isName: false }];
 }
 
 export function typingLabel(names: readonly string[]): string {

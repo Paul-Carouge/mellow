@@ -6,7 +6,7 @@
 //! stays the list.
 
 use gpui::{
-    AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
+    AnyElement, Context, ElementId, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
     MouseButton, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, div, prelude::FluentBuilder as _,
 };
@@ -21,10 +21,10 @@ use mellow_protocol::{PresenceStatus, PublicUser, Role as GuildRole};
 
 use super::{DuskShell, profile_picture};
 use crate::components::{
-    Avatar, AvatarPerson, Button, IconButton, LiveRegion as _, Tooltip, bounds_recorder,
-    inset_focus_ring, is_context_menu_keystroke, is_focus_visible, menu_origin_at_pointer,
-    menu_origin_beside_remembered, remembered_bounds, remembered_focus_handle, remembered_hover,
-    role_icon, with_type,
+    Avatar, AvatarPerson, Button, IconButton, LiveRegion as _, Tooltip, bounds_recorder, icon,
+    inset_focus_ring, is_context_menu_keystroke, is_focus_visible, lip_shadow,
+    menu_origin_at_pointer, menu_origin_beside_remembered, remembered_bounds,
+    remembered_focus_handle, remembered_hover, role_icon, settings_rule, with_type,
 };
 use crate::home::group_sheet::group_sheet_rows;
 use crate::home::{PersonMenuRequest, conversation_display_name, presence_name, shown_presence};
@@ -34,14 +34,23 @@ use crate::profile_surfaces::{
     follow_keyboard_focus, leave_profile_trigger, open_profile_modal,
 };
 use crate::session::MembersLoad;
+use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_CHAT_HEADER_BUTTON_SIZE, COMPONENT_CHAT_HEADER_HEIGHT,
-    COMPONENT_CHAT_HEADER_ICON_SIZE, COMPONENT_MEMBER_LIST_GROUP_HEIGHT,
-    COMPONENT_MEMBER_ROW_AVATAR_SIZE, COMPONENT_MEMBER_ROW_GAP, COMPONENT_MEMBER_ROW_HEIGHT,
-    COMPONENT_MEMBER_ROW_MARGIN_INLINE, COMPONENT_MEMBER_ROW_PADDING_INLINE,
-    COMPONENT_MEMBER_ROW_RADIUS, COMPONENT_ROLE_ICON_GAP, COMPONENT_ROLE_ICON_GROUP_SIZE,
-    COMPONENT_ROLE_ICON_MEMBER_SIZE, COMPONENT_SIDE_SHEET_RADIUS, SPACE_2XS, SPACE_MD, SPACE_SM,
-    SPACE_XS, TYPE_BODY, TYPE_BODY_SM, TYPE_CATEGORY, TYPE_HEADING_MD, TYPE_MEMBER_NAME,
+    COMPONENT_CHAT_HEADER_ICON_SIZE, COMPONENT_MEMBER_CARD_AVATAR_SIZE,
+    COMPONENT_MEMBER_CARD_CROWN_SIZE, COMPONENT_MEMBER_CARD_GAP,
+    COMPONENT_MEMBER_CARD_GROUP_COUNT_HEIGHT, COMPONENT_MEMBER_CARD_GROUP_DOT_SIZE,
+    COMPONENT_MEMBER_CARD_GROUP_GAP, COMPONENT_MEMBER_CARD_GROUP_MARGIN_BOTTOM,
+    COMPONENT_MEMBER_CARD_GROUP_MARGIN_TOP, COMPONENT_MEMBER_CARD_GROUP_PILL_GAP,
+    COMPONENT_MEMBER_CARD_GROUP_PILL_PADDING_BLOCK, COMPONENT_MEMBER_CARD_GROUP_PILL_PADDING_END,
+    COMPONENT_MEMBER_CARD_GROUP_PILL_PADDING_START, COMPONENT_MEMBER_CARD_LIP_HEIGHT,
+    COMPONENT_MEMBER_CARD_MARGIN_INLINE, COMPONENT_MEMBER_CARD_PADDING_BLOCK,
+    COMPONENT_MEMBER_CARD_PADDING_END, COMPONENT_MEMBER_CARD_PADDING_START,
+    COMPONENT_MEMBER_CARD_RADIUS, COMPONENT_MEMBER_CARD_SPACING, COMPONENT_ROLE_ICON_GAP,
+    COMPONENT_ROLE_ICON_GROUP_SIZE, COMPONENT_ROLE_ICON_MEMBER_SIZE,
+    COMPONENT_SERVER_SETTINGS_COUNT_PADDING_INLINE, COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE,
+    COMPONENT_SIDE_SHEET_RADIUS, SPACE_2XS, SPACE_MD, SPACE_SM, SPACE_XS, TYPE_BODY, TYPE_BODY_SM,
+    TYPE_CATEGORY, TYPE_HEADING_MD, TYPE_MEMBER_NAME,
 };
 use crate::theme::{color, length, theme};
 
@@ -55,6 +64,8 @@ struct MemberRowFacts<'g> {
     name_colour: Option<u32>,
     /// The member's highest role with an icon, from the open server's roles.
     icon_role: Option<&'g GuildRole>,
+    /// The server's owner: a crown after their name, and "owner" in their label.
+    is_owner: bool,
 }
 
 impl DuskShell {
@@ -188,9 +199,9 @@ impl DuskShell {
                         .collect();
                     let sorted = members_sorted_by_display_name(&seeing);
                     let is_online = |user_id| state.presence_of(user_id) != PresenceStatus::Offline;
-                    // Role colours on names, readable on a hovered row, the sheet's least
+                    // Role colours on names, readable on a hovered card, the sheet's least
                     // contrasting background, in this theme (DESIGN.md §2.3).
-                    let surface = tokens.component_member_row_background_hover >> 8;
+                    let surface = tokens.component_member_card_background_hover >> 8;
                     let readable_role_colours = &mut self.readable_role_colours;
                     // Read out of the state first: drawing a row needs the context mutably.
                     let groups: Vec<_> = member_list_groups(&sorted, &guild.roles, is_online)
@@ -223,6 +234,7 @@ impl DuskShell {
                                             &guild.roles,
                                             &member.role_ids,
                                         ),
+                                        is_owner: user_id == guild.owner_id,
                                     }
                                 })
                                 .collect();
@@ -251,7 +263,20 @@ impl DuskShell {
                             ),
                         };
                         let count = people.len();
-                        // Sentence case, the count as its own number (ADR-0022 §3).
+                        // The role's colour, else the status colour of Online and Offline.
+                        let dot_colour = match kind {
+                            MemberListGroupKind::Role(role) if role.color != 0 => {
+                                color((role.color << 8) | 0xFF)
+                            }
+                            MemberListGroupKind::Role(_) => {
+                                color(tokens.component_roles_neutral_color)
+                            }
+                            MemberListGroupKind::Online => color(tokens.color_status_online),
+                            MemberListGroupKind::Offline => color(tokens.color_status_offline),
+                        };
+                        // A pill with the group's colour and name, a dotted rule, then the count
+                        // in its own pill (owner's mockup 8B, 2026-12-08); sentence case
+                        // (ADR-0022 §3).
                         rows.push(
                             with_type(div(), TYPE_CATEGORY)
                                 .id(id)
@@ -261,21 +286,38 @@ impl DuskShell {
                                     &heading,
                                     i64::try_from(count).unwrap_or(i64::MAX),
                                 ))
-                                .h(length(COMPONENT_MEMBER_LIST_GROUP_HEIGHT))
-                                .px(length(SPACE_MD))
-                                .pb(length(SPACE_2XS))
+                                .mx(length(COMPONENT_MEMBER_CARD_MARGIN_INLINE))
+                                .mt(length(COMPONENT_MEMBER_CARD_GROUP_MARGIN_TOP))
+                                .mb(length(COMPONENT_MEMBER_CARD_GROUP_MARGIN_BOTTOM))
                                 .flex()
-                                .items_end()
-                                .justify_between()
-                                .text_color(color(tokens.component_member_list_group_text))
+                                .items_center()
+                                .gap(length(COMPONENT_MEMBER_CARD_GROUP_GAP))
+                                .font_weight(FontWeight::BOLD)
                                 .child(
-                                    // "[icon] Administrateur": the role's icon before its name,
-                                    // at the heading's text size; nothing when it has none.
+                                    // "[dot] [icon] Administrateur": the role's icon before its
+                                    // name, at the heading's text size; nothing when it has none.
                                     div()
                                         .min_w_0()
                                         .flex()
                                         .items_center()
-                                        .gap(length(COMPONENT_ROLE_ICON_GAP))
+                                        .gap(length(COMPONENT_MEMBER_CARD_GROUP_PILL_GAP))
+                                        .rounded_full()
+                                        .bg(color(
+                                            tokens.component_member_card_group_pill_background,
+                                        ))
+                                        .pl(length(COMPONENT_MEMBER_CARD_GROUP_PILL_PADDING_START))
+                                        .pr(length(COMPONENT_MEMBER_CARD_GROUP_PILL_PADDING_END))
+                                        .py(length(COMPONENT_MEMBER_CARD_GROUP_PILL_PADDING_BLOCK))
+                                        .text_color(color(
+                                            tokens.component_member_card_group_pill_text,
+                                        ))
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .size(length(COMPONENT_MEMBER_CARD_GROUP_DOT_SIZE))
+                                                .rounded_full()
+                                                .bg(dot_colour),
+                                        )
                                         .children(match kind {
                                             MemberListGroupKind::Role(role) => role_icon(
                                                 role,
@@ -285,9 +327,32 @@ impl DuskShell {
                                             ),
                                             _ => None,
                                         })
-                                        .child(div().truncate().child(heading)),
+                                        .child(div().min_w_0().child(heading)),
                                 )
-                                .child(count.to_string())
+                                .child(
+                                    settings_rule(cx)
+                                        .flex_1()
+                                        .min_w(length(SPACE_XS))
+                                        .h(length(COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .h(length(COMPONENT_MEMBER_CARD_GROUP_COUNT_HEIGHT))
+                                        .min_w(length(COMPONENT_MEMBER_CARD_GROUP_COUNT_HEIGHT))
+                                        .px(length(COMPONENT_SERVER_SETTINGS_COUNT_PADDING_INLINE))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded_full()
+                                        .bg(color(
+                                            tokens.component_server_settings_count_background,
+                                        ))
+                                        .text_color(color(
+                                            tokens.component_server_settings_count_text,
+                                        ))
+                                        .child(count.to_string()),
+                                )
                                 .into_any_element(),
                         );
                         for MemberRowFacts {
@@ -296,6 +361,7 @@ impl DuskShell {
                             custom_status,
                             name_colour,
                             icon_role,
+                            is_owner,
                         } in people
                         {
                             let user = &user;
@@ -303,6 +369,7 @@ impl DuskShell {
                             let mut label = strings.members().member_label(
                                 &name,
                                 presence_name(strings, presence),
+                                is_owner,
                                 custom_status.as_deref(),
                             );
                             if let Some(role) = icon_role {
@@ -316,7 +383,7 @@ impl DuskShell {
                             let picture = user.avatar.map(|image| {
                                 profile_picture(
                                     image,
-                                    COMPONENT_MEMBER_ROW_AVATAR_SIZE,
+                                    COMPONENT_MEMBER_CARD_AVATAR_SIZE,
                                     is_hovered || focus_handle.contains_focused(window, cx),
                                     window,
                                     cx,
@@ -368,6 +435,16 @@ impl DuskShell {
                                 }
                             };
                             let open_menu_by_key = open_menu.clone();
+                            // Online: a raised card on its lip; offline: a hollow without one, the
+                            // face dimmed while the names keep their contrast (owner's mockup 8B).
+                            let is_offline = presence == PresenceStatus::Offline;
+                            let surface = color(if is_hovered {
+                                tokens.component_member_card_background_hover
+                            } else if is_offline {
+                                tokens.component_member_card_background_offline
+                            } else {
+                                tokens.component_member_card_background
+                            });
                             let row = div()
                                 .debug_selector(move || format!("member-row-{}", user_id.raw()))
                                 .id(row_id)
@@ -375,16 +452,20 @@ impl DuskShell {
                                 .aria_label(label)
                                 .track_focus(&focus_handle)
                                 .relative()
-                                .mx(length(COMPONENT_MEMBER_ROW_MARGIN_INLINE))
-                                .mt(length(COMPONENT_MEMBER_ROW_GAP))
-                                .h(length(COMPONENT_MEMBER_ROW_HEIGHT))
-                                .px(length(COMPONENT_MEMBER_ROW_PADDING_INLINE))
+                                .py(length(COMPONENT_MEMBER_CARD_PADDING_BLOCK))
+                                .pl(length(COMPONENT_MEMBER_CARD_PADDING_START))
+                                .pr(length(COMPONENT_MEMBER_CARD_PADDING_END))
                                 .flex()
                                 .items_center()
-                                .gap(length(SPACE_SM))
-                                .rounded(length(COMPONENT_MEMBER_ROW_RADIUS))
-                                .when(is_hovered, |row| {
-                                    row.bg(color(tokens.component_member_row_background_hover))
+                                .gap(length(COMPONENT_MEMBER_CARD_GAP))
+                                .rounded(length(COMPONENT_MEMBER_CARD_RADIUS))
+                                .bg(surface)
+                                .when(!is_offline, |row| {
+                                    row.shadow(lip_shadow(
+                                        color(tokens.component_member_card_lip),
+                                        COMPONENT_MEMBER_CARD_LIP_HEIGHT,
+                                        window.rem_size(),
+                                    ))
                                 })
                                 .cursor_pointer()
                                 .on_hover({
@@ -426,10 +507,9 @@ impl DuskShell {
                                 })
                                 .child(bounds_recorder(row_bounds))
                                 .child({
-                                    let is_offline = presence == PresenceStatus::Offline;
                                     let avatar = Avatar::new(
                                         AvatarPerson::from_user(user, picture),
-                                        COMPONENT_MEMBER_ROW_AVATAR_SIZE,
+                                        COMPONENT_MEMBER_CARD_AVATAR_SIZE,
                                     )
                                     .dimmed(is_offline);
                                     // Offline rows show no shape (DESIGN.md §5.7): the dimmed
@@ -437,10 +517,7 @@ impl DuskShell {
                                     if is_offline {
                                         avatar
                                     } else {
-                                        avatar.presence(
-                                            shown_presence(presence),
-                                            color(tokens.component_side_sheet_background),
-                                        )
+                                        avatar.presence(shown_presence(presence), surface)
                                     }
                                 })
                                 .child(
@@ -453,12 +530,13 @@ impl DuskShell {
                                             div()
                                                 .min_w_0()
                                                 .flex()
+                                                .flex_wrap()
                                                 .items_center()
                                                 .gap(length(COMPONENT_ROLE_ICON_GAP))
                                                 .child(
                                                     with_type(div(), TYPE_MEMBER_NAME)
                                                         .min_w_0()
-                                                        .truncate()
+                                                        .font_weight(FontWeight::BOLD)
                                                         // A role colour stays on hover, as on
                                                         // the web.
                                                         .text_color(match name_colour {
@@ -472,6 +550,13 @@ impl DuskShell {
                                                         })
                                                         .child(name),
                                                 )
+                                                .when(is_owner, |names| {
+                                                    names.child(icon(
+                                                        IconName::Crown,
+                                                        COMPONENT_MEMBER_CARD_CROWN_SIZE,
+                                                        color(tokens.component_member_card_crown),
+                                                    ))
+                                                })
                                                 .children(icon_role.and_then(|role| {
                                                     let name: SharedString =
                                                         role.name.clone().into();
@@ -502,22 +587,24 @@ impl DuskShell {
                                         .when_some(custom_status, |lines, status| {
                                             lines.child(
                                                 with_type(div(), TYPE_BODY_SM)
-                                                    .truncate()
+                                                    .min_w_0()
                                                     .text_color(color(
-                                                        tokens.component_member_row_activity_text,
+                                                        tokens.component_member_card_status_text,
                                                     ))
                                                     .child(status),
                                             )
                                         }),
                                 )
                                 .when(is_ring_shown, |row| {
-                                    row.child(inset_focus_ring(COMPONENT_MEMBER_ROW_RADIUS, cx))
+                                    row.child(inset_focus_ring(COMPONENT_MEMBER_CARD_RADIUS, cx))
                                 });
                             // A list item holding its button, as the web's `<li><button>`.
                             rows.push(
                                 div()
                                     .id(("member-item", user_id.raw()))
                                     .role(Role::ListItem)
+                                    .mx(length(COMPONENT_MEMBER_CARD_MARGIN_INLINE))
+                                    .mb(length(COMPONENT_MEMBER_CARD_SPACING))
                                     .child(row)
                                     .into_any_element(),
                             );

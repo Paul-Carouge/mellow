@@ -184,11 +184,11 @@ fn sets_french_punctuation_apart_with_no_break_spaces() {
 fn lists_the_people_typing_and_mentions_up_to_the_limit() {
     assert_eq!(
         ENGLISH.typing().and_others_are_typing(1),
-        " and 1 other are typing…"
+        " and 1 other are typing"
     );
     assert_eq!(
         FRENCH.typing().and_others_are_typing(2),
-        " et 2 autres écrivent…"
+        " et 2 autres écrivent"
     );
     assert_eq!(
         ENGLISH.common().with_mentions("general", 1),

@@ -440,6 +440,11 @@ fn a_message_arriving_at_the_latest_is_drawn_and_read_in_one_frame(cx: &mut Test
 fn a_typing_notice_costs_one_frame_when_it_shows_and_one_when_it_ends(cx: &mut TestAppContext) {
     let (view, session, frames, cx) =
         open_general_counting_frames(cx, vec![message(10_001, &ana(), "hello")]);
+    // The hopping dots draw frames of their own while someone types (30 a second at most, as the
+    // app's other loops); held still, as under reduced motion, the line itself costs none.
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    cx.run_until_parked();
+    frames.set(0);
     let typing = || GatewayEvent::TypingStart {
         guild_id: Some(GUILD_RUST),
         channel_id: RUST_GENERAL,
