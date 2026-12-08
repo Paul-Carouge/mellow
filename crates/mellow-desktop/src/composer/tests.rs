@@ -278,6 +278,32 @@ fn a_picked_role_is_written_by_name_and_sent_as_its_markup(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn a_typed_server_emoji_name_is_sent_as_its_markup(cx: &mut TestAppContext) {
+    let (harness, cx) = open_composer(cx);
+    let composer = composer_of(&harness, cx);
+    cx.update(|_, cx| {
+        composer.update(cx, |composer, _| {
+            composer.set_server_emojis(vec![mellow_protocol::CustomEmoji {
+                id: Snowflake::from_raw(501),
+                name: "carterspinar".to_owned(),
+                is_animated: true,
+            }]);
+        });
+    });
+    cx.simulate_input(":carterspinar: `:carterspinar:`");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(
+        without_typing(take_events(&harness, cx)),
+        [ComposerEvent::Send(ComposedMessage {
+            channel_id: channel(1),
+            text: "<a:carterspinar:501> `:carterspinar:`".into(),
+            reply_to: None,
+            attachments: Vec::new(),
+        })]
+    );
+}
+
+#[gpui::test]
 fn an_edit_is_saved_with_enter_cancelled_with_esc_and_the_draft_comes_back(
     cx: &mut TestAppContext,
 ) {

@@ -502,6 +502,13 @@ impl ConversationView {
         };
         let (mentionable_roles, can_mention_everyone) =
             role_mentions_for(state, self.open_conversation.as_ref(), channel_id);
+        let server_emojis = self
+            .open_conversation
+            .as_ref()
+            .and_then(|open| open.guild_id)
+            .and_then(|guild_id| state.guild(guild_id))
+            .map(|guild| guild.emojis.clone())
+            .unwrap_or_default();
         let rest = session.rest_client().cloned();
         // Per account and instance, and only where the session may keep things on this device.
         let kept_drafts_file = rest
@@ -516,6 +523,7 @@ impl ConversationView {
             composer.set_card_permissions(card_rights.0, card_rights.1, cx);
             composer.set_mention_candidates(people, current_user_id, cx);
             composer.set_role_mentions(mentionable_roles, can_mention_everyone, cx);
+            composer.set_server_emojis(server_emojis);
             composer.set_uploads(rest, maximum_attachment_bytes, cx);
             composer.keep_drafts_in(kept_drafts_file, cx);
         });

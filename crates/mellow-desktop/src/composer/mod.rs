@@ -35,6 +35,7 @@ use gpui_component::input::{
 };
 use gpui_component::{Sizable as _, Size};
 use mellow_client_core::interface_sounds::InterfaceSound;
+use mellow_client_core::shared_logic::custom_emoji::with_emoji_names_as_markup;
 use mellow_client_core::shared_logic::emoji_suggestions::replace_in_draft;
 use mellow_client_core::shared_logic::format::{
     FileSize, FileSizeUnit, Locale, display_name, human_file_size,
@@ -46,7 +47,9 @@ use mellow_client_core::shared_logic::message_length::{
 use mellow_client_core::shared_logic::role_mentions::with_role_names_as_markup;
 use mellow_client_core::shared_logic::slash_commands::SlashCommandId;
 use mellow_client_core::{ClientError, RestClient};
-use mellow_protocol::{ApiErrorCode, Attachment, PublicUser, Role as ServerRole, Snowflake};
+use mellow_protocol::{
+    ApiErrorCode, Attachment, CustomEmoji, PublicUser, Role as ServerRole, Snowflake,
+};
 
 use crate::components::{
     Avatar, AvatarPerson, Button, ButtonVariant, IconButton, IconButtonColours, LiveRegion as _,
@@ -253,6 +256,9 @@ pub struct Composer {
     mentionable_roles: Vec<ServerRole>,
     /// The writer holds `MENTION_EVERYONE` in the open channel (ADR-0040).
     can_mention_everyone: bool,
+    /// The open server's emoji, whose typed or picked `:name:` is sent as markup; empty outside a
+    /// server channel.
+    server_emojis: Vec<CustomEmoji>,
     can_send_messages: bool,
     can_attach_files: bool,
     blocked_recipient: Option<BlockedRecipient>,
@@ -349,6 +355,7 @@ impl Composer {
             mention_candidate_names: std::collections::HashSet::new(),
             current_user_id: None,
             mentionable_roles: Vec::new(),
+            server_emojis: Vec::new(),
             can_mention_everyone: false,
             can_send_messages: true,
             can_attach_files: true,
@@ -466,14 +473,22 @@ impl Composer {
         self.refresh_suggestions(cx);
     }
 
-    /// The text as sent: a picked or typed role's "@Name" becomes `<@&id>` (ADR-0040), never a
+    /// The open server's emoji (`set_role_mentions`' neighbour): their `:name:` is sent as
+    /// markup.
+    pub fn set_server_emojis(&mut self, server_emojis: Vec<CustomEmoji>) {
+        self.server_emojis = server_emojis;
+    }
+
+    /// The text as sent (`editTextAsSent`): a typed or picked `:name:` of the open server's emoji
+    /// becomes its markup (ADR-0028), and a role's "@Name" becomes `<@&id>` (ADR-0040), never a
     /// name that is someone's username, so picking a person keeps naming that person.
     fn text_as_sent(&self, text: &str) -> String {
+        let text = with_emoji_names_as_markup(text, &self.server_emojis);
         if self.mentionable_roles.is_empty() || !text.contains('@') {
-            return text.to_owned();
+            return text;
         }
         let roles: Vec<&ServerRole> = self.mentionable_roles.iter().collect();
-        with_role_names_as_markup(text, &roles, &self.mention_candidate_names)
+        with_role_names_as_markup(&text, &roles, &self.mention_candidate_names)
     }
 
     /// "Send messages" and "Attach files" in the open channel; without the first the field is

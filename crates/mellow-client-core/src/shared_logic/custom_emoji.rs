@@ -13,7 +13,9 @@ use mellow_protocol::{CustomEmoji, Snowflake};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::emoji_catalogue::EMOJI_CATALOGUE;
-use super::markdown::{BlockNode, InlineNode};
+use super::markdown::{
+    BlockNode, CUSTOM_EMOJI_NAME_LENGTHS, InlineNode, find_code_spans, read_custom_emoji_markup,
+};
 use crate::state::reaction_key;
 
 /// As on Discord: a message of up to 30 emoji and nothing else shows them large.
@@ -155,6 +157,96 @@ pub fn reaction_appearance<S: BuildHasher>(
     }
 }
 
+/// A custom emoji as messages write it (`customEmojiMarkup`): `<:name:id>`, `<a:name:id>` when
+/// animated.
+#[must_use]
+pub fn custom_emoji_markup(emoji: &CustomEmoji) -> String {
+    let animated = if emoji.is_animated { "a" } else { "" };
+    format!("<{animated}:{}:{}>", emoji.name, emoji.id.raw())
+}
+
+fn is_escaped_at(text: &str, position: usize) -> bool {
+    let backslashes = text
+        .as_bytes()
+        .get(..position)
+        .unwrap_or_default()
+        .iter()
+        .rev()
+        .take_while(|byte| **byte == b'\\')
+        .count();
+    backslashes % 2 == 1
+}
+
+/// `convertNamesOutsideMarkup`: each known, unescaped `:name:` becomes its markup; markup already
+/// written is copied as it is.
+fn convert_emoji_names(text: &str, emoji_by_folded_name: &HashMap<String, &CustomEmoji>) -> String {
+    let bytes = text.as_bytes();
+    let mut converted = String::with_capacity(text.len());
+    let mut copied_up_to = 0;
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'<'
+            && let Some((end, _, _)) = read_custom_emoji_markup(text, at)
+        {
+            at = end;
+            continue;
+        }
+        if bytes[at] == b':' && !is_escaped_at(text, at) {
+            let name_length = bytes[at + 1..]
+                .iter()
+                .take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_')
+                .count();
+            let close = at + 1 + name_length;
+            if CUSTOM_EMOJI_NAME_LENGTHS.contains(&name_length)
+                && bytes.get(close) == Some(&b':')
+                && let Some(emoji) = text
+                    .get(at + 1..close)
+                    .and_then(|name| emoji_by_folded_name.get(&name.to_ascii_lowercase()))
+            {
+                converted.push_str(text.get(copied_up_to..at).unwrap_or_default());
+                converted.push_str(&custom_emoji_markup(emoji));
+                at = close + 1;
+                copied_up_to = at;
+                continue;
+            }
+        }
+        // Only ASCII bytes start a match, so a multi-byte character is stepped over byte by byte.
+        at += 1;
+    }
+    converted.push_str(text.get(copied_up_to..).unwrap_or_default());
+    converted
+}
+
+/// The message as sent (`withEmojiNamesAsMarkup`): each `:name:` of one of `emojis` (the open
+/// server's; names are unique whatever the case) becomes its markup, unless escaped with a
+/// backslash or in code, found by the renderer's own scan, so what stays literal shows as code.
+#[must_use]
+pub fn with_emoji_names_as_markup(text: &str, emojis: &[CustomEmoji]) -> String {
+    if emojis.is_empty() || !text.contains(':') {
+        return text.to_owned();
+    }
+    let emoji_by_folded_name: HashMap<String, &CustomEmoji> = emojis
+        .iter()
+        .map(|emoji| (emoji.name.to_ascii_lowercase(), emoji))
+        .collect();
+    let mut converted = String::with_capacity(text.len());
+    let mut copied_up_to = 0;
+    // In increasing order of start: the scan runs forward.
+    for (start, span) in find_code_spans(text) {
+        converted.push_str(&convert_emoji_names(
+            text.get(copied_up_to..start).unwrap_or_default(),
+            &emoji_by_folded_name,
+        ));
+        converted.push_str(text.get(start..span.end).unwrap_or_default());
+        copied_up_to = span.end;
+    }
+    converted.push_str(&convert_emoji_names(
+        text.get(copied_up_to..).unwrap_or_default(),
+        &emoji_by_folded_name,
+    ));
+    converted
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::markdown::{MarkdownSources, RoleMentionContext, parse_message_markdown};
@@ -285,5 +377,77 @@ mod tests {
         }
         assert!(is_catalogue_emoji("❤") && is_catalogue_emoji("❤\u{FE0F}"));
         assert!(!is_catalogue_emoji("lol"));
+    }
+
+    fn emojis(names: &[&str]) -> Vec<CustomEmoji> {
+        let known = known();
+        names
+            .iter()
+            .map(|name| {
+                known
+                    .values()
+                    .find(|emoji| emoji.name == *name)
+                    .cloned()
+                    .expect("a known emoji")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn typed_names_of_the_open_server_become_their_markup_on_send() {
+        let party = emojis(&["party"]);
+        assert_eq!(
+            with_emoji_names_as_markup(
+                "so :party: :PARTY_PARROT:!",
+                &emojis(&["party", "party_parrot"])
+            ),
+            "so <:party:500> <a:party_parrot:501>!"
+        );
+        assert_eq!(
+            with_emoji_names_as_markup(":party::party:", &party),
+            "<:party:500><:party:500>"
+        );
+        assert_eq!(
+            with_emoji_names_as_markup(":nope:party:", &party),
+            ":nope<:party:500>"
+        );
+        assert_eq!(
+            with_emoji_names_as_markup("été :party: ✨", &party),
+            "été <:party:500> ✨"
+        );
+    }
+
+    #[test]
+    fn names_stay_as_typed_in_code_escaped_unknown_or_already_markup() {
+        let party = emojis(&["party"]);
+        for text in [
+            "`:party:`",
+            "```\n:party:\n```",
+            "``a :party: b``",
+            "\\:party:",
+            ":unknown:",
+            "<:party:500>",
+            "at 12:30:45",
+            "``a ` :party: ``",
+        ] {
+            assert_eq!(with_emoji_names_as_markup(text, &party), text, "{text}");
+        }
+        assert_eq!(
+            with_emoji_names_as_markup("`x` :party: `y`", &party),
+            "`x` <:party:500> `y`"
+        );
+        assert_eq!(
+            with_emoji_names_as_markup("\\\\:party:", &party),
+            "\\\\<:party:500>"
+        );
+        assert_eq!(
+            with_emoji_names_as_markup("\\`:party:\\`", &party),
+            "\\`<:party:500>\\`"
+        );
+        assert_eq!(
+            with_emoji_names_as_markup("`unclosed :party:", &party),
+            "`unclosed <:party:500>"
+        );
+        assert_eq!(with_emoji_names_as_markup(":party:", &[]), ":party:");
     }
 }
