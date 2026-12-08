@@ -41,7 +41,8 @@ struct HeadValues {
     twitter_image: Option<String>,
     theme_color: Option<String>,
     touch_icon: Option<String>,
-    icon: Option<String>,
+    /// The icon with the largest declared `sizes` (0 when undeclared), the first on a tie.
+    icon: Option<(u32, String)>,
 }
 
 impl HeadValues {
@@ -92,7 +93,7 @@ pub(crate) fn page_details(html: &str, page_url: &Url) -> PageDetails {
             .and_then(|text| plain_text(&text, MAXIMUM_SITE_NAME_CHARACTERS)),
         image_url,
         theme_color: values.theme_color.as_deref().and_then(hex_colour),
-        icon_url: [values.touch_icon, values.icon]
+        icon_url: [values.touch_icon, values.icon.map(|(_, link)| link)]
             .into_iter()
             .flatten()
             .find_map(|link| page_url.join(link.trim()).ok())
@@ -154,7 +155,8 @@ fn head_values(html: &str) -> HeadValues {
     values
 }
 
-/// Keeps the first touch icon and the first other icon a `<link>` names, SVG ones left out.
+/// Keeps the first touch icon and the largest other icon a `<link>` names, SVG ones left out:
+/// sites often name a 16 px ICO first and sharper PNGs after it.
 fn take_icon_link(values: &mut HeadValues, attributes: &[(String, &str)]) {
     let (Some(relation), Some(href)) =
         (attribute(attributes, "rel"), attribute(attributes, "href"))
@@ -172,14 +174,31 @@ fn take_icon_link(values: &mut HeadValues, attributes: &[(String, &str)]) {
     }
     let relation = relation.to_ascii_lowercase();
     let mut kinds = relation.split_ascii_whitespace();
-    let slot = if kinds.clone().any(|kind| kind == "apple-touch-icon") {
-        &mut values.touch_icon
+    if kinds.clone().any(|kind| kind == "apple-touch-icon") {
+        values
+            .touch_icon
+            .get_or_insert_with(|| decode_entities(href));
     } else if kinds.any(|kind| kind == "icon") {
-        &mut values.icon
-    } else {
-        return;
-    };
-    slot.get_or_insert_with(|| decode_entities(href));
+        let side = attribute(attributes, "sizes").map_or(0, declared_icon_side);
+        if values.icon.as_ref().is_none_or(|(kept, _)| side > *kept) {
+            values.icon = Some((side, decode_entities(href)));
+        }
+    }
+}
+
+/// The largest side `sizes` declares (`16x16 32x32`), 0 when it names none (`any`, garbage).
+fn declared_icon_side(sizes: &str) -> u32 {
+    sizes
+        .split_ascii_whitespace()
+        .filter_map(|size| {
+            let (width, height) = size
+                .to_ascii_lowercase()
+                .split_once('x')
+                .map(|(width, height)| (width.parse::<u32>().ok(), height.parse::<u32>().ok()))?;
+            Some(width?.max(height?))
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 /// Whether `rest` (lowercase, starting at `<`) opens the tag `name`.
@@ -388,6 +407,25 @@ mod tests {
             details(r#"<link rel="icon" href="/x.svg#a">"#).icon_url,
             None
         );
+    }
+
+    #[test]
+    fn the_largest_declared_icon_wins_over_a_first_small_one() {
+        // YouTube's head: a 16 px ICO first, then PNGs of growing size.
+        let page = details(
+            r#"<link rel="shortcut icon" href="/favicon.ico" type="image/x-icon">
+            <link rel="icon" href="/32.png" sizes="32x32">
+            <link rel="icon" href="/144.png" sizes="144x144">
+            <link rel="icon" href="/96.png" sizes="96x96">
+            <link rel="icon" href="/any.png" sizes="any">"#,
+        );
+        assert_eq!(
+            page.icon_url.unwrap().as_str(),
+            "https://example.org/144.png"
+        );
+        assert_eq!(declared_icon_side("16x16 48X48"), 48);
+        assert_eq!(declared_icon_side("any"), 0);
+        assert_eq!(declared_icon_side("x32 9999999999x1"), 0);
     }
 
     #[test]

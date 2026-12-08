@@ -52,7 +52,8 @@ global-hotkey = "0.10.0"
 hkdf = "0.13.0"
 # Decodes uploaded pictures in pure Rust, four formats only (ADR-0021).
 gif = { version = "0.14.2", default-features = false, features = ["std"] }
-image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+# `ico` reads site icons stored as bitmaps in ICO files (ADR-0050); uploads never accept ICO.
+image = { version = "0.25.10", default-features = false, features = ["gif", "ico", "jpeg", "png", "webp"] }
 # AVIF container around rav1e's AV1 bitstream (ADR-0033).
 avif-serialize = "0.8.9"
 # Reads the AVIF container of the pictures the server stores, for the desktop decoder (ADR-0051).
