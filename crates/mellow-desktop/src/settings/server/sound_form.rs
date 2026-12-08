@@ -794,8 +794,17 @@ impl SoundForm {
                             MouseButton::Left,
                             cx.listener(|form, _, _, _| form.is_dragging_waveform = false),
                         )
-                        .children(bars)
-                        .child(bounds_recorder(self.waveform_bounds.clone())),
+                        // The bars stay off the rounded ends (GPUI clips to a rectangle); the
+                        // recorder measures their row, so a press maps to the right time.
+                        .child(
+                            div()
+                                .relative()
+                                .flex()
+                                .size_full()
+                                .mx(length(COMPONENT_TEXT_FIELD_RADIUS))
+                                .children(bars)
+                                .child(bounds_recorder(self.waveform_bounds.clone())),
+                        ),
                 )
                 .child(
                     with_type(div(), TYPE_BODY)

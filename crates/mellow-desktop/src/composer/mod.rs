@@ -2192,6 +2192,9 @@ impl Render for Composer {
                 .min_h(length(COMPONENT_COMPOSER_REPLY_BAR_MIN_HEIGHT))
                 .pl(length(COMPONENT_COMPOSER_REPLY_BAR_PADDING_INLINE))
                 .pr(length(SPACE_2XS))
+                // The field's own corners: GPUI clips its children to a rectangle, so a square
+                // bar would cover the ring around the rounded field.
+                .rounded_t(length(bar_radius))
                 // With the bubble out, the bar and the reply are one surface under its outline.
                 .when(!is_multiline, |bar| {
                     bar.bg(color(tokens.component_composer_reply_bar_background))

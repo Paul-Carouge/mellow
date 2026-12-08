@@ -445,7 +445,7 @@ const LOADING_ARC_FRAMES_PER_SECOND: f32 = 30.0;
 fn loading_cover(
     card_id: &ElementId,
     poster: Option<impl IntoElement>,
-    top_radius: gpui::Rems,
+    screen_radius: gpui::Rems,
     strings: Strings,
     tokens: &ThemeTokens,
 ) -> AnyElement {
@@ -476,7 +476,9 @@ fn loading_cover(
                 .items_center()
                 .justify_center()
                 .gap(length(SPACE_XS))
-                .rounded_t(top_radius)
+                // The screen's corners: square at the top start, under the tab.
+                .rounded_tr(screen_radius)
+                .rounded_b(screen_radius)
                 .bg(color(tokens.component_link_preview_now_playing_scrim))
                 .child(
                     div()

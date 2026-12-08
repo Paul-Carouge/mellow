@@ -329,7 +329,7 @@ fn painted(path: fn(Bounds<Pixels>) -> PathBuilder, colour: Hsla) -> gpui::Canva
 }
 
 /// The pebble's corners at `side`.
-fn pebble(element: gpui::Div, side: f32) -> gpui::Div {
+fn pebble<E: gpui::Styled>(element: E, side: f32) -> E {
     let corners: Corners<f32> = pebble_corners(side);
     element
         .rounded_tl(length(corners.top_left))
@@ -1473,7 +1473,11 @@ impl AddServerBody {
             .size(length(icon_side))
             .bg(color(tokens.component_add_server_card_icon))
             .map(|tile| match &self.icon {
-                Some(chosen) => tile.child(img(Arc::clone(&chosen.preview)).size_full()),
+                // Its own corners: GPUI clips the tile's children to a rectangle.
+                Some(chosen) => tile.child(pebble(
+                    img(Arc::clone(&chosen.preview)).size_full(),
+                    icon_side,
+                )),
                 None => tile.child(
                     with_type(div(), TYPE_HEADING_MD)
                         .text_color(color(tokens.component_add_server_card_icon_text))

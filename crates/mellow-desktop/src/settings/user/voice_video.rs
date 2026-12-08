@@ -310,6 +310,7 @@ impl Render for VoiceVideoSection {
                         .absolute()
                         .inset_0()
                         .size_full()
+                        .rounded(length(COMPONENT_CALL_VIEW_STAGE_RADIUS))
                         .object_fit(ObjectFit::Cover),
                 ),
                 None => stage.child(
