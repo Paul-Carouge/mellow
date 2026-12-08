@@ -272,26 +272,7 @@ impl ConversationView {
                 cx.notify();
             }),
         ];
-        // The call banner follows the call view opening and closing.
-        // A call stopping ringing here makes it joinable in the banner.
-        if let Some(calls) = crate::calls::calls(cx) {
-            subscriptions.push(cx.observe(&calls, |_, _, cx| cx.notify()));
-        }
-        // Only what the banner reads: the voice changes a few times a second during a call.
-        if let Some(voice) = crate::voice::voice(cx) {
-            subscriptions.push(cx.observe(&voice, |view, voice, cx| {
-                let voice = voice.read(cx);
-                let look = (
-                    voice.call_conversation_id(),
-                    voice.is_call_view_open(),
-                    voice.watched_stream_user_id().is_some(),
-                );
-                if look != view.shown_call_look {
-                    view.shown_call_look = look;
-                    cx.notify();
-                }
-            }));
-        }
+        subscriptions.extend(Self::follow_call_banner(cx));
         Self {
             session,
             composer,
@@ -340,6 +321,31 @@ impl ConversationView {
             cards: cards::CardsState::default(),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// The call banner follows the call view opening and closing.
+    fn follow_call_banner(cx: &mut Context<Self>) -> Vec<gpui::Subscription> {
+        let mut subscriptions = Vec::new();
+        // A call stopping ringing here makes it joinable in the banner.
+        if let Some(calls) = crate::calls::calls(cx) {
+            subscriptions.push(cx.observe(&calls, |_, _, cx| cx.notify()));
+        }
+        // Only what the banner reads: the voice changes a few times a second during a call.
+        if let Some(voice) = crate::voice::voice(cx) {
+            subscriptions.push(cx.observe(&voice, |view, voice, cx| {
+                let voice = voice.read(cx);
+                let look = (
+                    voice.call_conversation_id(),
+                    voice.is_call_view_open(),
+                    voice.watched_stream_user_id().is_some(),
+                );
+                if look != view.shown_call_look {
+                    view.shown_call_look = look;
+                    cx.notify();
+                }
+            }));
+        }
+        subscriptions
     }
 
     #[must_use]
@@ -502,6 +508,13 @@ impl ConversationView {
         };
         let (mentionable_roles, can_mention_everyone) =
             role_mentions_for(state, self.open_conversation.as_ref(), channel_id);
+        let server_emojis = self
+            .open_conversation
+            .as_ref()
+            .and_then(|open| open.guild_id)
+            .and_then(|guild_id| state.guild(guild_id))
+            .map(|guild| guild.emojis.clone())
+            .unwrap_or_default();
         let rest = session.rest_client().cloned();
         // Per account and instance, and only where the session may keep things on this device.
         let kept_drafts_file = rest
@@ -516,6 +529,7 @@ impl ConversationView {
             composer.set_card_permissions(card_rights.0, card_rights.1, cx);
             composer.set_mention_candidates(people, current_user_id, cx);
             composer.set_role_mentions(mentionable_roles, can_mention_everyone, cx);
+            composer.set_server_emojis(server_emojis);
             composer.set_uploads(rest, maximum_attachment_bytes, cx);
             composer.keep_drafts_in(kept_drafts_file, cx);
         });

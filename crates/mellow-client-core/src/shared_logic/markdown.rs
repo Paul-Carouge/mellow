@@ -109,7 +109,7 @@ const SUBTEXT_PREFIX: &str = "-# ";
 const MAXIMUM_HEADING_LEVEL: usize = 3;
 /// List numbers stop at nine digits, as in `CommonMark`.
 const MAXIMUM_LIST_NUMBER_DIGITS: usize = 9;
-const CUSTOM_EMOJI_NAME_LENGTHS: std::ops::RangeInclusive<usize> = 2..=32;
+pub(super) const CUSTOM_EMOJI_NAME_LENGTHS: std::ops::RangeInclusive<usize> = 2..=32;
 const MAXIMUM_ID_DIGITS: usize = 20;
 /// Punctuation that usually ends the sentence around a link rather than the link itself.
 const LINK_TRAILING_PUNCTUATION: &[u8] = b".,;:!?'\")]}";
@@ -635,7 +635,10 @@ fn find_code_spans_counting_steps(text: &str, steps: &mut usize) -> BTreeMap<usi
 }
 
 /// `<:name:id>` or `<a:name:id>` (ADR-0028) at `start`: its end, name and id (`None` past a u64).
-fn read_custom_emoji_markup(text: &str, start: usize) -> Option<(usize, &str, Option<Snowflake>)> {
+pub(super) fn read_custom_emoji_markup(
+    text: &str,
+    start: usize,
+) -> Option<(usize, &str, Option<Snowflake>)> {
     let rest = text.get(start..)?.strip_prefix('<')?;
     let rest = rest.strip_prefix("a:").or_else(|| rest.strip_prefix(':'))?;
     let name_length = rest
