@@ -7135,13 +7135,6 @@ impl AddServerStrings {
         }
     }
 
-    pub fn icon_optional(self) -> &'static str {
-        match self.language {
-            Language::English => "Optional: the initials show until you add one.",
-            Language::French => "Facultatif\u{a0}: les initiales s’affichent tant qu’il n’y en a pas.",
-        }
-    }
-
     pub fn icon_failed(self, server: &str) -> String {
         match self.language {
             Language::English => format!("{server} was created, but its icon couldn't be saved"),
@@ -7820,13 +7813,6 @@ impl ContextMenuStrings {
         }
     }
 
-    pub fn copy_message_id(self) -> &'static str {
-        match self.language {
-            Language::English => "Copy message ID",
-            Language::French => "Copier l’identifiant du message",
-        }
-    }
-
     pub fn copy_category_id(self) -> &'static str {
         match self.language {
             Language::English => "Copy category ID",
@@ -7852,13 +7838,6 @@ impl ContextMenuStrings {
         match self.language {
             Language::English => "Channel ID copied.",
             Language::French => "Identifiant du salon copié.",
-        }
-    }
-
-    pub fn message_id_copied(self) -> &'static str {
-        match self.language {
-            Language::English => "Message ID copied.",
-            Language::French => "Identifiant du message copié.",
         }
     }
 
@@ -10020,13 +9999,6 @@ impl ServerSettingsRolesStrings {
         }
     }
 
-    pub fn everyone_cannot_be_renamed(self) -> &'static str {
-        match self.language {
-            Language::English => "@everyone can't be renamed.",
-            Language::French => "@everyone ne peut pas être renommé.",
-        }
-    }
-
     pub fn everyone_note(self) -> &'static str {
         match self.language {
             Language::English => "Everyone in the server has @everyone. Its permissions apply to all members.",
@@ -10052,13 +10024,6 @@ impl ServerSettingsRolesStrings {
         match self.language {
             Language::English => format!("Colour {hex}"),
             Language::French => format!("Couleur {hex}"),
-        }
-    }
-
-    pub fn color_preview(self) -> &'static str {
-        match self.language {
-            Language::English => "Names with this role",
-            Language::French => "Les noms avec ce rôle",
         }
     }
 
@@ -10858,27 +10823,6 @@ impl ServerSettingsMembersStrings {
         match self.language {
             Language::English => format!("Manage {person}"),
             Language::French => format!("Gérer {person}"),
-        }
-    }
-
-    pub fn add_role(self) -> &'static str {
-        match self.language {
-            Language::English => "Add a role",
-            Language::French => "Ajouter un rôle",
-        }
-    }
-
-    pub fn add_role_to(self, person: &str) -> String {
-        match self.language {
-            Language::English => format!("Add a role to {person}"),
-            Language::French => format!("Ajouter un rôle à {person}"),
-        }
-    }
-
-    pub fn remove_role(self, role: &str, person: &str) -> String {
-        match self.language {
-            Language::English => format!("Remove {role} from {person}"),
-            Language::French => format!("Retirer {role} à {person}"),
         }
     }
 
@@ -16347,13 +16291,6 @@ impl DesktopStrings {
         match self.language {
             Language::English => "Instead of the window's own sound",
             Language::French => "À la place du son de la fenêtre",
-        }
-    }
-
-    pub fn screen_share_sound_of_application(self, application: &str) -> String {
-        match self.language {
-            Language::English => format!("Sound: {application}"),
-            Language::French => format!("Son\u{a0}: {application}"),
         }
     }
 
