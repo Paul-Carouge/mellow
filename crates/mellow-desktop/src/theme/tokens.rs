@@ -471,6 +471,9 @@ pub struct ThemeTokens {
     pub component_conversation_row_friends_icon_background: u32,
     pub component_conversation_row_friends_icon_background_selected: u32,
     pub component_conversation_row_friends_icon_selected: u32,
+    pub component_conversation_row_mention_pip_background: u32,
+    pub component_conversation_row_mention_pip_lip: u32,
+    pub component_conversation_row_mention_pip_text: u32,
     pub component_custom_emoji_missing_border: u32,
     pub component_custom_emoji_settings_count_full_text: u32,
     pub component_custom_emoji_settings_name_border_hover: u32,
@@ -1648,8 +1651,11 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_conversation_row_empty_text: 0xA99F_AAFF,
     component_conversation_row_friends_icon: 0xC5BE_C6FF,
     component_conversation_row_friends_icon_background: 0x312A_32FF,
-    component_conversation_row_friends_icon_background_selected: 0xF2A4_6EFF,
+    component_conversation_row_friends_icon_background_selected: 0xE892_5AFF,
     component_conversation_row_friends_icon_selected: 0x2B16_08FF,
+    component_conversation_row_mention_pip_background: 0xDA37_3CFF,
+    component_conversation_row_mention_pip_lip: 0xA128_29FF,
+    component_conversation_row_mention_pip_text: 0xFFFF_FFFF,
     component_custom_emoji_missing_border: 0xA99F_AAFF,
     component_custom_emoji_settings_count_full_text: 0xFA77_7CFF,
     component_custom_emoji_settings_name_border_hover: 0x8C82_8DFF,
@@ -2827,8 +2833,11 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_conversation_row_empty_text: 0x695F_6BFF,
     component_conversation_row_friends_icon: 0x594E_5BFF,
     component_conversation_row_friends_icon_background: 0xF5F1_F6FF,
-    component_conversation_row_friends_icon_background_selected: 0xE889_4BFF,
+    component_conversation_row_friends_icon_background_selected: 0xE07B_39FF,
     component_conversation_row_friends_icon_selected: 0x2B16_08FF,
+    component_conversation_row_mention_pip_background: 0xDA37_3CFF,
+    component_conversation_row_mention_pip_lip: 0xA128_29FF,
+    component_conversation_row_mention_pip_text: 0xFFFF_FFFF,
     component_custom_emoji_missing_border: 0x695F_6BFF,
     component_custom_emoji_settings_count_full_text: 0xC426_2BFF,
     component_custom_emoji_settings_name_border_hover: 0x8C82_8DFF,
@@ -4010,6 +4019,7 @@ pub const COMPONENT_CONVERSATION_ROW_EMPTY_RADIUS: f32 = 24.0;
 pub const COMPONENT_CONVERSATION_ROW_EMPTY_STAR_OPACITY: f32 = 0.3;
 pub const COMPONENT_CONVERSATION_ROW_EMPTY_STAR_SIZE: f32 = 22.0;
 pub const COMPONENT_CONVERSATION_ROW_HEIGHT: f32 = 42.0;
+pub const COMPONENT_CONVERSATION_ROW_PILL_AVATAR_SIZE: f32 = 34.0;
 pub const COMPONENT_CUSTOM_EMOJI_INLINE_SIZE: f32 = 22.0;
 pub const COMPONENT_CUSTOM_EMOJI_JUMBO_SIZE: f32 = 48.0;
 pub const COMPONENT_CUSTOM_EMOJI_MISSING_BORDER_WIDTH: f32 = 1.0;

@@ -43,7 +43,7 @@
     serverMenuFactsOf,
   } from "./context-menus";
   import { nameWithUnreadState, serverInitials } from "./format";
-  import { mutedMark } from "./SidebarRowParts.svelte";
+  import { mutedMark, pillRowClasses } from "./SidebarRowParts.svelte";
   import { isTargetMuted, notificationMenuHandler } from "./notification-preferences.svelte";
   import { conversationDisplayName, isGroupConversation } from "./group-conversations";
   import ContextMenu from "./ContextMenu.svelte";
@@ -138,26 +138,6 @@
     connectedChannelId: client.voice.phase === "idle" ? null : client.voice.channelId,
     canWatchStreams: client.voice.canShareScreen,
   });
-  /**
-   * A server's channel as a full pill, its icon in a disc (owner's validated mockup A, 2026-12-08):
-   * the card under the pointer, apricot on its lip when open, bold while unread. No notch or dot
-   * outside the pill: the pip at its end says unread.
-   */
-  function channelPillClasses(isSelected: boolean, hasUnread: boolean, isMuted: boolean) {
-    return [
-      "flex min-h-(--mw-component-channel-row-pill-height) w-full items-center gap-(--mw-component-channel-row-pill-icon-gap) rounded-full ps-(--mw-component-channel-row-pill-padding-start) pe-(--mw-component-channel-row-pill-padding-end) text-start type-channel-name transition-[color,background-color,box-shadow] duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) focus-visible:focus-ring-inset",
-      isSelected
-        ? "channel-pill-selected font-bold"
-        : [
-            isMuted
-              ? "text-(--mw-component-channel-row-text-muted-channel)"
-              : hasUnread
-                ? "font-bold text-(--mw-component-channel-row-text-unread)"
-                : "text-(--mw-component-channel-row-text-read)",
-            "hover:bg-(--mw-component-channel-row-pill-background-hover) hover:text-(--mw-component-channel-row-text-hover)",
-          ],
-    ];
-  }
   function canEditChannel(channel: Channel): boolean {
     return visibleChannelSections(channel, client.myChannelPermissions(channel.id)).length > 0;
   }
@@ -808,7 +788,7 @@
                 mentionCount,
               )}
               class={[
-                channelPillClasses(isSelected, hasUnread, isChannelMuted),
+                pillRowClasses(isSelected, hasUnread, isChannelMuted),
                 // Room for the gear, so a long name never runs under it; a pip already keeps it.
                 canEdit &&
                   !hasUnread &&
@@ -925,7 +905,7 @@
           aria-label={strings.voice.rowLabel(channel.name, participants.length, limit, isHere, canConnect)}
           class={[
             // Where you are reads bright with an apricot disc, without the open pill: that stays for the open text channel.
-            channelPillClasses(false, isHere, false),
+            pillRowClasses(false, isHere, false),
             canEdit &&
               "pe-[calc(var(--mw-component-channel-row-settings-button-size)+var(--mw-component-channel-row-pill-padding-end))] pointer-coarse:pe-(--mw-size-hit-web-min)",
           ]}
@@ -1189,11 +1169,6 @@
         transparent calc(var(--mw-component-category-rule-dot-size) / 2 + 0.5px)
       )
       0 50% / var(--mw-component-category-rule-spacing) 100% repeat-x;
-  }
-  .channel-pill-selected {
-    background-color: var(--mw-component-channel-row-pill-background-selected);
-    color: var(--mw-component-channel-row-pill-text-selected);
-    box-shadow: 0 var(--mw-component-channel-row-pill-lip-height) 0 0 var(--mw-component-channel-row-pill-lip-selected);
   }
   .channel-disc {
     display: grid;
