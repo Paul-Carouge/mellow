@@ -64,7 +64,7 @@
       class={[
         "grid size-(--mw-component-conversation-row-pill-avatar-size) shrink-0 place-items-center rounded-full transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard)",
         client.isFriendsSpaceOpen
-          ? "bg-(--mw-component-channel-row-disc-background-selected) text-(--mw-component-conversation-row-friends-icon-selected)"
+          ? "bg-(--mw-component-conversation-row-friends-icon-background-selected) text-(--mw-component-conversation-row-friends-icon-selected)"
           : "bg-(--mw-component-conversation-row-friends-icon-background) text-(--mw-component-conversation-row-friends-icon)",
       ]}
     >

@@ -860,7 +860,7 @@
   --mw-component-conversation-row-empty-text: #A99FAA;
   --mw-component-conversation-row-friends-icon: #C5BEC6;
   --mw-component-conversation-row-friends-icon-background: #312A32;
-  --mw-component-conversation-row-friends-icon-background-selected: #F2A46E;
+  --mw-component-conversation-row-friends-icon-background-selected: #E8925A;
   --mw-component-conversation-row-friends-icon-selected: #2B1608;
   --mw-component-conversation-row-height: 2.625rem;
   --mw-component-conversation-row-mention-pip-background: #DA373C;
@@ -3182,7 +3182,7 @@
     --mw-component-conversation-row-empty-text: #695F6B;
     --mw-component-conversation-row-friends-icon: #594E5B;
     --mw-component-conversation-row-friends-icon-background: #F5F1F6;
-    --mw-component-conversation-row-friends-icon-background-selected: #E8894B;
+    --mw-component-conversation-row-friends-icon-background-selected: #E07B39;
     --mw-component-custom-emoji-missing-border: #695F6B;
     --mw-component-custom-emoji-settings-count-full-text: #C4262B;
     --mw-component-custom-emoji-settings-picture-background: #F8F4F8;
@@ -4133,7 +4133,7 @@
   --mw-component-conversation-row-empty-text: #695F6B;
   --mw-component-conversation-row-friends-icon: #594E5B;
   --mw-component-conversation-row-friends-icon-background: #F5F1F6;
-  --mw-component-conversation-row-friends-icon-background-selected: #E8894B;
+  --mw-component-conversation-row-friends-icon-background-selected: #E07B39;
   --mw-component-custom-emoji-missing-border: #695F6B;
   --mw-component-custom-emoji-settings-count-full-text: #C4262B;
   --mw-component-custom-emoji-settings-picture-background: #F8F4F8;
