@@ -108,7 +108,10 @@ impl RenderOnce for MessageGif {
             (
                 div()
                     .size_full()
-                    .children(picture.map(|picture| video_view(picture, VideoFit::Contain)))
+                    .children(picture.map(|picture| {
+                        video_view(picture, VideoFit::Contain)
+                            .rounded(length(COMPONENT_GIF_MESSAGE_RADIUS))
+                    }))
                     .into_any_element(),
                 picture.map(|picture| (picture.width, picture.height)),
             )

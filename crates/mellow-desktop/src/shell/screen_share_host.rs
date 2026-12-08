@@ -1302,7 +1302,10 @@ impl ScreenPickerBody {
                     .items_center()
                     .justify_center()
                     .map(|frame| match card.thumbnail.as_ref() {
-                        Some(picture) => frame.child(video_view(picture, VideoFit::Contain)),
+                        Some(picture) => frame.child(
+                            video_view(picture, VideoFit::Contain)
+                                .rounded(length(COMPONENT_SCREEN_PICKER_THUMBNAIL_RADIUS)),
+                        ),
                         None => frame.child(icon(
                             placeholder_icon,
                             COMPONENT_SCREEN_PICKER_THUMBNAIL_ICON_SIZE,

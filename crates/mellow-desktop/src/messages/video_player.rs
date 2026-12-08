@@ -330,6 +330,8 @@ impl RenderOnce for VideoScreen {
         let on_fullscreen = self.on_fullscreen;
         let (hover_pointer, move_pointer, key_pointer) =
             (pointer.clone(), pointer.clone(), pointer);
+        // The frame's own radius, given to the picture: GPUI clips to a rectangle.
+        let corner_radii = self.style.corner_radii.clone();
         let mut screen = div();
         *screen.style() = self.style;
         screen
@@ -377,10 +379,9 @@ impl RenderOnce for VideoScreen {
                 }
             })
             .children(picture.as_ref().map(|picture| {
-                div()
-                    .absolute()
-                    .size_full()
-                    .child(video_view(picture, VideoFit::Contain))
+                let mut picture_view = video_view(picture, VideoFit::Contain);
+                picture_view.style().corner_radii = corner_radii;
+                div().absolute().size_full().child(picture_view)
             }))
             // Decorative: the play button in the controls is the one screen readers and Tab reach.
             .when(!is_playing && loading_cover.is_none(), |screen| {

@@ -868,12 +868,10 @@ impl GifPicker {
             .map(|video| {
                 div()
                     .size_full()
-                    .children(
-                        video
-                            .read(cx)
-                            .picture()
-                            .map(|picture| video_view(picture, VideoFit::Cover)),
-                    )
+                    .children(video.read(cx).picture().map(|picture| {
+                        video_view(picture, VideoFit::Cover)
+                            .rounded(length(COMPONENT_GIF_TILE_RADIUS))
+                    }))
                     .into_any_element()
             });
         let picture = clip.or_else(|| {
