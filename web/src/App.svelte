@@ -4,11 +4,18 @@
   import Button from "./components/Button.svelte";
   import Shell from "./components/Shell.svelte";
   import SignInScreen from "./components/SignInScreen.svelte";
+  import { warmInterfaceSounds } from "./components/interface-sounds.svelte";
   import { strings } from "./i18n";
-  import { MellowClient } from "./lib/client.svelte";
+  import type { MellowClient } from "./lib/client.svelte";
   import { retryWhenOnlineAndPeriodically } from "./lib/unreachable-retry";
 
-  const client = new MellowClient();
+  interface Props {
+    client: MellowClient;
+    /** The launch's resume, started by `main.ts` while the strings downloaded. */
+    startingResume: Promise<void>;
+  }
+
+  let { client, startingResume }: Props = $props();
   // Until the instance says whether the session cookie is still valid, nothing is shown, so the
   // sign-in card does not flash before the shell.
   let isResumingSession = $state(true);
@@ -26,7 +33,8 @@
   });
 
   onMount(() => {
-    resume();
+    void startingResume.finally(() => (isResumingSession = false));
+    warmInterfaceSounds();
     // Messages that arrived while the tab was hidden are read once it shows again.
     const noteVisibility = () => {
       if (document.visibilityState === "visible") {

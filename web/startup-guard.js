@@ -4,11 +4,16 @@
 // soon after, it says so with a "Try again" button instead of a blank page. The client tells it
 // that startup is over (`mellow:started`) or that it failed after its modules ran
 // (`mellow:startup-failed`, its strings could not be fetched).
+//
+// It also preloads the reader's string catalogue, which the client would otherwise only ask for
+// once its entry has downloaded and run: one round trip less at launch. The build puts the list of
+// catalogues (`MELLOW_CATALOGUES`, language to files) before this script (vite.config.ts).
 (function () {
   "use strict";
   var LAST_RELOAD_KEY = "mellow.startup-reload-at";
   /** A page that started this soon after the guard asked for a reload is that reload. */
   var OWN_RELOAD_START_MILLISECONDS = 10000;
+  var SESSION_CHECK_TIMEOUT_MILLISECONDS = 30000;
   var isStartupOver = false;
   var shownCard = null;
 
@@ -98,6 +103,43 @@
       document.addEventListener("DOMContentLoaded", showFailure);
     } else {
       showFailure();
+    }
+  }
+
+  /** The first of the reader's languages the client speaks, as `chooseLanguage` (src/i18n). */
+  function readerLanguage(catalogues) {
+    var languages = window.navigator.languages || [window.navigator.language];
+    for (var index = 0; index < languages.length; index += 1) {
+      var primary = String(languages[index]).split("-")[0].toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(catalogues, primary)) {
+        return primary;
+      }
+    }
+    return "en";
+  }
+
+  // The client would ask whether the session cookie still holds only once its modules ran: asked
+  // here, the answer arrives with them. The client reads it once (lib/api.ts `currentUser`).
+  try {
+    window.mellowSessionCheck = window.fetch("/api/v1/users/@me", {
+      credentials: "same-origin",
+      headers: { "X-Mellow-Session-Transport": "cookie" },
+      // As REQUEST_TIMEOUT_MILLISECONDS in lib/api.ts: a dead link must not leave a blank page.
+      signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MILLISECONDS),
+    });
+  } catch (error) {
+    // No fetch: the client asks itself.
+  }
+
+  if (typeof MELLOW_CATALOGUES !== "undefined" && MELLOW_CATALOGUES) {
+    var files = MELLOW_CATALOGUES[readerLanguage(MELLOW_CATALOGUES)] || [];
+    for (var fileIndex = 0; fileIndex < files.length; fileIndex += 1) {
+      var link = document.createElement("link");
+      link.rel = "modulepreload";
+      // As the entry's own preloads: the same credentials, so the import finds this download.
+      link.crossOrigin = "";
+      link.href = files[fileIndex];
+      document.head.append(link);
     }
   }
 

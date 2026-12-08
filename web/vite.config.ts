@@ -77,6 +77,8 @@ function precompressBuildOutput(): Plugin {
 }
 
 const STARTUP_GUARD_SOURCE_NAME = "startup-guard.js";
+/** The string catalogues, one chunk per language (src/i18n/en.ts, fr.ts). */
+const CATALOGUE_MODULE = /\/src\/i18n\/([a-z]{2})\.ts$/;
 
 /**
  * `startup-guard.js` must run before the modules, as a classic script (the CSP allows no inline
@@ -87,13 +89,29 @@ function emitStartupGuard(): Plugin {
   return {
     name: "mellow-startup-guard",
     apply: "build",
-    buildStart() {
-      this.emitFile({
-        type: "asset",
-        name: STARTUP_GUARD_SOURCE_NAME,
-        originalFileName: STARTUP_GUARD_SOURCE_NAME,
-        source: readFileSync(STARTUP_GUARD_SOURCE_NAME),
-      });
+    // Before the HTML is written, so the page can name the guard; after the chunks are named, so
+    // the guard can name the catalogues it preloads.
+    generateBundle: {
+      order: "pre",
+      handler(_options, bundle) {
+        const catalogues: Record<string, string[]> = {};
+        for (const output of Object.values(bundle)) {
+          const language = output.type === "chunk" ? CATALOGUE_MODULE.exec(output.facadeModuleId ?? "")?.[1] : undefined;
+          if (output.type === "chunk" && language !== undefined) {
+            catalogues[language] = [output.fileName, ...output.imports].map((fileName) => `/${fileName}`);
+          }
+        }
+        if (Object.keys(catalogues).length === 0) {
+          throw new Error("the build has no string catalogue for the startup guard to preload");
+        }
+        this.emitFile({
+          type: "asset",
+          name: STARTUP_GUARD_SOURCE_NAME,
+          originalFileName: STARTUP_GUARD_SOURCE_NAME,
+          source: `var MELLOW_CATALOGUES = ${JSON.stringify(catalogues)};
+${readFileSync(STARTUP_GUARD_SOURCE_NAME, "utf8")}`,
+        });
+      },
     },
     transformIndexHtml: {
       order: "post",

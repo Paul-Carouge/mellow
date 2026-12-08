@@ -69,7 +69,8 @@ export interface InviteLimits {
 const DEVICE_NAME = "Web browser";
 /** JSON requests only: uploads may take longer on a slow link. */
 const REQUEST_TIMEOUT_MILLISECONDS = 30_000;
-const SESSION_TRANSPORT_HEADER = "X-Mellow-Session-Transport";
+/** Also sent by `startup-guard.js`, which asks for the session before the client arrives. */
+export const SESSION_TRANSPORT_HEADER = "X-Mellow-Session-Transport";
 /** What any upload gets, for the instance to answer (pictures are re-encoded before the answer). */
 const UPLOAD_BASE_TIMEOUT_MILLISECONDS = 60_000;
 /** About 256 kbit/s: an upload slower than this on average is taken as stalled. */
@@ -114,9 +115,8 @@ export class RestClient {
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
     }
-    let response: Response;
-    try {
-      response = await fetch(`/api/v1/${path}`, {
+    return this.read<T>(
+      fetch(`/api/v1/${path}`, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -125,7 +125,15 @@ export class RestClient {
         // way to retry; sends carry a nonce, so retrying after a timeout never duplicates them.
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MILLISECONDS),
         keepalive: options.keepalive,
-      });
+      }),
+    );
+  }
+
+  /** The answer to a request, as a value or an `ApiError`. */
+  private async read<T>(answer: Promise<Response>): Promise<T> {
+    let response: Response;
+    try {
+      response = await answer;
     } catch {
       throw new ApiError(0, "NETWORK");
     }
@@ -192,8 +200,9 @@ export class RestClient {
     return this.request<void>("POST", "auth/logout");
   }
 
-  currentUser(): Promise<CurrentUser> {
-    return this.request("GET", "users/@me");
+  /** `earlyAnswer`: the same request, already sent by the startup script at launch. */
+  currentUser(earlyAnswer?: Promise<Response>): Promise<CurrentUser> {
+    return earlyAnswer ? this.read(earlyAnswer) : this.request("GET", "users/@me");
   }
 
   /** Renames the account; `USERNAME_TAKEN` when another account has the name (ADR-0048). */

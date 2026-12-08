@@ -257,6 +257,31 @@ describe("MellowClient", () => {
     expect(client.selectedChannelId).toBe(GENERAL);
   });
 
+  it("asks for the session at once but connects only once what it waits for is ready", async () => {
+    vi.stubGlobal("window", new EventTarget());
+    vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
+    vi.stubGlobal("location", { protocol: "https:", host: "mellow.example" });
+    vi.stubGlobal("WebSocket", class extends EventTarget {});
+    // The gateway's handshake timer must never reopen a real socket after this test.
+    vi.useFakeTimers();
+    let loadStrings: () => void = () => {};
+    const stringsLoaded = new Promise<void>((resolve) => (loadStrings = resolve));
+    const currentUser = vi.fn(() => Promise.resolve(ready().user));
+    const client = new MellowClient(fakeRest({ currentUser }));
+
+    const resumed = client.resumeStoredSession(stringsLoaded);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(currentUser).toHaveBeenCalledOnce();
+    expect(client.status).toBe("signed-out");
+    loadStrings();
+    await resumed;
+
+    expect(client.status).toBe("connecting");
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it("joins a session resume already under way instead of starting another", async () => {
     let refuseCurrentUser: () => void = () => {};
     const currentUser = vi.fn(
