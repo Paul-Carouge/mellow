@@ -2,6 +2,14 @@
 
 Session journal, most recent first. Rules and commands live in `CLAUDE.md`; milestones in `ROADMAP.md`.
 
+## 2026-12-09 — 0.57.0 "Clear Voice" released and deployed
+
+- **Done**: the owner approved the voice bench's chain (#414, ADR-0066): RNNoise limited to 10 dB by a time-aligned dry mix (desktop 1 frame, web 992 samples measured), desktop AGC after it capped at 12 dB, no DTX, a bitrate per voice channel (24-128 kbit/s, 64 default, migration 0047, `maxaveragebitrate` on every Opus fmtp line of the SFU's answer, set in the web's channel settings). Review fixes: without DTX receive slots are kept only by voiced packets, speech is judged over each speaker's background (adaptive floor, digital silence ignored), Firefox's Opus 109. Friends page loop fixed (#413, `effect_update_depth_exceeded` since 0.55). Desktop looks for updates every 15 minutes with an ETag (#416: a 304 does not count against GitHub's 60/h). Released `v0.57.0` (both approvals from here), deployed with `deploy-over-ssh.sh` after copying the keys (`/home/paul/mellow-keys-before-0.57.0-20261209-003045`); backup `before-updates/backup-1796772713723`, `pre-migration-47.db`.
+- **Verified**: `https://mellow.k-rouge.fr/api/v1/health` = 0.57.0, container healthy, no error in its log; CI green on every PR; a real call between two headless browsers on the local instance (answer `maxaveragebitrate=64000;usedtx=0`, 50 packets/s, audio both ways, no loss); tests server 760, desktop 747, media 248, web 1496.
+- **Not verified**: the desktop app in a real call with the new chain; listening by ear in a real call; more than 16 people in a channel (unit test only).
+- **Next step**: the mobile/PWA and performance iteration runs in a parallel session (owner's prompt, 2026-12-08). The desktop's voice channel settings (bitrate, user limit) wait for M3 step 7.
+- **Hypotheses**: the web keeps the browser's own AGC ahead of RNNoise; the bitrate setting is web-only until the desktop opens voice channel settings.
+
 ## 2026-12-08 (afternoon) — Iteration after 0.55.0: voice quality, pill conversations, invite icons, WSL voice
 
 Owner's brief (2026-12-08). Mockups first, the owner chooses, then both clients (web and GPUI). No truncated text, no ellipsis, no emoji as glyphs, seamless joins. One branch per work item, PR reviewed by `code-reviewer`, CI green, then release and deploy (backup first, `compose.yaml.previous`, no other stack touched).
