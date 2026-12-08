@@ -7,6 +7,10 @@
 #   mellow-update --check         # only print the installed and latest versions
 #
 # MELLOW_STACK_DIR: the directory holding compose.yaml (default: /srv/stacks/mellow).
+# MELLOW_KEEP_BACKUPS: backups taken before updates that are kept (default 3; 0 takes none).
+# Order: back up the running instance, keep compose.yaml as compose.yaml.previous, build the new
+# image, switch, wait for the health check and the new version, roll back if it never comes and
+# the database was not migrated.
 set -euo pipefail
 
 readonly REPOSITORY="Paul-Carouge/mellow"
@@ -19,6 +23,9 @@ readonly IMAGE_NAME="local/mellow-server"
 # database; past it, nothing is rolled back blindly.
 readonly HEALTHY_TIMEOUT_SECONDS=600
 readonly VERSION_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+$'
+# Backups `mellow-server backup` made before updates that stay in the data directory; older ones
+# are removed (they hold the attachments too). MELLOW_KEEP_BACKUPS=0 skips the backup.
+readonly KEEP_BACKUPS="${MELLOW_KEEP_BACKUPS:-3}"
 
 fail() { echo "mellow-update: $*" >&2; exit 1; }
 
@@ -80,6 +87,23 @@ wait_until_serving() {
 
 put_previous_compose_file_back() { mv "${PREVIOUS_COMPOSE_FILE}" "${COMPOSE_FILE}"; }
 
+# A consistent copy of the database and the attachments, taken by the running server into
+# backups/backup-<time> of its data directory (the master key is not copied: keep it apart).
+back_up_running_instance() {
+  [ "${KEEP_BACKUPS}" = "0" ] && return
+  [[ "${KEEP_BACKUPS}" =~ ^[0-9]+$ ]] || fail "MELLOW_KEEP_BACKUPS must be a number"
+  echo "Backing up the database and attachments"
+  compose exec -T "${SERVICE}" mellow-server backup --config /config/mellow.toml \
+    || fail "the backup failed; nothing was changed"
+  # The files belong to the container's user: the oldest backups past the ones kept are removed
+  # from inside it. Names are backup-<unix milliseconds>, so their order is their age.
+  # shellcheck disable=SC2016 # expanded inside the container
+  compose exec -T -e KEEP="${KEEP_BACKUPS}" "${SERVICE}" sh -c \
+    'cd /data/backups && ls -1d backup-[0-9]* 2>/dev/null | sort -r | tail -n "+$((KEEP + 1))" \
+       | while read -r old; do rm -rf -- "${old}"; done' \
+    || echo "mellow-update: older backups could not be removed; check the data directory" >&2
+}
+
 main() {
   [ -f "${COMPOSE_FILE}" ] || fail "no compose file at ${COMPOSE_FILE} (set MELLOW_STACK_DIR)"
   local current target
@@ -102,6 +126,7 @@ main() {
   fi
 
   echo "Updating Mellow ${current} -> ${target}"
+  back_up_running_instance
   cp "${COMPOSE_FILE}" "${PREVIOUS_COMPOSE_FILE}"
   sed -i -e "s/^\( *MELLOW_VERSION: *\)${current//./\\.} *$/\1${target}/" \
     -e "s/^\( *image: *${IMAGE_NAME//\//\\/}:\)${current//./\\.} *$/\1${target}/" "${COMPOSE_FILE}"

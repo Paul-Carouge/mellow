@@ -52,13 +52,24 @@ sudo mellow-update --check     # installed and latest versions
 sudo mellow-update             # latest release
 sudo mellow-update 0.2.0       # a given version
 ```
-`mellow-update` (set `MELLOW_STACK_DIR` if the stack is not in `/srv/stacks/mellow`) moves both
-version strings of `compose.yaml` forward, builds the image (download, signature check, fresh
+`mellow-update` (set `MELLOW_STACK_DIR` if the stack is not in `/srv/stacks/mellow`) first has the
+running server back up its database and attachments into `backups/backup-<time>` of the data
+directory (the three newest are kept; `MELLOW_KEEP_BACKUPS` changes that, `0` skips the backup;
+the master key is never copied, keep it apart), keeps `compose.yaml` as `compose.yaml.previous`,
+then moves both version strings of `compose.yaml` forward, builds the image (download, signature check, fresh
 Debian base), starts it and waits for the health check to report the new version. If the new
 version does not come up and the database was not touched, it puts the previous `compose.yaml`
 back and restarts the previous image. If a pre-migration backup appeared meanwhile, it rolls
 nothing back, since an older server refuses a migrated database, and prints how to restore the
 backup ([ADR-0018](../../docs/adr/0018-roll-back-the-executable-only-and-guard-the-install-location.md)).
+
+From another machine, in one command, without installing anything on the host (the SSH user
+must be in the `docker` group):
+```bash
+deploy/docker/deploy-over-ssh.sh admin@host 0.56.0 -- -i ~/.ssh/deploy_key
+```
+It streams this checkout's `mellow-update` to the host and runs it there, with the same backup,
+health check and rollback.
 
 The kit's own files can change between releases: when an update fails because of the `Dockerfile`
 or a new `minisign.pub` (a key rotation announced in the release notes), copy them again from the
