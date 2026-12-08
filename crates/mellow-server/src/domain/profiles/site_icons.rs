@@ -26,9 +26,7 @@ pub(super) async fn fetch_site_icon(
             if let Some(icon_url) = details.icon_url {
                 match fetcher.fetch_picture(icon_url).await {
                     Ok(bytes) => {
-                        if let Some(picture) = readable_picture(bytes) {
-                            return Ok(Some(picture));
-                        }
+                        return Ok(Some(readable_picture(bytes)));
                     }
                     Err(error) if error.is_transient() => transient_error = Some(error),
                     Err(_) => {}
@@ -42,20 +40,21 @@ pub(super) async fn fetch_site_icon(
         .join("/favicon.ico")
         .map_err(|_| FetchError::NotAllowed)?;
     match fetcher.fetch_picture(favicon).await {
-        Ok(bytes) => Ok(readable_picture(bytes)),
+        Ok(bytes) => Ok(Some(readable_picture(bytes))),
         Err(error) if error.is_transient() => Err(error),
         Err(_) => transient_error.map_or(Ok(None), Err),
     }
 }
 
-/// The picture to process: an ICO file's largest PNG image, `None` for an ICO holding only
-/// bitmaps (the pipeline reads no BMP), anything else as it is.
-fn readable_picture(bytes: Vec<u8>) -> Option<Vec<u8>> {
-    if bytes.starts_with(&[0, 0, 1, 0]) {
-        largest_png_in_ico(&bytes).map(<[u8]>::to_vec)
-    } else {
-        Some(bytes)
+/// The picture to process: an ICO file's largest PNG image when it holds one, anything else
+/// (an ICO of bitmaps included, which the pipeline decodes itself) as it is.
+fn readable_picture(bytes: Vec<u8>) -> Vec<u8> {
+    if bytes.starts_with(&[0, 0, 1, 0])
+        && let Some(png) = largest_png_in_ico(&bytes)
+    {
+        return png.to_vec();
     }
+    bytes
 }
 
 /// The largest PNG image an ICO file holds; every offset and length is checked against the file.
@@ -105,19 +104,50 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_largest_png_of_an_ico_file_is_kept_and_bitmaps_or_broken_entries_give_nothing() {
+    fn the_largest_png_of_an_ico_file_is_kept_and_other_files_are_left_to_the_pipeline() {
         let small: Vec<u8> = PNG_SIGNATURE.iter().copied().chain([1]).collect();
         let large: Vec<u8> = PNG_SIGNATURE.iter().copied().chain([2, 2]).collect();
         let bitmap = [40_u8, 0, 0, 0];
         let file = ico_file(&[(16, &small), (0, &large), (32, &bitmap)]);
-        assert_eq!(readable_picture(file), Some(large));
-        assert_eq!(readable_picture(ico_file(&[(16, &bitmap)])), None);
+        assert_eq!(readable_picture(file), large);
+        let bitmaps = ico_file(&[(16, &bitmap)]);
+        assert_eq!(readable_picture(bitmaps.clone()), bitmaps);
         let mut truncated = ico_file(&[(16, &small)]);
         truncated.pop();
-        assert_eq!(readable_picture(truncated), None);
+        assert_eq!(readable_picture(truncated.clone()), truncated);
         let mut too_many_entries = ico_file(&[(16, &small)]);
         too_many_entries[4] = 0xFF;
-        assert_eq!(readable_picture(too_many_entries), None);
-        assert_eq!(readable_picture(small.clone()), Some(small));
+        assert_eq!(readable_picture(too_many_entries.clone()), too_many_entries);
+        assert_eq!(readable_picture(small.clone()), small);
+    }
+
+    /// A 16 × 16 32-bit bitmap as ICO files hold them: a BITMAPINFOHEADER with the doubled
+    /// height of the colour and mask planes, bottom-up BGRA rows, then the 1-bit mask.
+    fn ico_bitmap_entry() -> Vec<u8> {
+        const SIDE: u32 = 16;
+        let mut entry = Vec::new();
+        for value in [40, SIDE, SIDE * 2] {
+            entry.extend_from_slice(&value.to_le_bytes());
+        }
+        entry.extend_from_slice(&1_u16.to_le_bytes());
+        entry.extend_from_slice(&32_u16.to_le_bytes());
+        entry.extend_from_slice(&[0; 24]);
+        for _ in 0..SIDE * SIDE {
+            entry.extend_from_slice(&[0x20, 0x40, 0xF0, 0xFF]);
+        }
+        entry.extend_from_slice(&[0; 4 * 16]);
+        entry
+    }
+
+    #[test]
+    fn an_ico_file_of_bitmaps_becomes_a_stored_icon() {
+        // GitHub's and YouTube's `/favicon.ico` hold only bitmaps.
+        let file = ico_file(&[(16, &ico_bitmap_entry())]);
+        let picture = readable_picture(file);
+        let processed = crate::domain::image_processing::process_site_icon(&picture).unwrap();
+        let decoded = image::load_from_memory(&processed.picture.bytes)
+            .unwrap()
+            .into_rgba8();
+        assert_eq!(decoded.get_pixel(0, 0).0[0..3], [0xF0, 0x40, 0x20]);
     }
 }

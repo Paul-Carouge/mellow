@@ -543,13 +543,16 @@ pub(crate) fn process_site_icon(
     if u64::from(width) * u64::from(height) > MAXIMUM_SITE_ICON_SOURCE_PIXELS {
         return Err(ImageProcessingError::TooLarge);
     }
-    if !matches!(format, ImageFormat::Gif | ImageFormat::WebP) {
+    if !matches!(
+        format,
+        ImageFormat::Gif | ImageFormat::WebP | ImageFormat::Ico
+    ) {
         // PNG and JPEG decode one frame, with their colour profile.
         return process_icon(bytes, IconKind::LinkIcon, None);
     }
     let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
     reader.limits(limits());
-    // `decode` reads an animation's first frame only.
+    // `decode` reads an animation's first frame only, and an ICO file's largest image.
     let first_frame = reader
         .decode()
         .map_err(|error| as_processing_error(&error))?;
