@@ -733,17 +733,10 @@ pub struct TypingStrings {
 }
 
 impl TypingStrings {
-    pub fn several(self) -> &'static str {
-        match self.language {
-            Language::English => "Several people are typing…",
-            Language::French => "Plusieurs personnes écrivent…",
-        }
-    }
-
     pub fn is_typing(self) -> &'static str {
         match self.language {
-            Language::English => " is typing…",
-            Language::French => " écrit…",
+            Language::English => " is typing",
+            Language::French => " écrit",
         }
     }
 
@@ -756,8 +749,8 @@ impl TypingStrings {
 
     pub fn are_typing(self) -> &'static str {
         match self.language {
-            Language::English => " are typing…",
-            Language::French => " écrivent…",
+            Language::English => " are typing",
+            Language::French => " écrivent",
         }
     }
 
@@ -768,8 +761,16 @@ impl TypingStrings {
     pub fn and_others_are_typing(self, others: i64) -> String {
         let others = others as f64;
         match self.language {
-            Language::English => format!(" and {} {} are typing…", super::format_count(Language::English, others), if super::is_plural_one(Language::English, others) { "other" } else { "others" }),
-            Language::French => format!(" et {} {} écrivent…", super::format_count(Language::French, others), if super::is_plural_one(Language::French, others) { "autre" } else { "autres" }),
+            Language::English => format!(" and {} {} are typing", super::format_count(Language::English, others), if super::is_plural_one(Language::English, others) { "other" } else { "others" }),
+            Language::French => format!(" et {} {} écrivent", super::format_count(Language::French, others), if super::is_plural_one(Language::French, others) { "autre" } else { "autres" }),
+        }
+    }
+
+    pub fn more_faces(self, others: i64) -> String {
+        let others = others as f64;
+        match self.language {
+            Language::English => format!("+{}", super::format_count(Language::English, others)),
+            Language::French => format!("+{}", super::format_count(Language::French, others)),
         }
     }
 }
@@ -7735,10 +7736,10 @@ impl MembersStrings {
         }
     }
 
-    pub fn member_label(self, person: &str, status: &str, custom_status: Option<&str>) -> String {
+    pub fn member_label(self, person: &str, status: &str, is_owner: bool, custom_status: Option<&str>) -> String {
         match self.language {
-            Language::English => format!("{person}, {status}{}", if let Some(custom_status) = custom_status && !custom_status.is_empty() { format!(", custom status: {custom_status}") } else { String::new() }),
-            Language::French => format!("{person}, {status}{}", if let Some(custom_status) = custom_status && !custom_status.is_empty() { format!(", statut personnalisé\u{a0}: {custom_status}") } else { String::new() }),
+            Language::English => format!("{person}, {status}{}{}", if is_owner { ", owner" } else { "" }, if let Some(custom_status) = custom_status && !custom_status.is_empty() { format!(", custom status: {custom_status}") } else { String::new() }),
+            Language::French => format!("{person}, {status}{}{}", if is_owner { ", propriétaire" } else { "" }, if let Some(custom_status) = custom_status && !custom_status.is_empty() { format!(", statut personnalisé\u{a0}: {custom_status}") } else { String::new() }),
         }
     }
 }

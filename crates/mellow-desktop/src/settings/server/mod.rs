@@ -102,7 +102,7 @@ fn section_icon(section: ServerSettingsSection) -> IconName {
         ServerSettingsSection::Emoji => IconName::Smiley,
         ServerSettingsSection::Soundboard => IconName::SpeakerHigh,
         ServerSettingsSection::Invites => IconName::EnvelopeSimple,
-        ServerSettingsSection::Members => IconName::User,
+        ServerSettingsSection::Members => IconName::Users,
         ServerSettingsSection::Bans => IconName::Prohibit,
         ServerSettingsSection::ModerationLog => IconName::Scroll,
     }

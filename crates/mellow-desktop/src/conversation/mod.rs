@@ -206,6 +206,9 @@ pub struct ConversationView {
     pins_focus: FocusHandle,
     /// Who the typing line named when last followed: a change of names is what redraws it.
     typing_line_user_ids: Vec<Snowflake>,
+    /// `typing_line_user_ids` resolved to people, kept until they change: the line's dots redraw
+    /// the view many times a second while someone types.
+    typing_people_cache: std::cell::RefCell<Option<Vec<chrome::TypingPerson>>>,
     /// Wakes when the next typing notice ends, the one moment the line changes by itself.
     typing_notice_end: Option<Task<()>>,
     /// The call view takes the sheet or the window: nothing shown here is being read.
@@ -331,6 +334,7 @@ impl ConversationView {
             list_focus: cx.focus_handle().tab_stop(true),
             pins_focus: cx.focus_handle(),
             typing_line_user_ids: Vec::new(),
+            typing_people_cache: std::cell::RefCell::new(None),
             typing_notice_end: None,
             is_covered_by_call_view: false,
             cards: cards::CardsState::default(),
@@ -434,6 +438,7 @@ impl ConversationView {
             self.are_sources_stale = true;
         }
         self.open_conversation = requested_place;
+        self.typing_people_cache.replace(None);
         self.are_rows_stale = true;
         // This render draws the new place's line; only its notices' ends are waited for.
         self.follow_typing_line(crate::session::now_unix_milliseconds(), cx);
@@ -609,6 +614,7 @@ impl ConversationView {
             return false;
         }
         self.typing_line_user_ids = user_ids;
+        self.typing_people_cache.replace(None);
         true
     }
 

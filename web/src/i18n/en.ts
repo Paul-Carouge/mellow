@@ -139,14 +139,16 @@ export const en = {
     inUnit: (value: string, unit: "KB" | "MB" | "GB") => `${value} ${unit}`,
   },
 
+  /** After the faces, before the dots (owner's mockup 9A, 2026-12-08): the dots say "…". */
   typing: {
-    several: "Several people are typing…",
-    isTyping: " is typing…",
+    isTyping: " is typing",
     and: " and ",
-    areTyping: " are typing…",
+    areTyping: " are typing",
     listSeparator: ", ",
     andOthersAreTyping: (others: number) =>
-      ` and ${count(others)} ${plural(others, { one: "other", other: "others" })} are typing…`,
+      ` and ${count(others)} ${plural(others, { one: "other", other: "others" })} are typing`,
+    /** The disc after the first three faces: "+6". */
+    moreFaces: (others: number) => `+${count(others)}`,
   },
 
   signIn: {
@@ -1317,9 +1319,9 @@ export const en = {
     loading: "Loading members…",
     groupLabel: (group: string, members: number) =>
       `${group}, ${count(members)} ${plural(members, { one: "member", other: "members" })}`,
-    /** "Ana, idle, custom status: Reviewing PRs" (DESIGN.md §5.7). */
-    memberLabel: (person: string, status: string, customStatus: string | null) =>
-      `${person}, ${status}${customStatus ? `, custom status: ${customStatus}` : ""}`,
+    /** "Ana, idle, owner, custom status: Reviewing PRs" (DESIGN.md §5.7). */
+    memberLabel: (person: string, status: string, isOwner: boolean, customStatus: string | null) =>
+      `${person}, ${status}${isOwner ? ", owner" : ""}${customStatus ? `, custom status: ${customStatus}` : ""}`,
   },
 
   /** Right-click, long press and Shift+F10 menus (DESIGN.md §6.33, docs/design/web-context-menus.md). */

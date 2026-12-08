@@ -6,6 +6,7 @@
   import Button from "./Button.svelte";
   import { contextMenuTrigger } from "./context-menu-trigger";
   import { displayName } from "./format";
+  import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import { canMemberViewChannel, memberListGroups, membersSortedByDisplayName } from "./member-order";
   import { nameColorsByUserId } from "./name-colors.svelte";
@@ -13,6 +14,7 @@
   import { openProfileModal, profileTrigger } from "./profile-surfaces.svelte";
   import RoleIcon from "./RoleIcon.svelte";
   import { roleIconsByUserId } from "./role-icons";
+  import { roleColorHex } from "./server-access";
 
   // The members side sheet (DESIGN.md §5.7, ADR-0022 §1): Online then Offline, offline avatars
   // dimmed while names keep full contrast. Choosing a member opens their profile modal; resting on
@@ -32,10 +34,10 @@
   let { client, guild, isDocked, isFullWindow = false, onclose, onopenedconversation }: Props = $props();
 
   const members = $derived(client.membersByGuild.get(guild.id) ?? null);
-  // Role colours on names, readable on a hovered row, the sheet's least contrasting background,
+  // Role colours on names, readable on a hovered card, the sheet's least contrasting background,
   // in the current theme (DESIGN.md §2.3).
   const nameColors = $derived(
-    nameColorsByUserId(guild, members ?? undefined, "component-member-row-background-hover"),
+    nameColorsByUserId(guild, members ?? undefined, "component-member-card-background-hover"),
   );
   // Each member's highest role with an icon, beside their name (ADR-0050).
   const roleIcons = $derived(roleIconsByUserId(guild, members ?? undefined));
@@ -61,6 +63,13 @@
         group.kind === "role" ? group.role.name : group.kind === "online" ? strings.common.online : strings.common.offline,
       /** Its icon goes before its name (ADR-0050). */
       role: group.kind === "role" ? group.role : null,
+      /** The header's dot: the role's colour, else the status colour of Online and Offline. */
+      dotColor:
+        group.kind === "role"
+          ? group.role.color === 0
+            ? "var(--mw-component-roles-neutral-color)"
+            : roleColorHex(group.role.color)
+          : `var(--mw-color-status-${group.kind})`,
       isOnline: group.kind !== "offline",
       members: group.members,
     })),
@@ -104,53 +113,82 @@
       <p role="status" class="px-md pt-xs type-body text-text-muted">{strings.members.loading}</p>
     {/if}
     {#each groups as group (group.key)}
-      <!-- Sentence case, the count as its own number (ADR-0022 §3). -->
+      <!-- A pill with the group's colour and name, a dotted rule, then the count in its own pill
+           (owner's mockup 8B, 2026-12-08); sentence case (ADR-0022 §3). -->
       <h3
         aria-label={strings.members.groupLabel(group.label, group.members.length)}
-        class="flex h-(--mw-component-member-list-group-height) items-end justify-between px-md pb-2xs type-category text-(--mw-component-member-list-group-text)"
+        class="mx-(--mw-component-member-card-margin-inline) mt-(--mw-component-member-card-group-margin-top) mb-(--mw-component-member-card-group-margin-bottom) flex items-center gap-(--mw-component-member-card-group-gap) type-category"
       >
-        <span class="flex min-w-0 items-center gap-(--mw-component-role-icon-gap)">
+        <span
+          class="inline-flex min-w-0 items-center gap-(--mw-component-member-card-group-pill-gap) rounded-full bg-(--mw-component-member-card-group-pill-background) py-(--mw-component-member-card-group-pill-padding-block) ps-(--mw-component-member-card-group-pill-padding-start) pe-(--mw-component-member-card-group-pill-padding-end) font-bold text-(--mw-component-member-card-group-pill-text)"
+        >
+          <span
+            aria-hidden="true"
+            class="size-(--mw-component-member-card-group-dot-size) shrink-0 rounded-full"
+            style:background-color={group.dotColor}
+          ></span>
           {#if group.role}<RoleIcon
               role={group.role}
               sizeToken="--mw-component-role-icon-group-size"
               isDecorative
-            />{/if}<span class="truncate">{group.label}</span>
+            />{/if}<span class="min-w-0 break-words">{group.label}</span>
         </span>
-        <span aria-hidden="true">{group.members.length}</span>
+        <span aria-hidden="true" class="mw-settings-rule min-w-(--mw-space-xs) flex-1"></span>
+        <span
+          aria-hidden="true"
+          class="inline-grid h-(--mw-component-member-card-group-count-height) min-w-(--mw-component-member-card-group-count-height) shrink-0 place-items-center rounded-full bg-(--mw-component-server-settings-count-background) px-(--mw-component-server-settings-count-padding-inline) font-bold text-(--mw-component-server-settings-count-text) tabular-nums"
+          >{group.members.length}</span
+        >
       </h3>
-      <ul>
+      <ul
+        class="mx-(--mw-component-member-card-margin-inline) flex flex-col gap-(--mw-component-member-card-spacing) pb-(--mw-component-member-card-lip-height)"
+      >
         {#each group.members as member (member.user.id)}
           {@const isOnline = group.isOnline}
           {@const presence = client.presenceOf(member.user.id)}
           {@const customStatus = client.customStatusOf(member.user.id)}
           {@const roleIcon = roleIcons.get(member.user.id)}
-          <li class="mx-(--mw-component-member-row-margin-inline) mt-(--mw-component-member-row-gap)">
+          {@const isOwner = member.user.id === guild.owner_id}
+          <li>
+            <!-- Online: a raised card on its lip; offline: a hollow without one, the face dimmed
+                 while the names keep their contrast. The status ring takes the card's colour. -->
             <button
               type="button"
               aria-haspopup="dialog"
-              aria-label={strings.members.memberLabel(displayName(member.user), strings.presence[presence], customStatus) +
-                (roleIcon ? `, ${roleIcon.name}` : "")}
-              class="flex h-(--mw-component-member-row-height) w-full items-center gap-sm rounded-(--mw-component-member-row-radius) px-(--mw-component-member-row-padding-inline) text-start text-(--mw-component-member-row-name-text) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:bg-(--mw-component-member-row-background-hover) hover:text-(--mw-component-member-row-name-text-hover) focus-visible:focus-ring-inset pointer-coarse:min-h-(--mw-size-hit-web-min)"
+              aria-label={strings.members.memberLabel(
+                displayName(member.user),
+                strings.presence[presence],
+                isOwner,
+                customStatus,
+              ) + (roleIcon ? `, ${roleIcon.name}` : "")}
+              class={[
+                "member-card flex w-full items-center gap-(--mw-component-member-card-gap) rounded-(--mw-component-member-card-radius) py-(--mw-component-member-card-padding-block) ps-(--mw-component-member-card-padding-start) pe-(--mw-component-member-card-padding-end) text-start text-(--mw-component-member-row-name-text) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:text-(--mw-component-member-row-name-text-hover) focus-visible:focus-ring-inset pointer-coarse:min-h-(--mw-size-hit-web-min)",
+                !isOnline && "member-card-offline",
+              ]}
               onclick={(event) => openProfileModal(member.user, event.currentTarget)}
               {@attach profileTrigger(member.user, { placement: "beside" })}
               {@attach contextMenuTrigger((origin, invoker) => personMenu?.openFor(member.user, origin, invoker) ?? false)}
             >
               <Avatar
                 user={member.user}
-                sizeToken="--mw-component-member-row-avatar-size"
+                sizeToken="--mw-component-member-card-avatar-size"
                 presence={isOnline ? presence : null}
-                ringColorToken="--mw-component-side-sheet-background"
+                ringColorToken="--member-card-surface"
                 isDimmed={!isOnline}
               />
               <span class="flex min-w-0 flex-1 flex-col">
-                <span class="flex min-w-0 items-center gap-(--mw-component-role-icon-gap)">
-                  <span class="truncate type-member-name" style:color={nameColors.get(member.user.id)}
+                <span class="flex min-w-0 flex-wrap items-center gap-x-(--mw-component-role-icon-gap)">
+                  <span class="min-w-0 break-words type-member-name font-bold" style:color={nameColors.get(member.user.id)}
                     >{displayName(member.user)}</span
                   >
+                  {#if isOwner}<Icon
+                      name="crown"
+                      class="size-(--mw-component-member-card-crown-size) shrink-0 text-(--mw-component-member-card-crown)"
+                    />{/if}
                   {#if roleIcon}<RoleIcon role={roleIcon} sizeToken="--mw-component-role-icon-member-size" />{/if}
                 </span>
                 {#if customStatus}
-                  <span class="truncate type-body-sm text-(--mw-component-member-row-activity-text)">{customStatus}</span>
+                  <span class="min-w-0 break-words type-body-sm text-(--mw-component-member-card-status-text)">{customStatus}</span>
                 {/if}
               </span>
             </button>
@@ -164,6 +202,18 @@
 <PersonContextMenu bind:this={personMenu} {client} {onopenedconversation} />
 
 <style>
+  .member-card {
+    --member-card-surface: var(--mw-component-member-card-background);
+    background-color: var(--member-card-surface);
+    box-shadow: 0 var(--mw-component-member-card-lip-height) 0 0 var(--mw-component-member-card-lip);
+  }
+  .member-card-offline {
+    --member-card-surface: var(--mw-component-member-card-background-offline);
+    box-shadow: none;
+  }
+  .member-card:hover {
+    --member-card-surface: var(--mw-component-member-card-background-hover);
+  }
   .side-sheet-docked {
     animation: mw-slide-from-end var(--mw-motion-duration-slow) var(--mw-motion-easing-enter) both;
   }

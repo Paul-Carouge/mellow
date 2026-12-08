@@ -2,8 +2,9 @@
   // DESIGN.md §6.43: a section of the settings navigation, or its danger item (filled red on hover).
   // Wide, the open section's item joins the page beside it like a tab (`.mw-settings-tab` in
   // app.css); narrow, it is an accent-washed pill. Without an icon both carry the accent strip of
-  // the channel rows; with one (server settings, owner's mockup 2026-12-08) the icon sits in a disk
-  // that turns apricot on its lip for the open section, and no strip shows.
+  // the channel rows; with one (every settings menu, owner's mockups of 2026-12-08, 7A) the icon
+  // sits in a grey disk that turns apricot on its lip for the open section, and no strip shows; a
+  // danger item's icon is red.
   import Icon, { type IconName } from "./Icon.svelte";
   import { playInterfaceSound } from "./interface-sounds.svelte";
 
@@ -13,12 +14,14 @@
     icon?: IconName;
     isSelected?: boolean;
     isDanger?: boolean;
+    /** A danger item asks first in a dialog ("Delete server"); "Sign out" acts at once. */
+    opensDialog?: boolean;
     /** Wide settings, where the page sits beside the navigation. */
     joinsPage?: boolean;
     onclick: () => void;
   }
 
-  let { id, label, icon, isSelected = false, isDanger = false, joinsPage = false, onclick }: Props = $props();
+  let { id, label, icon, isSelected = false, isDanger = false, opensDialog, joinsPage = false, onclick }: Props = $props();
 
   const hasStrip = $derived(isSelected && !isDanger && !icon);
 </script>
@@ -27,7 +30,7 @@
   {id}
   type="button"
   aria-current={isSelected ? "page" : undefined}
-  aria-haspopup={isDanger ? "dialog" : undefined}
+  aria-haspopup={(opensDialog ?? isDanger) ? "dialog" : undefined}
   class={[
     "relative flex w-full items-center rounded-(--mw-component-settings-nav-item-radius) text-start type-channel-name transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) pointer-coarse:min-h-(--mw-size-hit-web-min)",
     icon

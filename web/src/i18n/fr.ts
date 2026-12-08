@@ -139,13 +139,13 @@ export const fr: Catalogue = {
   },
 
   typing: {
-    several: "Plusieurs personnes écrivent…",
-    isTyping: " écrit…",
+    isTyping: " écrit",
     and: " et ",
-    areTyping: " écrivent…",
+    areTyping: " écrivent",
     listSeparator: ", ",
     andOthersAreTyping: (others) =>
-      ` et ${count(others)} ${plural(others, { one: "autre", other: "autres" })} écrivent…`,
+      ` et ${count(others)} ${plural(others, { one: "autre", other: "autres" })} écrivent`,
+    moreFaces: (others) => `+${count(others)}`,
   },
 
   signIn: {
@@ -1259,8 +1259,8 @@ export const fr: Catalogue = {
     loadFailed: "Impossible de charger les membres.",
     loading: "Chargement des membres…",
     groupLabel: (group, members) => `${group}, ${count(members)} ${plural(members, { one: "membre", other: "membres" })}`,
-    memberLabel: (person, status, customStatus) =>
-      `${person}, ${status}${customStatus ? `, statut personnalisé${NO_BREAK_SPACE}: ${customStatus}` : ""}`,
+    memberLabel: (person, status, isOwner, customStatus) =>
+      `${person}, ${status}${isOwner ? ", propriétaire" : ""}${customStatus ? `, statut personnalisé${NO_BREAK_SPACE}: ${customStatus}` : ""}`,
   },
 
   contextMenu: {
