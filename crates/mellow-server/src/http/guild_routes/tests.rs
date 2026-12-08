@@ -198,6 +198,7 @@ async fn the_previews_shown_before_joining_never_use_up_the_joins() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // One scenario: who may read an invite's icon, and when.
 async fn an_invite_shows_its_guild_icon_to_whoever_holds_a_valid_code_only() {
     use crate::domain::image_processing::tests::{animated_gif, png};
     use mellow_protocol::{Guild, Invite, InvitePreview};
