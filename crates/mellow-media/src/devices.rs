@@ -3,7 +3,7 @@
 //! real-time callback never allocates, locks or blocks.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 /// One device as the settings list it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +40,9 @@ pub struct CaptureStream {
     pub samples: rtrb::Consumer<f32>,
     /// Set by the stream when the device fails or disappears.
     pub has_failed: Arc<AtomicBool>,
+    /// How long a sample takes from the microphone to the callback, in microseconds, as the
+    /// device reports it; 0 while unknown. Written by the device.
+    pub latency_microseconds: Arc<AtomicU32>,
     pub running: Box<dyn RunningStream>,
 }
 
@@ -52,6 +55,9 @@ pub struct PlaybackStream {
     /// PipeWire graph sets to its quantum (2048 frames, 43 ms, by default at most; 8192 at
     /// the limit). Written by the device.
     pub period_samples: Arc<AtomicUsize>,
+    /// How long a sample takes from the callback to the speaker, in microseconds, as the device
+    /// reports it; 0 while unknown. Written by the device.
+    pub latency_microseconds: Arc<AtomicU32>,
     pub running: Box<dyn RunningStream>,
 }
 
@@ -178,7 +184,7 @@ pub use system::SystemAudioDevices;
 
 mod system {
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
     use cpal::traits::{DeviceTrait as _, HostTrait as _, StreamTrait as _};
     use cpal::{FromSample, SampleFormat, SizedSample};
@@ -287,10 +293,17 @@ mod system {
         };
         let (mut producer, consumer) = rtrb::RingBuffer::new(ring_buffer_capacity(format));
         let (has_failed, on_error) = error_flag();
+        let latency_microseconds = Arc::new(AtomicU32::new(0));
+        let device_latency = latency_microseconds.clone();
         let stream = device
             .build_input_stream(
                 *config,
-                move |data: &[T], _: &cpal::InputCallbackInfo| {
+                move |data: &[T], info: &cpal::InputCallbackInfo| {
+                    let timestamp = info.timestamp();
+                    super::store_latency(
+                        &device_latency,
+                        timestamp.callback.checked_duration_since(timestamp.capture),
+                    );
                     // Real time: no allocation, no lock. Samples beyond the free room are lost.
                     let count = data.len().min(producer.slots());
                     if let Ok(chunk) = producer.write_chunk_uninit(count) {
@@ -306,6 +319,7 @@ mod system {
             format,
             samples: consumer,
             has_failed,
+            latency_microseconds,
             running: Box::new(CpalStream(stream)),
         })
     }
@@ -325,12 +339,21 @@ mod system {
         let (has_failed, on_error) = error_flag();
         let period_samples = Arc::new(AtomicUsize::new(0));
         let device_period = period_samples.clone();
+        let latency_microseconds = Arc::new(AtomicU32::new(0));
+        let device_latency = latency_microseconds.clone();
         let stream = device
             .build_output_stream(
                 *config,
-                move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+                move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
                     // Real time: no allocation, no lock. Missing samples play as silence.
                     device_period.store(data.len(), Ordering::Relaxed);
+                    let timestamp = info.timestamp();
+                    super::store_latency(
+                        &device_latency,
+                        timestamp
+                            .playback
+                            .checked_duration_since(timestamp.callback),
+                    );
                     let count = data.len().min(consumer.slots());
                     let (played, missing) = data.split_at_mut(count);
                     if let Ok(chunk) = consumer.read_chunk(count) {
@@ -350,6 +373,7 @@ mod system {
             samples: producer,
             has_failed,
             period_samples,
+            latency_microseconds,
             running: Box::new(CpalStream(stream)),
         })
     }
@@ -427,7 +451,7 @@ pub use synthetic::{PlaybackProbe, SyntheticAudioDevices, SyntheticSound};
 
 mod synthetic {
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
     use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
 
@@ -595,6 +619,7 @@ mod synthetic {
                 format,
                 samples: consumer,
                 has_failed: Arc::new(AtomicBool::new(false)),
+                latency_microseconds: Arc::new(AtomicU32::new(0)),
                 running: Box::new(running),
             })
         }
@@ -625,9 +650,29 @@ mod synthetic {
                 samples: producer,
                 has_failed: Arc::new(AtomicBool::new(false)),
                 period_samples: Arc::new(AtomicUsize::new(samples_per_period)),
+                latency_microseconds: Arc::new(AtomicU32::new(0)),
                 running: Box::new(running),
             })
         }
+    }
+}
+
+/// Keeps a device's reported latency; a callback without one (some hosts give no timestamps)
+/// leaves the last value.
+fn store_latency(latency: &AtomicU32, measured: Option<std::time::Duration>) {
+    if let Some(measured) = measured {
+        latency.store(
+            u32::try_from(measured.as_micros()).unwrap_or(u32::MAX),
+            Ordering::Relaxed,
+        );
+    }
+}
+
+/// Microseconds as whole milliseconds, `None` while the device has not said.
+pub(crate) fn reported_latency_milliseconds(latency: &AtomicU32) -> Option<u32> {
+    match latency.load(Ordering::Relaxed) {
+        0 => None,
+        microseconds => Some(microseconds.div_ceil(1_000)),
     }
 }
 

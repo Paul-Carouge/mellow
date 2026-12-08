@@ -74,6 +74,13 @@ impl Playback {
             .unwrap_or(u32::MAX)
     }
 
+    /// What the output device says it adds after its callback, when it says.
+    pub(crate) fn device_latency_milliseconds(&self) -> Option<u32> {
+        self.stream.as_ref().and_then(|stream| {
+            crate::devices::reported_latency_milliseconds(&stream.latency_microseconds)
+        })
+    }
+
     /// Whether the device wants another frame now.
     pub(crate) fn wants_frame(&self) -> bool {
         self.stream.as_ref().is_some_and(|stream| {
@@ -136,6 +143,7 @@ mod tests {
                 samples,
                 has_failed: Arc::new(AtomicBool::new(false)),
                 period_samples: Arc::new(AtomicUsize::new(period_frames * 2)),
+                latency_microseconds: Arc::new(std::sync::atomic::AtomicU32::new(0)),
                 running: Box::new(IdleStream),
             }),
             resampler: Some(resampler),
