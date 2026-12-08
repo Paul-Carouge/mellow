@@ -4,6 +4,34 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-08
+A softer, rounder Mellow on the web and the desktop: new fonts, pill-shaped lists and buttons with a lip, interface sounds, and an update window that says what is new. The protocol only grows (`GET /api/v1/invites/{code}`); no migration.
+
+### Added
+- Interface sounds for presses, switches, menus, sends, typing, reactions, navigation, errors and screen shares, louder call and message sounds, and a Sounds page in the settings (on by default, each group can be muted).
+- "Add a server" is one dialog with Create and Join tabs. Create shows a live preview of the new server's channel list; Join reads the code in three boxes (a pasted link works, capitals and dashes optional) and shows the server's card, members and who is online before joining (new `GET /api/v1/invites/{code}`, rate limited like joins).
+- Mentions show the person's avatar and display name in a chip, in messages and already in the composer once picked (`@name` is still what is typed and sent); a mention of you is apricot, roles carry their colour, @everyone a megaphone.
+- Server settings: roles can be dragged into order, a role's members are listed in its own tab, and every page has a title, a sentence of help and an empty state.
+- Desktop: an "update ready" window with the release's notes (signed with the release, never shown unsigned), Update and restart, or later; after a call when one is running.
+- Desktop: pictures pasted from the clipboard are attached; avatars and banners are cropped before upload; a desktop shortcut is offered by the Windows installer.
+- Desktop: logs go to a file on Windows, panics with their backtrace.
+
+### Changed
+- Fonts: M PLUS Rounded 1c for everything read and Baloo 2 for titles and buttons, bundled in both clients (ADR-0064).
+- The channel list, settings menus, roles, reactions, the message hover bar, friends and the new-message picker use full pill rows with an icon disc and a lip, dotted rules and tabs with a sliding bar and knob; switches and fields follow, focus rings go all the way round.
+- Close crosses are a dark pebble everywhere, and the desktop's window buttons match them.
+- The voice panel fits on one row while sharing, with a red lamp instead of the LIVE badge; the screen picker shows windows and screens as cards.
+- The composer's buttons move into a bubble above the field once the message takes several lines.
+- Screen shares on Windows are shrunk and converted on the GPU: about half the time per frame at 4K.
+
+### Fixed
+- Windows: sharing the screen could crash the app (a stack blob freed twice in the sound capture).
+- A private channel's member list showed members who cannot see it; a channel without overwrites now lists everyone.
+- Copying an edited message no longer copies "(edited)".
+- The channel's unread pill stays inside its row, clear of the server icon.
+- Linux desktop: the dock badge clears once everything is read.
+- The profile preview's banner keeps the card's rounded corners.
+
 ## [0.54.1] - 2026-11-15
 A fix for the Linux desktop app.
 
