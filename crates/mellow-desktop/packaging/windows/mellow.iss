@@ -50,6 +50,10 @@ MinVersion=10.0.17763
 CloseApplications=no
 RestartApplications=no
 SetupIconFile=mellow.ico
+; Explorer caches the icons of the Start menu and pinned taskbar shortcuts by path: after an update
+; that changes the app's icon, they kept the old one (owner, 2026-12-08). This makes Setup, silent
+; self-updates included, tell the shell to refresh its icons (SHChangeNotify SHCNE_ASSOCCHANGED).
+ChangesAssociations=yes
 UninstallDisplayIcon={app}\mellow.exe
 UninstallDisplayName=Mellow
 WizardStyle=modern dynamic hidebevels
