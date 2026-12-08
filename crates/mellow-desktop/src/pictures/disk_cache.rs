@@ -34,6 +34,7 @@ pub(crate) fn disk_file_name(file: DownloadableFile) -> Option<String> {
         DownloadableFile::Attachment(_)
         | DownloadableFile::AttachmentPreview(_)
         | DownloadableFile::LinkPreviewImage { .. }
+        | DownloadableFile::LinkPreviewIcon { .. }
         | DownloadableFile::Sound(_)
         | DownloadableFile::LinkIcon(_) => None,
     }

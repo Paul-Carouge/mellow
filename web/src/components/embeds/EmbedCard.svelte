@@ -35,6 +35,8 @@
     glyph?: IconName;
     /** A provider's own mark in the tab's round (YouTube's icon). */
     brand?: Snippet;
+    /** The site's icon fetched by the instance, on the light plate; the seal when it fails. */
+    iconUrl?: string | null;
     /** Names the card for screen readers ("title, artist, service"); none when its link says it. */
     label?: string;
     /** The card is one link: it lights up under the pointer, tab included. */
@@ -52,6 +54,7 @@
     pageColor = null,
     glyph,
     brand,
+    iconUrl = null,
     label,
     isLink = false,
     class: className = "w-full max-w-(--mw-component-link-preview-max-width)",
@@ -60,6 +63,8 @@
   }: Props = $props();
 
   const ink = $derived(pageColor === null ? null : sealInkOn(pageColor));
+  let failedIconUrl = $state<string | null>(null);
+  const hasMark = $derived(Boolean(glyph || brand || (iconUrl !== null && iconUrl !== failedIconUrl)));
 </script>
 
 <div
@@ -76,19 +81,32 @@
   >
     <span
       aria-hidden="true"
-      style:background-color={ink === null || glyph || brand ? undefined : pageColor}
+      style:background-color={ink === null || hasMark ? undefined : pageColor}
       class={[
         "grid size-(--mw-component-message-card-tab-disc-size) shrink-0 place-items-center overflow-hidden rounded-full type-badge",
-        (glyph || brand) && "bg-(--mw-component-message-card-site-plate) text-(--mw-component-message-card-site-plate-ink)",
-        !glyph && !brand && ink === null && "bg-(--mw-component-link-preview-seal-fallback) text-(--mw-component-link-preview-seal-fallback-text)",
-        !glyph && !brand && ink === "dark" && "text-(--mw-component-link-preview-seal-ink-dark)",
-        !glyph && !brand && ink === "light" && "text-(--mw-component-link-preview-seal-ink-light)",
+        hasMark && "bg-(--mw-component-message-card-site-plate) text-(--mw-component-message-card-site-plate-ink)",
+        !hasMark && ink === null && "bg-(--mw-component-link-preview-seal-fallback) text-(--mw-component-link-preview-seal-fallback-text)",
+        !hasMark && ink === "dark" && "text-(--mw-component-link-preview-seal-ink-dark)",
+        !hasMark && ink === "light" && "text-(--mw-component-link-preview-seal-ink-light)",
       ]}
     >
       {#if brand}
         {@render brand()}
       {:else if glyph}
         <Icon name={glyph} class="size-(--mw-component-message-card-tab-icon-size)" />
+      {:else if iconUrl !== null && iconUrl !== failedIconUrl}
+        <!-- On the light plate: many sites draw dark marks on transparency. -->
+        <img
+          src={iconUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable="false"
+          width="64"
+          height="64"
+          class="size-(--mw-component-link-preview-brand-mark-size) object-contain"
+          onerror={() => (failedIconUrl = iconUrl)}
+        />
       {:else}
         {siteInitialOf(siteName)}
       {/if}

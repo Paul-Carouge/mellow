@@ -156,6 +156,13 @@ impl RenderOnce for MessageLinkPreviews {
                             preview_id: preview.id,
                         },
                     ),
+                    icon: preview
+                        .has_icon
+                        .then_some(DownloadableFile::LinkPreviewIcon {
+                            channel_id: self.channel_id,
+                            message_id: self.message_id,
+                            preview_id: preview.id,
+                        }),
                 };
                 Some(match (kind, embed) {
                     (CardKind::GitHubRepository, Some(LinkEmbed::GitHubRepository(repository))) => {

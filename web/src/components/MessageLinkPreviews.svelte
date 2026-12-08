@@ -14,6 +14,7 @@
     knownLinkEmbedOf,
     linkHostName,
     linkPreviewBarColor,
+    linkPreviewIconUrl,
     linkPreviewImageUrl,
     linkPreviewLayout,
     youTubeChannelNameOf,
@@ -46,6 +47,7 @@
           title: preview.title ?? linkHostName(preview.url),
           pageColor: linkPreviewBarColor(preview.theme_color),
           imageUrl: preview.image ? linkPreviewImageUrl(channelId, messageId, preview.id) : null,
+          iconUrl: preview.has_icon ? linkPreviewIconUrl(channelId, messageId, preview.id) : null,
         };
       })
       .filter((shown) => shown.layout !== "none"),
@@ -56,7 +58,7 @@
 
 {#if shownPreviews.length > 0}
   <div class="flex flex-col items-start gap-(--mw-component-link-preview-gap) pt-(--mw-component-attachment-gap)">
-    {#each shownPreviews as { preview, youTubeEmbed, embed, layout, title, pageColor, imageUrl } (preview.id)}
+    {#each shownPreviews as { preview, youTubeEmbed, embed, layout, title, pageColor, imageUrl, iconUrl } (preview.id)}
       {@const hasPicture = imageUrl !== null && !failedImageIds.has(preview.id)}
       {@const markPictureFailed = () => failedImageIds.add(preview.id)}
       {#if embed?.kind === "github_repository" || embed?.kind === "github_issue" || embed?.kind === "github_pull_request"}
@@ -103,7 +105,7 @@
           channelName={youTubeChannelNameOf(preview, embed)}
         />
       {:else if layout === "large-picture" || layout === "thumbnail" || layout === "text-only"}
-        <PageCard {preview} {title} {layout} {pageColor} {imageUrl} />
+        <PageCard {preview} {title} {layout} {pageColor} {imageUrl} {iconUrl} />
       {/if}
     {/each}
   </div>

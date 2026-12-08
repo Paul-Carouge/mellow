@@ -50,7 +50,8 @@ fn maximum_bytes(file: DownloadableFile) -> usize {
         | DownloadableFile::ProfileImageStill(_)
         | DownloadableFile::Icon(_)
         | DownloadableFile::IconStill(_)
-        | DownloadableFile::LinkIcon(_) => MAXIMUM_PROFILE_PICTURE_BYTES,
+        | DownloadableFile::LinkIcon(_)
+        | DownloadableFile::LinkPreviewIcon { .. } => MAXIMUM_PROFILE_PICTURE_BYTES,
         DownloadableFile::Attachment(_)
         | DownloadableFile::AttachmentPreview(_)
         | DownloadableFile::LinkPreviewImage { .. }

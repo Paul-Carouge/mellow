@@ -10,9 +10,12 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 
 use crate::domain::image_processing::{
     ImageProcessingError, OPTIMIZABLE_CONTENT_TYPES, ProcessedImage, attachment_preview,
-    link_preview_picture, optimize_attachment,
+    link_preview_picture, optimize_attachment, process_site_icon,
 };
-use crate::storage::link_previews::{self as link_preview_storage, StoredPreviewImage};
+use crate::domain::profiles::MAXIMUM_LINK_ICON_STORED_BYTES;
+use crate::storage::link_previews::{
+    self as link_preview_storage, StoredPreviewIcon, StoredPreviewImage,
+};
 
 use crate::domain::audio_transcoding::{
     AudioTranscodingBudget, AudioTranscodingError, AudioTranscodingOutcome,
@@ -227,6 +230,13 @@ pub(crate) enum AttachmentFileKind {
 }
 
 /// An attachment file the reader may download, not read yet.
+/// Which of a link preview's files a reader asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LinkPreviewFile {
+    Image,
+    Icon,
+}
+
 /// What became of a link preview's picture.
 #[derive(Debug)]
 pub(crate) enum LinkPreviewPicture {
@@ -833,14 +843,15 @@ impl Attachments {
         })
     }
 
-    /// A link preview's picture (ADR-0041), if the reader may read the message showing it:
-    /// `VIEW_CHANNEL` and `READ_MESSAGE_HISTORY` in its channel, as for attachments.
-    pub(crate) async fn find_readable_link_preview_image(
+    /// A link preview's picture or site icon (ADR-0041), if the reader may read the message
+    /// showing it: `VIEW_CHANNEL` and `READ_MESSAGE_HISTORY` in its channel, as for attachments.
+    pub(crate) async fn find_readable_link_preview_file(
         &self,
         user_id: Snowflake,
         channel_id: Snowflake,
         message_id: Snowflake,
         preview_id: Snowflake,
+        file: LinkPreviewFile,
     ) -> Result<ReadableAttachment, MessageError> {
         self.messages
             .require_channel_permissions(
@@ -849,22 +860,78 @@ impl Attachments {
                 Permissions::VIEW_CHANNEL | Permissions::READ_MESSAGE_HISTORY,
             )
             .await?;
-        let image = link_preview_storage::find_message_preview_image(
-            &self.database,
-            channel_id,
-            message_id,
-            preview_id,
-        )
-        .await?
+        let (file_name, file_id, content_type, size_bytes) = match file {
+            LinkPreviewFile::Image => link_preview_storage::find_message_preview_image(
+                &self.database,
+                channel_id,
+                message_id,
+                preview_id,
+            )
+            .await?
+            .map(|image| {
+                (
+                    "preview",
+                    image.file_id,
+                    image.content_type,
+                    image.size_bytes,
+                )
+            }),
+            LinkPreviewFile::Icon => link_preview_storage::find_message_preview_icon(
+                &self.database,
+                channel_id,
+                message_id,
+                preview_id,
+            )
+            .await?
+            .map(|icon| ("icon", icon.file_id, icon.content_type, icon.size_bytes)),
+        }
         .ok_or(MessageError::MessageNotFound)?;
         Ok(ReadableAttachment {
             reader_id: user_id,
-            id: image.file_id,
+            id: file_id,
             tag_id: preview_id,
-            file_name: with_extension_of("preview", &image.content_type),
-            content_type: image.content_type,
-            size_bytes: image.size_bytes,
+            file_name: with_extension_of(file_name, &content_type),
+            content_type,
+            size_bytes,
         })
+    }
+
+    /// Stores a link preview's site icon (ADR-0041 amendment of 2026-12-08), made like a profile
+    /// link's (`process_site_icon`: 64 px square, still, a small job that takes no processing
+    /// slot) and sealed in the file store. `None` when it is not a picture the pipeline reads or
+    /// comes out over `MAXIMUM_LINK_ICON_STORED_BYTES`: the preview then shows the site's initial.
+    pub(crate) async fn store_link_preview_icon(
+        &self,
+        bytes: Vec<u8>,
+    ) -> Result<Option<StoredPreviewIcon>, MessageError> {
+        let processed = tokio::task::spawn_blocking(move || process_site_icon(&bytes))
+            .await
+            .map_err(|error| MessageError::Internal(Box::new(error)))?;
+        let picture = match processed {
+            Ok(processed) => processed.picture,
+            Err(ImageProcessingError::Unsupported | ImageProcessingError::TooLarge) => {
+                return Ok(None);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "cannot make a link preview icon");
+                return Ok(None);
+            }
+        };
+        if picture.bytes.len() > MAXIMUM_LINK_ICON_STORED_BYTES {
+            return Ok(None);
+        }
+        // A Snowflake like the preview's picture, so the orphan sweep can tell its age; it is
+        // never shown, the entity tag uses the preview's random id.
+        let file_id = self
+            .ids
+            .next_id(crate::domain::clock::now_unix_milliseconds())?;
+        let size_bytes = u64::try_from(picture.bytes.len()).unwrap_or(u64::MAX);
+        self.files.write(file_id, picture.bytes).await?;
+        Ok(Some(StoredPreviewIcon {
+            file_id,
+            content_type: picture.content_type.to_owned(),
+            size_bytes,
+        }))
     }
 
     /// Stores a link preview's picture (ADR-0041): recognised by its bytes, re-encoded by the

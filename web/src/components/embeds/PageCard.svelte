@@ -15,15 +15,17 @@
     layout: "large-picture" | "thumbnail" | "text-only";
     pageColor: string | null;
     imageUrl: string | null;
+    /** The site's icon in the tab, else its initial. */
+    iconUrl: string | null;
   }
 
-  let { preview, title, layout, pageColor, imageUrl }: Props = $props();
+  let { preview, title, layout, pageColor, imageUrl, iconUrl }: Props = $props();
 
   let isPictureFailed = $state(false);
   const picture = $derived(imageUrl !== null && !isPictureFailed && preview.image ? { src: imageUrl, ...preview.image } : null);
 </script>
 
-<EmbedCard siteName={siteLabelOf(preview)} {pageColor} isLink>
+<EmbedCard siteName={siteLabelOf(preview)} {pageColor} {iconUrl} isLink>
   {#if picture !== null}
     <!-- Sized before it loads: a banner fills the card's width, cropped to the height bound; a
          smaller picture keeps its own shape. -->

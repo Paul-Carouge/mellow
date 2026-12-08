@@ -162,6 +162,11 @@ export function linkPreviewImageUrl(channelId: Snowflake, messageId: Snowflake, 
   return `/api/v1/channels/${channelId}/messages/${messageId}/link-previews/${previewId}/image`;
 }
 
+/** A link preview's site icon (`LinkPreview.has_icon`), served with the same checks as its picture. */
+export function linkPreviewIconUrl(channelId: Snowflake, messageId: Snowflake, previewId: Snowflake): string {
+  return `/api/v1/channels/${channelId}/messages/${messageId}/link-previews/${previewId}/icon`;
+}
+
 /**
  * Lighter than this (WCAG relative luminance), a page's colour is a white or near-white page
  * background (YouTube's), not a brand colour: it would vanish on the light card.

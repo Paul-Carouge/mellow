@@ -1,5 +1,5 @@
-//! A site's icon, fetched by the server for profile links (ADR-0050): the icon its home page
-//! names, else `/favicon.ico`. Browsers never ask the site themselves.
+//! A site's icon, fetched by the server for profile links (ADR-0050) and link previews (ADR-0041):
+//! the icon its page names, else `/favicon.ico`. Browsers never ask the site themselves.
 
 use url::Url;
 
@@ -20,25 +20,39 @@ pub(super) async fn fetch_site_icon(
     host: &str,
 ) -> Result<Option<Vec<u8>>, FetchError> {
     let home = Url::parse(&format!("https://{host}/")).map_err(|_| FetchError::NotAllowed)?;
-    let mut transient_error = None;
-    match fetcher.fetch_page_or_picture(home.clone()).await {
-        Ok(Fetched::Page(details)) => {
-            if let Some(icon_url) = details.icon_url {
-                match fetcher.fetch_picture(icon_url).await {
-                    Ok(bytes) => {
-                        if let Some(picture) = readable_picture(bytes) {
-                            return Ok(Some(picture));
-                        }
-                    }
-                    Err(error) if error.is_transient() => transient_error = Some(error),
-                    Err(_) => {}
+    let (icon_url, page_error) = match fetcher.fetch_page_or_picture(home.clone()).await {
+        Ok(Fetched::Page(details)) => (details.icon_url, None),
+        Err(error) if error.is_transient() => (None, Some(error)),
+        Ok(Fetched::Picture(_)) | Err(_) => (None, None),
+    };
+    fetch_icon_or_favicon(fetcher, &home, icon_url, page_error).await
+}
+
+/// The bytes of the icon at `icon_url` (the one `page` names), else of `page`'s site's
+/// `/favicon.ico`, not yet checked as a picture; `None` when neither is one the picture pipeline
+/// can read.
+///
+/// # Errors
+/// The last transient fetch error, `earlier_error` included, when no icon was found.
+pub(crate) async fn fetch_icon_or_favicon(
+    fetcher: &LinkFetcher,
+    page: &Url,
+    icon_url: Option<Url>,
+    earlier_error: Option<FetchError>,
+) -> Result<Option<Vec<u8>>, FetchError> {
+    let mut transient_error = earlier_error;
+    if let Some(icon_url) = icon_url {
+        match fetcher.fetch_picture(icon_url).await {
+            Ok(bytes) => {
+                if let Some(picture) = readable_picture(bytes) {
+                    return Ok(Some(picture));
                 }
             }
+            Err(error) if error.is_transient() => transient_error = Some(error),
+            Err(_) => {}
         }
-        Err(error) if error.is_transient() => transient_error = Some(error),
-        Ok(Fetched::Picture(_)) | Err(_) => {}
     }
-    let favicon = home
+    let favicon = page
         .join("/favicon.ico")
         .map_err(|_| FetchError::NotAllowed)?;
     match fetcher.fetch_picture(favicon).await {

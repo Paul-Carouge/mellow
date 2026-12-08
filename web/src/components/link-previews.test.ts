@@ -9,6 +9,7 @@ import {
   knownLinkEmbedOf,
   linkHostName,
   linkPreviewBarColor,
+  linkPreviewIconUrl,
   linkPreviewImageUrl,
   linkPreviewLayout,
   siteInitialOf,
@@ -191,6 +192,12 @@ describe("youTubeEmbedOf on the instance's canonical links (ADR-0044)", () => {
 describe("linkPreviewImageUrl", () => {
   it("points at the instance's stored picture", () => {
     expect(linkPreviewImageUrl("30", "800", "900")).toBe("/api/v1/channels/30/messages/800/link-previews/900/image");
+  });
+});
+
+describe("linkPreviewIconUrl", () => {
+  it("points at the instance's stored site icon, beside the picture", () => {
+    expect(linkPreviewIconUrl("30", "800", "900")).toBe("/api/v1/channels/30/messages/800/link-previews/900/icon");
   });
 });
 

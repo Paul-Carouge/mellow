@@ -71,6 +71,8 @@ pub(super) struct Shown<'a> {
     /// The title, else the site's host name: every card has its link.
     pub(super) title: SharedString,
     pub(super) picture: Option<DownloadableFile>,
+    /// The site's icon for the tab (`LinkPreview::has_icon`).
+    pub(super) icon: Option<DownloadableFile>,
 }
 
 // ---- Page cards ----
@@ -264,6 +266,7 @@ pub(super) fn page_card(
             mark: SiteMark::Seal {
                 page_colour: shown.page_colour,
                 site: site.to_owned(),
+                icon: shown.icon,
             },
             site: site.to_owned(),
             detail: None,

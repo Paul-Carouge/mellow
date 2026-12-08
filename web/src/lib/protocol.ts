@@ -547,6 +547,11 @@ export interface LinkPreview {
    * the title, the summary and the one picture. Absent for other links and from older servers.
    */
   embed?: LinkEmbed | UnknownLinkEmbed;
+  /**
+   * The site's icon (the page's own, else its `/favicon.ico`) is served at `linkPreviewIconUrl`.
+   * Absent for a provider's card, which shows the provider's mark, and from older servers.
+   */
+  has_icon?: boolean;
 }
 
 /**

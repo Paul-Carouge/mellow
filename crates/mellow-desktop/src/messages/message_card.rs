@@ -6,16 +6,19 @@
 //! card's end and a long name wraps inside it, never cut.
 
 use gpui::{
-    AnyElement, App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    AnyElement, App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ObjectFit,
     ParentElement as _, Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
-    Window, div, prelude::FluentBuilder as _, relative, svg,
+    StyledImage as _, Window, div, img, prelude::FluentBuilder as _, relative, svg,
 };
+use mellow_client_core::DownloadableFile;
 use mellow_client_core::shared_logic::link_previews::{
     SiteSealInk, site_initial_of, site_seal_ink_on,
 };
 
+use super::picture_for_box;
 use super::rich_text::open_message_link;
 use crate::components::{Tooltip, icon, lip_shadow, with_type};
+use crate::pictures::Animation as PictureAnimation;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_LINK_PREVIEW_BRAND_MARK_SIZE, COMPONENT_MESSAGE_CARD_ACCENT_CHIP_LIP_HEIGHT,
@@ -147,19 +150,22 @@ pub(super) fn card_heading(
         }))
 }
 
-/// What the tab's round holds: the site's seal (its initial on the page's colour), a glyph on the
-/// light plate (GitHub's fork, Wikipedia's book), or YouTube's own icon in its colours.
+/// What the tab's round holds: the site's icon the instance fetched on the light plate, else its
+/// seal (its initial on the page's colour), a glyph on the light plate (GitHub's fork,
+/// Wikipedia's book), or YouTube's own icon in its colours.
 pub(super) enum SiteMark {
     Seal {
         page_colour: Option<u32>,
         site: String,
+        /// The link preview's site icon (`LinkPreview::has_icon`).
+        icon: Option<DownloadableFile>,
     },
     Glyph(IconName),
     YouTube,
 }
 
 /// YouTube's red: its full-colour icon, unaltered, the triangle showing the white plate.
-fn site_mark(mark: SiteMark, cx: &App) -> AnyElement {
+fn site_mark(mark: SiteMark, window: &Window, cx: &App) -> AnyElement {
     let tokens = theme(cx);
     let round = div()
         .flex()
@@ -190,7 +196,45 @@ fn site_mark(mark: SiteMark, cx: &App) -> AnyElement {
                     .text_color(color(tokens.component_link_preview_brand_mark_red)),
             )
             .into_any_element(),
-        SiteMark::Seal { page_colour, site } => {
+        SiteMark::Seal {
+            site,
+            icon: Some(file),
+            ..
+        } => {
+            let initial = site_initial_of(&site);
+            let ink = color(tokens.component_message_card_site_plate_ink);
+            // On the light plate, as on the web: many sites draw dark marks on transparency. An
+            // icon that cannot be loaded leaves the site's initial on the plate.
+            round
+                .bg(plate)
+                .child(
+                    img(picture_for_box(
+                        file,
+                        COMPONENT_LINK_PREVIEW_BRAND_MARK_SIZE,
+                        COMPONENT_LINK_PREVIEW_BRAND_MARK_SIZE,
+                        PictureAnimation::StillFrame,
+                        window,
+                    ))
+                    .size(length(COMPONENT_LINK_PREVIEW_BRAND_MARK_SIZE))
+                    .object_fit(ObjectFit::Contain)
+                    .with_fallback(move || {
+                        with_type(div(), TYPE_BADGE)
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(ink)
+                            .child(initial.clone())
+                            .into_any_element()
+                    }),
+                )
+                .into_any_element()
+        }
+        SiteMark::Seal {
+            page_colour,
+            site,
+            icon: None,
+        } => {
             let ink = page_colour.and_then(|page| {
                 site_seal_ink_on(
                     page,
@@ -340,7 +384,7 @@ pub(super) fn tabbed_card(
                         .rounded_tl(tab_radius)
                         .rounded_tr(tab_radius)
                         .bg(background)
-                        .child(linked_mark(site_mark(tab.mark, cx), tab.mark_link))
+                        .child(linked_mark(site_mark(tab.mark, window, cx), tab.mark_link))
                         .child(name)
                         .child(fillet(background)),
                 )

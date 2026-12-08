@@ -580,6 +580,7 @@ mod tests {
             theme_color: None,
             image: None,
             embed: None,
+            has_icon: false,
         }
     }
 

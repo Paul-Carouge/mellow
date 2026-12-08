@@ -2544,6 +2544,102 @@ mod tests {
         assert!(invalid.is_err(), "the column only holds JSON");
     }
 
+    #[tokio::test]
+    async fn previews_stored_before_site_icons_keep_their_card_and_have_no_icon() {
+        const LAST_VERSION_BEFORE_ICONS: i64 = 44;
+        let directory = tempfile::tempdir().unwrap();
+        let database = open_encrypted_database(&directory.path().join("mellow.db"), &test_key())
+            .await
+            .unwrap();
+        MIGRATOR
+            .run_to(LAST_VERSION_BEFORE_ICONS, database.writer())
+            .await
+            .unwrap();
+        // A YouTube card with its picture and embed, a page card, and an empty fetch no message
+        // shows, as 0036 and 0039 stored them.
+        sqlx::raw_sql(
+            "INSERT INTO users (id, username, display_name, email, password_hash, \
+             created_at_unix_milliseconds) VALUES (1, 'ada', 'Ada', 'ada@example.org', 'x', 0); \
+             INSERT INTO guilds (id, name, owner_id, created_at_unix_milliseconds) \
+             VALUES (10, 'Club', 1, 0); \
+             INSERT INTO channels (id, guild_id, kind, name, position) \
+             VALUES (20, 10, 'text', 'general', 0); \
+             INSERT INTO messages (id, channel_id, author_id, content) VALUES (30, 20, 1, \
+             'https://youtu.be/dQw4w9WgXcQ https://example.org/'); \
+             INSERT INTO link_previews (id, url_sha256, url, title, description, site_name, \
+             theme_color, image_file_id, image_content_type, image_size_bytes, image_width, \
+             image_height, is_empty, fetched_at_unix_milliseconds, expires_at_unix_milliseconds, \
+             embed) \
+             VALUES (40, randomblob(32), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', \
+             'Never Gonna Give You Up', NULL, 'YouTube', 16711680, 400, 'image/avif', 18000, \
+             1280, 720, 0, 1, 86400001, \
+             '{\"kind\":\"youtube_video\",\"video_id\":\"dQw4w9WgXcQ\"}'), \
+             (41, randomblob(32), 'https://example.org/', 'Example', 'A page', NULL, NULL, NULL, \
+             NULL, NULL, NULL, NULL, 0, 1, 86400001, NULL), \
+             (42, randomblob(32), 'https://gone.example/', NULL, NULL, NULL, NULL, NULL, NULL, \
+             NULL, NULL, NULL, 1, 1, 3600001, NULL); \
+             INSERT INTO message_link_previews (message_id, position, link_preview_id) \
+             VALUES (30, 0, 40), (30, 1, 41);",
+        )
+        .execute(database.writer())
+        .await
+        .unwrap();
+
+        migrate_with_backup(&database, &directory.path().join("backups"))
+            .await
+            .unwrap();
+        let message = Snowflake::from_raw(30);
+        let shown = crate::storage::link_previews::previews_of_messages(&database, &[message])
+            .await
+            .unwrap();
+        let files = crate::storage::link_previews::all_preview_image_file_ids(&database)
+            .await
+            .unwrap();
+        let icon = sqlx::query(
+            "UPDATE link_previews SET icon_file_id = 410, icon_content_type = 'image/webp', \
+             icon_size_bytes = 300 WHERE id = 41",
+        )
+        .execute(database.writer())
+        .await;
+        let with_icon = crate::storage::link_previews::previews_of_messages(&database, &[message])
+            .await
+            .unwrap();
+        let files_with_icon = crate::storage::link_previews::all_preview_image_file_ids(&database)
+            .await
+            .unwrap();
+        let file_without_size =
+            sqlx::query("UPDATE link_previews SET icon_file_id = 420 WHERE id = 42")
+                .execute(database.writer())
+                .await;
+        let negative_size = sqlx::query(
+            "UPDATE link_previews SET icon_file_id = 420, icon_content_type = 'image/webp', \
+             icon_size_bytes = -1 WHERE id = 42",
+        )
+        .execute(database.writer())
+        .await;
+        database.close().await;
+
+        let shown = &shown[&message];
+        assert_eq!(shown.len(), 2);
+        assert_eq!(shown[0].image.as_ref().map(|image| image.width), Some(1280));
+        assert!(shown[0].embed.is_some());
+        assert_eq!(shown[1].title.as_deref(), Some("Example"));
+        assert!(shown.iter().all(|preview| !preview.has_icon));
+        assert_eq!(files, [Snowflake::from_raw(400)]);
+        assert!(icon.is_ok());
+        assert!(with_icon[&message][1].has_icon);
+        assert_eq!(
+            files_with_icon,
+            [Snowflake::from_raw(400), Snowflake::from_raw(410)],
+            "the orphan sweep keeps an icon its preview holds"
+        );
+        assert!(
+            file_without_size.is_err(),
+            "a file, its type and its size go together"
+        );
+        assert!(negative_size.is_err());
+    }
+
     /// The owner's instance shape: a few dozen accounts, accented names, names shared in another
     /// case or accent, emoji, a disabled account, an old username that is the reserved word.
     #[tokio::test]

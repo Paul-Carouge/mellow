@@ -1,4 +1,4 @@
-//! Link previews and the messages showing them (migration 0036, ADR-0041).
+//! Link previews and the messages showing them (migrations 0036, 0039 and 0045, ADR-0041).
 
 use std::collections::HashMap;
 
@@ -33,12 +33,24 @@ pub(crate) struct StoredLinkPreview {
     pub(crate) embed: Option<LinkEmbed>,
     /// The fetch gave nothing to show: kept only so the link is not fetched again too soon.
     pub(crate) is_empty: bool,
+    /// The site's icon is stored with the preview (migration 0045).
+    pub(crate) has_icon: bool,
+}
+
+/// A preview's site icon as stored: a sealed file in the shared file store (migration 0045).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StoredPreviewIcon {
+    pub(crate) file_id: Snowflake,
+    pub(crate) content_type: String,
+    pub(crate) size_bytes: u64,
 }
 
 /// A preview to record, with when it was fetched and until when it may be reused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NewLinkPreview {
     pub(crate) preview: StoredLinkPreview,
+    /// The site's icon; `preview.has_icon` says the same.
+    pub(crate) icon: Option<StoredPreviewIcon>,
     pub(crate) url_sha256: [u8; 32],
     pub(crate) fetched_at_unix_milliseconds: u64,
     pub(crate) expires_at_unix_milliseconds: u64,
@@ -48,7 +60,7 @@ const PREVIEW_COLUMNS: &str = "link_previews.id, link_previews.url, link_preview
     link_previews.description, link_previews.site_name, link_previews.theme_color, \
     link_previews.image_file_id, link_previews.image_content_type, link_previews.image_size_bytes, \
     link_previews.image_width, link_previews.image_height, link_previews.is_empty, \
-    link_previews.embed";
+    link_previews.embed, link_previews.icon_file_id IS NOT NULL";
 
 type PreviewRow = (
     i64,
@@ -64,6 +76,7 @@ type PreviewRow = (
     Option<i64>,
     bool,
     Option<String>,
+    bool,
 );
 
 /// A message's id, then a preview's columns.
@@ -82,6 +95,7 @@ type MessagePreviewRow = (
     Option<i64>,
     bool,
     Option<String>,
+    bool,
 );
 
 /// The stored embed, or none when this binary cannot read it: a row written by a newer release
@@ -115,6 +129,7 @@ fn preview_from_row(row: PreviewRow) -> Result<StoredLinkPreview, MessageStorage
         image_height,
         is_empty,
         embed,
+        has_icon,
     ) = row;
     let image = match (
         image_file_id,
@@ -144,6 +159,7 @@ fn preview_from_row(row: PreviewRow) -> Result<StoredLinkPreview, MessageStorage
         image,
         embed: embed_from_column(embed),
         is_empty,
+        has_icon,
     })
 }
 
@@ -182,7 +198,8 @@ pub(crate) async fn insert_preview(
         "INSERT INTO link_previews (id, url_sha256, url, title, description, site_name, \
          theme_color, image_file_id, image_content_type, image_size_bytes, image_width, \
          image_height, is_empty, fetched_at_unix_milliseconds, expires_at_unix_milliseconds, \
-         embed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         embed, icon_file_id, icon_content_type, icon_size_bytes) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(to_sqlite_integer(preview.id.raw())?)
     .bind(new.url_sha256.as_slice())
@@ -208,6 +225,19 @@ pub(crate) async fn insert_preview(
     .bind(to_sqlite_integer(new.fetched_at_unix_milliseconds)?)
     .bind(to_sqlite_integer(new.expires_at_unix_milliseconds)?)
     .bind(embed_column(preview.embed.as_ref())?)
+    .bind(
+        new.icon
+            .as_ref()
+            .map(|icon| to_sqlite_integer(icon.file_id.raw()))
+            .transpose()?,
+    )
+    .bind(new.icon.as_ref().map(|icon| icon.content_type.as_str()))
+    .bind(
+        new.icon
+            .as_ref()
+            .map(|icon| to_sqlite_integer(icon.size_bytes))
+            .transpose()?,
+    )
     .execute(database.writer())
     .await?;
     Ok(())
@@ -367,6 +397,7 @@ pub(crate) async fn previews_of_messages(
             height,
             is_empty,
             embed,
+            has_icon,
         ) = row;
         previews
             .entry(to_snowflake(message_id)?)
@@ -385,6 +416,7 @@ pub(crate) async fn previews_of_messages(
                 height,
                 is_empty,
                 embed,
+                has_icon,
             ))?);
     }
     Ok(previews)
@@ -434,9 +466,51 @@ pub(crate) async fn find_message_preview_image(
     .transpose()
 }
 
+/// The site icon of a preview the message shows, if the message is in `channel_id`.
+///
+/// # Errors
+/// Fails on database errors.
+pub(crate) async fn find_message_preview_icon(
+    database: &Database,
+    channel_id: Snowflake,
+    message_id: Snowflake,
+    preview_id: Snowflake,
+) -> Result<Option<StoredPreviewIcon>, MessageStorageError> {
+    let (Some(channel_id), Some(message_id), Some(preview_id)) = (
+        lookup_integer(channel_id),
+        lookup_integer(message_id),
+        lookup_integer(preview_id),
+    ) else {
+        return Ok(None);
+    };
+    let row: Option<(i64, String, i64)> = sqlx::query_as(
+        "SELECT link_previews.icon_file_id, link_previews.icon_content_type, \
+         link_previews.icon_size_bytes \
+         FROM message_link_previews \
+         JOIN messages ON messages.id = message_link_previews.message_id \
+         JOIN link_previews ON link_previews.id = message_link_previews.link_preview_id \
+         WHERE message_link_previews.message_id = ? AND messages.channel_id = ? \
+         AND message_link_previews.link_preview_id = ? \
+         AND link_previews.icon_file_id IS NOT NULL",
+    )
+    .bind(message_id)
+    .bind(channel_id)
+    .bind(preview_id)
+    .fetch_optional(database.readers())
+    .await?;
+    row.map(|(file_id, content_type, size_bytes)| {
+        Ok(StoredPreviewIcon {
+            file_id: to_snowflake(file_id)?,
+            content_type,
+            size_bytes: convert_integer(size_bytes)?,
+        })
+    })
+    .transpose()
+}
+
 /// Deletes previews that no message shows and that expired at least `grace_milliseconds` before
 /// `now` (longer than any fetch job, which may be about to link one it found fresh), and returns
-/// their pictures' file ids.
+/// their pictures' and icons' file ids.
 ///
 /// # Errors
 /// Fails on database errors.
@@ -445,11 +519,11 @@ pub(crate) async fn delete_expired_unshown_previews(
     now_unix_milliseconds: u64,
     grace_milliseconds: u64,
 ) -> Result<Vec<Snowflake>, MessageStorageError> {
-    let file_ids: Vec<Option<i64>> = sqlx::query_scalar(
+    let file_ids: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
         "DELETE FROM link_previews WHERE expires_at_unix_milliseconds <= ? \
          AND NOT EXISTS (SELECT 1 FROM message_link_previews \
              WHERE message_link_previews.link_preview_id = link_previews.id) \
-         RETURNING image_file_id",
+         RETURNING image_file_id, icon_file_id",
     )
     .bind(to_sqlite_integer(
         now_unix_milliseconds.saturating_sub(grace_milliseconds),
@@ -458,12 +532,13 @@ pub(crate) async fn delete_expired_unshown_previews(
     .await?;
     file_ids
         .into_iter()
+        .flat_map(|(image, icon)| [image, icon])
         .flatten()
         .map(|id| Ok(to_snowflake(id)?))
         .collect()
 }
 
-/// Every picture file a preview holds, for the orphan sweep.
+/// Every picture and icon file a preview holds, for the orphan sweep.
 ///
 /// # Errors
 /// Fails on database errors.
@@ -471,7 +546,8 @@ pub(crate) async fn all_preview_image_file_ids(
     database: &Database,
 ) -> Result<Vec<Snowflake>, MessageStorageError> {
     let ids: Vec<i64> = sqlx::query_scalar(
-        "SELECT image_file_id FROM link_previews WHERE image_file_id IS NOT NULL",
+        "SELECT image_file_id FROM link_previews WHERE image_file_id IS NOT NULL \
+         UNION ALL SELECT icon_file_id FROM link_previews WHERE icon_file_id IS NOT NULL",
     )
     .fetch_all(database.readers())
     .await?;
@@ -502,6 +578,7 @@ mod tests {
             }),
             embed: None,
             is_empty: false,
+            has_icon: false,
         }
     }
 
@@ -510,6 +587,11 @@ mod tests {
             database,
             &NewLinkPreview {
                 url_sha256: [u8::try_from(preview.id.raw() % 256).unwrap(); 32],
+                icon: preview.has_icon.then(|| StoredPreviewIcon {
+                    file_id: Snowflake::from_raw(preview.id.raw() * 100 + 1),
+                    content_type: "image/png".into(),
+                    size_bytes: 5,
+                }),
                 preview,
                 fetched_at_unix_milliseconds: 0,
                 expires_at_unix_milliseconds: expires_at,
@@ -631,7 +713,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_purge_keeps_shown_previews_and_fresh_ones_and_frees_the_others_pictures() {
+    async fn the_purge_keeps_shown_previews_and_fresh_ones_and_frees_the_others_files() {
         let (_directory, database) = migrated_database().await;
         sqlx::raw_sql(
             "INSERT INTO users (id, username, display_name, email, password_hash, \
@@ -653,13 +735,19 @@ mod tests {
         .await;
         record(
             &database,
-            preview(41, "https://gone.example/", Some(410)),
+            StoredLinkPreview {
+                has_icon: true,
+                ..preview(41, "https://gone.example/", Some(410))
+            },
             HOUR,
         )
         .await;
         record(
             &database,
-            preview(42, "https://fresh.example/", Some(420)),
+            StoredLinkPreview {
+                has_icon: true,
+                ..preview(42, "https://fresh.example/", Some(420))
+            },
             10 * HOUR,
         )
         .await;
@@ -684,10 +772,17 @@ mod tests {
         let pictures = all_preview_image_file_ids(&database).await.unwrap();
         database.close().await;
 
-        assert_eq!(deleted, [Snowflake::from_raw(410)]);
+        assert_eq!(
+            deleted,
+            [Snowflake::from_raw(410), Snowflake::from_raw(4101)]
+        );
         let mut pictures: Vec<u64> = pictures.into_iter().map(Snowflake::raw).collect();
         pictures.sort_unstable();
-        assert_eq!(pictures, [400, 420], "shown and fresh pictures stay");
+        assert_eq!(
+            pictures,
+            [400, 420, 4201],
+            "shown and fresh pictures and icons stay"
+        );
     }
 
     #[tokio::test]
