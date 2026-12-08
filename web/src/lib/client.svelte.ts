@@ -624,11 +624,22 @@ export class MellowClient {
       }
     }
     this.conversations = sortByLastActivity(conversations);
+    const openChannelId = this.selectedChannelId;
+    const openChannelMessages = openChannelId === null ? [] : this.messages(openChannelId);
     this.messagesByChannel.clear();
     this.historyGeneration += 1;
     this.reachedStartChannelIds.clear();
     this.membersByGuild.clear();
     this.requestedHistory.clear();
+    // A reconnection that could not resume (the instance restarted) would empty the open channel
+    // and reload it from its newest message, throwing the reader's place away: it stays on screen
+    // while the same stretch is fetched again, then the fresh one takes its place in one go.
+    const keptOldest = openChannelMessages[0];
+    if (openChannelId !== null && keptOldest !== undefined && this.isKnownChannel(openChannelId)) {
+      this.messagesByChannel.set(openChannelId, openChannelMessages);
+      this.requestedHistory.add(openChannelId);
+      void this.fetchOpenChannelAgain(openChannelId, keptOldest.id);
+    }
     this.requestedMembers.clear();
     this.failedHistoryChannelIds.clear();
     this.failedMemberGuildIds.clear();
@@ -1364,6 +1375,55 @@ export class MellowClient {
       this.requestedHistory.delete(channelId);
       this.failedHistoryChannelIds.add(channelId);
       this.reportError(error, "load messages");
+    }
+  }
+
+  /**
+   * Fetches the newest messages of `channelId` back to `keptOldestId` (or as far as a jump to a
+   * message goes), then replaces the kept ones: a message deleted meanwhile goes, one the gateway
+   * brought during the fetch stays.
+   */
+  private async fetchOpenChannelAgain(channelId: Snowflake, keptOldestId: Snowflake): Promise<void> {
+    const generation = this.historyGeneration;
+    const fresh: Message[] = [];
+    let hasReachedStart = false;
+    try {
+      for (let pages = 0; pages < MAXIMUM_PAGES_LOADED_TO_REACH_A_MESSAGE; pages += 1) {
+        const page = await this.rest.listMessages(channelId, fresh[0]?.id, MAXIMUM_HISTORY_PAGE_SIZE);
+        if (generation !== this.historyGeneration) {
+          return;
+        }
+        fresh.unshift(...[...page].sort((left, right) => compareSnowflakes(left.id, right.id)));
+        hasReachedStart = page.length < MAXIMUM_HISTORY_PAGE_SIZE;
+        const oldest = fresh[0];
+        if (hasReachedStart || oldest === undefined || compareSnowflakes(oldest.id, keptOldestId) <= 0) {
+          break;
+        }
+      }
+    } catch (error) {
+      if (generation !== this.historyGeneration) {
+        return;
+      }
+      // As a failed first page: the list offers "Try again", which loads from the newest.
+      this.messagesByChannel.delete(channelId);
+      this.requestedHistory.delete(channelId);
+      this.failedHistoryChannelIds.add(channelId);
+      this.reportError(error, "load messages");
+      return;
+    }
+    const newestFetched = fresh.at(-1)?.id;
+    const broughtSince = this.messages(channelId).filter(
+      (message) => newestFetched === undefined || compareSnowflakes(message.id, newestFetched) > 0,
+    );
+    this.messagesByChannel.set(channelId, [
+      ...fresh.filter((message) => !this.deletedMessageIds.has(message.id)),
+      ...broughtSince,
+    ]);
+    if (hasReachedStart) {
+      this.reachedStartChannelIds.add(channelId);
+    }
+    if (channelId === this.selectedChannelId) {
+      this.acknowledgeSelectedChannel();
     }
   }
 

@@ -846,6 +846,56 @@ describe("MellowClient", () => {
     );
   });
 
+  it("keeps the open channel on screen through a new Ready, then swaps in the same stretch fetched again", async () => {
+    const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => String(from + index));
+    const pages: Message[][] = [ids(200, 249).map((id) => message(id)), ids(150, 199).map((id) => message(id))];
+    let answerRefresh: (page: Message[]) => void = () => {};
+    let isRefreshing = false;
+    const client = new MellowClient(
+      fakeRest({
+        ...QUIET_REST,
+        listMessages: () =>
+          isRefreshing ? new Promise<Message[]>((resolve) => (answerRefresh = resolve)) : Promise.resolve(pages.shift() ?? []),
+      }),
+    );
+    client.applyReady(ready());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await client.loadOlderMessages();
+    expect(client.messages(GENERAL)).toHaveLength(100);
+
+    isRefreshing = true;
+    client.applyReady(ready());
+    // The reader still sees what they were reading while the instance answers.
+    expect(client.messages(GENERAL).map((cached) => cached.id)).toEqual(ids(150, 249));
+    // Meanwhile 175 was deleted and 250 was sent; the newest 100 reach back to the kept oldest.
+    answerRefresh(ids(150, 250).filter((id) => id !== "175").map((id) => message(id)));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(client.messages(GENERAL).map((cached) => cached.id)).toEqual(ids(150, 250).filter((id) => id !== "175"));
+  });
+
+  it("keeps a message the gateway brought while the open channel was being fetched again", async () => {
+    let answerRefresh: (page: Message[]) => void = () => {};
+    let isRefreshing = false;
+    const client = new MellowClient(
+      fakeRest({
+        ...QUIET_REST,
+        listMessages: () =>
+          isRefreshing ? new Promise<Message[]>((resolve) => (answerRefresh = resolve)) : Promise.resolve([message("300")]),
+      }),
+    );
+    client.applyReady(ready());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    isRefreshing = true;
+    client.applyReady(ready());
+
+    client.applyEvent({ t: "MESSAGE_CREATE", data: message("302") }, 0);
+    answerRefresh([message("300"), message("301")]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(client.messages(GENERAL).map((cached) => cached.id)).toEqual(["300", "301", "302"]);
+  });
+
   it("deletes in the message's own channel, and treats an already deleted message as deleted", async () => {
     const deletions: string[] = [];
     const client = new MellowClient(
