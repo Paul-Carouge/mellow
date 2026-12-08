@@ -747,7 +747,9 @@
                   {#if shownPreview.is_member}
                     <p class="type-body-sm text-text-secondary">{words.alreadyMember}</p>
                   {/if}
-                  <p class="mt-3xs type-body-sm tracking-[0.12em] text-(--mw-component-add-server-ticket-serial-text)" aria-label={words.ticketNumberSpoken(spokenInviteCode(ticketNumber))}>
+                  <!-- Spelled one symbol at a time for screen readers, as the Invite people dialog does. -->
+                  <p class="sr-only">{words.ticketNumberSpoken(spokenInviteCode(ticketNumber))}</p>
+                  <p aria-hidden="true" class="mt-3xs type-body-sm text-(--mw-component-add-server-ticket-serial-text)">
                     {words.ticketNumber(ticketNumber)}
                   </p>
                 </div>
