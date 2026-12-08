@@ -4,11 +4,10 @@
 
 use std::collections::VecDeque;
 
+#[cfg(any(test, feature = "voice-lab"))]
+use rubato::PolynomialDegree;
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
-use rubato::{
-    Adjustable as _, Async, FixedAsync, PolynomialDegree, Resampler as _,
-    SincInterpolationParameters,
-};
+use rubato::{Adjustable as _, Async, FixedAsync, Resampler as _, SincInterpolationParameters};
 
 /// The resampler cannot be built for these rates, or failed on a buffer it sized itself.
 #[derive(Debug, thiserror::Error)]
@@ -18,9 +17,11 @@ pub struct ResamplingError;
 /// How the resampler interpolates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Interpolation {
-    /// Windowed sinc: device rate conversion, where quality is audible.
+    /// Windowed sinc: device rate conversion and the drift steering of each received voice.
     Sinc,
-    /// Cubic polynomial: drift steering of each received voice around a ratio of 1, cheap.
+    /// Cubic polynomial: cheaper, but distorts while it steers (-27 dB at 12 kHz, the voice
+    /// bench); kept to compare against.
+    #[cfg(any(test, feature = "voice-lab"))]
     Cubic,
 }
 
@@ -71,6 +72,7 @@ impl StreamResampler {
                 1,
                 FixedAsync::Input,
             ),
+            #[cfg(any(test, feature = "voice-lab"))]
             Interpolation::Cubic => Async::new_poly(
                 ratio,
                 maximum_relative_ratio,

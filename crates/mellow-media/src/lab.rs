@@ -952,7 +952,7 @@ fn new_steering_resampler() -> Result<StreamResampler, LabError> {
         VOICE_SAMPLE_RATE,
         VOICE_SAMPLE_RATE,
         SAMPLES_PER_PACKET,
-        Interpolation::Cubic,
+        Interpolation::Sinc,
         MAXIMUM_STEERING_RATIO,
     )
     .map_err(|error| LabError::new(error.to_string()))

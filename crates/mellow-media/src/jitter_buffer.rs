@@ -489,7 +489,7 @@ mod tests {
             48_000,
             48_000,
             960,
-            crate::resampling::Interpolation::Cubic,
+            crate::resampling::Interpolation::Sinc,
             MAXIMUM_STEERING_RATIO,
         )
         .unwrap();

@@ -128,7 +128,8 @@ impl ReceiveSlot {
                 VOICE_SAMPLE_RATE,
                 VOICE_SAMPLE_RATE,
                 SAMPLES_PER_PACKET,
-                Interpolation::Cubic,
+                // Sinc: cubic steering was the only crackle the voice bench measured.
+                Interpolation::Sinc,
                 MAXIMUM_STEERING_RATIO,
             )?,
             decoded: VecDeque::with_capacity(4 * SAMPLES_PER_PACKET),
