@@ -71,8 +71,9 @@ tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["tracing-log"] }
 zeroize.workspace = true
 
-# On Linux both aws-lc-rs (Mellow) and ring (rustypipe's reqwest) are in the tree, so rustls
-# cannot pick a process-wide provider by itself: `build_network_runtime` installs aws-lc-rs first.
+# On Linux and Windows both aws-lc-rs (Mellow) and ring (rustypipe's reqwest) are in the tree, so
+# rustls cannot pick a process-wide provider by itself: `build_network_runtime` installs aws-lc-rs
+# first.
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -80,13 +81,15 @@ rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs
 # Vesper's capture already builds.
 ashpd = { workspace = true, features = ["global_shortcuts"] }
 futures-lite.workspace = true
-# YouTube videos played in their card (ADR-0063): rustypipe asks YouTube's InnerTube API for a
-# video's tracks (GPL-3.0, compatible with Mellow's AGPL-3.0); rustls with Mozilla's roots, as
-# the rest of the app. Linux only: the other systems do not stream video yet.
-rustypipe = { version = "0.11.4", default-features = false, features = ["rustls-tls-webpki-roots"] }
 # The system tray (StatusNotifierItem, ADR-0056), on the async-io zbus already in the tree for the
 # portals; only ksni itself and task-local are new (Unlicense, MIT/Apache-2.0).
 ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }
+
+# YouTube videos played in their card (ADR-0063): rustypipe asks YouTube's InnerTube API for a
+# video's tracks (GPL-3.0, compatible with Mellow's AGPL-3.0); rustls with Mozilla's roots, as
+# the rest of the app. Not on macOS, which does not stream video yet.
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+rustypipe = { version = "0.11.4", default-features = false, features = ["rustls-tls-webpki-roots"] }
 
 # The notification area icon and the single-instance pipe (ADR-0056): the `windows` version and
 # features GPUI's Windows platform already builds, plus `Win32_System_Pipes`.

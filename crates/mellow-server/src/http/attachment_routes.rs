@@ -10,7 +10,7 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use mellow_protocol::{Attachment, Snowflake};
 
-use crate::domain::attachments::{AttachmentFileKind, ReadableAttachment};
+use crate::domain::attachments::{AttachmentFileKind, LinkPreviewFile, ReadableAttachment};
 use crate::domain::clock::now_unix_milliseconds;
 use crate::domain::message_rules::{PLAYABLE_MEDIA_TYPES, PREVIEWABLE_IMAGE_TYPES};
 use crate::http::AppState;
@@ -18,7 +18,7 @@ use crate::http::api_error::{ApiError, ApiPath};
 use crate::http::authentication::AuthenticatedUser;
 use crate::http::rate_limit::{
     ATTACHMENT_DOWNLOADS_PER_USER, ATTACHMENT_UPLOADS_PER_USER,
-    ATTACHMENT_UPLOADS_PER_USER_PER_HOUR,
+    ATTACHMENT_UPLOADS_PER_USER_PER_HOUR, LINK_PREVIEW_ICON_DOWNLOADS_PER_USER,
 };
 
 /// The upload's file name, percent-encoded UTF-8 (RFC 3986), as `encodeURIComponent` writes it.
@@ -137,21 +137,48 @@ async fn serve(
 pub(crate) async fn download_link_preview_image(
     State(state): State<AppState>,
     AuthenticatedUser(user): AuthenticatedUser,
-    ApiPath((channel_id, message_id, preview_id)): ApiPath<(Snowflake, Snowflake, Snowflake)>,
+    ApiPath(path): ApiPath<(Snowflake, Snowflake, Snowflake)>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    if !state.rate_limiter.record_event(
-        &format!("attachment-download:{}", user.id),
-        ATTACHMENT_DOWNLOADS_PER_USER,
-        Instant::now(),
-    ) {
+    serve_link_preview_file(&state, user.id, path, &headers, LinkPreviewFile::Image).await
+}
+
+/// `GET /api/v1/channels/{channel_id}/messages/{message_id}/link-previews/{preview_id}/icon`:
+/// a link preview's site icon (ADR-0041), with the same checks, limits and headers as its picture.
+pub(crate) async fn download_link_preview_icon(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath(path): ApiPath<(Snowflake, Snowflake, Snowflake)>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    serve_link_preview_file(&state, user.id, path, &headers, LinkPreviewFile::Icon).await
+}
+
+async fn serve_link_preview_file(
+    state: &AppState,
+    user_id: Snowflake,
+    (channel_id, message_id, preview_id): (Snowflake, Snowflake, Snowflake),
+    headers: &HeaderMap,
+    file: LinkPreviewFile,
+) -> Result<Response, ApiError> {
+    let (bucket, limit) = match file {
+        LinkPreviewFile::Image => ("attachment-download", ATTACHMENT_DOWNLOADS_PER_USER),
+        LinkPreviewFile::Icon => (
+            "link-preview-icon-download",
+            LINK_PREVIEW_ICON_DOWNLOADS_PER_USER,
+        ),
+    };
+    if !state
+        .rate_limiter
+        .record_event(&format!("{bucket}:{user_id}"), limit, Instant::now())
+    {
         return Err(ApiError::rate_limited());
     }
-    let image = state
+    let readable = state
         .attachments
-        .find_readable_link_preview_image(user.id, channel_id, message_id, preview_id)
+        .find_readable_link_preview_file(user_id, channel_id, message_id, preview_id, file)
         .await?;
-    serve_readable(&state, image, &headers).await
+    serve_readable(state, readable, headers).await
 }
 
 async fn serve_readable(

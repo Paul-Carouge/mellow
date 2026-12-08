@@ -221,8 +221,9 @@ impl LinkFetcher {
             )
             .await?;
             // Parsing a hostile megabyte is bounded but not free: off the async threads.
-            let details = tokio::task::spawn_blocking(move || {
-                page_details(&String::from_utf8_lossy(&body), &final_url)
+            let details = tokio::task::spawn_blocking(move || PageDetails {
+                page_url: Some(final_url.clone()),
+                ..page_details(&String::from_utf8_lossy(&body), &final_url)
             })
             .await
             .map_err(|_| FetchError::Unsupported)?;

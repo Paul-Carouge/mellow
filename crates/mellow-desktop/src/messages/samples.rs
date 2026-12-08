@@ -270,6 +270,7 @@ impl MessageSamples {
                     licence_spdx: Some("Apache-2.0".into()),
                     is_archived: false,
                 })),
+                has_icon: false,
             },
             LinkPreview {
                 id: Snowflake::from_raw(62),
@@ -283,6 +284,7 @@ impl MessageSamples {
                     height: 360,
                 }),
                 embed: None,
+                has_icon: false,
             },
         ];
         let mut passed_on = message(&leo, today + 13 * MINUTE, &announcement.content);

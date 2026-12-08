@@ -178,6 +178,7 @@ fn summary_preview(summary: Summary, language: &str) -> Option<ProviderPreview> 
                 .filter(|url| matches!(url.scheme(), "http" | "https")),
             theme_color: None,
             icon_url: None,
+            page_url: None,
         },
         picture: None,
         embed: LinkEmbed::WikipediaArticle(WikipediaArticleEmbed {

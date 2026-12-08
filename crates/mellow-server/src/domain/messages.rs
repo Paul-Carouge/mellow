@@ -15,7 +15,9 @@ mod search;
 pub(crate) use calls::{CallAccess, CallMembers};
 pub(crate) use link_previews::fetch_link_previews_in_background;
 #[cfg(test)]
-pub(crate) use link_previews::{fetch_queued_link_previews, run_queued_link_preview_jobs};
+pub(crate) use link_previews::{
+    LINK_PREVIEW_ICON_BUDGET, fetch_queued_link_previews, run_queued_link_preview_jobs,
+};
 pub(crate) use reactions::ReactionRemoval;
 
 use std::collections::{HashMap, HashSet};

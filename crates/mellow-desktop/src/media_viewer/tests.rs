@@ -237,10 +237,8 @@ fn a_click_on_the_room_closes_it(cx: &mut TestAppContext) {
     assert!(viewer(&mut cx).is_none());
 }
 
-/// Videos open in the viewer only where this system plays them: Windows decodes no video
-/// attachment yet (ROADMAP M3, "the Media Foundation H.264 decoder is not yet wired into
-/// `VideoStream`"), so a video there is a file card and stays out of the viewer's set.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+/// Videos open in the viewer where this system plays them (MP4 on Linux, macOS and Windows).
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod playable_videos {
     use super::*;
     use crate::attachment_audio::{AudioPlayback, attachment_audio_view};

@@ -31,7 +31,7 @@ fn failed(what: &str) -> impl FnOnce(windows::core::Error) -> H264Error + '_ {
 
 /// How the decoder lays its pictures out, read from its output type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct PictureLayout {
+pub(crate) struct PictureLayout {
     /// The picture as shown (the display aperture, without the rows coding added).
     width: u32,
     height: u32,
@@ -48,7 +48,7 @@ impl PictureLayout {
     }
 
     /// The I420 planes of `bytes`, a whole buffer of this layout.
-    fn view(self, bytes: &[u8]) -> Option<I420View<'_>> {
+    pub(crate) fn view(self, bytes: &[u8]) -> Option<I420View<'_>> {
         let chroma_stride = self.stride / 2;
         let luma_length = self.stride.checked_mul(self.rows)?;
         let chroma_length = chroma_stride.checked_mul(self.rows.div_ceil(2))?;
@@ -314,7 +314,7 @@ impl Drop for H264Decoder {
 
 /// The picture layout an output type describes; `None` while the decoder has not seen a
 /// sequence parameter set (no size yet).
-fn layout_of(media_type: &IMFMediaType) -> Option<PictureLayout> {
+pub(crate) fn layout_of(media_type: &IMFMediaType) -> Option<PictureLayout> {
     // SAFETY: plain attribute reads into owned values.
     unsafe {
         let frame_size = media_type.GetUINT64(&MF_MT_FRAME_SIZE).ok()?;

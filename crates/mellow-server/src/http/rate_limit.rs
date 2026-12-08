@@ -236,6 +236,12 @@ pub(crate) const ATTACHMENT_DOWNLOADS_PER_USER: RateLimit = RateLimit {
     maximum_events: 120,
     window: Duration::from_mins(1),
 };
+/// Link previews' site icons per user (ADR-0041): a few kilobytes each, one per card scrolled
+/// past, so a busy channel's history does not spend the attachment downloads.
+pub(crate) const LINK_PREVIEW_ICON_DOWNLOADS_PER_USER: RateLimit = RateLimit {
+    maximum_events: 600,
+    window: Duration::from_mins(1),
+};
 /// Sustained uploads per user, so one account cannot fill the disk over a day.
 pub(crate) const ATTACHMENT_UPLOADS_PER_USER_PER_HOUR: RateLimit = RateLimit {
     maximum_events: 100,

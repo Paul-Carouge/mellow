@@ -598,6 +598,7 @@
     actionError = "";
     try {
       await client.choosePollAnswer(message.channel_id, message.id, answerId);
+      playInterfaceSound("switchOn");
     } catch (error) {
       showActionError(message.channel_id, pollVoteErrorSentence(error, strings.polls.voteFailed));
     }
@@ -653,13 +654,35 @@
     }
     void runChecklistChange(target, strings.progressBars.updateFailed, () =>
       client.updateProgressBar(target.channel_id, target.id, bar),
+    ).then((isUpdated) => {
+      if (isUpdated) {
+        playInterfaceSound("send");
+      }
+    });
+  }
+
+  /** The knob let go on `value`: the bar's label and maximum stay, one request, a sound once taken. */
+  async function setProgressBarValue(message: Message, value: number): Promise<boolean> {
+    const bar = message.progress_bar;
+    if (!bar) {
+      return false;
+    }
+    const isSet = await runChecklistChange(message, strings.progressBars.updateFailed, () =>
+      client.updateProgressBar(message.channel_id, message.id, { label: bar.label, value, maximum: bar.maximum }),
     );
+    if (isSet) {
+      playInterfaceSound("send");
+    }
+    return isSet;
   }
 
   async function toggleChecklistItem(message: Message, itemId: number) {
     actionError = "";
+    const wasTicked = message.checklist?.items.find((item) => item.id === itemId)?.checked !== undefined;
     try {
       await client.toggleChecklistItem(message.channel_id, message.id, itemId);
+      // A tick and an untick sound apart, once the instance took it.
+      playInterfaceSound(wasTicked ? "switchOff" : "switchOn");
     } catch (error) {
       showActionError(message.channel_id, describeError(error, strings.checklists.tickFailed));
     }
@@ -717,6 +740,7 @@
         client.removeChecklistItem(message.channel_id, message.id, itemId),
       ),
     updateProgressBar: (message) => (progressBarDialog = { message }),
+    setProgressBarValue: (message, value) => setProgressBarValue(message, value),
   });
 
   async function startReply(message: Message) {

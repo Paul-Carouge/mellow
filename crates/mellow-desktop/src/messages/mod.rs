@@ -20,6 +20,7 @@ mod item;
 mod link_cards;
 mod link_previews;
 mod markdown_view;
+mod message_card;
 mod reactions;
 mod reply;
 mod rich_text;

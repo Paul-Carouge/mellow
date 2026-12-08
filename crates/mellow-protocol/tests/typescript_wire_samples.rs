@@ -352,6 +352,7 @@ fn link_preview() -> LinkPreview {
             height: 210,
         }),
         embed: Some(LinkEmbed::YouTubeVideo(youtube_video())),
+        has_icon: true,
     }
 }
 
@@ -365,6 +366,7 @@ fn sparse_link_preview() -> LinkPreview {
         theme_color: None,
         image: None,
         embed: None,
+        has_icon: false,
     }
 }
 

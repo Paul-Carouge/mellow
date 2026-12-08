@@ -210,6 +210,11 @@ pub struct LinkPreview {
     /// avatar, poster or thumbnail). Absent for any other link and from older servers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed: Option<LinkEmbed>,
+    /// The site's icon (a page's own, else its `/favicon.ico`), a small square picture served by
+    /// `GET /api/v1/channels/{channel_id}/messages/{message_id}/link-previews/{id}/icon`. False
+    /// for a provider's card, which shows the provider's mark, and from older servers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_icon: bool,
 }
 
 /// A provider's facts about a link (ADR-0044), told apart by `kind`. Every id is the provider's,

@@ -40,11 +40,11 @@ describe("the checklist card", () => {
     expect(html).toMatch(new RegExp(`id="${descriptionId}"[^>]*>Ticked by Ada, `));
   });
 
-  it("draws one segment per item and says when every item is ticked", () => {
+  it("shows the count in its chip and says when every item is ticked", () => {
     const partly = render(ChecklistCard, {
       props: { checklist, canTick: true, canEdit: false, nameOfUser: () => "Ada" },
     }).body;
-    expect(partly.match(/class="segment /g)).toHaveLength(3);
+    expect(partly).toContain(strings.checklists.done(1, 3));
     expect(partly).not.toContain(strings.checklists.allDone);
     const tick = { user_id: "2", at_unix_milliseconds: 0 };
     const finished = render(ChecklistCard, {

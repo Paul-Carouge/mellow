@@ -520,6 +520,7 @@ export const messageSamples = [
           "start_seconds": 90,
           "video_id": "dQw4w9WgXcQ"
         },
+        "has_icon": true,
         "id": "900",
         "image": {
           "height": 210,
@@ -902,6 +903,7 @@ export const messageSearchResultsSamples = [
                 "start_seconds": 90,
                 "video_id": "dQw4w9WgXcQ"
               },
+              "has_icon": true,
               "id": "900",
               "image": {
                 "height": 210,
@@ -1741,6 +1743,7 @@ export const gatewayEventSamples = [
             "start_seconds": 90,
             "video_id": "dQw4w9WgXcQ"
           },
+          "has_icon": true,
           "id": "900",
           "image": {
             "height": 210,
@@ -1894,6 +1897,7 @@ export const gatewayEventSamples = [
             "start_seconds": 90,
             "video_id": "dQw4w9WgXcQ"
           },
+          "has_icon": true,
           "id": "900",
           "image": {
             "height": 210,
@@ -2043,6 +2047,7 @@ export const gatewayEventSamples = [
             "start_seconds": 90,
             "video_id": "dQw4w9WgXcQ"
           },
+          "has_icon": true,
           "id": "900",
           "image": {
             "height": 210,

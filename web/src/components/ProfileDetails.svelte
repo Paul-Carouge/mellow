@@ -6,8 +6,9 @@
   import MessageMarkdown from "./MessageMarkdown.svelte";
 
   // A profile's "About me" and links (ADR-0050, DESIGN.md §5.7), under the name in the profile
-  // card. Each link shows its site's icon, stored by the instance (browsers never ask the site),
-  // or a link glyph until it is fetched; its label, or its host, names it.
+  // card. Each link is a chip (owner's Soft Anime mockup 10B) with its site's icon, stored by the
+  // instance (browsers never ask the site), or a link glyph until it is fetched; its label, or its
+  // host, names it.
   interface Props {
     aboutMe: string;
     links: readonly ProfileLink[];
@@ -50,22 +51,22 @@
     <svelte:element this={headingElement} id="{id}-links" class="mw-bullet-heading type-category text-(--mw-component-profile-popover-section-label-text)">
       {strings.profileDetails.links}
     </svelte:element>
-    <ul class="flex flex-col">
+    <!-- Chips side by side that wrap (owner's validated Soft Anime mockup 10B): the site's icon in
+         a round, the name in bold, on a lip. -->
+    <ul class="flex flex-wrap gap-(--mw-component-profile-link-list-gap) pb-(--mw-component-profile-link-lip-height)">
       {#each shownLinks as link, index (index)}
-        <li>
+        <li class="max-w-full">
           <a
             href={link.url}
             target="_blank"
             rel="noopener noreferrer nofollow ugc"
             title={link.url}
-            class="group flex min-h-(--mw-component-profile-popover-link-row-height) w-fit max-w-full items-center gap-(--mw-component-profile-popover-link-gap) rounded-xs type-body text-(--mw-component-profile-popover-link-text) focus-visible:focus-ring pointer-coarse:min-h-(--mw-size-hit-web-min)"
+            class="profile-link group flex min-h-(--mw-component-profile-link-height) max-w-full items-center gap-(--mw-component-profile-link-gap) rounded-full bg-(--mw-component-profile-link-background) ps-(--mw-component-profile-link-padding-start) pe-(--mw-component-profile-link-padding-end) type-body font-bold text-(--mw-component-profile-link-text) hover:bg-(--mw-component-profile-link-background-hover) focus-visible:focus-ring pointer-coarse:min-h-(--mw-size-hit-web-min)"
           >
             {#if link.iconId && !failedIconIds.has(link.iconId)}
               {@const iconId = link.iconId}
               <!-- On a light plate: many sites draw dark marks on transparency. -->
-              <span
-                class="grid size-(--mw-component-profile-popover-link-icon-plate-size) shrink-0 place-items-center rounded-(--mw-component-profile-popover-link-icon-radius) bg-(--mw-component-profile-popover-link-icon-plate)"
-              >
+              <span class="grid size-(--mw-component-profile-link-disc-size) shrink-0 place-items-center rounded-full bg-(--mw-component-profile-link-plate)">
                 <img
                   src={linkIconUrl(iconId)}
                   alt=""
@@ -74,20 +75,24 @@
                   draggable="false"
                   width="64"
                   height="64"
-                  class="size-(--mw-component-profile-popover-link-icon-size) object-contain"
+                  class="size-(--mw-component-profile-link-icon-size) object-contain"
                   onerror={() => (failedIconIds = new Set([...failedIconIds, iconId]))}
                 />
               </span>
             {:else}
-              <span class="grid size-(--mw-component-profile-popover-link-icon-plate-size) shrink-0 place-items-center">
-                <Icon
-                  name="link-simple"
-                  class="size-(--mw-component-profile-popover-link-icon-size) text-(--mw-component-profile-popover-link-icon-fallback)"
-                />
+              <span
+                class="grid size-(--mw-component-profile-link-disc-size) shrink-0 place-items-center rounded-full bg-(--mw-component-profile-link-fallback-background) text-(--mw-component-profile-link-fallback-icon)"
+              >
+                <Icon name="link-simple" class="size-(--mw-component-profile-link-icon-size)" />
               </span>
             {/if}
-            <span class="min-w-0 break-all group-hover:underline">
-              {link.label ? strings.profileDetails.linkLabel(link.label, link.host) : link.host}
+            <span class="min-w-0 py-3xs break-all group-hover:underline">
+              {#if link.label}
+                <span aria-hidden="true">{link.label}</span>
+                <span class="sr-only">{strings.profileDetails.linkLabel(link.label, link.host)}</span>
+              {:else}
+                {link.host}
+              {/if}
             </span>
             <span class="sr-only">({strings.profileDetails.opensInNewTab})</span>
           </a>
@@ -96,3 +101,10 @@
     </ul>
   </section>
 {/if}
+
+<style>
+  .profile-link {
+    box-shadow: 0 var(--mw-component-profile-link-lip-height) 0 0 var(--mw-component-profile-link-lip);
+    transition: background-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+</style>
