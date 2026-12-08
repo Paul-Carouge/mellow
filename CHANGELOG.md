@@ -15,6 +15,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The desktop's automatic gain runs after the noise suppression, capped at 12 dB, so it no longer pumps inside words.
 - Opus is sent without DTX, at 64 kbit/s instead of 32: no more lost word endings, a voice closer to the microphone.
 - The speaking indicator and who is heard in a full channel follow the voice over each person's background noise.
+- The desktop app looks for a new version every 15 minutes instead of once a day, and offers it in its update window as before.
 
 ### Fixed
 - Web: opening Friends looped in its tabs' bar (`effect_update_depth_exceeded`) since 0.55.
