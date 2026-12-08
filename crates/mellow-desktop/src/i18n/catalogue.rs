@@ -12249,7 +12249,7 @@ impl ChannelSettingsOverviewStrings {
 
     pub fn bitrate_helper(self) -> &'static str {
         match self.language {
-            Language::English => "Higher is clearer, but uses more data for each listener. People in the channel hear the change once they join again; the desktop app follows at once.",
+            Language::English => "Higher is clearer, but uses more data for each listener. In a browser, the change applies once you join the channel again; the desktop app follows at once.",
             Language::French => "Plus il est élevé, plus les voix sont claires, mais plus chaque auditeur consomme de données. Dans un navigateur, le changement s’applique quand on revient dans le salon ; l’app de bureau le suit tout de suite.",
         }
     }

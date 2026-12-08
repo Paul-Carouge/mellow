@@ -27,6 +27,12 @@ const SPEAKING_MARGIN_OVER_NOISE_DECIBELS: f32 = 12.0;
 /// slow enough that a sentence without pauses keeps counting as speech, fast enough that steady
 /// noise stops counting within seconds. Per packet of 20 ms: 2 dB a second.
 const NOISE_FLOOR_RISE_DECIBELS_PER_PACKET: f32 = 0.04;
+/// Where the background estimate starts and the lowest it goes: there the fixed threshold
+/// alone decides.
+const STARTING_NOISE_FLOOR_DBOV: f32 =
+    SPEAKING_AUDIO_LEVEL_THRESHOLD_DBOV as f32 - SPEAKING_MARGIN_OVER_NOISE_DECIBELS;
+/// RFC 6464's level for digital silence.
+const DIGITAL_SILENCE_DBOV: i8 = -127;
 /// Someone stops speaking after this long without a voiced packet, so short pauses between
 /// words do not flicker the indicator.
 pub(crate) const SPEAKING_HANGOVER: Duration = Duration::from_millis(300);
@@ -427,8 +433,7 @@ impl Default for SpeakingDetector {
             is_speaking: false,
             last_voiced_at: None,
             // Where the fixed threshold alone decides, until the level tells the room's noise.
-            noise_floor_dbov: f32::from(SPEAKING_AUDIO_LEVEL_THRESHOLD_DBOV)
-                - SPEAKING_MARGIN_OVER_NOISE_DECIBELS,
+            noise_floor_dbov: STARTING_NOISE_FLOOR_DBOV,
             is_last_packet_voiced: false,
         }
     }
@@ -456,9 +461,15 @@ impl SpeakingDetector {
 
     /// Follows the background noise with `level` and tells whether `level` stands over it.
     fn is_voice_over_noise(&mut self, level: i8) -> bool {
+        // Digital silence (a muted or switched microphone sends -127) says nothing of the room.
+        if level <= DIGITAL_SILENCE_DBOV {
+            return false;
+        }
         let level = f32::from(level);
         self.noise_floor_dbov = if level < self.noise_floor_dbov {
-            level
+            // Never under where it starts: below it the fixed threshold decides anyway, and a
+            // floor left far down would let the room's noise count as speech for long after.
+            level.max(STARTING_NOISE_FLOOR_DBOV)
         } else {
             (self.noise_floor_dbov + NOISE_FLOOR_RISE_DECIBELS_PER_PACKET).min(level)
         };
@@ -842,6 +853,19 @@ mod tests {
             }
         }
         assert_eq!(voiced_speech_packets, 225, "every word packet is voiced");
+        // Muting sends digital silence for a moment before the server stops forwarding: the
+        // room's noise must not count as speech once the microphone is back.
+        for packet in 750..752_u64 {
+            detector.on_packet(Some(-127), at(packet * 20));
+        }
+        let mut voiced_after_mute = 0;
+        for packet in 752..1_252_u64 {
+            detector.on_packet(Some(-43), at(packet * 20));
+            if detector.is_last_packet_voiced() {
+                voiced_after_mute += 1;
+            }
+        }
+        assert_eq!(voiced_after_mute, 0, "noise after a mute is still noise");
         // A quiet room keeps the fixed threshold.
         let mut quiet = SpeakingDetector::default();
         quiet.on_packet(Some(-70), at(0));

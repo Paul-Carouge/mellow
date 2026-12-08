@@ -2011,7 +2011,7 @@ export const en = {
       nameRequired: "Give the channel a name.",
       saveFailed: "Couldn't save the channel",
       bitrate: "Bitrate",
-      bitrateHelper: "Higher is clearer, but uses more data for each listener. People in the channel hear the change once they join again; the desktop app follows at once.",
+      bitrateHelper: "Higher is clearer, but uses more data for each listener. In a browser, the change applies once you join the channel again; the desktop app follows at once.",
       bitrateOption: (kilobits: number) => `${count(kilobits)} kbit/s`,
       bitrateRecommended: "Recommended",
     },
