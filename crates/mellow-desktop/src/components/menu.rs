@@ -25,13 +25,14 @@ use crate::interface_sounds::play_interface_sound;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
     COMPONENT_ACTION_BAR_BUTTON_SIZE, COMPONENT_ACTION_BAR_ICON_SIZE,
-    COMPONENT_BUTTON_DISABLED_OPACITY, COMPONENT_CONTEXT_MENU_BORDER_WIDTH,
-    COMPONENT_CONTEXT_MENU_ITEM_HEIGHT, COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE,
-    COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE, COMPONENT_CONTEXT_MENU_ITEM_RADIUS,
-    COMPONENT_CONTEXT_MENU_MAX_WIDTH, COMPONENT_CONTEXT_MENU_MIN_WIDTH,
-    COMPONENT_CONTEXT_MENU_PADDING, COMPONENT_CONTEXT_MENU_RADIUS,
-    COMPONENT_CONTEXT_MENU_SEPARATOR_HEIGHT, COMPONENT_CONTEXT_MENU_SEPARATOR_MARGIN_BLOCK,
-    COMPONENT_CONTEXT_MENU_SEPARATOR_MARGIN_INLINE, COMPONENT_CONTEXT_MENU_VIEWPORT_MARGIN,
+    COMPONENT_BUTTON_DISABLED_OPACITY, COMPONENT_CHOICE_KNOB_RING_WIDTH,
+    COMPONENT_CONTEXT_MENU_ITEM_DISC_ICON_SIZE, COMPONENT_CONTEXT_MENU_ITEM_DISC_LIP_HEIGHT,
+    COMPONENT_CONTEXT_MENU_ITEM_DISC_SIZE, COMPONENT_CONTEXT_MENU_ITEM_GAP,
+    COMPONENT_CONTEXT_MENU_ITEM_HEIGHT, COMPONENT_CONTEXT_MENU_ITEM_PADDING_END,
+    COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE, COMPONENT_CONTEXT_MENU_ITEM_PADDING_START,
+    COMPONENT_CONTEXT_MENU_LIP_HEIGHT, COMPONENT_CONTEXT_MENU_MAX_WIDTH,
+    COMPONENT_CONTEXT_MENU_MIN_WIDTH, COMPONENT_CONTEXT_MENU_PADDING,
+    COMPONENT_CONTEXT_MENU_RADIUS, COMPONENT_CONTEXT_MENU_VIEWPORT_MARGIN,
     COMPONENT_REACTION_BORDER_WIDTH, COMPONENT_REACTION_RADIUS, COMPONENT_STATUS_SIZE_MENU,
     COMPONENT_VOICE_PANEL_CARET_SIZE, COMPONENT_VOICE_PANEL_PILL_PADDING_BLOCK,
     COMPONENT_VOICE_PANEL_PILL_PADDING_INLINE, COMPONENT_VOICE_PANEL_SIGNAL_ICON_SIZE,
@@ -43,15 +44,12 @@ use crate::theme::tokens::{
     COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT, COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH,
     COMPONENT_CHAT_HEADER_ROUND_LIP_HEIGHT, COMPONENT_USER_PANEL_MENU_CHECK_ICON_SIZE,
     COMPONENT_USER_PANEL_MENU_CHECK_LIP_HEIGHT, COMPONENT_USER_PANEL_MENU_CHECK_SIZE,
-    COMPONENT_USER_PANEL_MENU_LEAD_ICON_SIZE, COMPONENT_USER_PANEL_MENU_LEAD_SIZE,
     COMPONENT_USER_PANEL_MENU_PADDING, COMPONENT_USER_PANEL_MENU_PADDING_TOP,
-    COMPONENT_USER_PANEL_MENU_RADIUS, COMPONENT_USER_PANEL_MENU_ROW_GAP,
-    COMPONENT_USER_PANEL_MENU_ROW_MIN_HEIGHT, COMPONENT_USER_PANEL_MENU_ROW_PADDING_END,
-    COMPONENT_USER_PANEL_MENU_ROW_PADDING_START, COMPONENT_USER_PANEL_MENU_RULE_DOT_SIZE,
-    COMPONENT_USER_PANEL_MENU_RULE_HEIGHT, COMPONENT_USER_PANEL_MENU_RULE_SPACING,
-    COMPONENT_USER_PANEL_MENU_TAB_DOT_SIZE, COMPONENT_USER_PANEL_MENU_TAB_HEIGHT,
-    COMPONENT_USER_PANEL_MENU_TAB_INSET, COMPONENT_USER_PANEL_MENU_TAB_PADDING_END,
-    COMPONENT_USER_PANEL_MENU_TAB_PADDING_START,
+    COMPONENT_USER_PANEL_MENU_RADIUS, COMPONENT_USER_PANEL_MENU_ROW_MIN_HEIGHT,
+    COMPONENT_USER_PANEL_MENU_RULE_DOT_SIZE, COMPONENT_USER_PANEL_MENU_RULE_HEIGHT,
+    COMPONENT_USER_PANEL_MENU_RULE_SPACING, COMPONENT_USER_PANEL_MENU_TAB_DOT_SIZE,
+    COMPONENT_USER_PANEL_MENU_TAB_HEIGHT, COMPONENT_USER_PANEL_MENU_TAB_INSET,
+    COMPONENT_USER_PANEL_MENU_TAB_PADDING_END, COMPONENT_USER_PANEL_MENU_TAB_PADDING_START,
 };
 use crate::theme::{color, length, theme, token_pixel_scale};
 
@@ -367,8 +365,6 @@ pub struct MenuItem {
     pub value: Option<SharedString>,
     /// Drawn as a soft red pill across the menu (the share menu's Stop sharing).
     pub is_stop_pill: bool,
-    /// Its icon before the label, as a way back ("Back to the share options").
-    pub is_icon_leading: bool,
     /// Runs after the menu closed and gave focus back.
     pub on_select: ActivationHandler,
 }
@@ -391,7 +387,6 @@ impl MenuItem {
             is_disabled: false,
             value: None,
             is_stop_pill: false,
-            is_icon_leading: false,
             on_select: Arc::new(on_select),
         }
     }
@@ -454,13 +449,6 @@ impl MenuItem {
         self.is_stop_pill = true;
         self
     }
-
-    /// Its icon before the label instead of after it.
-    #[must_use]
-    pub fn icon_leading(mut self) -> Self {
-        self.is_icon_leading = true;
-        self
-    }
 }
 
 /// Draws a menu's header (the share menu's beating dot and "Your screen").
@@ -521,13 +509,13 @@ fn estimated_bubble_height(entries: &[MenuEntry]) -> f32 {
                     .max(line(TYPE_MENU_ITEM) + line(TYPE_BODY_SM) + 2.0 * SPACE_2XS)
             }
             MenuEntry::Item(_) | MenuEntry::Header(_) => COMPONENT_USER_PANEL_MENU_ROW_MIN_HEIGHT,
-            MenuEntry::Separator => COMPONENT_USER_PANEL_MENU_RULE_HEIGHT + 2.0 * SPACE_2XS,
+            MenuEntry::Separator => dotted_rule_height(),
             MenuEntry::Note { .. } => note_height(),
         })
         .sum();
     rows + COMPONENT_USER_PANEL_MENU_PADDING_TOP
         + COMPONENT_USER_PANEL_MENU_PADDING
-        + 2.0 * COMPONENT_CONTEXT_MENU_BORDER_WIDTH
+        + COMPONENT_CONTEXT_MENU_LIP_HEIGHT
 }
 
 /// A note's height, taken as two lines of small text (a longer one makes the menu grow upwards or
@@ -545,16 +533,20 @@ fn estimated_menu_height(keys: &[MenuKey], entries: &[MenuEntry]) -> f32 {
                 COMPONENT_VOICE_PANEL_STOP_HEIGHT + 2.0 * SPACE_2XS
             }
             MenuEntry::Item(_) | MenuEntry::Header(_) => COMPONENT_CONTEXT_MENU_ITEM_HEIGHT,
-            MenuEntry::Separator => {
-                COMPONENT_CONTEXT_MENU_SEPARATOR_HEIGHT
-                    + 2.0 * COMPONENT_CONTEXT_MENU_SEPARATOR_MARGIN_BLOCK
-            }
+            MenuEntry::Separator => dotted_rule_height(),
             MenuEntry::Note { .. } => note_height(),
         })
         .sum();
+    // The card's lip hangs under it: it is kept inside the window too.
     quick_keys_height(keys)
         + rows
-        + 2.0 * (COMPONENT_CONTEXT_MENU_PADDING + COMPONENT_CONTEXT_MENU_BORDER_WIDTH)
+        + 2.0 * COMPONENT_CONTEXT_MENU_PADDING
+        + COMPONENT_CONTEXT_MENU_LIP_HEIGHT
+}
+
+/// A dotted rule between groups, with the room above and below it.
+fn dotted_rule_height() -> f32 {
+    COMPONENT_USER_PANEL_MENU_RULE_HEIGHT + 2.0 * SPACE_2XS
 }
 
 /// An open menu. The host keeps the entity while it is open, renders it anywhere (it draws itself
@@ -937,14 +929,7 @@ impl Render for ContextMenu {
             .entries
             .iter()
             .map(|entry| match entry {
-                MenuEntry::Separator if is_bubble => bubble_rule(cx).into_any_element(),
-                MenuEntry::Separator => div()
-                    .flex_none()
-                    .mx(length(COMPONENT_CONTEXT_MENU_SEPARATOR_MARGIN_INLINE))
-                    .my(length(COMPONENT_CONTEXT_MENU_SEPARATOR_MARGIN_BLOCK))
-                    .h(length(COMPONENT_CONTEXT_MENU_SEPARATOR_HEIGHT))
-                    .bg(color(tokens.component_context_menu_separator))
-                    .into_any_element(),
+                MenuEntry::Separator => dotted_rule(cx).into_any_element(),
                 MenuEntry::Note { text, is_warning } => {
                     note_row(text.clone(), *is_warning, cx).into_any_element()
                 }
@@ -1015,21 +1000,16 @@ impl Render for ContextMenu {
                                     window,
                                     cx,
                                 )
-                            } else if is_bubble {
-                                bubble_row(
-                                    row,
-                                    item,
-                                    is_active,
-                                    is_highlighted && is_keyboard_focus,
-                                    window,
-                                    cx,
-                                )
                             } else {
-                                plain_row(
+                                menu_row(
                                     row,
                                     item,
-                                    is_active,
-                                    is_highlighted && is_keyboard_focus,
+                                    MenuRowState {
+                                        is_active,
+                                        is_ring_shown: is_highlighted && is_keyboard_focus,
+                                        is_in_bubble: is_bubble,
+                                    },
+                                    window,
                                     cx,
                                 )
                             }
@@ -1083,16 +1063,26 @@ impl Render for ContextMenu {
                         .rounded(length(COMPONENT_CONTEXT_MENU_RADIUS))
                 }
             })
-            .border(length(COMPONENT_CONTEXT_MENU_BORDER_WIDTH))
-            .border_color(color(tokens.component_context_menu_border))
             .bg(color(tokens.component_context_menu_background))
-            .shadow(shadow(tokens.component_context_menu_shadow))
+            // A raised card on its solid lip, above the menu's soft shadow.
+            .shadow(
+                lip(
+                    color(tokens.component_context_menu_lip),
+                    COMPONENT_CONTEXT_MENU_LIP_HEIGHT,
+                    window,
+                )
+                .into_iter()
+                .chain(shadow(tokens.component_context_menu_shadow))
+                .collect(),
+            )
             .children(quick_keys)
             .children(rows);
         // The bubble's tab sits beside the card, not in it: a card paints its border over its
-        // children, which would cross the tab.
+        // children, which would cross the tab. Room under it for the card's lip, so the window's
+        // edge never cuts it.
         let card = div()
             .relative()
+            .pb(length(COMPONENT_CONTEXT_MENU_LIP_HEIGHT))
             .child(card)
             .children(
                 self.bubble_tab
@@ -1130,53 +1120,95 @@ impl Render for ContextMenu {
 /// Above a modal dialog's layer (priority 2).
 const MENU_PRIORITY_OVER_DIALOGS: usize = 3;
 
-/// A row of a plain menu: the status shape leads a choice, the item's icon (or its check) ends
-/// it.
-fn plain_row(
-    row: gpui::Stateful<gpui::Div>,
-    item: &MenuItem,
+/// How a row is drawn: lit under the pointer or keyboard focus, ringed for the keyboard, and in
+/// the status bubble.
+#[derive(Debug, Clone, Copy)]
+struct MenuRowState {
     is_active: bool,
     is_ring_shown: bool,
+    is_in_bubble: bool,
+}
+
+/// A menu row (`.mw-menu-row`, owner's mockup 11A): a pill whose icon (or a choice's status shape)
+/// sits in a disk at the start, the disk turning apricot on its lip while the row is lit (red on a
+/// danger row); the label wraps rather than being cut, then comes a row's value and chevron, or a
+/// checkable row's knob. In the status bubble the current choice takes the apricot wash, the notch
+/// and the check, and a row's hint shows under its label.
+fn menu_row(
+    row: gpui::Stateful<gpui::Div>,
+    item: &MenuItem,
+    state: MenuRowState,
+    window: &Window,
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
-    let (text, fill) = item_colours(item.tone, is_active, theme(cx));
-    let choice = item.choice;
-    let is_checked = item.is_checked;
-    let is_icon_leading = item.value.is_some() || item.is_icon_leading;
+    let tokens = theme(cx);
+    let is_current = state.is_in_bubble && item.choice.is_some_and(|choice| choice.is_checked);
+    let (text, fill) = if is_current {
+        (
+            color(tokens.component_context_menu_item_text_focus),
+            Some(color(
+                tokens.component_user_panel_menu_row_background_selected,
+            )),
+        )
+    } else {
+        item_colours(item.tone, state.is_active, tokens)
+    };
+    let hint = color(if is_current || state.is_active {
+        tokens.component_context_menu_item_hint_text_focus
+    } else {
+        tokens.component_context_menu_item_hint_text
+    });
+    // A choice among others shows its status shape; a plain check is the knob's, not a disk's.
+    let has_disc = item.choice.is_some() || item.icon != IconName::Check;
+    // The bubble marks only its current status; a checkable row of a menu shows its knob, on or off.
+    let knob = if state.is_in_bubble {
+        is_current.then_some(true)
+    } else {
+        item.choice
+            .map(|choice| choice.is_checked)
+            .or(item.is_checked)
+    };
+    let row_height = if state.is_in_bubble {
+        COMPONENT_USER_PANEL_MENU_ROW_MIN_HEIGHT
+    } else {
+        COMPONENT_CONTEXT_MENU_ITEM_HEIGHT
+    };
     row.relative()
         .flex()
         .items_center()
-        .justify_between()
-        .gap(length(SPACE_XS))
-        .min_h(length(COMPONENT_CONTEXT_MENU_ITEM_HEIGHT))
-        .px(length(COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE))
-        .py(length(SPACE_2XS / 2.0))
-        .rounded(length(COMPONENT_CONTEXT_MENU_ITEM_RADIUS))
+        .gap(length(COMPONENT_CONTEXT_MENU_ITEM_GAP))
+        .min_h(length(row_height))
+        .pl(length(if has_disc {
+            COMPONENT_CONTEXT_MENU_ITEM_PADDING_START
+        } else {
+            COMPONENT_CONTEXT_MENU_ITEM_PADDING_END
+        }))
+        .pr(length(COMPONENT_CONTEXT_MENU_ITEM_PADDING_END))
+        .py(length(SPACE_2XS))
+        .rounded_full()
         .text_color(text)
         .when_some(fill, gpui::Styled::bg)
-        .when_some(choice, |row, choice| {
-            row.child(
-                div()
-                    .flex_none()
-                    .size(length(COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(StatusIndicator::new(
-                        choice.status,
-                        COMPONENT_STATUS_SIZE_MENU,
-                    )),
-            )
+        .when(is_current, |row| row.child(current_notch(cx)))
+        .when(has_disc, |row| {
+            row.child(menu_disc(item, state.is_active, window, cx))
         })
-        // A row leading to choices (or back): its icon first, its value and a chevron at the end.
-        .when(is_icon_leading, |row| {
-            row.child(icon(
-                item.icon,
-                COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE,
-                color(theme(cx).component_context_menu_item_hint_text),
-            ))
-        })
-        .child(div().flex_1().min_w_0().child(item.label.clone()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(item.label.clone())
+                .when(state.is_in_bubble, |names| {
+                    names.when_some(item.description.clone(), |names, description| {
+                        names.child(
+                            with_type(div(), TYPE_BODY_SM)
+                                .text_color(hint)
+                                .child(description),
+                        )
+                    })
+                }),
+        )
         .when_some(item.value.clone(), |row, value| {
             row.child(
                 with_type(div(), TYPE_BODY_SM)
@@ -1184,38 +1216,129 @@ fn plain_row(
                     .min_w_0()
                     .items_center()
                     .gap(length(SPACE_3XS))
-                    .text_color(color(theme(cx).component_context_menu_item_hint_text))
+                    .text_color(hint)
                     .child(div().min_w_0().child(value))
                     .child(icon(
                         IconName::CaretRight,
                         COMPONENT_VOICE_PANEL_CARET_SIZE,
-                        color(theme(cx).component_context_menu_item_hint_text),
+                        hint,
                     )),
             )
         })
-        // The check says which choice is current without relying on colour.
-        .when(
-            !is_icon_leading && choice.is_none_or(|choice| choice.is_checked),
-            |row| {
-                let shown = if is_checked == Some(true) {
-                    Some(IconName::Check)
-                } else {
-                    // A choice not taken keeps the check's place empty, never a check.
-                    (item.icon != IconName::Check).then_some(item.icon)
-                };
-                row.child(
-                    div()
-                        .flex_none()
-                        .size(length(COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE))
-                        .when_some(shown, |slot, shown| {
-                            slot.child(icon(shown, COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE, text))
-                        }),
-                )
-            },
-        )
-        .when(is_ring_shown, |row| {
-            row.child(inset_focus_ring(COMPONENT_CONTEXT_MENU_ITEM_RADIUS, cx))
+        // The knob says which choice is current without relying on colour.
+        .when_some(knob, |row, is_on| row.child(menu_knob(is_on, window, cx)))
+        .when(state.is_ring_shown, |row| {
+            row.child(inset_focus_ring(row_height / 2.0, cx))
         })
+}
+
+/// The disk at a row's start holding its icon, or a choice's status shape (which keeps its plain
+/// disk: its colours are its meaning).
+fn menu_disc(item: &MenuItem, is_active: bool, window: &Window, cx: &App) -> gpui::Div {
+    let tokens = theme(cx);
+    let is_lit = is_active && item.choice.is_none();
+    let (background, ink, disc_lip) = match (item.tone, is_lit) {
+        (MenuItemTone::Danger, true) => (
+            tokens.component_context_menu_danger_disc_background_active,
+            tokens.component_context_menu_danger_disc_icon_active,
+            Some(tokens.component_context_menu_danger_disc_lip),
+        ),
+        (_, true) => (
+            tokens.component_context_menu_item_disc_background_active,
+            tokens.component_context_menu_item_disc_icon_active,
+            Some(tokens.component_context_menu_item_disc_lip),
+        ),
+        (MenuItemTone::Danger, false) => (
+            tokens.component_context_menu_item_disc_background,
+            tokens.component_context_menu_danger_text,
+            None,
+        ),
+        (MenuItemTone::Accent, false) => (
+            tokens.component_context_menu_item_disc_background,
+            tokens.component_context_menu_accent_text,
+            None,
+        ),
+        (MenuItemTone::Normal, false) => (
+            tokens.component_context_menu_item_disc_background,
+            tokens.component_context_menu_item_disc_icon,
+            None,
+        ),
+    };
+    div()
+        .flex_none()
+        .size(length(COMPONENT_CONTEXT_MENU_ITEM_DISC_SIZE))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(color(background))
+        .when_some(disc_lip, |disc, disc_lip| {
+            disc.shadow(lip(
+                color(disc_lip),
+                COMPONENT_CONTEXT_MENU_ITEM_DISC_LIP_HEIGHT,
+                window,
+            ))
+        })
+        .child(match item.choice {
+            Some(choice) => {
+                StatusIndicator::new(choice.status, COMPONENT_STATUS_SIZE_MENU).into_any_element()
+            }
+            None => icon(
+                item.icon,
+                COMPONENT_CONTEXT_MENU_ITEM_DISC_ICON_SIZE,
+                color(ink),
+            )
+            .into_any_element(),
+        })
+}
+
+/// A checkable row's knob (`.mw-menu-knob`): a hole when off, an apricot round on its lip with a
+/// check when on.
+fn menu_knob(is_on: bool, window: &Window, cx: &App) -> gpui::Div {
+    let tokens = theme(cx);
+    let knob = div()
+        .flex_none()
+        .size(length(COMPONENT_USER_PANEL_MENU_CHECK_SIZE))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full();
+    if is_on {
+        knob.bg(color(tokens.component_user_panel_menu_check_background))
+            .shadow(lip(
+                color(tokens.component_user_panel_menu_check_lip),
+                COMPONENT_USER_PANEL_MENU_CHECK_LIP_HEIGHT,
+                window,
+            ))
+            .child(icon(
+                IconName::Check,
+                COMPONENT_USER_PANEL_MENU_CHECK_ICON_SIZE,
+                color(tokens.component_user_panel_menu_check_icon),
+            ))
+    } else {
+        knob.bg(color(tokens.component_choice_knob_background))
+            .border(length(COMPONENT_CHOICE_KNOB_RING_WIDTH))
+            .border_color(color(tokens.component_choice_knob_ring))
+    }
+}
+
+/// The current status's notch, standing in the bubble's padding at the row's start.
+fn current_notch(cx: &App) -> gpui::Div {
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(length(-COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH))
+        .w(length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH))
+        .flex()
+        .items_center()
+        .child(
+            div()
+                .w_full()
+                .h(length(COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT))
+                .rounded_full()
+                .bg(color(theme(cx).component_channel_row_selected_notch_color)),
+        )
 }
 
 /// A tip or a warning under the item before it, in small muted words.
@@ -1296,135 +1419,8 @@ fn lip(colour: Hsla, height: f32, window: &Window) -> Vec<BoxShadow> {
     }]
 }
 
-/// A row of the bubble (`UserCard.svelte`'s `menuRowClass`): a pill, its lead in a round, its
-/// hint under the label; the current choice takes the apricot wash, the notch and a check in an
-/// apricot round.
-#[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
-fn bubble_row(
-    row: gpui::Stateful<gpui::Div>,
-    item: &MenuItem,
-    is_active: bool,
-    is_ring_shown: bool,
-    window: &Window,
-    cx: &App,
-) -> gpui::Stateful<gpui::Div> {
-    let tokens = theme(cx);
-    let is_current = item.choice.is_some_and(|choice| choice.is_checked);
-    let (text, hint) = if is_current || is_active {
-        (
-            tokens.component_context_menu_item_text_focus,
-            tokens.component_context_menu_item_hint_text_focus,
-        )
-    } else {
-        (
-            tokens.component_context_menu_item_text,
-            tokens.component_context_menu_item_hint_text,
-        )
-    };
-    let fill = if is_current {
-        Some(tokens.component_user_panel_menu_row_background_selected)
-    } else if is_active {
-        Some(tokens.component_user_panel_menu_row_background_hover)
-    } else {
-        None
-    };
-    let lead = div()
-        .flex_none()
-        .size(length(COMPONENT_USER_PANEL_MENU_LEAD_SIZE))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_full()
-        .bg(color(tokens.component_user_panel_menu_lead_background))
-        .child(match item.choice {
-            Some(choice) => {
-                StatusIndicator::new(choice.status, COMPONENT_STATUS_SIZE_MENU).into_any_element()
-            }
-            None => icon(
-                item.icon,
-                COMPONENT_USER_PANEL_MENU_LEAD_ICON_SIZE,
-                color(text),
-            )
-            .into_any_element(),
-        });
-    row.relative()
-        .flex()
-        .items_center()
-        .gap(length(COMPONENT_USER_PANEL_MENU_ROW_GAP))
-        .min_h(length(COMPONENT_USER_PANEL_MENU_ROW_MIN_HEIGHT))
-        .pl(length(COMPONENT_USER_PANEL_MENU_ROW_PADDING_START))
-        .pr(length(COMPONENT_USER_PANEL_MENU_ROW_PADDING_END))
-        .py(length(SPACE_2XS))
-        .rounded_full()
-        .text_color(color(text))
-        .when_some(fill, |row, fill| row.bg(color(fill)))
-        .when(is_current, |row| {
-            row.child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .left(length(-COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH))
-                    .w(length(COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH))
-                    .flex()
-                    .items_center()
-                    .child(
-                        div()
-                            .w_full()
-                            .h(length(COMPONENT_CHANNEL_ROW_SELECTED_NOTCH_HEIGHT))
-                            .rounded_full()
-                            .bg(color(tokens.component_channel_row_selected_notch_color)),
-                    ),
-            )
-        })
-        .child(lead)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(item.label.clone())
-                .when_some(item.description.clone(), |names, description| {
-                    names.child(
-                        with_type(div(), TYPE_BODY_SM)
-                            .text_color(color(hint))
-                            .child(description),
-                    )
-                }),
-        )
-        .when(is_current, |row| {
-            row.child(
-                div()
-                    .flex_none()
-                    .size(length(COMPONENT_USER_PANEL_MENU_CHECK_SIZE))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .bg(color(tokens.component_user_panel_menu_check_background))
-                    .shadow(lip(
-                        color(tokens.component_user_panel_menu_check_lip),
-                        COMPONENT_USER_PANEL_MENU_CHECK_LIP_HEIGHT,
-                        window,
-                    ))
-                    .child(icon(
-                        IconName::Check,
-                        COMPONENT_USER_PANEL_MENU_CHECK_ICON_SIZE,
-                        color(tokens.component_user_panel_menu_check_icon),
-                    )),
-            )
-        })
-        .when(is_ring_shown, |row| {
-            row.child(inset_focus_ring(
-                COMPONENT_USER_PANEL_MENU_ROW_MIN_HEIGHT / 2.0,
-                cx,
-            ))
-        })
-}
-
-/// The bubble's dotted rule (`.mw-dot-rule`): small round dots across the row.
-fn bubble_rule(cx: &App) -> impl IntoElement {
+/// A dotted rule between groups (`.mw-dot-rule`): small round dots across the row.
+fn dotted_rule(cx: &App) -> impl IntoElement {
     let dot = color(theme(cx).component_user_panel_menu_rule);
     canvas(
         |_, _, _| {},
@@ -1638,14 +1634,17 @@ mod tests {
     }
 
     #[test]
-    fn the_estimated_height_counts_rows_separators_and_padding() {
+    fn the_estimated_height_counts_rows_separators_padding_and_the_lip() {
         let noop = MenuItem::new("A", IconName::Copy, |_, _| {});
         let entries = vec![
             MenuEntry::Item(noop.clone()),
             MenuEntry::Separator,
             MenuEntry::Item(noop),
         ];
-        assert!((estimated_menu_height(&[], &entries) - (32.0 * 2.0 + 9.0 + 14.0)).abs() < 1e-4);
+        // Two 40 px rows, a 6 px dotted rule with 4 px above and below, 8 px of padding above and
+        // below, and the card's 4 px lip.
+        let expected = 40.0 * 2.0 + 14.0 + 16.0 + 4.0;
+        assert!((estimated_menu_height(&[], &entries) - expected).abs() < 1e-4);
         let key = MenuKey {
             glyph: "👍".into(),
             label: "React with 👍".into(),
@@ -1653,8 +1652,7 @@ mod tests {
             on_select: Arc::new(|_, _| {}),
         };
         assert!(
-            (estimated_menu_height(&[key], &entries) - (40.0 + 32.0 * 2.0 + 9.0 + 14.0)).abs()
-                < 1e-4,
+            (estimated_menu_height(&[key], &entries) - (40.0 + expected)).abs() < 1e-4,
             "the row of keys: a 32 px key and `space.2xs` above and below"
         );
     }

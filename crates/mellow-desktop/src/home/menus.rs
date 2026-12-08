@@ -5,7 +5,7 @@
 //! conversation row all open the same one. A change that fails is said in the shell's notice bar;
 //! one that works is read out.
 //!
-//! shortcut: "Notification settings…" is left out and "Mute" mutes until turned back on, without
+//! shortcut: "Notification settings" is left out and "Mute" mutes until turned back on, without
 //! the web's durations, until the desktop has the per-place notification dialog (step 6).
 //! shortcut: no moderation entries (the web's menu has none either); they come with their dialogs
 //! (step 6).

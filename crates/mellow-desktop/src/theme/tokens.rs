@@ -460,14 +460,22 @@ pub struct ThemeTokens {
     pub component_context_menu_background: u32,
     pub component_context_menu_border: u32,
     pub component_context_menu_danger_background_focus: u32,
+    pub component_context_menu_danger_disc_background_active: u32,
+    pub component_context_menu_danger_disc_icon_active: u32,
+    pub component_context_menu_danger_disc_lip: u32,
     pub component_context_menu_danger_text: u32,
     pub component_context_menu_danger_text_focus: u32,
     pub component_context_menu_item_background_focus: u32,
+    pub component_context_menu_item_disc_background: u32,
+    pub component_context_menu_item_disc_background_active: u32,
+    pub component_context_menu_item_disc_icon: u32,
+    pub component_context_menu_item_disc_icon_active: u32,
+    pub component_context_menu_item_disc_lip: u32,
     pub component_context_menu_item_hint_text: u32,
     pub component_context_menu_item_hint_text_focus: u32,
     pub component_context_menu_item_text: u32,
     pub component_context_menu_item_text_focus: u32,
-    pub component_context_menu_separator: u32,
+    pub component_context_menu_lip: u32,
     pub component_context_menu_shadow: &'static [ShadowLayer],
     pub component_conversation_row_empty_background: u32,
     pub component_conversation_row_empty_star: u32,
@@ -1147,8 +1155,6 @@ pub struct ThemeTokens {
     pub component_user_panel_menu_check_background: u32,
     pub component_user_panel_menu_check_icon: u32,
     pub component_user_panel_menu_check_lip: u32,
-    pub component_user_panel_menu_lead_background: u32,
-    pub component_user_panel_menu_row_background_hover: u32,
     pub component_user_panel_menu_row_background_selected: u32,
     pub component_user_panel_menu_rule: u32,
     pub component_user_panel_menu_tab_background: u32,
@@ -1678,15 +1684,23 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_context_menu_accent_text: 0xF2A4_6EFF,
     component_context_menu_background: 0x2E27_2FFF,
     component_context_menu_border: 0x3C35_3EFF,
-    component_context_menu_danger_background_focus: 0xDA37_3CFF,
+    component_context_menu_danger_background_focus: 0x4425_2CFF,
+    component_context_menu_danger_disc_background_active: 0xDA37_3CFF,
+    component_context_menu_danger_disc_icon_active: 0xFFFF_FFFF,
+    component_context_menu_danger_disc_lip: 0xA128_29FF,
     component_context_menu_danger_text: 0xFA77_7CFF,
-    component_context_menu_danger_text_focus: 0xFFFF_FFFF,
+    component_context_menu_danger_text_focus: 0xFA77_7CFF,
     component_context_menu_item_background_focus: 0x362E_37FF,
+    component_context_menu_item_disc_background: 0x392F_3AFF,
+    component_context_menu_item_disc_background_active: 0xF2A4_6EFF,
+    component_context_menu_item_disc_icon: 0xC5BE_C6FF,
+    component_context_menu_item_disc_icon_active: 0x2B16_08FF,
+    component_context_menu_item_disc_lip: 0xCC6A_2CFF,
     component_context_menu_item_hint_text: 0xA99F_AAFF,
     component_context_menu_item_hint_text_focus: 0xC5BE_C6FF,
     component_context_menu_item_text: 0xD6D0_D7FF,
     component_context_menu_item_text_focus: 0xF8F4_F8FF,
-    component_context_menu_separator: 0x3C35_3EFF,
+    component_context_menu_lip: 0x0000_00B3,
     component_context_menu_shadow: &[ShadowLayer { color: 0x0000_003D, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
     component_conversation_row_empty_background: 0x2B24_2CFF,
     component_conversation_row_empty_star: 0xF2A4_6EFF,
@@ -2366,8 +2380,6 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_user_panel_menu_check_background: 0xF2A4_6EFF,
     component_user_panel_menu_check_icon: 0x2B16_08FF,
     component_user_panel_menu_check_lip: 0xCC6A_2CFF,
-    component_user_panel_menu_lead_background: 0x362E_37FF,
-    component_user_panel_menu_row_background_hover: 0x362E_37FF,
     component_user_panel_menu_row_background_selected: 0xF2A4_6E29,
     component_user_panel_menu_rule: 0x3C35_3EFF,
     component_user_panel_menu_tab_background: 0xF2A4_6EFF,
@@ -2897,15 +2909,23 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_context_menu_accent_text: 0xA84F_1AFF,
     component_context_menu_background: 0xFFFF_FFFF,
     component_context_menu_border: 0xE3DD_E4FF,
-    component_context_menu_danger_background_focus: 0xDA37_3CFF,
+    component_context_menu_danger_background_focus: 0xFBEB_ECFF,
+    component_context_menu_danger_disc_background_active: 0xDA37_3CFF,
+    component_context_menu_danger_disc_icon_active: 0xFFFF_FFFF,
+    component_context_menu_danger_disc_lip: 0xA128_29FF,
     component_context_menu_danger_text: 0xC426_2BFF,
-    component_context_menu_danger_text_focus: 0xFFFF_FFFF,
+    component_context_menu_danger_text_focus: 0xC426_2BFF,
     component_context_menu_item_background_focus: 0xDFD8_DFFF,
+    component_context_menu_item_disc_background: 0xECE6_EDFF,
+    component_context_menu_item_disc_background_active: 0xE889_4BFF,
+    component_context_menu_item_disc_icon: 0x594E_5BFF,
+    component_context_menu_item_disc_icon_active: 0x2B16_08FF,
+    component_context_menu_item_disc_lip: 0xA84F_1AFF,
     component_context_menu_item_hint_text: 0x695F_6BFF,
     component_context_menu_item_hint_text_focus: 0x594E_5BFF,
     component_context_menu_item_text: 0x392F_3AFF,
     component_context_menu_item_text_focus: 0x221B_23FF,
-    component_context_menu_separator: 0xE3DD_E4FF,
+    component_context_menu_lip: 0xDFD8_DFFF,
     component_context_menu_shadow: &[ShadowLayer { color: 0x0000_0029, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
     component_conversation_row_empty_background: 0xF5F1_F6FF,
     component_conversation_row_empty_star: 0xA84F_1AFF,
@@ -3585,8 +3605,6 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_user_panel_menu_check_background: 0xE889_4BFF,
     component_user_panel_menu_check_icon: 0x2B16_08FF,
     component_user_panel_menu_check_lip: 0xA84F_1AFF,
-    component_user_panel_menu_lead_background: 0xDFD8_DFFF,
-    component_user_panel_menu_row_background_hover: 0xDFD8_DFFF,
     component_user_panel_menu_row_background_selected: 0xE889_4B24,
     component_user_panel_menu_rule: 0xE3DD_E4FF,
     component_user_panel_menu_tab_background: 0xE889_4BFF,
@@ -4124,18 +4142,22 @@ pub const COMPONENT_COMPOSER_TYPING_GAP: f32 = 10.0;
 pub const COMPONENT_COMPOSER_TYPING_HEIGHT: f32 = 40.0;
 pub const COMPONENT_COMPOSER_TYPING_MORE_PADDING_INLINE: f32 = 7.0;
 pub const COMPONENT_CONTEXT_MENU_BORDER_WIDTH: f32 = 1.0;
-pub const COMPONENT_CONTEXT_MENU_ITEM_HEIGHT: f32 = 32.0;
+pub const COMPONENT_CONTEXT_MENU_ITEM_DISC_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_CONTEXT_MENU_ITEM_DISC_LIP_HEIGHT: f32 = 2.0;
+pub const COMPONENT_CONTEXT_MENU_ITEM_DISC_SIZE: f32 = 32.0;
+pub const COMPONENT_CONTEXT_MENU_ITEM_GAP: f32 = 10.0;
+pub const COMPONENT_CONTEXT_MENU_ITEM_HEIGHT: f32 = 40.0;
 pub const COMPONENT_CONTEXT_MENU_ITEM_ICON_SIZE: f32 = 18.0;
+pub const COMPONENT_CONTEXT_MENU_ITEM_PADDING_END: f32 = 12.0;
 pub const COMPONENT_CONTEXT_MENU_ITEM_PADDING_INLINE: f32 = 8.0;
+pub const COMPONENT_CONTEXT_MENU_ITEM_PADDING_START: f32 = 4.0;
 pub const COMPONENT_CONTEXT_MENU_ITEM_RADIUS: f32 = 6.0;
+pub const COMPONENT_CONTEXT_MENU_LIP_HEIGHT: f32 = 4.0;
 pub const COMPONENT_CONTEXT_MENU_LONG_PRESS_MOVE_TOLERANCE: f32 = 10.0;
 pub const COMPONENT_CONTEXT_MENU_MAX_WIDTH: f32 = 320.0;
 pub const COMPONENT_CONTEXT_MENU_MIN_WIDTH: f32 = 188.0;
-pub const COMPONENT_CONTEXT_MENU_PADDING: f32 = 6.0;
-pub const COMPONENT_CONTEXT_MENU_RADIUS: f32 = 12.0;
-pub const COMPONENT_CONTEXT_MENU_SEPARATOR_HEIGHT: f32 = 1.0;
-pub const COMPONENT_CONTEXT_MENU_SEPARATOR_MARGIN_BLOCK: f32 = 4.0;
-pub const COMPONENT_CONTEXT_MENU_SEPARATOR_MARGIN_INLINE: f32 = 8.0;
+pub const COMPONENT_CONTEXT_MENU_PADDING: f32 = 8.0;
+pub const COMPONENT_CONTEXT_MENU_RADIUS: f32 = 24.0;
 pub const COMPONENT_CONTEXT_MENU_VIEWPORT_MARGIN: f32 = 4.0;
 pub const COMPONENT_CONVERSATION_ROW_AVATAR_GAP: f32 = 12.0;
 pub const COMPONENT_CONVERSATION_ROW_AVATAR_SIZE: f32 = 32.0;
@@ -5097,15 +5119,10 @@ pub const COMPONENT_USER_PANEL_MARGIN: f32 = 8.0;
 pub const COMPONENT_USER_PANEL_MENU_CHECK_ICON_SIZE: f32 = 14.0;
 pub const COMPONENT_USER_PANEL_MENU_CHECK_LIP_HEIGHT: f32 = 2.0;
 pub const COMPONENT_USER_PANEL_MENU_CHECK_SIZE: f32 = 26.0;
-pub const COMPONENT_USER_PANEL_MENU_LEAD_ICON_SIZE: f32 = 16.0;
-pub const COMPONENT_USER_PANEL_MENU_LEAD_SIZE: f32 = 32.0;
 pub const COMPONENT_USER_PANEL_MENU_PADDING: f32 = 8.0;
 pub const COMPONENT_USER_PANEL_MENU_PADDING_TOP: f32 = 24.0;
 pub const COMPONENT_USER_PANEL_MENU_RADIUS: f32 = 24.0;
-pub const COMPONENT_USER_PANEL_MENU_ROW_GAP: f32 = 12.0;
 pub const COMPONENT_USER_PANEL_MENU_ROW_MIN_HEIGHT: f32 = 44.0;
-pub const COMPONENT_USER_PANEL_MENU_ROW_PADDING_END: f32 = 8.0;
-pub const COMPONENT_USER_PANEL_MENU_ROW_PADDING_START: f32 = 4.0;
 pub const COMPONENT_USER_PANEL_MENU_RULE_DOT_SIZE: f32 = 2.0;
 pub const COMPONENT_USER_PANEL_MENU_RULE_HEIGHT: f32 = 6.0;
 pub const COMPONENT_USER_PANEL_MENU_RULE_SPACING: f32 = 8.0;

@@ -186,8 +186,6 @@
     }
   }
 
-  const separatorClass =
-    "mx-(--mw-component-context-menu-separator-margin-inline) my-(--mw-component-context-menu-separator-margin-block) h-(--mw-component-context-menu-separator-height) shrink-0 border-0 bg-(--mw-component-context-menu-separator)";
 </script>
 
 <!-- Light dismiss and Esc come from the popover; focus goes back to the opener when it closes. -->
@@ -207,9 +205,10 @@
         "inset-0 size-full max-h-none max-w-none justify-end border-0 bg-scrim p-0 [&:popover-open]:animate-[mw-fade-in_var(--mw-motion-duration-base)_var(--mw-motion-easing-standard)_both]"
       : [
           // At least the opener's width when stretched (the server header, the user card), and
-          // as wide as its longest item up to the maximum, so no item wraps (N2).
+          // as wide as its longest item up to the maximum, past which a label wraps (N2).
           "inset-auto w-max max-w-[min(var(--mw-component-context-menu-max-width),calc(100vw-2*var(--mw-component-context-menu-viewport-margin)))] min-w-(--mw-component-context-menu-min-width)",
-          "rounded-(--mw-component-context-menu-radius) border-(length:--mw-component-context-menu-border-width) border-(--mw-component-context-menu-border) bg-(--mw-component-context-menu-background) p-(--mw-component-context-menu-padding) shadow-(--mw-component-context-menu-shadow)",
+          // A raised card on its lip (`.mw-menu-card`).
+          "mw-menu-card border-0 p-(--mw-component-context-menu-padding)",
           placement.isAbove
             ? "[&:popover-open]:animate-[mw-lift-in_var(--mw-motion-duration-fast)_var(--mw-motion-easing-enter)_both]"
             : "[&:popover-open]:animate-[mw-drop-in_var(--mw-motion-duration-fast)_var(--mw-motion-easing-enter)_both]",
@@ -263,32 +262,26 @@
       {@render header?.()}
       {#each entries as entry, index (index)}
         {#if entry === "separator"}
-          <hr class={separatorClass} />
+          <hr class="mw-dot-rule mx-sm my-2xs shrink-0 border-0" />
         {:else}
-          {@const tone = entry.tone ?? "normal"}
           <button
             type="button"
             role="menuitem"
             aria-disabled={isWaiting || undefined}
             aria-keyshortcuts={entry.keyShortcuts}
+            data-tone={entry.tone ?? "normal"}
             class={[
-              "flex w-full items-center justify-between gap-xs rounded-(--mw-component-context-menu-item-radius) px-(--mw-component-context-menu-item-padding-inline) py-3xs text-start type-menu-item focus-visible:focus-ring-inset aria-disabled:opacity-(--mw-component-button-disabled-opacity)",
+              "mw-menu-row type-menu-item focus-visible:focus-ring-inset aria-disabled:opacity-(--mw-component-button-disabled-opacity)",
               isShownAsSheet
                 ? "min-h-(--mw-size-mobile-row-height)"
                 : "min-h-(--mw-component-context-menu-item-height) pointer-coarse:min-h-(--mw-size-hit-web-min)",
-              tone === "danger"
-                ? "text-(--mw-component-context-menu-danger-text) hover:bg-(--mw-component-context-menu-danger-background-focus) hover:text-(--mw-component-context-menu-danger-text-focus) focus-visible:bg-(--mw-component-context-menu-danger-background-focus) focus-visible:text-(--mw-component-context-menu-danger-text-focus)"
-                : [
-                    tone === "accent"
-                      ? "text-(--mw-component-context-menu-accent-text)"
-                      : "text-(--mw-component-context-menu-item-text)",
-                    "hover:bg-(--mw-component-context-menu-item-background-focus) hover:text-(--mw-component-context-menu-item-text-focus) focus-visible:bg-(--mw-component-context-menu-item-background-focus) focus-visible:text-(--mw-component-context-menu-item-text-focus)",
-                  ],
             ]}
             onclick={() => void choose(entry)}
           >
-            {entry.label}
-            <Icon name={entry.icon} class="size-(--mw-component-context-menu-item-icon-size) shrink-0" />
+            <span class="mw-menu-disc">
+              <Icon name={entry.icon} class="size-(--mw-component-context-menu-item-disc-icon-size)" />
+            </span>
+            <span class="min-w-0 flex-1">{entry.label}</span>
           </button>
         {/if}
       {/each}

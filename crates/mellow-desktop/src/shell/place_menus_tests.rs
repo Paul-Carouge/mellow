@@ -76,7 +76,7 @@ fn shift_f10_on_a_server_opens_its_menu_and_mute_saves_through_the_dialog(cx: &m
         open_target(&shell, cx),
         Some(PlaceMenuTarget::Server(GUILD_RUST))
     );
-    // From the keyboard the first item, "Mute…", has focus.
+    // From the keyboard the first item, "Mute", has focus.
     press(cx, "enter");
     assert!(open_target(&shell, cx).is_none());
     let dialog = shell.read_with(cx, |shell, _| {
@@ -86,7 +86,7 @@ fn shift_f10_on_a_server_opens_its_menu_and_mute_saves_through_the_dialog(cx: &m
             .as_ref()
             .map(|(dialog, _)| dialog.clone())
     });
-    let dialog = dialog.expect("Mute… opens the place's notification dialog");
+    let dialog = dialog.expect("Mute opens the place's notification dialog");
     // Focus starts on "Don't mute": Down chooses "For 15 minutes".
     press(cx, "down");
     dialog.update(cx, ModalDialog::submit_now);

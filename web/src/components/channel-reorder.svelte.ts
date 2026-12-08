@@ -61,7 +61,7 @@ export class ChannelReorder {
     return sectionsFromPlacements(guild.channels, pending.placements) ?? this.#instanceSections;
   });
 
-  /** `announce` speaks a move the drag or "Move to category…" made; the menus announce their own. */
+  /** `announce` speaks a move the drag or "Move to a category" made; the menus announce their own. */
   constructor(client: () => ChannelReorderClient, announce: (sentence: string) => void) {
     this.#client = client;
     this.#announce = announce;
@@ -100,7 +100,7 @@ export class ChannelReorder {
     );
   }
 
-  /** "Move to category…": to the end of the one chosen; resolves to the error to show, or null. */
+  /** "Move to a category": to the end of the one chosen; resolves to the error to show, or null. */
   async moveChannelTo(channel: Channel, categoryId: Snowflake | null): Promise<string | null> {
     const guild = this.#client().selectedGuild;
     const section = this.sections.find((candidate) => (candidate.category?.id ?? null) === categoryId);

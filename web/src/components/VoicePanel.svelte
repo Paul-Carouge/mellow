@@ -239,14 +239,15 @@
 
   const cardClass =
     "mx-(--mw-component-voice-panel-margin) mb-2xs rounded-(--mw-component-voice-panel-radius) bg-(--mw-component-voice-panel-background) px-(--mw-component-voice-panel-padding-inline) py-(--mw-component-voice-panel-padding-block)";
+  // Every menu's pill rows (`.mw-menu-row`, DESIGN.md §6.33): long device names wrap, never cut.
   const menuItemClass =
-    "group flex min-h-(--mw-component-context-menu-item-height) w-full items-center gap-xs rounded-(--mw-component-context-menu-item-radius) px-(--mw-component-context-menu-item-padding-inline) py-2xs text-start text-(--mw-component-context-menu-item-text) hover:bg-(--mw-component-context-menu-item-background-focus) hover:text-(--mw-component-context-menu-item-text-focus) pointer-coarse:min-h-(--mw-size-hit-web-min)";
+    "group mw-menu-row min-h-(--mw-component-context-menu-item-height) focus-visible:focus-ring-inset pointer-coarse:min-h-(--mw-size-hit-web-min)";
   const menuHintClass =
-    "truncate type-body-sm text-(--mw-component-context-menu-item-hint-text) group-hover:text-(--mw-component-context-menu-item-hint-text-focus)";
+    "type-body-sm text-(--mw-component-context-menu-item-hint-text) group-hover:text-(--mw-component-context-menu-item-hint-text-focus) group-focus-visible:text-(--mw-component-context-menu-item-hint-text-focus)";
+  const menuDiscIconClass = "size-(--mw-component-context-menu-item-disc-icon-size)";
   const menuGroupLabelClass =
     "px-(--mw-component-context-menu-item-padding-inline) pt-2xs pb-3xs type-category text-(--mw-component-context-menu-item-hint-text)";
-  const menuSeparatorClass =
-    "mx-(--mw-component-context-menu-separator-margin-inline) my-(--mw-component-context-menu-separator-margin-block) h-(--mw-component-context-menu-separator-height) shrink-0 border-0 bg-(--mw-component-context-menu-separator)";
+  const menuSeparatorClass = "mw-dot-rule mx-sm my-2xs shrink-0 border-0";
   const placeLinkClass =
     "min-w-0 rounded-xs text-start type-user-panel-name [overflow-wrap:anywhere] text-(--mw-component-voice-panel-place-text) hover:underline pointer-coarse:min-h-(--mw-size-hit-web-min)";
   /** The panel's keys: pebbles standing on their lip (owner's mockup, 2026-12-08). */
@@ -258,20 +259,21 @@
   const closeClass = "-me-3xs size-(--mw-component-user-panel-button-size)";
   const noticeClass = "mt-2xs flex items-center gap-2xs type-body-sm text-(--mw-component-voice-panel-hint-text)";
   const noticeIconClass = "size-(--mw-component-voice-panel-signal-icon-size) shrink-0";
-  const menuRowClass =
-    "flex min-h-(--mw-component-context-menu-item-height) w-full flex-wrap items-center gap-x-xs gap-y-3xs rounded-(--mw-component-context-menu-item-radius) px-(--mw-component-context-menu-item-padding-inline) py-2xs text-start text-(--mw-component-context-menu-item-text) hover:bg-(--mw-component-context-menu-item-background-focus) hover:text-(--mw-component-context-menu-item-text-focus) pointer-coarse:min-h-(--mw-size-hit-web-min)";
+  /** A row leading to its choices: its value and a chevron after the label, wrapping under it. */
+  const menuRowValueClass =
+    "ms-auto flex min-w-0 items-center gap-3xs type-body-sm text-(--mw-component-context-menu-item-hint-text) group-hover:text-(--mw-component-context-menu-item-hint-text-focus) group-focus-visible:text-(--mw-component-context-menu-item-hint-text-focus)";
   const menuTipClass = "flex gap-2xs px-(--mw-component-context-menu-item-padding-inline) pb-2xs type-body-sm text-(--mw-component-voice-panel-menu-tip-text)";
 </script>
 
 {#snippet choice(isChecked: boolean, label: string, hint: string, onchoose: () => void, isFigure = false)}
   <button type="button" role="menuitemradio" aria-checked={isChecked} class={menuItemClass} onclick={onchoose}>
     <span class="flex min-w-0 flex-1 flex-col">
-      <!-- Device names can be long ("Monitor of Built-in Audio Analog Stereo"): whole in the tooltip. -->
-      <span class={["truncate type-menu-item", isFigure && "tabular-nums"]} title={label}>{label}</span>
+      <!-- Device names can be long ("Monitor of Built-in Audio Analog Stereo"): they wrap. -->
+      <span class={["type-menu-item", isFigure && "tabular-nums"]}>{label}</span>
       {#if hint}<span class={menuHintClass}>{hint}</span>{/if}
     </span>
-    <!-- The check says which one is chosen without relying on colour. -->
-    {#if isChecked}<Icon name="check" class="size-(--mw-component-context-menu-item-icon-size) shrink-0" />{/if}
+    <!-- The knob says which one is chosen without relying on colour. -->
+    <span class="mw-menu-knob"><Icon name="check" class="size-(--mw-component-user-panel-menu-check-icon-size)" /></span>
   </button>
 {/snippet}
 
@@ -516,23 +518,29 @@
             <span aria-hidden="true" class="mw-beat"></span>{strings.screenShare.yourScreen}
           </p>
         {/if}
-        <button type="button" role="menuitem" aria-haspopup="menu" class={menuRowClass} onclick={() => openShareMenu("quality")}>
-          <Icon name="gauge" class="size-(--mw-component-context-menu-item-icon-size) shrink-0 text-(--mw-component-context-menu-item-hint-text)" />
-          <span class="type-menu-item">{strings.screenShare.qualityGroup}</span>
-          <span class="ms-auto flex items-center gap-3xs type-body-sm text-(--mw-component-context-menu-item-hint-text) tabular-nums">
-            {strings.screenShare.qualityValue(voice.screenShareQuality)}
-            <Icon name="caret-right" class="size-(--mw-component-voice-panel-caret-size) shrink-0" />
+        <button type="button" role="menuitem" aria-haspopup="menu" class={menuItemClass} onclick={() => openShareMenu("quality")}>
+          <span class="mw-menu-disc"><Icon name="gauge" class={menuDiscIconClass} /></span>
+          <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-xs gap-y-3xs">
+            <span class="type-menu-item">{strings.screenShare.qualityGroup}</span>
+            <span class="{menuRowValueClass} tabular-nums">
+              {strings.screenShare.qualityValue(voice.screenShareQuality)}
+              <Icon name="caret-right" class="size-(--mw-component-voice-panel-caret-size) shrink-0" />
+            </span>
           </span>
         </button>
-        <button type="button" role="menuitem" aria-haspopup="menu" class={menuRowClass} onclick={() => openShareMenu("sound")}>
-          <Icon
-            name={voice.isSharingScreen && voice.sharedSound === "none" ? "speaker-slash" : "speaker-high"}
-            class="size-(--mw-component-context-menu-item-icon-size) shrink-0 text-(--mw-component-context-menu-item-hint-text)"
-          />
-          <span class="type-menu-item">{strings.screenShare.sharedSoundRow}</span>
-          <span class="ms-auto flex min-w-0 items-center gap-3xs type-body-sm [overflow-wrap:anywhere] text-(--mw-component-context-menu-item-hint-text)">
-            {soundValue}
-            <Icon name="caret-right" class="size-(--mw-component-voice-panel-caret-size) shrink-0" />
+        <button type="button" role="menuitem" aria-haspopup="menu" class={menuItemClass} onclick={() => openShareMenu("sound")}>
+          <span class="mw-menu-disc">
+            <Icon
+              name={voice.isSharingScreen && voice.sharedSound === "none" ? "speaker-slash" : "speaker-high"}
+              class={menuDiscIconClass}
+            />
+          </span>
+          <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-xs gap-y-3xs">
+            <span class="type-menu-item">{strings.screenShare.sharedSoundRow}</span>
+            <span class={menuRowValueClass}>
+              {soundValue}
+              <Icon name="caret-right" class="size-(--mw-component-voice-panel-caret-size) shrink-0" />
+            </span>
           </span>
         </button>
         {#if soundTip}
@@ -557,8 +565,8 @@
         {/if}
       {:else}
         <button type="button" role="menuitem" class={menuItemClass} onclick={() => openShareMenu("main")}>
-          <Icon name="caret-left" class="size-(--mw-component-context-menu-item-icon-size) shrink-0" />
-          <span class="type-menu-item">{strings.screenShare.backToOptions}</span>
+          <span class="mw-menu-disc"><Icon name="caret-left" class={menuDiscIconClass} /></span>
+          <span class="min-w-0 flex-1 type-menu-item">{strings.screenShare.backToOptions}</span>
         </button>
         <hr class={menuSeparatorClass} />
         {#if sharePage === "quality"}
@@ -589,7 +597,8 @@
           {#if soundPlatform.isLinux}
             <hr class={menuSeparatorClass} />
             <button type="button" role="menuitem" class={menuItemClass} onclick={openSoundHelp}>
-              <span class="type-menu-item">{strings.screenShare.soundHelp.open}</span>
+              <span class="mw-menu-disc"><Icon name="info" class={menuDiscIconClass} /></span>
+              <span class="min-w-0 flex-1 type-menu-item">{strings.screenShare.soundHelp.open}</span>
             </button>
           {/if}
         {/if}

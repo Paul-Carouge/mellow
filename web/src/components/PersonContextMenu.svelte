@@ -186,18 +186,15 @@
       type="button"
       role="menuitemcheckbox"
       aria-checked={setting.isLocallyMuted}
-      class="flex min-h-(--mw-component-context-menu-item-height) w-full items-center justify-between gap-xs rounded-(--mw-component-context-menu-item-radius) px-(--mw-component-context-menu-item-padding-inline) py-3xs text-start type-menu-item text-(--mw-component-context-menu-item-text) hover:bg-(--mw-component-context-menu-item-background-focus) hover:text-(--mw-component-context-menu-item-text-focus) focus-visible:bg-(--mw-component-context-menu-item-background-focus) focus-visible:text-(--mw-component-context-menu-item-text-focus) focus-visible:focus-ring-inset pointer-coarse:min-h-(--mw-size-hit-web-min)"
+      class="mw-menu-row min-h-(--mw-component-context-menu-item-height) type-menu-item focus-visible:focus-ring-inset pointer-coarse:min-h-(--mw-size-hit-web-min)"
       onclick={() => client.voice.togglePersonMuted(userId)}
     >
-      {strings.voice.muteForMe}
-      <!-- A box, ticked when on: a checkbox reads as one, not as another action. -->
-      <span class="grid size-(--mw-component-context-menu-item-icon-size) shrink-0 place-items-center rounded-xs border-2 border-current">
-        {#if setting.isLocallyMuted}<Icon name="check" class="size-full" />{/if}
-      </span>
+      <span class="mw-menu-disc"><Icon name="speaker-slash" class="size-(--mw-component-context-menu-item-disc-icon-size)" /></span>
+      <span class="min-w-0 flex-1">{strings.voice.muteForMe}</span>
+      <!-- A knob, a hole when off and ticked when on: a checkbox reads as one, not as another action. -->
+      <span class="mw-menu-knob"><Icon name="check" class="size-(--mw-component-user-panel-menu-check-icon-size)" /></span>
     </button>
-    <hr
-      class="mx-(--mw-component-context-menu-separator-margin-inline) my-(--mw-component-context-menu-separator-margin-block) h-(--mw-component-context-menu-separator-height) shrink-0 border-0 bg-(--mw-component-context-menu-separator)"
-    />
+    <hr class="mw-dot-rule mx-sm my-2xs shrink-0 border-0" />
   {/if}
 {/snippet}
 

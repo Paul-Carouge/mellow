@@ -3535,8 +3535,8 @@ impl ChatStrings {
 
     pub fn go_to(self) -> &'static str {
         match self.language {
-            Language::English => "Go to…",
-            Language::French => "Aller à…",
+            Language::English => "Go anywhere",
+            Language::French => "Aller où tu veux",
         }
     }
 
@@ -7808,8 +7808,8 @@ impl ContextMenuStrings {
 
     pub fn move_to_category(self) -> &'static str {
         match self.language {
-            Language::English => "Move to category…",
-            Language::French => "Déplacer vers une catégorie…",
+            Language::English => "Move to a category",
+            Language::French => "Déplacer vers une catégorie",
         }
     }
 
@@ -10863,8 +10863,8 @@ impl ServerSettingsMembersStrings {
 
     pub fn add_role(self) -> &'static str {
         match self.language {
-            Language::English => "Add role…",
-            Language::French => "Ajouter un rôle…",
+            Language::English => "Add a role",
+            Language::French => "Ajouter un rôle",
         }
     }
 
@@ -13949,8 +13949,8 @@ impl NotificationsStrings {
 
     pub fn mute_menu(self) -> &'static str {
         match self.language {
-            Language::English => "Mute…",
-            Language::French => "Rendre muet…",
+            Language::English => "Mute",
+            Language::French => "Rendre muet",
         }
     }
 
@@ -13963,8 +13963,8 @@ impl NotificationsStrings {
 
     pub fn settings_menu(self) -> &'static str {
         match self.language {
-            Language::English => "Notification settings…",
-            Language::French => "Paramètres de notification…",
+            Language::English => "Notification settings",
+            Language::French => "Paramètres de notification",
         }
     }
 

@@ -704,7 +704,7 @@ impl DuskShell {
         cx.notify();
     }
 
-    /// "Mute…" and "Notification settings…": the place's dialog, focus in the matching group.
+    /// "Mute" and "Notification settings": the place's dialog, focus in the matching group.
     fn open_place_notifications(
         &mut self,
         target: NotificationTarget,
@@ -870,7 +870,7 @@ impl DuskShell {
     }
 }
 
-/// "Mute…", "Unmute" or "Notification settings…" for `target`, named `place_name` in what it says.
+/// "Mute", "Unmute" or "Notification settings" for `target`, named `place_name` in what it says.
 fn notification_item(
     shell: &WeakEntity<DuskShell>,
     action: NotificationMenuAction,

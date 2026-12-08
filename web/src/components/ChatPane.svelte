@@ -63,7 +63,7 @@
      * with "Go to…" (5.10) unless that waits in the header's "More options" menu (phones).
      */
     searchControl: Snippet<[isGoToInMenu: boolean]>;
-    /** "Go to…" from the header's "More options" menu. */
+    /** "Go anywhere" from the header's "More options" menu. */
     onopenquickswitcher: () => void;
     isMemberListOpen: boolean;
     ontogglememberlist: () => void;
