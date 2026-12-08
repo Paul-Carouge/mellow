@@ -8,8 +8,9 @@
 use gpui::{
     Animation, AnimationExt as _, App, AppContext as _, BoxShadow, Context, ElementId, Entity,
     FocusHandle, Global, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton,
-    ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Window, anchored, deferred, div, point, prelude::FluentBuilder as _, px, relative,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, anchored, deferred, div, point, prelude::FluentBuilder as _, px,
+    relative,
 };
 use mellow_client_core::interface_sounds::InterfaceSound;
 use semver::Version;
@@ -529,17 +530,20 @@ impl Render for UpdateWindow {
             | UpdateStatus::Downloading(version) => version.clone(),
             _ => mellow_update::current_version(),
         };
-        let (title, sentence) = match state {
-            UpdateWindowState::Ready => {
-                (words.update_window_title(), words.update_window_sentence())
+        // A named release announces itself by its name (`**Clear Voice.**` in the changelog).
+        let ready_title: SharedString = match notes.as_ref().and_then(|notes| notes.name.as_deref())
+        {
+            Some(name) => words.update_window_named_title(name).into(),
+            None => words.update_window_title().into(),
+        };
+        let (title, sentence): (SharedString, SharedString) = match state {
+            UpdateWindowState::Ready => (ready_title, words.update_window_sentence().into()),
+            UpdateWindowState::WaitingForCall => {
+                (ready_title, words.update_window_sentence_in_call().into())
             }
-            UpdateWindowState::WaitingForCall => (
-                words.update_window_title(),
-                words.update_window_sentence_in_call(),
-            ),
             UpdateWindowState::Installing => (
-                words.update_window_installing_title(),
-                words.update_window_installing_sentence(),
+                words.update_window_installing_title().into(),
+                words.update_window_installing_sentence().into(),
             ),
         };
         let content_bounds = crate::window_chrome::client_content_bounds(window);
@@ -557,13 +561,13 @@ impl Render for UpdateWindow {
                     .id("update-window-title")
                     .role(Role::Heading)
                     .text_color(color(tokens.component_update_window_title_text))
-                    .child(title),
+                    .child(title.clone()),
             )
             .child(
                 with_type(div(), TYPE_BODY)
                     .max_w(length(COMPONENT_UPDATE_WINDOW_SENTENCE_MAX_WIDTH))
                     .text_color(color(tokens.component_update_window_sentence_text))
-                    .child(sentence),
+                    .child(sentence.clone()),
             );
         let hint = div()
             .flex_none()
@@ -594,7 +598,7 @@ impl Render for UpdateWindow {
                     .child(self.render_actions(state, cx))
                     .child(div().mt(length(SPACE_XS)).child(hint)),
                 UpdateWindowState::WaitingForCall => body.child(self.render_actions(state, cx)),
-                UpdateWindowState::Installing => body.child(Self::render_progress(title, cx)),
+                UpdateWindowState::Installing => body.child(Self::render_progress(words.update_window_installing_title(), cx)),
             });
 
         let is_dark = *tokens == DARK_THEME;

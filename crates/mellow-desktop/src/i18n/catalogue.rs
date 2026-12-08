@@ -16541,6 +16541,13 @@ impl DesktopStrings {
         }
     }
 
+    pub fn update_window_named_title(self, name: &str) -> String {
+        match self.language {
+            Language::English => format!("Mellow {name} is ready"),
+            Language::French => format!("Mellow «\u{a0}{name}\u{a0}» est prête"),
+        }
+    }
+
     pub fn update_window_sentence(self) -> &'static str {
         match self.language {
             Language::English => "Already downloaded and checked. Mellow restarts in a few seconds and reopens where you were.",
