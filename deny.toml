@@ -28,6 +28,10 @@ ignore = [
     # directory, whose pages SQLCipher authenticates with a key kept outside it. Drop this entry
     # when sqlx allows libsqlite3-sys 0.39.
     { id = "RUSTSEC-2026-0459", reason = "sqlx-sqlite 0.9 caps libsqlite3-sys below the fixed 0.39; local only, needs write access to the data directory" },
+    # chrono is declared unmaintained with no successor release. GPUI and rustls-acme depend on it
+    # whatever we do; the desktop only asks it for the local UTC offset at a message's moment.
+    # Drop this entry once GPUI moves off chrono, then replace our two calls.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no safe upgrade; required by GPUI and rustls-acme anyway, used only for the local UTC offset" },
 ]
 
 [licenses]
