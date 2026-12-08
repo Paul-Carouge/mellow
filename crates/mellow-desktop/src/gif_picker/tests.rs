@@ -209,7 +209,7 @@ fn a_tile_plays_klipys_clip_where_it_decodes_and_motion_is_not_reduced() {
     };
     assert_eq!(
         tile_clip(&gif, Animation::Animate).is_some(),
-        cfg!(any(target_os = "linux", target_os = "macos"))
+        cfg!(any(target_os = "linux", target_os = "macos", windows))
     );
     assert_eq!(tile_clip(&gif, Animation::StillFrame), None);
     let with_webp = KlipyGif {

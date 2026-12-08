@@ -305,7 +305,9 @@ impl ClipDecoder for OggOpusClip {
 // ---- symphonia: WAV, FLAC, MP3, AAC, M4A, Ogg Vorbis ----
 
 struct SymphoniaClip {
-    bytes: Arc<[u8]>,
+    /// The whole file, to decode again from the start when its reader cannot seek (ADTS);
+    /// `None` for a streamed track, whose MP4 reader always seeks.
+    bytes: Option<Arc<[u8]>>,
     content_type: String,
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
@@ -320,10 +322,19 @@ struct SymphoniaClip {
 
 impl SymphoniaClip {
     fn open(bytes: Arc<[u8]>, content_type: &str) -> Result<Self, ClipError> {
-        let source = MediaSourceStream::new(
+        Self::open_source(
             Box::new(Cursor::new(Arc::clone(&bytes))),
-            MediaSourceStreamOptions::default(),
-        );
+            Some(bytes),
+            content_type,
+        )
+    }
+
+    fn open_source(
+        source: Box<dyn symphonia::core::io::MediaSource>,
+        bytes: Option<Arc<[u8]>>,
+        content_type: &str,
+    ) -> Result<Self, ClipError> {
+        let source = MediaSourceStream::new(source, MediaSourceStreamOptions::default());
         let format = symphonia::default::get_probe().probe(
             &Hint::new(),
             source,
@@ -389,6 +400,23 @@ pub(crate) fn open_mp4_sound_track(
         }),
         Err(error) => Err(error),
     }
+}
+
+/// A YouTube video's MP4 sound track (AAC), streamed over HTTPS (ADR-0063), on Windows, whose
+/// Media Foundation reads the pictures only.
+#[cfg(windows)]
+pub(crate) fn open_remote_mp4_sound(
+    track: &crate::remote_media::RemoteTrack,
+) -> Result<Box<dyn ClipDecoder>, ClipError> {
+    if track.container() != crate::video_file::VideoContainer::Mp4 {
+        return Err(ClipError::Unsupported);
+    }
+    let file = crate::remote_file::RemoteFile::open(track)?;
+    Ok(Box::new(SymphoniaClip::open_source(
+        Box::new(file),
+        None,
+        "audio/mp4",
+    )?))
 }
 
 /// The length of a file's longest track, as its container states it.
@@ -534,7 +562,8 @@ impl ClipDecoder for SymphoniaClip {
             return Ok(());
         }
         // A reader that cannot seek (ADTS): decode again from the start up to the target.
-        let mut reopened = Self::open(Arc::clone(&self.bytes), &self.content_type)?;
+        let bytes = self.bytes.as_ref().ok_or(ClipError::Corrupt)?;
+        let mut reopened = Self::open(Arc::clone(bytes), &self.content_type)?;
         reopened.frames_to_skip = frame;
         *self = reopened;
         Ok(())

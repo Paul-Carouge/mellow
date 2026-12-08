@@ -98,13 +98,13 @@ mod transport;
 mod uplink;
 mod video_compression;
 // FFmpeg's C API, reached through `unsafe` calls; each states its invariant.
+#[cfg(any(target_os = "linux", windows))]
+mod remote_file;
+mod remote_media;
 #[cfg(target_os = "linux")]
 #[allow(unsafe_code)]
 mod video_compression_linux;
 // AVFoundation, reached through `unsafe` Objective-C calls; each states its invariant.
-#[cfg(target_os = "linux")]
-mod remote_file;
-mod remote_media;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod video_compression_macos;
@@ -117,6 +117,11 @@ mod video_file_ffmpeg;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod video_file_macos;
+// Media Foundation's source reader, reached through `unsafe` COM calls; each states its
+// invariant.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod video_file_windows;
 mod video_frame;
 mod video_receiver;
 mod video_sender;

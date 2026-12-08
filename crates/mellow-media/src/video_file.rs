@@ -1,8 +1,8 @@
 //! Video attachments and Klipy's MP4 GIFs played in a conversation (ADR-0038, ADR-0042), decoded
 //! by the system: `AVFoundation` on macOS (MP4 and `QuickTime`: H.264, HEVC, `ProRes`), the system
 //! FFmpeg on Linux (MP4, `QuickTime` and `WebM`: whatever decoders that FFmpeg was built with,
-//! found out when the file is opened). Windows decodes no video yet: its readers get the file
-//! instead. Files are untrusted: the type and first bytes are checked before a decoder sees
+//! found out when the file is opened), Media Foundation on Windows (MP4 and `QuickTime`: H.264).
+//! Files are untrusted: the type and first bytes are checked before a decoder sees
 //! them, pictures larger than [`MAXIMUM_SOURCE_PIXELS`] are refused before they are allocated,
 //! and decoding runs on its own thread with a panic guard.
 //!
@@ -28,8 +28,6 @@ pub const PLAYABLE_ATTACHMENT_VIDEO_TYPES: [&str; 3] =
 pub const MAXIMUM_SHOWN_VIDEO_SIZE: (u32, u32) = (1_280, 720);
 /// A larger picture is refused before it is allocated: 4K phone recordings fit, a hostile header
 /// declaring 65 535 × 65 535 does not.
-// Windows decodes no video file yet.
-#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 pub(crate) const MAXIMUM_SOURCE_PIXELS: u64 = 4_096 * 2_304;
 /// How often a waiting thread looks at its clock again: a seek while paused shows within this.
 const POLL_PERIOD: Duration = Duration::from_millis(20);
@@ -70,19 +68,17 @@ pub fn video_container(bytes: &[u8], content_type: &str) -> Option<VideoContaine
 }
 
 /// Whether this system plays videos of `content_type` (before anything is downloaded: the
-/// codec inside is only known once the file is opened). macOS's `AVFoundation` reads no
-/// `WebM`; Windows has no video decoding yet.
+/// codec inside is only known once the file is opened). macOS's `AVFoundation` and Windows's
+/// Media Foundation read no `WebM`.
 #[must_use]
 pub fn plays_video_type(content_type: &str) -> bool {
     let is_mp4 = matches!(content_type, "video/mp4" | "video/quicktime");
     let is_webm = content_type == "video/webm";
-    (is_mp4 && cfg!(any(target_os = "linux", target_os = "macos")))
+    (is_mp4 && cfg!(any(target_os = "linux", target_os = "macos", windows)))
         || (is_webm && cfg!(target_os = "linux"))
 }
 
 /// A decoded picture and when it shows, from the start of the video.
-// Windows decodes no video file yet.
-#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 pub(crate) struct TimedPicture {
     pub(crate) time: Duration,
     pub(crate) frame: DecodedVideoFrame,
@@ -124,7 +120,16 @@ pub(crate) fn open_video_track(
             bytes,
         )?))
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    {
+        if container != VideoContainer::Mp4 {
+            return Err(ClipError::Unsupported);
+        }
+        Ok(Box::new(
+            crate::video_file_windows::SourceReaderVideoTrack::open(bytes)?,
+        ))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         let _ = (bytes, container);
         Err(ClipError::Unsupported)
@@ -349,13 +354,16 @@ impl VideoStream {
         )
     }
 
-    /// Starts decoding a picture track streamed over HTTPS (a YouTube video's, ADR-0063); only
-    /// Linux decodes one so far, elsewhere it fails as `Unsupported`.
+    /// Starts decoding a picture track streamed over HTTPS (a YouTube video's, ADR-0063); Linux
+    /// and Windows decode one, elsewhere it fails as `Unsupported`.
     ///
     /// # Errors
     /// The thread could not be started.
-    // Only Linux consumes the track; elsewhere it is dropped unread.
-    #[cfg_attr(not(target_os = "linux"), allow(clippy::needless_pass_by_value))]
+    // Linux and Windows consume the track; elsewhere it is dropped unread.
+    #[cfg_attr(
+        not(any(target_os = "linux", windows)),
+        allow(clippy::needless_pass_by_value)
+    )]
     pub fn start_remote(track: RemoteTrack, timing: VideoTiming) -> std::io::Result<Self> {
         Self::start_with(
             move || {
@@ -367,7 +375,13 @@ impl VideoStream {
                         )?) as Box<dyn VideoTrackDecoder>,
                     )
                 }
-                #[cfg(not(target_os = "linux"))]
+                #[cfg(windows)]
+                {
+                    Ok(Box::new(
+                        crate::video_file_windows::SourceReaderVideoTrack::open_remote(&track)?,
+                    ) as Box<dyn VideoTrackDecoder>)
+                }
+                #[cfg(not(any(target_os = "linux", windows)))]
                 {
                     let _ = track;
                     Err(ClipError::Unsupported)
@@ -674,8 +688,6 @@ fn without_panics<T>(work: impl FnOnce() -> Result<T, ClipError>) -> Result<T, C
 
 /// Packed BGRA `pixels` turned by `quarter_turns` clockwise quarter turns, as a phone held
 /// upright records (its container says how to turn it back).
-// Windows decodes no video file yet.
-#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 pub(crate) fn turned_bgra(frame: DecodedVideoFrame, quarter_turns: u8) -> DecodedVideoFrame {
     const BYTES_PER_PIXEL: usize = 4;
     let quarter_turns = quarter_turns % 4;
@@ -718,8 +730,6 @@ pub(crate) fn turned_bgra(frame: DecodedVideoFrame, quarter_turns: u8) -> Decode
 /// Clockwise quarter turns from a display rotation in degrees, counterclockwise as FFmpeg's
 /// display matrix and `AVFoundation`'s transform state it; anything but a right angle is shown
 /// as it is.
-// Windows decodes no video file yet.
-#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 pub(crate) fn quarter_turns_from_counterclockwise_degrees(degrees: f64) -> u8 {
     let rounded = degrees.round();
     if (degrees - rounded).abs() > 1.0 || rounded.rem_euclid(90.0) != 0.0 {
@@ -733,7 +743,7 @@ pub(crate) fn quarter_turns_from_counterclockwise_degrees(degrees: f64) -> u8 {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::*;
@@ -742,7 +752,7 @@ pub(crate) mod tests {
     pub(crate) const MP4_WITH_SOUND: &[u8] =
         include_bytes!("../tests/fixtures/video-h264-aac-160x90.mp4");
     /// The same pictures without sound.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     pub(crate) const MP4_SILENT: &[u8] =
         include_bytes!("../tests/fixtures/video-h264-silent-160x90.mp4");
     /// The same pictures in VP9, Opus sound.
@@ -773,7 +783,7 @@ pub(crate) mod tests {
     fn each_system_names_the_types_it_plays() {
         assert_eq!(
             plays_video_type("video/mp4"),
-            cfg!(any(target_os = "linux", target_os = "macos"))
+            cfg!(any(target_os = "linux", target_os = "macos", windows))
         );
         assert_eq!(plays_video_type("video/webm"), cfg!(target_os = "linux"));
         assert!(!plays_video_type("video/x-matroska"));
@@ -949,10 +959,10 @@ pub(crate) mod tests {
     }
 
     /// A clock the test moves by hand, in milliseconds.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     pub(crate) struct ManualClock(pub(crate) Arc<AtomicU64>);
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     impl VideoClock for ManualClock {
         fn position(&self) -> Duration {
             Duration::from_millis(self.0.load(Ordering::Relaxed))
@@ -960,7 +970,7 @@ pub(crate) mod tests {
     }
 
     /// Whether a BGRA picture is mostly red, else mostly blue.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     pub(crate) fn is_red(frame: &DecodedVideoFrame) -> bool {
         let pixel = &frame.pixels[frame.pixels.len() / 2..][..4];
         pixel[2] > pixel[0]
@@ -968,7 +978,7 @@ pub(crate) mod tests {
 
     /// Waits for the stream to show a picture that `wanted` accepts; the deadline only guards
     /// against a hang.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     pub(crate) fn wait_for_picture(
         stream: &VideoStream,
         wanted: impl Fn(&DecodedVideoFrame) -> bool,
@@ -1006,7 +1016,7 @@ pub(crate) mod tests {
 
     /// The platform decoder shows the first picture, follows the clock across the cut from red
     /// to blue, and comes back to red when the clock goes back to the start.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     fn follows_its_clock(bytes: &'static [u8], content_type: &str) {
         let position = Arc::new(AtomicU64::new(0));
         let stream = VideoStream::start(
@@ -1032,7 +1042,7 @@ pub(crate) mod tests {
         wait_for_picture(&stream, is_red);
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn an_mp4_follows_its_clock() {
         follows_its_clock(MP4_WITH_SOUND, "video/mp4");
@@ -1040,7 +1050,7 @@ pub(crate) mod tests {
 
     /// Red above, blue below, 2560 × 1440, stored with a display rotation of 90° counterclockwise
     /// as a phone held upright records.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn a_large_turned_recording_is_shrunk_and_shown_upright() {
         const TURNED: &[u8] = include_bytes!("../tests/fixtures/video-h264-turned-2560x1440.mp4");
@@ -1066,7 +1076,7 @@ pub(crate) mod tests {
 
     /// 4800 × 4800 coded pictures whose header shows them 75 × 4800 (a sample aspect of 1:64):
     /// the limit holds on the coded size, not the shown one.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn a_picture_coded_over_the_limit_is_refused() {
         const HUGE: &[u8] =
@@ -1097,7 +1107,7 @@ pub(crate) mod tests {
         follows_its_clock(WEBM_WITH_SOUND, "video/webm");
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn a_looping_video_paused_holds_its_first_picture_and_loops_once_played() {
         let stream = VideoStream::start(
@@ -1113,7 +1123,7 @@ pub(crate) mod tests {
         wait_for_picture(&stream, is_red);
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn the_sound_of_a_video_or_its_silence_lasts_the_video() {
         let mut samples = Vec::new();

@@ -252,7 +252,7 @@ mod tests {
         let clip = "https://static.klipy.com/ii/a/b/md.mp4";
         assert_eq!(
             message_gif_url(clip, true).is_some(),
-            cfg!(any(target_os = "linux", target_os = "macos")),
+            cfg!(any(target_os = "linux", target_os = "macos", windows)),
             "a clip plays where the system decodes it"
         );
         assert_eq!(

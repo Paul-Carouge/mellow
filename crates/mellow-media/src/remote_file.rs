@@ -232,9 +232,8 @@ fn download(
                 } else {
                     failures += 1;
                     if failures >= RANGE_ATTEMPTS {
-                        shared.lock().failed = true;
-                        shared.changed.notify_all();
-                        return;
+                        failures = 0;
+                        give_up_until_asked_elsewhere(shared);
                     }
                     continue;
                 }
@@ -273,11 +272,18 @@ fn download(
         }
         failures = if received > 0 { 0 } else { failures + 1 };
         if failures >= RANGE_ATTEMPTS {
-            shared.lock().failed = true;
-            shared.changed.notify_all();
-            return;
+            failures = 0;
+            give_up_until_asked_elsewhere(shared);
         }
     }
+}
+
+/// Fails the reader's current read; the download stays, waiting until a read elsewhere starts a
+/// new range (a demuxer moves on after an error), and ends only with the file. Ending here would
+/// leave that later read waiting forever.
+fn give_up_until_asked_elsewhere(shared: &Shared) {
+    shared.lock().failed = true;
+    shared.changed.notify_all();
 }
 
 impl Read for RemoteFile {
@@ -329,6 +335,17 @@ impl Read for RemoteFile {
                 .wait(window)
                 .unwrap_or_else(PoisonError::into_inner);
         }
+    }
+}
+
+/// symphonia reads a streamed MP4 sound track through it (Windows, where FFmpeg is not linked).
+impl symphonia::core::io::MediaSource for RemoteFile {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        Some(self.length)
     }
 }
 
