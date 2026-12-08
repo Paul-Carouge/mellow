@@ -26,15 +26,29 @@ const LINUX_PACKAGE_SIGNATURE: &[u8] = include_bytes!(
 const NEW_BINARY: &[u8] = b"new mellow\n";
 const OLD_BINARY: &[u8] = b"old mellow\n";
 
+/// The validator the test host gives every answer, as GitHub does.
+const TEST_ETAG: &str = "\"release-9\"";
+
 /// Serves `routes` over plain HTTP on a loopback port until the test's runtime ends; any other
 /// path answers 404. Returns the base URL.
 async fn serve_release_host(routes: HashMap<String, Vec<u8>>) -> String {
+    serve_counted_release_host(routes).await.0
+}
+
+/// `serve_release_host`, answering `304 Not Modified` to a request carrying `TEST_ETAG`, and
+/// counting the full answers it gave.
+async fn serve_counted_release_host(
+    routes: HashMap<String, Vec<u8>>,
+) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let routes = Arc::new(routes);
+    let full_answers = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = Arc::clone(&full_answers);
     tokio::spawn(async move {
         while let Ok((mut socket, _)) = listener.accept().await {
             let routes = Arc::clone(&routes);
+            let counted = Arc::clone(&counted);
             tokio::spawn(async move {
                 let mut request = Vec::new();
                 let mut chunk = [0_u8; 1024];
@@ -46,11 +60,19 @@ async fn serve_release_host(routes: HashMap<String, Vec<u8>>) -> String {
                 }
                 let request = String::from_utf8_lossy(&request);
                 let path = request.split_whitespace().nth(1).unwrap_or("/");
-                let (status, body) = routes.get(path).map_or(("404 Not Found", &[][..]), |body| {
-                    ("200 OK", body.as_slice())
-                });
+                let is_unchanged = request
+                    .to_ascii_lowercase()
+                    .contains(&format!("if-none-match: {TEST_ETAG}"));
+                let (status, body) = match routes.get(path) {
+                    Some(_) if is_unchanged => ("304 Not Modified", &[][..]),
+                    Some(body) => {
+                        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        ("200 OK", body.as_slice())
+                    }
+                    None => ("404 Not Found", &[][..]),
+                };
                 let head = format!(
-                    "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    "HTTP/1.1 {status}\r\netag: {TEST_ETAG}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
                     body.len()
                 );
                 let _ = socket.write_all(head.as_bytes()).await;
@@ -59,7 +81,44 @@ async fn serve_release_host(routes: HashMap<String, Vec<u8>>) -> String {
             });
         }
     });
-    format!("http://{address}")
+    (format!("http://{address}"), full_answers)
+}
+
+#[tokio::test]
+async fn a_look_with_nothing_new_asks_only_whether_the_release_changed() {
+    let (base_url, full_answers) =
+        serve_counted_release_host(routes_with(LINUX_PACKAGE, LINUX_PACKAGE_SIGNATURE)).await;
+    let client = UpdateClient::with_test_release_host(&base_url, TEST_PUBLIC_KEY).unwrap();
+    let running = Version::new(9, 0, 0);
+
+    let (first, latest) = package::find_newer_release_since(&client, &running, None)
+        .await
+        .unwrap();
+    let (again, latest_again) =
+        package::find_newer_release_since(&client, &running, latest.as_ref())
+            .await
+            .unwrap();
+    let (newer, _) =
+        package::find_newer_release_since(&client, &Version::new(1, 0, 0), latest.as_ref())
+            .await
+            .unwrap();
+
+    assert!(first.is_none() && again.is_none(), "9.0.0 runs already");
+    assert_eq!(
+        latest_again.map(|latest| latest.release.version),
+        Some(Version::new(9, 0, 0)),
+        "an unchanged answer keeps what was known"
+    );
+    assert_eq!(
+        newer.map(|release| release.version),
+        Some(Version::new(9, 0, 0)),
+        "a known release still counts as newer than an older app"
+    );
+    assert_eq!(
+        full_answers.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "the later looks were answered 304"
+    );
 }
 
 fn release_json(version: &str, asset_names: &[&str]) -> Vec<u8> {

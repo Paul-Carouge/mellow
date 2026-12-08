@@ -11,6 +11,8 @@ use semver::Version;
 use serde::Deserialize;
 
 const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/Paul-Carouge/mellow/releases/latest";
+/// GitHub's validators are about 70 bytes; one longer is not echoed back.
+const MAXIMUM_ETAG_BYTES: usize = 256;
 /// Assets are fetched from here, never from a URL the release API hands out.
 const RELEASE_DOWNLOAD_BASE_URL: &str = "https://github.com/Paul-Carouge/mellow/releases/download";
 /// The key every release is signed with (ADR-0016); rotated only by a release signed with it.
@@ -85,6 +87,15 @@ pub enum UpdateError {
 pub struct Release {
     pub version: Version,
     asset_names: Vec<String>,
+}
+
+/// The newest release and the validator GitHub gave for it: asking again with it costs nothing
+/// while nothing changed (a `304 Not Modified`, which GitHub does not count against its hourly
+/// limit), so apps may look often.
+#[derive(Debug, Clone)]
+pub struct LatestRelease {
+    pub release: Release,
+    etag: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -211,21 +222,46 @@ impl UpdateClient {
     /// # Errors
     /// `NoReleasePublished`, network errors, or an answer that does not describe a release.
     pub async fn fetch_latest_release(&self) -> Result<Release, UpdateError> {
-        let request = self
+        Ok(self.fetch_latest_release_since(None).await?.release)
+    }
+
+    /// The newest release; `known` itself when GitHub answers that it did not change since.
+    ///
+    /// # Errors
+    /// `NoReleasePublished`, network errors, or an answer that does not describe a release.
+    pub async fn fetch_latest_release_since(
+        &self,
+        known: Option<&LatestRelease>,
+    ) -> Result<LatestRelease, UpdateError> {
+        let mut request = self
             .http
             .get(&self.latest_release_url)
             .header(reqwest::header::ACCEPT, "application/vnd.github+json");
-        let body = download_body_with_size_limit(request, METADATA_TIMEOUT, MAXIMUM_METADATA_BYTES)
-            .await
-            .map_err(|error| match error {
-                UpdateError::Network(error)
-                    if error.status() == Some(reqwest::StatusCode::NOT_FOUND) =>
-                {
-                    UpdateError::NoReleasePublished
-                }
-                other => other,
-            })?;
-        parse_release(&body)
+        if let Some(etag) = known.and_then(|known| known.etag.as_deref()) {
+            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+        }
+        let response = request.timeout(METADATA_TIMEOUT).send().await?;
+        if let Some(known) =
+            known.filter(|_| response.status() == reqwest::StatusCode::NOT_MODIFIED)
+        {
+            return Ok(known.clone());
+        }
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Err(UpdateError::NoReleasePublished);
+        }
+        let response = response.error_for_status()?;
+        // Sent back as is: a validator longer than this is not one GitHub gives.
+        let etag = response
+            .headers()
+            .get(reqwest::header::ETAG)
+            .and_then(|etag| etag.to_str().ok())
+            .filter(|etag| etag.len() <= MAXIMUM_ETAG_BYTES)
+            .map(str::to_owned);
+        let body = read_body_with_size_limit(response, MAXIMUM_METADATA_BYTES).await?;
+        Ok(LatestRelease {
+            release: parse_release(&body)?,
+            etag,
+        })
     }
 
     /// Downloads this platform's executable of `program` and its signature, and returns the
@@ -283,7 +319,15 @@ async fn download_body_with_size_limit(
     timeout: Duration,
     maximum_bytes: usize,
 ) -> Result<Vec<u8>, UpdateError> {
-    let mut response = request.timeout(timeout).send().await?.error_for_status()?;
+    let response = request.timeout(timeout).send().await?.error_for_status()?;
+    read_body_with_size_limit(response, maximum_bytes).await
+}
+
+/// The body of `response`, refused past `maximum_bytes` (the request's timeout still applies).
+async fn read_body_with_size_limit(
+    mut response: reqwest::Response,
+    maximum_bytes: usize,
+) -> Result<Vec<u8>, UpdateError> {
     let too_large = || UpdateError::UnexpectedResponse("answer too large".into());
     if response
         .content_length()
