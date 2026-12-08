@@ -1,22 +1,19 @@
-//! The ringtone of an incoming call (ADR-0062): the owner's "Friendly Chime", and "Jingle of the
-//! Handbells" from 1 to 31 December, by the device's local date, without a setting. Both are Ogg
-//! Opus files of `design/sounds/` (about 10 s, looped while the call rings), embedded here for
-//! the native clients; the web client imports the same files.
+//! The call sounds (ADR-0062): the ringtone of an incoming call and the caller's waiting tone,
+//! the owner's "Mellow" pair, with their Christmas versions from 1 to 31 December, by the
+//! device's local date, without a setting. All are Ogg Opus files of `design/sounds/` (looped
+//! while the call rings), embedded here for the native clients; the web client imports the same
+//! files.
 
-/// The caller's waiting tone: a short, calm melody (from the "Cute & Cozy UI SFX Pack",
-/// `design/sounds/README.md`) the clients repeat every [`RINGBACK_CYCLE_MILLISECONDS`] while the
-/// others are rung.
-pub const RINGBACK_OGG_OPUS: &[u8] = include_bytes!("../../../design/sounds/ringback.opus");
-
-/// How often the waiting tone starts again: a phone's rhythm, with room to breathe between.
+/// How often the waiting tone starts again at the least: a melody longer than this loops at its
+/// own length.
 pub const RINGBACK_CYCLE_MILLISECONDS: u64 = 4_000;
 
-/// Which ringtone plays.
+/// Which pair of call sounds plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ringtone {
-    /// "Friendly Chime", the year round.
+    /// "Mellow ringtone" and "Mellow ringback", the year round.
     Standard,
-    /// "Jingle of the Handbells", in December.
+    /// Their Christmas versions, in December.
     Christmas,
 }
 
@@ -51,6 +48,15 @@ impl Ringtone {
             Self::Christmas => include_bytes!("../../../design/sounds/ringtone-christmas.opus"),
         }
     }
+
+    /// The caller's waiting tone of the same season: Ogg Opus, 48 kHz, mono.
+    #[must_use]
+    pub const fn ringback_ogg_opus_bytes(self) -> &'static [u8] {
+        match self {
+            Self::Standard => include_bytes!("../../../design/sounds/ringback.opus"),
+            Self::Christmas => include_bytes!("../../../design/sounds/ringback-christmas.opus"),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -73,6 +79,7 @@ mod tests {
                 "{}",
                 ringtone.file_name()
             );
+            assert!(ringtone.ringback_ogg_opus_bytes().starts_with(b"OggS"));
         }
     }
 }

@@ -701,7 +701,7 @@ impl Calls {
                 .map(|decoded| sounds::looped_ringtone(&decoded, ringing_samples));
             (
                 ringtone_samples,
-                sounds::decode_ringback()
+                sounds::decode_ringback(ringtone)
                     .map(|melody| sounds::ringback_over(&melody, ringing_samples)),
                 sounds::render_call_waiting_cue(),
             )

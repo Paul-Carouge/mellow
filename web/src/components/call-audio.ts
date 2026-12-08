@@ -1,10 +1,9 @@
 // The sounds of private calls (ADR-0062, DESIGN.md §5.6.3), through the chime's shared Web Audio
 // context, so they reach the output chosen for voices and stay silent until a gesture on the page
-// allowed audio: the owner's ringtone looped while a call rings, the caller's waiting tone (a short
-// melody every 4 s, design/sounds/ringback.opus), and a short cue for a call that rings someone
+// allowed audio: the owner's ringtone looped while a call rings, the caller's waiting tone (the
+// season's melody, looped, lib/ringtones.ts), and a short cue for a call that rings someone
 // already in a call. Mirrors `mellow-desktop`'s `calls/sounds.rs`.
 
-import ringbackUrl from "../../../design/sounds/ringback.opus?url";
 import { playNotes, runningAudioContext } from "./chime-sound";
 
 /** Stops a sound that loops; calling it twice is harmless. */
@@ -106,7 +105,7 @@ export function startRingtone(url: string, volume: number): StopSound | null {
  * as one looping buffer so a throttled background tab never leaves a gap. `null` while audio is
  * not allowed yet. A melody the browser cannot read waits with the call-waiting notes instead.
  */
-export function startRingback(volume: number): StopSound | null {
+export function startRingback(ringbackUrl: string, volume: number): StopSound | null {
   const context = runningAudioContext();
   if (context === null) {
     return null;
