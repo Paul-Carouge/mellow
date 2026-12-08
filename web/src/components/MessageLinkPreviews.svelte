@@ -14,6 +14,7 @@
     knownLinkEmbedOf,
     linkHostName,
     linkPreviewBarColor,
+    linkPreviewIconUrl,
     linkPreviewImageUrl,
     linkPreviewLayout,
     youTubeChannelNameOf,
@@ -22,8 +23,8 @@
   } from "./link-previews";
 
   // Link cards under a message body (ADR-0041, ADR-0044, DESIGN.md 5.4 "Link cards"): a picture
-  // link alone, a video as a small screen, a provider's card by its kind, or the page card with the
-  // site's seal, title, description and picture. Every text is plain.
+  // link alone, or a raised card wearing the site's tab: a video, a provider's card by its kind, or
+  // the page card with its picture, title and description. Every text is plain.
   interface Props {
     previews: readonly LinkPreview[];
     channelId: Snowflake;
@@ -46,6 +47,7 @@
           title: preview.title ?? linkHostName(preview.url),
           pageColor: linkPreviewBarColor(preview.theme_color),
           imageUrl: preview.image ? linkPreviewImageUrl(channelId, messageId, preview.id) : null,
+          iconUrl: preview.has_icon ? linkPreviewIconUrl(channelId, messageId, preview.id) : null,
         };
       })
       .filter((shown) => shown.layout !== "none"),
@@ -56,13 +58,13 @@
 
 {#if shownPreviews.length > 0}
   <div class="flex flex-col items-start gap-(--mw-component-link-preview-gap) pt-(--mw-component-attachment-gap)">
-    {#each shownPreviews as { preview, youTubeEmbed, embed, layout, title, pageColor, imageUrl } (preview.id)}
+    {#each shownPreviews as { preview, youTubeEmbed, embed, layout, title, pageColor, imageUrl, iconUrl } (preview.id)}
       {@const hasPicture = imageUrl !== null && !failedImageIds.has(preview.id)}
       {@const markPictureFailed = () => failedImageIds.add(preview.id)}
       {#if embed?.kind === "github_repository" || embed?.kind === "github_issue" || embed?.kind === "github_pull_request"}
-        <GitHubCard {preview} {embed} {imageUrl} {pageColor} />
+        <GitHubCard {preview} {embed} />
       {:else if embed?.kind === "wikipedia_article"}
-        <WikipediaCard {preview} {embed} {imageUrl} {pageColor} />
+        <WikipediaCard {preview} {embed} {imageUrl} />
       {:else if layout === "picture-only"}
         {#if hasPicture}
           <a
@@ -90,7 +92,6 @@
           service={preview.site_name ?? "YouTube Music"}
           {messageId}
           {title}
-          {pageColor}
           {imageUrl}
         />
       {:else if layout === "youtube" && youTubeEmbed !== null}
@@ -104,7 +105,7 @@
           channelName={youTubeChannelNameOf(preview, embed)}
         />
       {:else if layout === "large-picture" || layout === "thumbnail" || layout === "text-only"}
-        <PageCard {preview} {title} {layout} {pageColor} {imageUrl} />
+        <PageCard {preview} {title} {layout} {pageColor} {imageUrl} {iconUrl} />
       {/if}
     {/each}
   </div>

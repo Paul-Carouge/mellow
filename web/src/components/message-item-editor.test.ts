@@ -60,6 +60,7 @@ function renderedEditingRow(editor: MessageEditor): string {
         renameChecklistItem: () => Promise.resolve(false),
         removeChecklistItem: () => Promise.resolve(false),
         updateProgressBar: ignore,
+        setProgressBarValue: () => Promise.resolve(false),
       },
       isEditing: editor.messageId === MESSAGE.id,
       messageEditor: editor,

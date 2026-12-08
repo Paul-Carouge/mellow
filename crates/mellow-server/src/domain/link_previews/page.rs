@@ -24,6 +24,9 @@ pub(crate) struct PageDetails {
     /// The site icon a profile link shows (ADR-0050): a touch icon, else the first
     /// `<link rel="icon">` that is not SVG, which pictures are never decoded from.
     pub(crate) icon_url: Option<Url>,
+    /// The page's address once redirects are followed (`LinkFetcher::fetch_page_or_picture`):
+    /// its site's `/favicon.ico` stands in for a missing icon.
+    pub(crate) page_url: Option<Url>,
 }
 
 /// The values found in the head, by priority: Open Graph, then Twitter, then plain HTML.
@@ -98,6 +101,8 @@ pub(crate) fn page_details(html: &str, page_url: &Url) -> PageDetails {
             .flatten()
             .find_map(|link| page_url.join(link.trim()).ok())
             .filter(|url| matches!(url.scheme(), "http" | "https")),
+        // Set by the fetcher, which knows where the redirects led.
+        page_url: None,
     }
 }
 

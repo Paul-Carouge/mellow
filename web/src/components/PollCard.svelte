@@ -2,15 +2,20 @@
   import { strings } from "../i18n";
   import { isPollEnded } from "../lib/polls";
   import type { Poll } from "../lib/protocol";
+  import Button from "./Button.svelte";
   import { fullTimestampLabel } from "./format";
   import Icon from "./Icon.svelte";
+  import { MESSAGE_CARD_CLASS } from "./message-card";
+  import MessageCardHeading from "./MessageCardHeading.svelte";
   import { pollClockNow, watchPollClock } from "./poll-clock.svelte";
   import { pollEndUnixMilliseconds, pollResults, pollTimeLeft, pollTimeLeftLabel } from "./poll-view";
   import { lengthTokenInPixels } from "./tokens";
 
-  // A poll in a message (DESIGN.md §5.4, docs/design/web-polls.md, ADR-0043): the question, one row
-  // per answer, and a footer. Results stay hidden until the reader votes, asks to see them, or the
-  // poll ends, as on Discord; then each row fills from its leading side like a level.
+  // A poll in a message (DESIGN.md §5.4, docs/design/web-polls.md, ADR-0043, owner's validated Soft
+  // Anime mockup 6A): the raised card, its chart glyph and question, one pill per answer with a
+  // round knob (the reader's own ringed in apricot, its knob checked), and a footer with pill
+  // actions. Results stay hidden until the reader votes, asks to see them, or the poll ends, as on
+  // Discord; then each pill fills from its leading side like a level.
   interface Props {
     poll: Poll;
     /** Still in the outbox: shown as it will arrive, nothing to press yet. */
@@ -79,12 +84,12 @@
 <section
   aria-labelledby="{id}-question"
   bind:clientWidth={cardWidth}
-  class="mt-3xs flex w-full max-w-(--mw-component-poll-max-width) flex-col gap-(--mw-component-poll-gap) rounded-(--mw-component-poll-radius) border-(length:--mw-component-poll-border-width) border-(--mw-component-poll-border) bg-(--mw-component-poll-background) p-(--mw-component-poll-padding)"
+  class="mt-3xs mb-(--mw-component-message-card-lip-height) max-w-(--mw-component-poll-max-width) {MESSAGE_CARD_CLASS}"
 >
   <div class="flex flex-col gap-(--mw-component-poll-header-gap)">
-    <h4 id="{id}-question" class="type-heading-md break-words text-(--mw-component-poll-question-text)">{poll.question}</h4>
+    <MessageCardHeading id="{id}-question" icon="chart-bar-horizontal" title={poll.question} />
     {#if !isEnded}
-      <p id="{id}-hint" class="type-body-sm text-(--mw-component-poll-hint-text)">
+      <p id="{id}-hint" class="ps-[calc(var(--mw-component-message-card-disc-size)+var(--mw-component-checklist-header-gap))] type-body-sm text-(--mw-component-poll-hint-text)">
         {poll.allows_multiple_answers ? strings.polls.chooseSeveral : strings.polls.chooseOne}
       </p>
     {/if}
@@ -102,19 +107,18 @@
       {@const isWinner = isEnded && isLeading}
       <div
         class={[
-          "relative flex min-h-(--mw-component-poll-answer-min-height) items-stretch overflow-hidden rounded-(--mw-component-poll-answer-radius) border-(length:--mw-component-poll-answer-border-width) bg-(--mw-component-poll-answer-background) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) pointer-coarse:min-h-(--mw-size-hit-web-min)",
-          answer.me_voted
-            ? "border-(--mw-component-poll-answer-border-mine)"
-            : canVoteNow
-              ? "border-(--mw-component-poll-answer-border) hover:border-(--mw-component-poll-answer-border-hover)"
-              : "border-(--mw-component-poll-answer-border)",
+          "relative flex min-h-(--mw-component-poll-answer-min-height) items-stretch overflow-hidden rounded-(--mw-component-poll-answer-radius) bg-(--mw-component-poll-answer-background) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard)",
+          // The reader's answer is ringed in apricot, drawn over its fill and inside its pill, so pills keep their place.
+          answer.me_voted &&
+            "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_var(--mw-component-poll-answer-border-width)_var(--mw-component-poll-answer-border-mine)] after:content-['']",
+          canVoteNow && !answer.me_voted && "hover:bg-(--mw-component-checklist-row-background-hover)",
         ]}
       >
         {#if areResultsShown}
           <span
             aria-hidden="true"
             class={[
-              "poll-bar absolute inset-y-0 start-0",
+              "poll-bar absolute inset-y-0 start-0 rounded-(--mw-component-poll-answer-radius)",
               answer.me_voted ? "bg-(--mw-component-poll-bar-mine)" : "bg-(--mw-component-poll-bar)",
             ]}
             style:--poll-share="{percent}%"
@@ -128,7 +132,7 @@
           aria-describedby={areResultsShown ? `${id}-results-${answer.id}` : undefined}
           tabindex={poll.allows_multiple_answers || answer.id === tabStopAnswerId ? 0 : -1}
           class={[
-            "relative flex min-w-0 flex-1 items-center gap-(--mw-component-poll-answer-inner-gap) ps-(--mw-component-poll-answer-padding-inline) py-(--mw-component-poll-answer-padding-block) text-start focus-visible:focus-ring-inset",
+            "relative flex min-w-0 flex-1 items-center gap-(--mw-component-poll-answer-inner-gap) rounded-(--mw-component-poll-answer-radius) ps-(--mw-component-poll-answer-padding-block) py-(--mw-component-poll-answer-padding-block) text-start focus-visible:focus-ring-inset",
             // Compact, the results column's own padding parts the answer from its percentage.
             isCompact && areResultsShown ? "pe-2xs" : "pe-(--mw-component-poll-answer-padding-inline)",
             canVoteNow ? "cursor-pointer" : "cursor-default",
@@ -138,22 +142,17 @@
           <span
             aria-hidden="true"
             class={[
-              "grid size-(--mw-component-poll-mark-size) shrink-0 place-items-center",
-              poll.allows_multiple_answers ? "rounded-(--mw-component-poll-mark-radius-checkbox)" : "rounded-full",
+              "grid size-(--mw-component-poll-mark-size) shrink-0 place-items-center rounded-full",
               answer.me_voted
                 ? "bg-(--mw-component-poll-mark-checked) text-(--mw-component-poll-mark-glyph)"
-                : "border-(length:--mw-component-poll-mark-border-width) border-(--mw-component-poll-mark-border)",
+                : "border-(length:--mw-component-poll-mark-border-width) border-(--mw-component-poll-mark-border) bg-(--mw-component-poll-mark-background)",
             ]}
           >
             {#if answer.me_voted}
-              {#if poll.allows_multiple_answers}
-                <Icon name="check" class="size-(--mw-component-poll-mark-glyph-size)" />
-              {:else}
-                <span class="size-[calc(var(--mw-component-poll-mark-glyph-size)/2)] rounded-full bg-current"></span>
-              {/if}
+              <Icon name="check" class="size-(--mw-component-poll-mark-glyph-size)" />
             {/if}
           </span>
-          <span class={["min-w-0 type-message break-words text-(--mw-component-poll-answer-text)", isWinner && "font-semibold"]}
+          <span class={["min-w-0 type-message font-bold break-words text-(--mw-component-poll-answer-text)", isWinner && "font-extrabold"]}
             >{answer.text}</span
           >
           {#if isWinner}
@@ -169,9 +168,9 @@
             {#if !isCompact}
               <span aria-hidden="true" class="type-body-sm text-(--mw-component-poll-count-text)">{count}</span>
             {/if}
-            <span aria-hidden="true" class="type-body font-semibold text-(--mw-component-poll-percent-text)">{share}</span>
+            <span aria-hidden="true" class="type-body font-bold text-(--mw-component-poll-percent-text)">{share}</span>
           {/snippet}
-          {@const columnClass = isCompact ? "px-2xs" : "min-w-(--mw-component-poll-count-min-width) px-(--mw-component-poll-answer-padding-inline)"}
+          {@const columnClass = isCompact ? "ps-2xs pe-(--mw-component-poll-answer-padding-inline)" : "min-w-(--mw-component-poll-count-min-width) px-(--mw-component-poll-answer-padding-inline)"}
           {#if answer.vote_count > 0 && onviewvoters}
             <button
               type="button"
@@ -195,7 +194,7 @@
   </div>
 
   <div class="flex flex-wrap items-center justify-between gap-x-(--mw-component-poll-footer-gap) gap-y-3xs">
-    <p class="type-body-sm text-(--mw-component-poll-footer-text)">
+    <p class="ps-(--mw-component-poll-answer-padding-block) type-body-sm text-(--mw-component-poll-footer-text)">
       {strings.polls.votes(results.totalVotes)} ·
       <time
         datetime={new Date(pollEndUnixMilliseconds(poll)).toISOString()}
@@ -204,16 +203,14 @@
       >
     </p>
     {#if !isPending && !isEnded}
-      {@const actionClass =
-        "inline-flex min-h-(--mw-size-hit-desktop-min) items-center rounded-xs type-body-sm font-semibold text-text-link hover:underline focus-visible:focus-ring pointer-coarse:min-h-(--mw-size-hit-web-min)"}
-      <div class="flex flex-wrap gap-x-(--mw-component-poll-footer-gap)">
+      <div class="ms-auto flex flex-wrap gap-x-(--mw-component-poll-footer-gap)">
         {#if results.hasReaderVoted}
           {#if canVote}
-            <button type="button" class={actionClass} onclick={() => onremovevote?.()}>{strings.polls.removeVote}</button>
+            <Button variant="dark" size="small" onclick={() => onremovevote?.()}>{strings.polls.removeVote}</Button>
           {/if}
         {:else}
-          <button type="button" class={actionClass} onclick={() => (isRevealed = !isRevealed)}
-            >{isRevealed ? strings.polls.hideResults : strings.polls.showResults}</button
+          <Button variant="dark" size="small" onclick={() => (isRevealed = !isRevealed)}
+            >{isRevealed ? strings.polls.hideResults : strings.polls.showResults}</Button
           >
         {/if}
       </div>

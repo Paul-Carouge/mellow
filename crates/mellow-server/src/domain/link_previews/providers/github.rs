@@ -431,6 +431,7 @@ fn repository_preview(answer: ApiRepository) -> Option<ProviderPreview> {
             image_url,
             theme_color: None,
             icon_url: None,
+            page_url: None,
         },
         picture: None,
         embed: LinkEmbed::GitHubRepository(GitHubRepositoryEmbed {
@@ -519,6 +520,7 @@ fn issue_preview(
             image_url: None,
             theme_color: None,
             icon_url: None,
+            page_url: None,
         },
         picture: None,
         embed: if is_pull_request {

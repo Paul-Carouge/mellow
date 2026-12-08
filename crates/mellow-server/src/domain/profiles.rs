@@ -3,7 +3,7 @@
 //! the link preview fetcher's guards, and stores it through the picture pipeline; browsers only
 //! ever load it from the instance.
 
-mod site_icons;
+pub(crate) mod site_icons;
 #[cfg(test)]
 pub(crate) use site_icons::tests as site_icons_tests;
 
@@ -31,7 +31,7 @@ const LINK_ICON_RETRY_MILLISECONDS: u64 = 60 * 60 * 1_000;
 /// Hosts waiting for their icon; past it a host is simply asked for on a later profile read.
 const LINK_ICON_QUEUE_CAPACITY: usize = 64;
 /// A processed site icon larger than this is not kept: it is shown at 16 px.
-const MAXIMUM_LINK_ICON_STORED_BYTES: usize = 64 * 1024;
+pub(crate) const MAXIMUM_LINK_ICON_STORED_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ProfileError {

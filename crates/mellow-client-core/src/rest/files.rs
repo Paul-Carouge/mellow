@@ -63,6 +63,12 @@ pub enum DownloadableFile {
         message_id: Snowflake,
         preview_id: Snowflake,
     },
+    /// The site icon of a link preview (`LinkPreview::has_icon`).
+    LinkPreviewIcon {
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        preview_id: Snowflake,
+    },
     /// A soundboard sound, as a canonical WAV.
     Sound(Snowflake),
     /// The site icon of a profile link (ADR-0050).
@@ -132,6 +138,13 @@ impl DownloadableFile {
                 preview_id,
             } => format!(
                 "api/v1/channels/{channel_id}/messages/{message_id}/link-previews/{preview_id}/image"
+            ),
+            Self::LinkPreviewIcon {
+                channel_id,
+                message_id,
+                preview_id,
+            } => format!(
+                "api/v1/channels/{channel_id}/messages/{message_id}/link-previews/{preview_id}/icon"
             ),
             Self::Sound(id) => format!("api/v1/sounds/{id}"),
             Self::LinkIcon(id) => format!("api/v1/link-icons/{id}"),

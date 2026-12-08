@@ -3,55 +3,62 @@
   import { progressPercent } from "../lib/checklists";
   import type { ProgressBar } from "../lib/protocol";
   import Button from "./Button.svelte";
-  import Icon from "./Icon.svelte";
+  import { MESSAGE_CARD_ACCENT_CHIP_CLASS, MESSAGE_CARD_CLASS } from "./message-card";
+  import MessageCardHeading from "./MessageCardHeading.svelte";
+  import { createValueSender } from "./progress-drag";
   import ProgressMeter from "./ProgressMeter.svelte";
-  import { lengthTokenInPixels } from "./tokens";
 
-  // A progress bar in a message (docs/design/web-checklists-and-progress.md, ADR-0047): the
-  // checklist's frame and level, its label; its author and moderators update it from the card.
+  // A progress bar in a message (docs/design/web-checklists-and-progress.md, ADR-0047, owner's
+  // validated Soft Anime mockup 6A): the raised card, its gauge and label with the level in an
+  // apricot chip, the striped track; its author and moderators drag its knob (owner, 2026-12-08)
+  // or type the exact value behind "Update".
   interface Props {
     bar: ProgressBar;
     isPending?: boolean;
     canEdit: boolean;
     onupdate?: () => void;
+    /** Resolves `true` once the instance took the dragged value. */
+    onsetvalue?: (value: number) => Promise<boolean>;
   }
 
-  let { bar, isPending = false, canEdit, onupdate }: Props = $props();
+  let { bar, isPending = false, canEdit, onupdate, onsetvalue }: Props = $props();
 
   const id = $props.id();
-  // Phones: the card and its rows give their insets back to the text.
-  let cardWidth: number | undefined = $state();
-  const isCompact = $derived(cardWidth !== undefined && cardWidth < lengthTokenInPixels("component-checklist-compact-width"));
-  const percent = $derived(progressPercent(bar.value, bar.maximum));
+  // The value under the knob while it moves, then the one sent until the instance answers; a
+  // refusal puts the bar back where it was.
+  let draftValue = $state<number | null>(null);
+  let sentValue = $state<number | null>(null);
+  const shownValue = $derived(draftValue ?? sentValue ?? bar.value);
+  const percent = $derived(progressPercent(shownValue, bar.maximum));
+
+  const sendValue = createValueSender((value) => (sentValue = value));
+
+  function commit(value: number) {
+    if (onsetvalue) {
+      void sendValue(value, onsetvalue);
+    }
+  }
 </script>
 
-<section
-  bind:clientWidth={cardWidth}
-  aria-labelledby="{id}-label"
-  class="mt-3xs flex w-full max-w-(--mw-component-checklist-max-width) flex-col gap-(--mw-component-checklist-gap) rounded-(--mw-component-poll-radius) border-(length:--mw-component-poll-border-width) border-(--mw-component-poll-border) bg-(--mw-component-poll-background) p-(--card-padding)"
-  style:--card-padding="var(--mw-component-checklist-padding{isCompact ? '-compact' : ''})"
-  style:--card-inset="var(--mw-component-checklist-row-padding-inline{isCompact ? '-compact' : ''})"
->
-  <div class="flex flex-col gap-xs px-(--card-inset) py-2xs">
-    <h4 id="{id}-label" class="flex items-start gap-(--mw-component-checklist-header-gap) type-heading-md break-words text-(--mw-component-poll-question-text)">
-      <Icon
-        name="gauge"
-        class="mt-[calc((var(--mw-type-heading-md-font-size)*var(--mw-type-heading-md-line-height)-var(--mw-component-checklist-mark-size))/2)] size-(--mw-component-checklist-mark-size) shrink-0 text-(--mw-component-poll-hint-text)"
-      />
-      <span class="min-w-0">{bar.label}</span>
-    </h4>
-    <ProgressMeter
-      labelledBy="{id}-label"
-      value={bar.value}
-      maximum={bar.maximum}
-      {percent}
-      figure={strings.progressBars.figure(bar.value, bar.maximum, percent)}
-      spoken={strings.progressBars.spoken(bar.value, bar.maximum, percent)}
-    />
-  </div>
+<section aria-labelledby="{id}-label" class="mt-3xs mb-(--mw-component-message-card-lip-height) max-w-(--mw-component-checklist-max-width) {MESSAGE_CARD_CLASS}">
+  <MessageCardHeading id="{id}-label" icon="gauge" title={bar.label}>
+    {#snippet trailing()}
+      <span aria-hidden="true" class={MESSAGE_CARD_ACCENT_CHIP_CLASS}>{strings.progressBars.figure(shownValue, bar.maximum, percent)}</span>
+    {/snippet}
+  </MessageCardHeading>
+  <ProgressMeter
+    labelledBy="{id}-label"
+    value={shownValue}
+    maximum={bar.maximum}
+    {percent}
+    spoken={strings.progressBars.spoken(shownValue, bar.maximum, percent)}
+    canDrag={canEdit && !isPending && onsetvalue !== undefined}
+    ondraft={(value) => (draftValue = value)}
+    oncommit={commit}
+  />
   {#if canEdit && !isPending}
-    <div class="flex">
-      <Button variant="ghost" size="small" icon="pencil-simple" onclick={() => onupdate?.()}>
+    <div class="flex justify-end">
+      <Button variant="dark" size="small" icon="pencil-simple" onclick={() => onupdate?.()}>
         {strings.progressBars.update}
       </Button>
     </div>

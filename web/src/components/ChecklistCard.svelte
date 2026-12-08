@@ -1,22 +1,22 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
 
   import { strings } from "../i18n";
-  import { checklistProgress, progressPercent } from "../lib/checklists";
+  import { checklistProgress, liveAnnouncer } from "../lib/checklists";
   import { type Checklist, MAXIMUM_CHECKLIST_ITEMS, MAXIMUM_CHECKLIST_ITEM_LENGTH, type Snowflake } from "../lib/protocol";
   import Button from "./Button.svelte";
   import { fullTimestampLabel, messageTimestampLabel } from "./format";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
-  import ProgressMeter from "./ProgressMeter.svelte";
-  import { lengthTokenInPixels } from "./tokens";
+  import { MESSAGE_CARD_CHIP_CLASS, MESSAGE_CARD_CLASS } from "./message-card";
+  import MessageCardHeading from "./MessageCardHeading.svelte";
   import { checklistItemText } from "./tracker-form";
 
-  // A checklist in a message (docs/design/web-checklists-and-progress.md, ADR-0047, redesigned
-  // 2026-11-15): the poll's well, wider, a segmented level under the title (one segment per item),
-  // then borderless rows that light up under the pointer, each a large box and its text, with who
-  // ticked it and when. Its author and moderators switch it to editing: each item becomes a field,
-  // with a Remove button, and a field at the end adds one.
+  // A checklist in a message (docs/design/web-checklists-and-progress.md, ADR-0047, owner's
+  // validated Soft Anime mockup 6A): the raised card, its list glyph and title with "2/4" in a chip,
+  // then each task as a pill with a round box (ticked: green on its lip, a white check), its whole
+  // text and who ticked it and when. Its author and moderators switch it to editing: each item
+  // becomes a field, with a Remove button, and a field at the end adds one.
   interface Props {
     checklist: Checklist;
     /** Still in the outbox: shown as it will arrive, nothing to press yet. */
@@ -37,11 +37,12 @@
     $props();
 
   const id = $props.id();
-  // Phones: the card and its rows give their insets back to the text.
-  let cardWidth: number | undefined = $state();
-  const isCompact = $derived(cardWidth !== undefined && cardWidth < lengthTokenInPixels("component-checklist-compact-width"));
   const progress = $derived(checklistProgress(checklist));
   const isAllDone = $derived(progress.total > 0 && progress.done === progress.total);
+  const spokenProgress = $derived(strings.checklists.doneSpoken(progress.done, progress.total));
+  // Screen readers hear a tick from someone else; the first value stays quiet, so a page of history does.
+  const announce = liveAnnouncer(untrack(() => spokenProgress));
+  const announcement = $derived(announce(spokenProgress));
   const canTickNow = $derived(canTick && !isPending);
   let isEditing = $state(false);
   let newItem = $state("");
@@ -87,31 +88,35 @@
 </script>
 
 <section
-  bind:clientWidth={cardWidth}
   aria-labelledby="{id}-title"
-  class="mt-3xs flex w-full max-w-(--mw-component-checklist-max-width) flex-col gap-(--mw-component-checklist-gap) rounded-(--mw-component-poll-radius) border-(length:--mw-component-poll-border-width) border-(--mw-component-poll-border) bg-(--mw-component-poll-background) p-(--card-padding)"
-  style:--card-padding="var(--mw-component-checklist-padding{isCompact ? '-compact' : ''})"
-  style:--card-inset="var(--mw-component-checklist-row-padding-inline{isCompact ? '-compact' : ''})"
+  class="mt-3xs mb-(--mw-component-message-card-lip-height) max-w-(--mw-component-checklist-max-width) {MESSAGE_CARD_CLASS}"
 >
-  <div class="flex flex-col gap-xs px-(--card-inset) pt-2xs">
-    <h4 id="{id}-title" class="flex items-start gap-(--mw-component-checklist-header-gap) type-heading-md break-words text-(--mw-component-poll-question-text)">
-      <Icon
-        name="list-checks"
-        class="mt-[calc((var(--mw-type-heading-md-font-size)*var(--mw-type-heading-md-line-height)-var(--mw-component-checklist-mark-size))/2)] size-(--mw-component-checklist-mark-size) shrink-0 text-(--mw-component-poll-hint-text)"
-      />
-      <span class="min-w-0">{checklist.title}</span>
-    </h4>
-    <ProgressMeter
-      labelledBy="{id}-title"
-      isSegmented
-      value={progress.done}
-      maximum={progress.total}
-      percent={progressPercent(progress.done, progress.total)}
-      figure={strings.checklists.done(progress.done, progress.total)}
-      spoken={strings.checklists.doneSpoken(progress.done, progress.total)}
-      figureOverride={isAllDone ? allDone : undefined}
-    />
-  </div>
+  <MessageCardHeading id="{id}-title" icon="list-checks" title={checklist.title}>
+    {#snippet trailing()}
+      <!-- The list's level, as a chip: "2/4", or "All done" once every item is ticked. -->
+      <span
+        role="progressbar"
+        aria-labelledby="{id}-title"
+        aria-valuemin={0}
+        aria-valuemax={progress.total}
+        aria-valuenow={progress.done}
+        aria-valuetext={spokenProgress}
+        class={[
+          MESSAGE_CARD_CHIP_CLASS,
+          "tabular-nums",
+          isAllDone && "bg-(--mw-component-checklist-done-chip-background) text-(--mw-component-checklist-done-text)",
+        ]}
+      >
+        {#if isAllDone}
+          <Icon name="check-circle" class="size-(--mw-component-message-card-chip-icon-size)" />
+          {strings.checklists.allDone}
+        {:else}
+          {strings.checklists.done(progress.done, progress.total)}
+        {/if}
+      </span>
+      <span class="sr-only" aria-live="polite">{announcement}</span>
+    {/snippet}
+  </MessageCardHeading>
 
   <ul bind:this={itemList} class="flex flex-col gap-(--mw-component-checklist-row-gap)" aria-labelledby="{id}-title">
     {#each checklist.items as item, index (item.id)}
@@ -122,7 +127,7 @@
             value={item.text}
             aria-label={strings.checklists.rename(item.text)}
             maxlength={MAXIMUM_CHECKLIST_ITEM_LENGTH}
-            class="h-(--mw-component-text-field-height) min-w-0 flex-1 rounded-(--mw-component-checklist-row-radius) border-(length:--mw-component-text-field-border-width) border-(--mw-component-text-field-border) bg-(--mw-component-text-field-background) px-(--card-inset) type-message text-(--mw-component-checklist-item-text) outline-none focus-visible:focus-ring"
+            class="h-(--mw-component-text-field-height) min-w-0 flex-1 rounded-(--mw-component-checklist-row-radius) border-(length:--mw-component-text-field-border-width) border-(--mw-component-text-field-border) bg-(--mw-component-text-field-background) px-(--mw-component-checklist-row-padding-end) type-message text-(--mw-component-checklist-item-text) outline-none focus-visible:focus-ring"
             onkeydown={(event) => {
               if (event.key === "Enter" && !event.isComposing) {
                 event.preventDefault();
@@ -146,7 +151,7 @@
              while that line stays outside the checkbox's name (WCAG 2.5.3). -->
         <li
           class={[
-            "group/row relative flex min-h-(--mw-component-checklist-row-min-height) min-w-0 flex-col rounded-(--mw-component-checklist-row-radius) px-(--card-inset) py-(--mw-component-checklist-row-padding-block) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) has-focus-visible:focus-ring-inset",
+            "group/row relative flex min-h-(--mw-component-checklist-row-min-height) min-w-0 flex-col justify-center rounded-(--mw-component-checklist-row-radius) bg-(--mw-component-checklist-row-background) ps-(--mw-component-checklist-row-padding-inline) pe-(--mw-component-checklist-row-padding-end) py-(--mw-component-checklist-row-padding-block) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) has-focus-visible:focus-ring",
             canTickNow && "hover:bg-(--mw-component-checklist-row-background-hover)",
           ]}
         >
@@ -166,8 +171,10 @@
             <span
               aria-hidden="true"
               class={[
-                "mark mt-[calc((var(--mw-type-message-font-size)*var(--mw-type-message-line-height)-var(--mw-component-checklist-mark-size))/2)] grid size-(--mw-component-checklist-mark-size) shrink-0 place-items-center rounded-(--mw-component-checklist-mark-radius) border-(length:--mw-component-checklist-mark-border-width) text-(--mw-component-checklist-mark-glyph)",
-                isChecked && "is-checked border-(--mw-component-checklist-mark-checked) bg-(--mw-component-checklist-mark-checked)",
+                "mark grid size-(--mw-component-checklist-mark-size) shrink-0 place-items-center self-start rounded-(--mw-component-checklist-mark-radius) text-(--mw-component-checklist-mark-glyph)",
+                isChecked && "is-checked bg-(--mw-component-checklist-mark-checked)",
+                !isChecked &&
+                  "border-(length:--mw-component-checklist-mark-border-width) bg-(--mw-component-checklist-mark-background)",
                 !isChecked && canTickNow && "border-(--mw-component-checklist-mark-border) group-hover/row:border-(--mw-component-checklist-mark-border-hover)",
                 !isChecked && !canTickNow && "border-(--mw-component-checklist-mark-border-inert)",
               ]}
@@ -177,7 +184,7 @@
             <span
               id="{id}-text-{item.id}"
               class={[
-                "min-w-0 flex-1 type-message break-words",
+                "flex min-h-(--mw-component-checklist-mark-size) min-w-0 flex-1 items-center type-message font-bold break-words",
                 isChecked
                   ? "text-(--mw-component-checklist-item-text-done) line-through decoration-(--mw-component-checklist-item-text-done)"
                   : "text-(--mw-component-checklist-item-text)",
@@ -189,7 +196,7 @@
             {@const name = nameOfUser(item.checked.user_id)}
             <span
               aria-hidden="true"
-              class="ms-[calc(var(--mw-component-checklist-mark-size)+var(--mw-component-checklist-row-inner-gap))] type-body-sm text-(--mw-component-checklist-meta-text)"
+              class="ms-[calc(var(--mw-component-checklist-mark-size)+var(--mw-component-checklist-row-inner-gap))] pb-3xs type-body-sm text-(--mw-component-checklist-meta-text)"
             >
               <span class="font-medium text-(--mw-component-checklist-meta-name-text)">{name}</span>
               · <time datetime={new Date(at).toISOString()}>{messageTimestampLabel(at, new Date())}</time>
@@ -217,11 +224,11 @@
         placeholder={strings.checklists.newItem}
         disabled={checklist.items.length >= MAXIMUM_CHECKLIST_ITEMS}
         autocomplete="off"
-        class="h-(--mw-component-text-field-height) min-w-0 flex-1 rounded-(--mw-component-checklist-row-radius) border-(length:--mw-component-text-field-border-width) border-(--mw-component-text-field-border) bg-(--mw-component-text-field-background) px-(--card-inset) type-message text-(--mw-component-checklist-item-text) outline-none placeholder:text-(--mw-component-text-field-placeholder) focus-visible:focus-ring disabled:opacity-(--mw-component-button-disabled-opacity)"
+        class="h-(--mw-component-text-field-height) min-w-0 flex-1 rounded-(--mw-component-checklist-row-radius) border-(length:--mw-component-text-field-border-width) border-(--mw-component-text-field-border) bg-(--mw-component-text-field-background) px-(--mw-component-checklist-row-padding-end) type-message text-(--mw-component-checklist-item-text) outline-none placeholder:text-(--mw-component-text-field-placeholder) focus-visible:focus-ring disabled:opacity-(--mw-component-button-disabled-opacity)"
       />
       <Button type="submit" icon="plus" isDisabled={checklist.items.length >= MAXIMUM_CHECKLIST_ITEMS}>{strings.checklists.addItem}</Button>
     </form>
-    <p class="px-(--card-inset) type-body-sm text-(--mw-component-checklist-footer-text)" aria-live="polite">
+    <p class="type-body-sm text-(--mw-component-checklist-footer-text)" aria-live="polite">
       {checklist.items.length > 1
         ? strings.checklists.itemsLeft(MAXIMUM_CHECKLIST_ITEMS - checklist.items.length)
         : strings.checklists.lastItemStays}
@@ -231,14 +238,15 @@
   {#if (canEdit || !canTick) && !isPending}
     <div class="flex flex-wrap items-center justify-between gap-x-sm gap-y-2xs">
       {#if !canTick}
-        <p class="px-(--card-inset) type-body-sm text-(--mw-component-checklist-footer-text)">
+        <p class="type-body-sm text-(--mw-component-checklist-footer-text)">
           {canWrite ? strings.checklists.cannotTick : strings.checklists.readOnly}
         </p>
       {/if}
       {#if canEdit}
         <Button
-          variant="ghost"
+          variant="dark"
           size="small"
+          class="ms-auto"
           icon={isEditing ? "check" : "pencil-simple"}
           onclick={() => (isEditing ? (isEditing = false) : void startEditing())}
         >
@@ -249,20 +257,23 @@
   {/if}
 </section>
 
-{#snippet allDone()}
-  <span aria-hidden="true" class="inline-flex shrink-0 items-center gap-3xs type-body font-semibold text-(--mw-component-checklist-done-text)">
-    <Icon name="check-circle" class="size-(--mw-component-checklist-mark-glyph-size)" />
-    {strings.checklists.allDone}
-  </span>
-{/snippet}
-
 <style>
   /* The check grows into a box that was just ticked; CSS transitions do not run on the first
      render, so a page of history appears in place. The duration tokens are 0 under reduced motion. */
   .mark {
     transition:
       background-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard),
-      border-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+      border-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard),
+      box-shadow var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+
+  /* A hollow round until ticked; then green on its lip. */
+  .mark:not(.is-checked) {
+    box-shadow: inset 0 var(--mw-component-checklist-mark-lip-height) 0 0 var(--mw-component-message-card-well-inset);
+  }
+
+  .mark.is-checked {
+    box-shadow: 0 var(--mw-component-checklist-mark-lip-height) 0 0 var(--mw-component-checklist-mark-checked-lip);
   }
 
   .mark :global(.glyph) {

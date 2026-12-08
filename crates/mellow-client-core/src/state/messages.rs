@@ -596,6 +596,7 @@ mod tests {
             theme_color: None,
             image: None,
             embed: None,
+            has_icon: false,
         };
         let change = state.apply_event(
             GatewayEvent::MessageLinkPreviewsUpdate {

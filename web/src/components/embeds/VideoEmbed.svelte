@@ -13,15 +13,17 @@
     type YouTubeEmbed,
     youTubeEmbedUrl,
   } from "../link-previews";
+  import { playInterfaceSound } from "../interface-sounds.svelte";
+  import EmbedCard from "./EmbedCard.svelte";
   import { embedPlayerKey, embedPlayers } from "./embed-players.svelte";
   import PreviewPicture from "./PreviewPicture.svelte";
   import { playYouTubeAtRememberedVolume } from "./youtube-player";
   import YouTubeMark from "./YouTubeMark.svelte";
 
-  // A YouTube video or Short as a small screen (DESIGN.md 5.4 "Link cards"): the instance's poster
-  // full-bleed on the media stage, fading into a band with the title, the channel and YouTube's
-  // mark. A press plays it in the poster's box, from where the link starts. Nothing comes from
-  // YouTube before the press (ADR-0041, ADR-0044).
+  // A YouTube video or Short (owner's validated Soft Anime mockup 4B, DESIGN.md 5.4 "Link cards"):
+  // the tab "YouTube · channel" with YouTube's own mark, the instance's poster with a large apricot
+  // play key and the length in a pill, then the whole title. A press plays it in the poster's box,
+  // from where the link starts. Nothing comes from YouTube before the press (ADR-0041, ADR-0044).
   interface Props {
     preview: LinkPreview;
     video: YouTubeEmbed;
@@ -36,10 +38,12 @@
 
   let { preview, video, messageId, title, imageUrl, durationSeconds, channelName }: Props = $props();
 
+  // The service's own name, as its mark says it: never translated.
+  const YOUTUBE_NAME = "YouTube";
+
   const playerKey = $derived(embedPlayerKey(messageId, preview.id));
   const isPlaying = $derived(embedPlayers.isOpen(playerKey));
   let isPictureFailed = $state(false);
-  // Without a picture the key would vanish into the stage: it takes the stage's lifted tone.
   const hasPoster = $derived(imageUrl !== null && !isPictureFailed);
   let isOffline = $state(false);
   // Set by "Close player" only: a player closed because another opened leaves the focus alone.
@@ -73,6 +77,7 @@
   function play() {
     isOffline = !navigator.onLine;
     if (!isOffline) {
+      playInterfaceSound("press");
       embedPlayers.open(playerKey);
     }
   }
@@ -99,7 +104,7 @@
   <!-- Said in the play key's name; shown for the eye. -->
   <span
     aria-hidden="true"
-    class="pointer-events-none absolute inline-flex items-center gap-2xs rounded-(--mw-component-link-preview-start-chip-radius) bg-(--mw-component-link-preview-start-chip-background) px-xs py-3xs type-body-sm text-(--mw-component-link-preview-start-chip-text) tabular-nums {position}"
+    class="pointer-events-none absolute inline-flex items-center gap-2xs rounded-(--mw-component-link-preview-start-chip-radius) bg-(--mw-component-link-preview-start-chip-background) px-xs py-3xs type-body-sm font-bold text-(--mw-component-link-preview-start-chip-text) tabular-nums {position}"
   >
     {#if icon !== null}
       <Icon name={icon} class="size-(--mw-component-link-preview-action-icon-size)" />
@@ -108,18 +113,25 @@
   </span>
 {/snippet}
 
-<div
-  role="group"
-  aria-label={channelName === null ? title : `${title}, ${channelName}`}
-  class={[
-    "flex flex-col overflow-hidden rounded-(--mw-component-link-preview-radius) bg-(--mw-component-link-preview-screen-background) [--mw-color-focus:var(--mw-component-link-preview-screen-focus-ring)]",
-    video.isShort
-      ? "w-[calc(var(--mw-component-link-preview-short-player-max-height)*9/16)] max-w-full"
-      : "w-full max-w-(--mw-component-link-preview-video-player-width)",
-  ]}
+<EmbedCard
+  siteName={channelName === null ? YOUTUBE_NAME : `${YOUTUBE_NAME} · ${channelName}`}
+  label={channelName === null ? title : `${title}, ${channelName}`}
+  class={video.isShort
+    ? "w-[calc(var(--mw-component-link-preview-short-player-max-height)*9/16+2*var(--mw-component-link-preview-screen-padding))] max-w-full"
+    : "w-full max-w-[calc(var(--mw-component-link-preview-video-player-width)+2*var(--mw-component-link-preview-screen-padding))]"}
+  boxClass="gap-(--mw-component-link-preview-text-gap) px-(--mw-component-link-preview-screen-padding) pb-(--mw-component-link-preview-screen-padding)"
 >
-  <!-- The final box from the start, poster then player, so nothing moves on play. -->
-  <div class={["group/poster relative w-full overflow-hidden", video.isShort ? "aspect-9/16" : "aspect-video"]}>
+  {#snippet brand()}
+    <YouTubeMark href={preview.url} label={strings.linkPreviews.openOnYouTube(title)} />
+  {/snippet}
+  <!-- The final box from the start, poster then player, so nothing moves on play. Its corner under
+       the tab stays square, as the tab runs into it. -->
+  <div
+    class={[
+      "relative w-full overflow-hidden rounded-[0_var(--mw-component-link-preview-poster-radius)_var(--mw-component-link-preview-poster-radius)] bg-(--mw-component-link-preview-player-background) rtl:rounded-[var(--mw-component-link-preview-poster-radius)_0_var(--mw-component-link-preview-poster-radius)_var(--mw-component-link-preview-poster-radius)]",
+      video.isShort ? "aspect-9/16" : "aspect-video",
+    ]}
+  >
     {#if isPlaying}
       <iframe
         src={youTubeEmbedUrl(video, location.origin)}
@@ -133,33 +145,18 @@
       ></iframe>
     {:else}
       {#if hasPoster && imageUrl !== null}
-        <PreviewPicture
-          {preview}
-          src={imageUrl}
-          alt=""
-          class="absolute inset-0 size-full object-cover transition-transform duration-(--mw-motion-duration-base) ease-(--mw-motion-easing-standard) group-hover/poster:scale-(--mw-component-link-preview-poster-hover-scale) motion-reduce:transition-none motion-reduce:group-hover/poster:scale-100"
-          onFailed={() => (isPictureFailed = true)}
-        />
+        <PreviewPicture {preview} src={imageUrl} alt="" class="absolute inset-0 size-full object-cover" onFailed={() => (isPictureFailed = true)} />
       {/if}
-      <!-- The picture sets into the stage instead of ending on a hard edge. -->
-      <span
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-x-0 bottom-0 h-[calc(var(--mw-component-link-preview-screen-fade-ratio)*100%)] bg-linear-to-t from-(--mw-component-link-preview-screen-fade) to-transparent"
-      ></span>
       <button
         type="button"
         aria-label={playLabel}
         title={playLabel}
-        class="group/play absolute inset-0 grid cursor-pointer place-items-center outline-none focus-visible:focus-ring-inset"
+        class="play-button absolute inset-0 grid cursor-pointer place-items-center outline-none focus-visible:focus-ring-inset"
         onclick={play}
         {@attach focusPlayKeyAfterClosing}
       >
-        <!-- The lamp lights where the pointer or the focus is: the disc settles into a squircle. -->
-        <span
-          class="grid size-(--mw-component-link-preview-play-button-size) place-items-center rounded-[50%] {hasPoster
-            ? 'bg-(--mw-component-link-preview-play-button-background)'
-            : 'bg-(--mw-component-link-preview-play-button-background-hover)'} text-(--mw-component-link-preview-play-button-icon) transition-[background-color,color,border-radius,scale] duration-(--mw-motion-duration-settle) ease-(--mw-motion-easing-settle) group-hover/play:rounded-(--mw-component-link-preview-play-button-radius-lit) group-hover/play:bg-(--mw-component-link-preview-play-button-background-lit) group-hover/play:text-(--mw-component-link-preview-play-button-icon-lit) group-focus-visible/play:rounded-(--mw-component-link-preview-play-button-radius-lit) group-focus-visible/play:bg-(--mw-component-link-preview-play-button-background-lit) group-focus-visible/play:text-(--mw-component-link-preview-play-button-icon-lit) group-active/play:scale-(--mw-component-link-preview-play-button-pressed-scale) group-active/play:bg-(--mw-component-link-preview-play-button-background-pressed) group-active/play:duration-(--mw-motion-duration-fast)"
-        >
+        <!-- The apricot round stands on its lip, rises under the pointer and sinks when pressed. -->
+        <span class="play-key grid size-(--mw-component-link-preview-play-button-size) place-items-center rounded-full text-(--mw-component-link-preview-play-button-icon)">
           <Icon name="play" class="size-(--mw-component-link-preview-play-button-icon-size)" />
         </span>
       </button>
@@ -182,35 +179,53 @@
       {/if}
     {/if}
   </div>
-  <div class="flex flex-col gap-(--mw-component-link-preview-text-gap) px-(--mw-component-link-preview-screen-padding) pb-(--mw-component-link-preview-screen-padding)">
-    <div class="flex items-start gap-(--mw-component-link-preview-gap)">
-      <a
-        href={preview.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="flex min-h-(--mw-size-hit-desktop-min) min-w-0 flex-1 items-center rounded-xs type-body-lg font-semibold break-words text-(--mw-component-link-preview-screen-title-text) hover:underline focus-visible:focus-ring pointer-coarse:min-h-(--mw-size-hit-web-min)"
-        ><span class={video.isShort ? "line-clamp-3" : "line-clamp-2"}>{title}</span></a
-      >
-      {#if isPlaying}
-        <IconButton
-          icon="x"
-          isClose
-          label={strings.linkPreviews.closePlayer}
-          class="-me-2xs size-(--mw-component-button-height-small) shrink-0 text-(--mw-component-link-preview-screen-control-icon) hover:bg-(--mw-component-link-preview-screen-control-background-hover) hover:text-(--mw-component-link-preview-screen-control-icon-hover) focus-visible:focus-ring pointer-coarse:size-(--mw-size-hit-web-min)"
-          iconClass="size-(--mw-component-link-preview-action-icon-size)"
-          onclick={closePlayer}
-        />
-      {/if}
-    </div>
-    <div class="flex min-h-(--mw-component-link-preview-screen-avatar-size) items-center gap-(--mw-component-link-preview-gap)">
-      <p class="min-w-0 flex-1 truncate type-body-sm text-(--mw-component-link-preview-screen-meta-text)">{channelName ?? ""}</p>
-      <YouTubeMark href={preview.url} label={strings.linkPreviews.openOnYouTube(title)} />
-    </div>
-    {#if isOffline}
-      <p role="alert" class="flex items-center gap-2xs type-body-sm text-(--mw-component-link-preview-screen-error-text)">
-        <Icon name="warning-circle" class="size-(--mw-component-link-preview-action-icon-size) shrink-0" />
-        {strings.linkPreviews.offlinePlayer}
-      </p>
+  <div class="flex w-full items-start gap-(--mw-component-link-preview-gap) px-(--mw-component-link-preview-text-gap)">
+    <!-- The whole title, wrapping: never cut. -->
+    <a
+      href={preview.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="flex min-h-(--mw-size-hit-desktop-min) min-w-0 flex-1 items-center rounded-xs type-heading-md break-words text-(--mw-component-link-preview-screen-title-text) hover:underline focus-visible:focus-ring pointer-coarse:min-h-(--mw-size-hit-web-min)"
+      >{title}</a
+    >
+    {#if isPlaying}
+      <IconButton
+        icon="x"
+        isClose
+        label={strings.linkPreviews.closePlayer}
+        class="-me-2xs size-(--mw-component-button-height-small) shrink-0 text-(--mw-component-link-preview-screen-control-icon) hover:bg-(--mw-component-link-preview-screen-control-background-hover) hover:text-(--mw-component-link-preview-screen-control-icon-hover) focus-visible:focus-ring pointer-coarse:size-(--mw-size-hit-web-min)"
+        iconClass="size-(--mw-component-link-preview-action-icon-size)"
+        onclick={closePlayer}
+      />
     {/if}
   </div>
-</div>
+  {#if isOffline}
+    <p role="alert" class="flex items-center gap-2xs px-(--mw-component-link-preview-text-gap) type-body-sm text-(--mw-component-link-preview-screen-error-text)">
+      <Icon name="warning-circle" class="size-(--mw-component-link-preview-action-icon-size) shrink-0" />
+      {strings.linkPreviews.offlinePlayer}
+    </p>
+  {/if}
+</EmbedCard>
+
+<style>
+  .play-key {
+    background-color: var(--mw-component-link-preview-play-button-background);
+    box-shadow: 0 var(--mw-component-link-preview-play-button-lip-height) 0 0 var(--mw-component-link-preview-play-button-lip);
+    transition:
+      background-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard),
+      transform var(--mw-motion-duration-fast) var(--mw-motion-easing-standard),
+      box-shadow var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+  .play-button:hover .play-key,
+  .play-button:focus-visible .play-key {
+    background-color: var(--mw-component-link-preview-play-button-background-hover);
+    transform: translateY(calc(var(--mw-component-button-lip-height) - var(--mw-component-button-lip-height-hover)));
+    box-shadow: 0 calc(var(--mw-component-link-preview-play-button-lip-height) + var(--mw-component-button-lip-height-hover) - var(--mw-component-button-lip-height)) 0 0
+      var(--mw-component-link-preview-play-button-lip);
+  }
+  .play-button:active .play-key {
+    background-color: var(--mw-component-link-preview-play-button-background-pressed);
+    transform: translateY(calc(var(--mw-component-link-preview-play-button-lip-height) - var(--mw-component-button-lip-height-pressed)));
+    box-shadow: 0 var(--mw-component-button-lip-height-pressed) 0 0 var(--mw-component-link-preview-play-button-lip);
+  }
+</style>

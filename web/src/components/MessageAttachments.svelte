@@ -220,36 +220,9 @@
         </figure>
       </li>
     {:else if display === "audio"}
-      <!-- The file card holding a Mellow player (DESIGN.md 5.4, "Sound player"). -->
-      <li
-        class="w-full max-w-(--mw-component-attachment-file-max-width) rounded-(--mw-component-attachment-file-radius) border-(length:--mw-component-attachment-file-border-width) border-(--mw-component-attachment-file-border) bg-(--mw-component-attachment-file-background) p-(--mw-component-attachment-file-padding)"
-      >
-        <AudioPlayer {attachment} sizeLabel={size} onUnplayable={(hadFocus) => showDownloadCardInstead(attachment, hadFocus)}>
-          {#snippet nameRow()}
-            <div class="flex min-w-0 items-center gap-xs">
-              <a
-                href={attachmentUrl(attachment)}
-                download={attachment.file_name}
-                title={attachment.file_name}
-                class="flex min-h-(--mw-size-hit-desktop-min) min-w-0 flex-1 items-center type-body-lg text-(--mw-component-attachment-file-name-text) hover:underline focus-visible:focus-ring pointer-coarse:min-h-(--mw-size-hit-web-min)"
-              >
-                {@render fileName(attachment.file_name)}
-                <span class="sr-only">{strings.messages.download(attachment.file_name)}</span>
-              </a>
-              <!-- The same download as the name, as a larger pointer target. -->
-              <a
-                href={attachmentUrl(attachment)}
-                download={attachment.file_name}
-                tabindex="-1"
-                aria-hidden="true"
-                title={strings.messages.download(attachment.file_name)}
-                class="mw-icon-button -me-2xs grid size-(--mw-component-attachment-download-button-size) shrink-0 place-items-center text-(--mw-component-attachment-download-icon) hover:bg-(--mw-component-audio-player-control-background-hover) hover:text-(--mw-component-attachment-download-icon-hover) pointer-coarse:size-(--mw-size-hit-web-min)"
-              >
-                <Icon name="download-simple" class="mw-button-icon size-(--mw-component-attachment-download-icon-size)" />
-              </a>
-            </div>
-          {/snippet}
-        </AudioPlayer>
+      <!-- Mellow's own player on its raised card (DESIGN.md 5.4, "Sound player"). -->
+      <li class="w-full max-w-(--mw-component-attachment-file-max-width) pb-(--mw-component-message-card-lip-height)">
+        <AudioPlayer {attachment} sizeLabel={size} onUnplayable={(hadFocus) => showDownloadCardInstead(attachment, hadFocus)} />
       </li>
     {:else}
       {@const hasPlaybackFailed = failedMediaIds.has(attachment.id)}

@@ -22,6 +22,7 @@ use crate::domain::link_previews::fetcher::{Fetched, LinkFetcher};
 use crate::domain::link_previews::links::links_to_preview;
 use crate::domain::link_previews::page::PageDetails;
 use crate::domain::link_previews::providers::{ProviderOutcome, ProviderPreview};
+use crate::domain::profiles::site_icons::fetch_icon_or_favicon;
 use crate::storage::link_previews::{self as storage, NewLinkPreview, StoredLinkPreview};
 
 /// Messages waiting for their previews; a full queue drops the newest, which simply get none.
@@ -35,6 +36,9 @@ const CONCURRENT_LINK_PREVIEW_JOBS: usize = 2;
 /// therefore holds a slot for at most this budget plus the time to make one picture
 /// (`Attachments::store_link_preview_picture`). The previews found before it runs out are kept.
 const LINK_PREVIEW_JOB_BUDGET: std::time::Duration = std::time::Duration::from_secs(12);
+/// A page's site icon, its named icon and `/favicon.ico` together: a small file, so a site slower
+/// than this does not keep the job from the message's next links.
+pub(crate) const LINK_PREVIEW_ICON_BUDGET: std::time::Duration = std::time::Duration::from_secs(3);
 /// Jobs one author may have queued or running at once: past it their new messages get no
 /// preview, so one member pasting slow links cannot fill the queue in front of everyone else.
 const MAXIMUM_LINK_PREVIEW_JOBS_PER_AUTHOR: usize = 4;
@@ -200,6 +204,7 @@ pub(crate) fn link_preview_from_stored(preview: StoredLinkPreview) -> LinkPrevie
             height: image.height,
         }),
         embed: preview.embed,
+        has_icon: preview.has_icon,
     }
 }
 
@@ -399,6 +404,8 @@ struct FetchedPreview {
     embed: Option<LinkEmbed>,
     /// The picture's bytes as fetched, not yet checked as a picture.
     picture: Option<Vec<u8>>,
+    /// A page's: its site's icon is fetched too (providers' cards show the provider's mark).
+    is_page: bool,
     /// The page's card because the link's provider failed: kept an hour only.
     is_provider_fallback: bool,
 }
@@ -477,7 +484,7 @@ impl PreviewWorker {
     async fn preview_of<D: Future<Output = ()>>(
         &self,
         link: &Url,
-        deadline: Pin<&mut D>,
+        mut deadline: Pin<&mut D>,
     ) -> Result<Option<StoredLinkPreview>, MessageError> {
         let url_sha256: [u8; 32] = Sha256::digest(link.as_str().as_bytes()).into();
         let now = crate::domain::clock::now_unix_milliseconds();
@@ -489,15 +496,34 @@ impl PreviewWorker {
         // The deadline first: once the budget is spent, no fetch starts.
         let fetched = tokio::select! {
             biased;
-            () = deadline => return Ok(None),
+            () = deadline.as_mut() => return Ok(None),
             fetched = self.fetched_preview(link) => fetched,
         };
         let FetchedPreview {
             details,
             embed,
             picture,
+            is_page,
             is_provider_fallback,
         } = fetched;
+        // Within the same budget and at most `LINK_PREVIEW_ICON_BUDGET`, so a slow icon leaves the
+        // time to the message's next links; a slow or missing icon never costs the card: it then
+        // shows the site's initial. The favicon is the redirected page's site's.
+        let has_something_to_show =
+            details.title.is_some() || details.description.is_some() || picture.is_some();
+        let icon_bytes = if is_page && has_something_to_show {
+            let page = details.page_url.as_ref().unwrap_or(link);
+            tokio::select! {
+                biased;
+                () = deadline => None,
+                icon = tokio::time::timeout(
+                    LINK_PREVIEW_ICON_BUDGET,
+                    fetch_icon_or_favicon(&self.fetcher, page, details.icon_url.clone(), None),
+                ) => icon.ok().and_then(Result::ok).flatten(),
+            }
+        } else {
+            None
+        };
         let picture = match picture {
             Some(bytes) => self.attachments.store_link_preview_picture(bytes).await?,
             None => LinkPreviewPicture::NotShown,
@@ -508,6 +534,10 @@ impl PreviewWorker {
             LinkPreviewPicture::NotShown | LinkPreviewPicture::SlotBusy => None,
         };
         let is_empty = details.title.is_none() && details.description.is_none() && image.is_none();
+        let icon = match icon_bytes {
+            Some(bytes) if !is_empty => self.attachments.store_link_preview_icon(bytes).await?,
+            Some(_) | None => None,
+        };
         let fetched_at = crate::domain::clock::now_unix_milliseconds();
         // A card whose picture was skipped for a busy slot is fetched again soon, so one member
         // keeping the slot busy cannot leave everyone's cards without pictures for a day.
@@ -526,11 +556,13 @@ impl PreviewWorker {
             image,
             embed,
             is_empty,
+            has_icon: icon.is_some(),
         };
         storage::insert_preview(
             &self.messages.database,
             &NewLinkPreview {
                 preview: preview.clone(),
+                icon,
                 url_sha256,
                 fetched_at_unix_milliseconds: fetched_at,
                 expires_at_unix_milliseconds: fetched_at.saturating_add(lifetime),
@@ -551,7 +583,7 @@ impl PreviewWorker {
         // The page's card when its provider failed is kept only an hour, so the provider's card
         // comes once it answers again (GitHub's budget resets every hour).
         let is_provider_fallback = provided == ProviderOutcome::Failed;
-        let (details, embed, picture) = match provided {
+        let (details, embed, picture, is_page) = match provided {
             ProviderOutcome::Found(found) => {
                 let ProviderPreview {
                     details,
@@ -562,25 +594,28 @@ impl PreviewWorker {
                     Some(bytes) => Some(bytes),
                     None => self.picture_of(&details).await,
                 };
-                (details, Some(embed), picture)
+                (details, Some(embed), picture, false)
             }
             ProviderOutcome::NotProvided | ProviderOutcome::Failed => {
                 match self.fetcher.fetch_page_or_picture(link.clone()).await {
                     Ok(Fetched::Page(details)) => {
                         let picture = self.picture_of(&details).await;
-                        (*details, None, picture)
+                        (*details, None, picture, true)
                     }
-                    Ok(Fetched::Picture(bytes)) => (PageDetails::default(), None, Some(bytes)),
-                    Err(_) => (PageDetails::default(), None, None),
+                    Ok(Fetched::Picture(bytes)) => {
+                        (PageDetails::default(), None, Some(bytes), false)
+                    }
+                    Err(_) => (PageDetails::default(), None, None, false),
                 }
             }
             // Recorded empty, so asked again within the hour like a page that did not answer.
-            ProviderOutcome::Unavailable => (PageDetails::default(), None, None),
+            ProviderOutcome::Unavailable => (PageDetails::default(), None, None, false),
         };
         FetchedPreview {
             details,
             embed,
             picture,
+            is_page,
             is_provider_fallback,
         }
     }

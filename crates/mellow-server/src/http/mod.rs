@@ -310,8 +310,8 @@ fn account_router() -> Router<AppState> {
         )
 }
 
-/// Messages, reactions, pins, read states, typing and attachments of a channel or conversation.
-fn message_router(maximum_attachment_bytes: u64) -> Router<AppState> {
+/// Messages, reactions, pins, read states and typing of a channel or conversation.
+fn message_router() -> Router<AppState> {
     Router::new()
         .route(
             "/api/v1/channels/{channel_id}/messages",
@@ -394,6 +394,11 @@ fn message_router(maximum_attachment_bytes: u64) -> Router<AppState> {
             "/api/v1/channels/{channel_id}/typing",
             post(message_routes::start_typing),
         )
+}
+
+/// Attachments of a channel or conversation, and the files of its link previews.
+fn attachment_router(maximum_attachment_bytes: u64) -> Router<AppState> {
+    Router::new()
         .route(
             "/api/v1/channels/{channel_id}/attachments",
             post(attachment_routes::upload).layer(DefaultBodyLimit::max(attachment_body_limit(
@@ -411,6 +416,10 @@ fn message_router(maximum_attachment_bytes: u64) -> Router<AppState> {
         .route(
             "/api/v1/channels/{channel_id}/messages/{message_id}/link-previews/{preview_id}/image",
             get(attachment_routes::download_link_preview_image),
+        )
+        .route(
+            "/api/v1/channels/{channel_id}/messages/{message_id}/link-previews/{preview_id}/icon",
+            get(attachment_routes::download_link_preview_icon),
         )
 }
 
@@ -559,7 +568,8 @@ pub(crate) fn router(state: AppState) -> Router {
                 .delete(guild_routes::delete_permission_overwrite),
         )
         .merge(invite_router())
-        .merge(message_router(state.maximum_attachment_bytes))
+        .merge(message_router())
+        .merge(attachment_router(state.maximum_attachment_bytes))
         .route("/gateway", get(crate::gateway::upgrade))
         .fallback(web_client::serve)
         .method_not_allowed_fallback(|| async { api_error::ApiError::method_not_allowed() })
