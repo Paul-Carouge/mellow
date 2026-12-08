@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use mellow_update::{Release, UpdateClient, UpdateError};
+use mellow_update::{LatestRelease, Release, UpdateClient, UpdateError};
 use semver::Version;
 
 use super::UpdateProblem;
@@ -435,9 +435,25 @@ pub async fn find_newer_release(
     client: &UpdateClient,
     current: &Version,
 ) -> Result<Option<Release>, UpdateProblem> {
-    match client.fetch_latest_release().await {
-        Ok(release) => Ok((release.version > *current).then_some(release)),
-        Err(UpdateError::NoReleasePublished) => Ok(None),
+    Ok(find_newer_release_since(client, current, None).await?.0)
+}
+
+/// A release newer than `current`, and the newest release to ask about next time; `known` is
+/// what the last look found, so an unchanged answer costs GitHub's limit nothing.
+///
+/// # Errors
+/// `Network`, or `BadPackage` for an answer that does not describe a release.
+pub async fn find_newer_release_since(
+    client: &UpdateClient,
+    current: &Version,
+    known: Option<&LatestRelease>,
+) -> Result<(Option<Release>, Option<LatestRelease>), UpdateProblem> {
+    match client.fetch_latest_release_since(known).await {
+        Ok(latest) => {
+            let newer = (latest.release.version > *current).then(|| latest.release.clone());
+            Ok((newer, Some(latest)))
+        }
+        Err(UpdateError::NoReleasePublished) => Ok((None, None)),
         Err(error) => Err(problem_of(&error)),
     }
 }

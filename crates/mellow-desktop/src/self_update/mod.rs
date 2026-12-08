@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, AppContext as _, Context, Entity, Global, Subscription, Task, WeakEntity};
-use mellow_update::{Release, UpdateClient};
+use mellow_update::{LatestRelease, Release, UpdateClient};
 use semver::Version;
 
 use self::package::{Installation, Relaunch, StagedUpdate};
@@ -27,9 +27,11 @@ use crate::tokio_bridge::spawn_on_network_runtime;
 /// Leaves the start to signing in and loading; the jitter spreads every app's first check.
 const FIRST_CHECK_DELAY: Duration = Duration::from_mins(1);
 const FIRST_CHECK_JITTER: Duration = Duration::from_mins(5);
-/// Releases come every few days at most: one check a day finds them soon enough.
-const CHECK_INTERVAL: Duration = Duration::from_hours(24);
-const CHECK_JITTER: Duration = Duration::from_hours(2);
+/// A new release shows within about a quarter of an hour (owner, 2026-12-08). Each look is one
+/// conditional request, free of GitHub's hourly limit while nothing changed.
+const CHECK_INTERVAL: Duration = Duration::from_mins(15);
+/// Spreads apps started together, so they never ask in step.
+const CHECK_JITTER: Duration = Duration::from_mins(2);
 /// A call delays a scheduled download (it would take the call's bandwidth).
 const IN_CALL_RETRY_DELAY: Duration = Duration::from_mins(15);
 /// The preferences file is read within moments of starting.
@@ -120,6 +122,8 @@ pub struct SelfUpdate {
     restart_path_after_call: Option<PathBuf>,
     /// The check, download or installation under way; dropping it cancels it.
     work: Option<Task<()>>,
+    /// What the last check found, so the next one asks GitHub only whether it changed.
+    latest_release: Option<LatestRelease>,
     _schedule: Task<()>,
     _quit_subscription: Subscription,
 }
@@ -194,6 +198,7 @@ impl SelfUpdate {
             applied: None,
             restart_path_after_call: None,
             work: None,
+            latest_release: None,
             _schedule: schedule,
             _quit_subscription: quit_subscription,
         }
@@ -254,19 +259,25 @@ impl SelfUpdate {
             cx.notify();
             mellow_update::current_version()
         };
+        let latest_release = self.latest_release.clone();
         // Detected at each check: installing FFmpeg or fixing the folder's rights takes effect.
         let find = spawn_on_network_runtime(cx, async move {
             let installation = tokio::task::spawn_blocking(package::detect_installation)
                 .await
                 .unwrap_or(Err(UpdateProblem::InstallFailed))?;
-            find_update_for(installation, &newest_known).await
+            find_update_for(installation, &newest_known, latest_release.as_ref()).await
         });
         self.work = Some(cx.spawn(async move |this, cx| {
             // Only a panic or the runtime shutting down lose the answer.
             let found = find.await.unwrap_or(Err(UpdateProblem::InstallFailed));
             let _ = this.update(cx, |this, cx| match found {
-                Ok(None) => this.finish_unless_ready(UpdateStatus::UpToDate, cx),
-                Ok(Some(update)) => this.download(update, cx),
+                Ok((update, latest_release)) => {
+                    this.latest_release = latest_release;
+                    match update {
+                        None => this.finish_unless_ready(UpdateStatus::UpToDate, cx),
+                        Some(update) => this.download(update, cx),
+                    }
+                }
                 Err(problem) => this.finish_unless_ready(UpdateStatus::Failed(problem), cx),
             });
         }));
@@ -408,20 +419,25 @@ struct FoundUpdate {
     asset_name: String,
 }
 
-/// A release newer than `newest_known` (the running version, or the update already ready).
+/// A release newer than `newest_known` (the running version, or the update already ready), and
+/// the newest release to ask about next time (`latest_release`, what the last check found).
 async fn find_update_for(
     installation: Installation,
     newest_known: &Version,
-) -> Result<Option<FoundUpdate>, UpdateProblem> {
+    latest_release: Option<&LatestRelease>,
+) -> Result<(Option<FoundUpdate>, Option<LatestRelease>), UpdateProblem> {
     let client = UpdateClient::new().map_err(|_| UpdateProblem::Network)?;
-    let Some(release) = package::find_newer_release(&client, newest_known).await? else {
-        return Ok(None);
+    let (newer, latest_release) =
+        package::find_newer_release_since(&client, newest_known, latest_release).await?;
+    let Some(release) = newer else {
+        return Ok((None, latest_release));
     };
     let asset_name = package::asset_name_for(&installation, &release)?;
-    Ok(Some(FoundUpdate {
+    let update = FoundUpdate {
         installation,
         client,
         release,
         asset_name,
-    }))
+    };
+    Ok((Some(update), latest_release))
 }
