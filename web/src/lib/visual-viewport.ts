@@ -6,7 +6,9 @@
 
 export const VISUAL_VIEWPORT_HEIGHT_PROPERTY = "--mw-visual-viewport-height";
 
-type ViewportHeight = Pick<VisualViewport, "height" | "addEventListener" | "removeEventListener">;
+type ViewportHeight = Pick<VisualViewport, "height" | "scale" | "addEventListener" | "removeEventListener">;
+/** A pinch zoom changes the visual viewport too: the shell keeps its height and the reader pans. */
+const UNZOOMED_SCALE_TOLERANCE = 0.01;
 type RootStyle = { style: Pick<CSSStyleDeclaration, "setProperty" | "removeProperty"> };
 
 /** Returns what stops following. */
@@ -16,6 +18,9 @@ export function followVisualViewport(
   scrollToTop: () => void,
 ): () => void {
   const follow = () => {
+    if (Math.abs(viewport.scale - 1) > UNZOOMED_SCALE_TOLERANCE) {
+      return;
+    }
     root.style.setProperty(VISUAL_VIEWPORT_HEIGHT_PROPERTY, `${viewport.height}px`);
     scrollToTop();
   };

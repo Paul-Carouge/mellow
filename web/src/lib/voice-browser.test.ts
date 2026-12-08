@@ -33,13 +33,19 @@ class FakeAudio {
   muted = false;
   volume = 1;
   srcObject: unknown = null;
+  paused = true;
+  plays = 0;
   constructor() {
     FakeAudio.created.push(this);
   }
   play() {
+    this.plays += 1;
+    this.paused = false;
     return Promise.resolve();
   }
-  pause() {}
+  pause() {
+    this.paused = true;
+  }
 }
 
 describe("voice playback", () => {
@@ -76,6 +82,21 @@ describe("voice playback", () => {
     expect(FakeAudioContext.created).toHaveLength(2);
     first.stop();
     expect(FakeAudioContext.created[1]?.isClosed).toBe(true);
+  });
+
+  it("plays a voice again when the page shows after the system paused it in the background", () => {
+    const output = BROWSER_VOICE_PORTS.playTrack({} as MediaStreamTrack);
+    const element = FakeAudio.created[0]!;
+    element.paused = true;
+    const page = document as unknown as EventTarget;
+
+    page.dispatchEvent(new Event("visibilitychange"));
+    expect(element.plays).toBe(2);
+    output.stop();
+    element.paused = true;
+    page.dispatchEvent(new Event("visibilitychange"));
+
+    expect(element.plays).toBe(2);
   });
 
   it("keeps voices at or under 100 % on their own element, without Web Audio", () => {

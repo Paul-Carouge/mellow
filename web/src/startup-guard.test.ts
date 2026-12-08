@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import GUARD_SOURCE from "../public/startup-guard.js?raw";
+import GUARD_SOURCE from "../startup-guard.js?raw";
 
 /** Just enough of a page for the guard: its window events, storage, reload and `#app`. */
 function pageWithGuard(storage: Map<string, string> | null = new Map()) {
   const window = new EventTarget();
   const reload = vi.fn();
   const app = { replaceChildren: vi.fn() };
-  const element = () => ({ style: { cssText: "" }, setAttribute: vi.fn(), append: vi.fn(), addEventListener: vi.fn(), focus: vi.fn() });
+  const element = () => ({ style: { cssText: "" }, setAttribute: vi.fn(), append: vi.fn(), addEventListener: vi.fn(), focus: vi.fn(), remove: vi.fn() });
   const document = { readyState: "complete", getElementById: () => app, createElement: element, body: { append: vi.fn() } };
   const sessionStorage = {
     getItem: (key: string) => {
@@ -21,8 +21,9 @@ function pageWithGuard(storage: Map<string, string> | null = new Map()) {
     removeItem: (key: string) => storage?.delete(key),
   };
   Object.assign(window, { sessionStorage, location: { reload }, navigator: { language: "fr-FR" } });
-  // The guard is a classic script reading globals: these parameters stand in for them.
-  new Function("window", "document", GUARD_SOURCE)(window, document);
+  // The guard is a classic script reading globals: these parameters stand in for them. This page
+  // started now.
+  new Function("window", "document", "performance", GUARD_SOURCE)(window, document, { timeOrigin: Date.now() });
   /** A `<script>` or `<link>` that did not arrive, as the browser reports it. */
   const failToLoad = (tagName: string, rel = "") => {
     const event = new Event("error");
@@ -49,10 +50,12 @@ describe("startup guard", () => {
   });
 
   it("reloads when the stylesheet or a preloaded module fails to arrive", () => {
-    pageWithGuard().failToLoad("LINK", "stylesheet");
+    const first = pageWithGuard();
+    first.failToLoad("LINK", "stylesheet");
     const second = pageWithGuard();
     second.failToLoad("LINK", "modulepreload");
 
+    expect(first.reload).toHaveBeenCalledOnce();
     expect(second.reload).toHaveBeenCalledOnce();
   });
 
@@ -65,19 +68,21 @@ describe("startup guard", () => {
     expect(page.reload).not.toHaveBeenCalled();
   });
 
-  it("shows a try-again card instead of reloading again right after its own reload", () => {
+  it("shows a try-again card instead of reloading again when its own reload fails, however late", () => {
     const storage = new Map<string, string>();
     pageWithGuard(storage).failToLoad("SCRIPT");
-    vi.advanceTimersByTime(5_000);
+    vi.advanceTimersByTime(500);
 
     const reloaded = pageWithGuard(storage);
+    // A request that hangs, then times out long after the reload started.
+    vi.advanceTimersByTime(90_000);
     reloaded.failToLoad("SCRIPT");
 
     expect(reloaded.reload).not.toHaveBeenCalled();
     expect(reloaded.app.replaceChildren).toHaveBeenCalledOnce();
   });
 
-  it("reloads again once its last reload is long past", () => {
+  it("reloads again on a page the reader opened long after its last reload", () => {
     const storage = new Map<string, string>();
     pageWithGuard(storage).failToLoad("SCRIPT");
     vi.advanceTimersByTime(60_000);
@@ -104,6 +109,18 @@ describe("startup guard", () => {
 
     expect(page.reload).not.toHaveBeenCalled();
     expect(page.app.replaceChildren).not.toHaveBeenCalled();
+  });
+
+  it("takes its card away when the client starts anyway", () => {
+    const storage = new Map<string, string>();
+    pageWithGuard(storage).failToLoad("LINK", "stylesheet");
+    const reloaded = pageWithGuard(storage);
+    reloaded.failToLoad("LINK", "stylesheet");
+    const card = reloaded.app.replaceChildren.mock.calls[0]?.[0] as { remove: () => void };
+
+    reloaded.window.dispatchEvent(new Event("mellow:started"));
+
+    expect(card.remove).toHaveBeenCalledOnce();
   });
 
   it("never reloads by itself when storage is refused, so it cannot loop", () => {

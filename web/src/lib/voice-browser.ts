@@ -395,7 +395,13 @@ function useAmplifiedPlayback(deviceId: string | null) {
     const element = new Audio();
     element.srcObject = destination.stream;
     element.play().catch((error: unknown) => console.warn("couldn't play amplified voices", error));
-    amplifiedPlayback = { context, destination, element, voiceCount: 0, stopKeepingRunning: keepAudioContextRunning(context) };
+    const stopKeepingContextRunning = keepAudioContextRunning(context);
+    const stopKeepingElementPlaying = resumeAfterBackground(() => element.paused, () => element.play(), document);
+    const stopKeepingRunning = () => {
+      stopKeepingContextRunning();
+      stopKeepingElementPlaying();
+    };
+    amplifiedPlayback = { context, destination, element, voiceCount: 0, stopKeepingRunning };
   }
   amplifiedPlayback.voiceCount += 1;
   if (amplifiedPlayback.context.state === "suspended") {
@@ -491,6 +497,8 @@ function meterLevel(track: MediaStreamTrack): LevelMeter | null {
   const analyser = context.createAnalyser();
   analyser.fftSize = ANALYSER_FFT_SIZE;
   context.createMediaStreamSource(new MediaStream([copy])).connect(analyser);
+  // A gate set by hand reads this level: a meter left suspended would keep the microphone shut.
+  const stopKeepingRunning = keepAudioContextRunning(context);
   const samples = new Float32Array(analyser.fftSize);
   return {
     level: () => {
@@ -502,6 +510,7 @@ function meterLevel(track: MediaStreamTrack): LevelMeter | null {
       return Math.sqrt(sumOfSquares / samples.length);
     },
     stop: () => {
+      stopKeepingRunning();
       copy.stop();
       context.close().catch((error: unknown) => console.warn("couldn't close the level meter", error));
     },
@@ -523,12 +532,14 @@ function amplify(track: MediaStreamTrack, gain: number): InputAmplifier | null {
     void context.close();
     return null;
   }
+  const stopKeepingRunning = keepAudioContextRunning(context);
   return {
     track: amplifiedTrack,
     setGain: (nextGain) => {
       gainNode.gain.value = nextGain;
     },
     stop: () => {
+      stopKeepingRunning();
       amplifiedTrack.stop();
       context.close().catch((error: unknown) => console.warn("couldn't close the input amplifier", error));
     },

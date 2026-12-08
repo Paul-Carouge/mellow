@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { VISUAL_VIEWPORT_HEIGHT_PROPERTY, followVisualViewport } from "./visual-viewport";
 
 function fakeViewport(height: number) {
-  return Object.assign(new EventTarget(), { height });
+  return Object.assign(new EventTarget(), { height, scale: 1 });
 }
 
 function fakeRoot() {
@@ -34,6 +34,21 @@ describe("followVisualViewport", () => {
 
     expect(root.properties.get(VISUAL_VIEWPORT_HEIGHT_PROPERTY)).toBe("508px");
     expect(scrollToTop).toHaveBeenCalled();
+  });
+
+  it("leaves the shell alone while the reader zooms in with two fingers", () => {
+    const viewport = fakeViewport(844);
+    const root = fakeRoot();
+    const scrollToTop = vi.fn();
+    followVisualViewport(viewport, root, scrollToTop);
+    scrollToTop.mockClear();
+
+    viewport.scale = 2;
+    viewport.height = 422;
+    viewport.dispatchEvent(new Event("resize"));
+
+    expect(root.properties.get(VISUAL_VIEWPORT_HEIGHT_PROPERTY)).toBe("844px");
+    expect(scrollToTop).not.toHaveBeenCalled();
   });
 
   it("stops following and lets the page take the whole window again once released", () => {

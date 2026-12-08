@@ -7,17 +7,24 @@
 (function () {
   "use strict";
   var LAST_RELOAD_KEY = "mellow.startup-reload-at";
-  /** A failure this soon after an automatic reload is not retried again: no reload loop. */
-  var RELOAD_AGAIN_AFTER_MILLISECONDS = 30000;
+  /** A page that started this soon after the guard asked for a reload is that reload. */
+  var OWN_RELOAD_START_MILLISECONDS = 10000;
   var isStartupOver = false;
+  var shownCard = null;
 
+  /** Null when storage is refused (private browsing): then it never reloads by itself, so never loops. */
   function lastReloadAt() {
     try {
       return Number(window.sessionStorage.getItem(LAST_RELOAD_KEY)) || 0;
     } catch (error) {
-      // Storage refused (private browsing): never reload by itself, so it can never loop.
-      return Date.now();
+      return null;
     }
+  }
+
+  /** Measured from when this page started, not from the failure: a slow failure cannot loop. */
+  function isOwnReload(reloadAt) {
+    var sinceReload = performance.timeOrigin - reloadAt;
+    return sinceReload >= 0 && sinceReload < OWN_RELOAD_START_MILLISECONDS;
   }
 
   function rememberReload() {
@@ -73,6 +80,7 @@
     } else {
       document.body.append(card);
     }
+    shownCard = card;
     button.focus();
   }
 
@@ -81,7 +89,8 @@
       return;
     }
     isStartupOver = true;
-    if (Date.now() - lastReloadAt() > RELOAD_AGAIN_AFTER_MILLISECONDS && rememberReload()) {
+    var reloadAt = lastReloadAt();
+    if (reloadAt !== null && !isOwnReload(reloadAt) && rememberReload()) {
       window.location.reload();
       return;
     }
@@ -105,6 +114,10 @@
   window.addEventListener("mellow:startup-failed", recover);
   window.addEventListener("mellow:started", function () {
     isStartupOver = true;
+    // The stylesheet failed twice but the client runs: the card must not stay over it.
+    if (shownCard) {
+      shownCard.remove();
+    }
     try {
       window.sessionStorage.removeItem(LAST_RELOAD_KEY);
     } catch (error) {
