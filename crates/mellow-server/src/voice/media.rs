@@ -149,14 +149,25 @@ pub(crate) fn answer_offer(
     Some((Box::new(rtc), answer))
 }
 
-/// `answer` with `maxaveragebitrate` on Opus's `a=fmtp` line: the bitrate browsers encode the
-/// voice at (RFC 7587). `str0m` has no field for it, and it only matters to the far end.
+/// `answer` with `maxaveragebitrate` on every Opus `a=fmtp` line: the bitrate browsers encode the
+/// voice at (RFC 7587). `str0m` has no field for it, and it only matters to the far end. Opus's
+/// payload type is the offer's (Firefox's 109, Chrome's 111), read from the answer's `a=rtpmap`.
 fn with_opus_bitrate(answer: &str, opus_bitrate: u32) -> String {
-    let opus_format = format!("a=fmtp:{OPUS_PAYLOAD_TYPE} ");
+    let opus_formats: Vec<String> = answer
+        .lines()
+        .filter_map(|line| line.strip_prefix("a=rtpmap:"))
+        .filter_map(|rtpmap| rtpmap.split_once(' '))
+        .filter(|(_, encoding)| encoding.to_ascii_lowercase().starts_with("opus/"))
+        .map(|(payload_type, _)| format!("a=fmtp:{payload_type} "))
+        .collect();
     answer
         .split_inclusive("\r\n")
         .map(|line| match line.strip_suffix("\r\n") {
-            Some(content) if content.starts_with(&opus_format) => {
+            Some(content)
+                if opus_formats
+                    .iter()
+                    .any(|format| content.starts_with(format)) =>
+            {
                 format!("{content};maxaveragebitrate={opus_bitrate}\r\n")
             }
             _ => line.to_owned(),
@@ -1673,7 +1684,9 @@ impl MediaLoop<'_> {
         }
         self.current_participant = Some(speaker_id);
         let channel_id = speaker.channel_id;
-        if let Some(is_speaking) = speaker.speaking.on_packet(frame.ext_vals.audio_level, now) {
+        let speaking_edge = speaker.speaking.on_packet(frame.ext_vals.audio_level, now);
+        let is_voiced = speaker.speaking.is_last_packet_voiced();
+        if let Some(is_speaking) = speaking_edge {
             let event = MediaEvent::Speaking {
                 user_id: speaker_id,
                 connection_id: speaker.connection_id,
@@ -1692,7 +1705,7 @@ impl MediaLoop<'_> {
         }) {
             self.current_participant = Some(listener.user_id);
             let is_new_assignment = !listener.slots.has_slot(speaker_id);
-            let Some(slot) = listener.slots.slot_for(speaker_id, now) else {
+            let Some(slot) = listener.slots.slot_for(speaker_id, now, is_voiced) else {
                 continue;
             };
             if is_new_assignment {
@@ -2368,6 +2381,38 @@ mod tests {
         sources.forget(alice);
         assert_eq!(sources.len(), 2);
         assert_eq!(sources.participant_at(address(1_000)), Some(bob));
+    }
+
+    #[test]
+    fn firefox_s_opus_payload_type_gets_the_channel_bitrate_too() {
+        str0m::crypto::from_feature_flags().install_process_default();
+        // Firefox offers Opus as 109; the answer keeps the offer's number.
+        let firefox_like: String = client_offer()
+            .split_inclusive('\n')
+            .map(|line| {
+                if line.starts_with("m=audio") {
+                    line.replace(" 111", " 109")
+                } else {
+                    line.replace(":111 ", ":109 ")
+                }
+            })
+            .collect();
+        let candidate: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+
+        let (_, answer) = answer_offer(&firefox_like, candidate, false, 48_000).unwrap();
+
+        let opus_formats: Vec<&str> = answer
+            .lines()
+            .filter(|line| line.starts_with("a=fmtp:109 "))
+            .collect();
+        assert!(!opus_formats.is_empty(), "{answer}");
+        for opus_format in opus_formats {
+            assert!(
+                opus_format.ends_with(";maxaveragebitrate=48000"),
+                "{opus_format}"
+            );
+        }
+        assert!(!answer.contains("a=fmtp:111"), "{answer}");
     }
 
     #[test]

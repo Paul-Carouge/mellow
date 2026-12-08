@@ -18,4 +18,7 @@ The owner found voices cut and noisy. The offline voice bench (`docs/voice-quali
 - A voice keeps its words whole and its level; what remains of the noise is the original noise, 10 dB lower (about 18 dB under the voice), without musical noise.
 - Upload per speaker goes from about 21 kbit/s (32 kbit/s with DTX) to 64 kbit/s, and the SFU forwards 50 packets a second per participant in silence too: for 16 voices, about 1 Mbit/s down per listener at the default. The SFU's bounds on what a participant sends (voice: 120 packets and 70 kB a second) already allow 128 kbit/s.
 - The setting exists on the web only until the desktop opens voice channel settings (M3 step 7); the desktop follows whatever the channel says.
-- Older clients ignore `bitrate`; older desktop apps keep 32 kbit/s with DTX until they update, browsers follow the answer at once.
+- A bitrate changed during a call reaches the desktop at once; browsers take it from the answer, so at their next join (the web does not renegotiate for it).
+- Opus's payload type is the offer's (Chrome's 111, Firefox's 109): the answer's `maxaveragebitrate` goes on every Opus `a=fmtp` line, found by its `a=rtpmap`.
+- Without DTX, packets no longer mean someone speaks. A receive slot is kept only by voiced packets and only a voiced packet takes a silent speaker's slot (ADR-0030's 16 slots per listener stay enough beyond 16 people); a voice must stand over the fixed -50 dBov threshold and 12 dB over the speaker's own background (lowest recent level, climbing 2 dB a second), or a noisy room would keep the speaking ring lit.
+- Older clients ignore `bitrate`; older desktop apps keep 32 kbit/s with DTX until they update.

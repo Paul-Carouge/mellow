@@ -60,7 +60,8 @@ impl VoiceEncoder {
         Ok(())
     }
 
-    /// Encodes 20 ms; `None` when DTX says nothing needs sending.
+    /// Encodes 20 ms; `None` for a packet that carries nothing to play (DTX is off, ADR-0066, so
+    /// only an empty frame).
     pub(crate) fn encode(&mut self, samples: &[f32]) -> Result<Option<&[u8]>, CodecError> {
         let length = self.encoder.encode_float(samples, &mut self.packet)?;
         Ok((length > LONGEST_DISCONTINUOUS_TRANSMISSION_PACKET).then(|| &self.packet[..length]))

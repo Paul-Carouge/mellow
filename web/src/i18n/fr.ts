@@ -1953,7 +1953,7 @@ export const fr: Catalogue = {
       nameRequired: "Donne un nom au salon.",
       saveFailed: "Impossible d’enregistrer le salon",
       bitrate: "Débit audio",
-      bitrateHelper: "Plus il est élevé, plus les voix sont claires, mais plus chaque auditeur consomme de données.",
+      bitrateHelper: "Plus il est élevé, plus les voix sont claires, mais plus chaque auditeur consomme de données. Dans un navigateur, le changement s’applique quand on revient dans le salon ; l’app de bureau le suit tout de suite.",
       bitrateOption: (kilobits) => `${count(kilobits)}${NO_BREAK_SPACE}kbit/s`,
       bitrateRecommended: "Recommandé",
     },

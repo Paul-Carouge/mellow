@@ -607,7 +607,7 @@ impl AudioEngine {
                 is_voice: is_transmitting && audio_level < SILENT_AUDIO_LEVEL,
             });
         }
-        // Timestamps advance through DTX pauses too, as RFC 3550 asks.
+        // Timestamps advance through any packet not sent too, as RFC 3550 asks.
         capture.rtp_timestamp = capture
             .rtp_timestamp
             .wrapping_add(SAMPLES_PER_PACKET as u64);
