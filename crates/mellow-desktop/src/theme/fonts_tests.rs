@@ -1,5 +1,5 @@
 //! GPUI's Linux text system as patched by ADR-0059 (`vendor/gpui-pre-wgpu`): system fonts read on a
-//! background thread, emoji fonts in a fallback chain. Figtree is the app's font; stand-ins play
+//! background thread, emoji fonts in a fallback chain. M PLUS Rounded 1c is the app's font; stand-ins play
 //! the system fonts, read only once the test sends `()`.
 
 use std::borrow::Cow;
@@ -16,20 +16,20 @@ use gpui_wgpu::CosmicTextSystem;
 
 use super::{EMBEDDED_FONT_FILES, MONOSPACE_FONT_FAMILY, SANS_FONT_FAMILY, interface_font};
 
-const FIGTREE_REGULAR: &[u8] = EMBEDDED_FONT_FILES[0];
-const FIGTREE_BOLD: &[u8] = EMBEDDED_FONT_FILES[3];
-const SOURCE_CODE_PRO_REGULAR: &[u8] = EMBEDDED_FONT_FILES[8];
+const BODY_FONT_REGULAR: &[u8] = EMBEDDED_FONT_FILES[0];
+const BODY_FONT_BOLD: &[u8] = EMBEDDED_FONT_FILES[3];
+const SOURCE_CODE_PRO_REGULAR: &[u8] = EMBEDDED_FONT_FILES[9];
 const EMOJI_FONT_SUBSET: &[u8] =
     include_bytes!("../../tests/fixtures/fonts/NotoColorEmoji-subset.ttf");
 const MONOCHROME_TEXT_FONT_SUBSETS: [&[u8]; 2] = [
     include_bytes!("../../tests/fixtures/fonts/DejaVuSans-subset.ttf"),
     include_bytes!("../../tests/fixtures/fonts/DejaVuSans-Bold-subset.ttf"),
 ];
-/// A box-drawing character: in Source Code Pro, not in Figtree.
+/// A box-drawing character: in Source Code Pro, not in M PLUS Rounded 1c.
 const CHARACTER_ONLY_THE_SYSTEM_HAS: char = '\u{2500}';
 const FONT_SIZE: f32 = 14.0;
 
-/// The text system, with Figtree added, and what lets its system fonts be read.
+/// The text system, with M PLUS Rounded 1c added, and what lets its system fonts be read.
 fn text_system_whose_system_fonts_are(
     database: impl FnOnce() -> Database + Send + 'static,
 ) -> (Arc<CosmicTextSystem>, Sender<()>) {
@@ -41,10 +41,10 @@ fn text_system_whose_system_fonts_are(
         });
     text_system
         .add_fonts(vec![
-            Cow::Borrowed(FIGTREE_REGULAR),
-            Cow::Borrowed(FIGTREE_BOLD),
+            Cow::Borrowed(BODY_FONT_REGULAR),
+            Cow::Borrowed(BODY_FONT_BOLD),
         ])
-        .expect("Figtree loads");
+        .expect("M PLUS Rounded 1c loads");
     (Arc::new(text_system), read_system_fonts)
 }
 
@@ -98,10 +98,10 @@ fn emoji_glyphs(text_system: &CosmicTextSystem, text: &str, font: &Font) -> Vec<
 #[test]
 fn text_is_shaped_with_the_app_fonts_before_the_system_fonts_are_read() {
     let (text_system, _read_system_fonts) = text_system_whose_system_fonts_are(source_code_pro);
-    // Would wait for ever if Figtree waited for the system fonts.
+    // Would wait for ever if M PLUS Rounded 1c waited for the system fonts.
     let figtree = text_system
         .font_id(&font(SANS_FONT_FAMILY))
-        .expect("Figtree");
+        .expect("M PLUS Rounded 1c");
     assert_eq!(text_system.all_font_names(), [SANS_FONT_FAMILY]);
     // The box-drawing glyph is left out, not drawn as a box.
     let text = format!("a{CHARACTER_ONLY_THE_SYSTEM_HAS}b");
@@ -116,7 +116,7 @@ fn once_the_system_fonts_join_old_font_ids_still_draw_and_lookups_give_new_ones(
     let (text_system, read_system_fonts) = text_system_whose_system_fonts_are(source_code_pro);
     let figtree_before = text_system
         .font_id(&font(SANS_FONT_FAMILY))
-        .expect("Figtree");
+        .expect("M PLUS Rounded 1c");
 
     read_system_fonts.send(()).expect("the reader waits");
     text_system.prewarm_fonts(&[figtree_before]);
@@ -127,7 +127,7 @@ fn once_the_system_fonts_join_old_font_ids_still_draw_and_lookups_give_new_ones(
     );
     let figtree = text_system
         .font_id(&font(SANS_FONT_FAMILY))
-        .expect("Figtree");
+        .expect("M PLUS Rounded 1c");
     assert_ne!(
         figtree, figtree_before,
         "GPUI's caches per font id must start again"
@@ -222,10 +222,10 @@ fn emoji_come_from_the_colour_emoji_font_of_the_fallback_chain() {
     let keycap = emoji_glyphs(&text_system, "a1\u{FE0F}\u{20E3}b", &interface);
     assert!(
         keycap.len() > 2 && keycap[1..keycap.len() - 1].iter().all(|is_emoji| *is_emoji),
-        "a keycap starts with an ASCII digit Figtree has: {keycap:?}"
+        "a keycap starts with an ASCII digit M PLUS Rounded 1c has: {keycap:?}"
     );
     assert!(
         emoji_glyphs(&text_system, "a\u{A9}\u{FE0F}b", &interface)[1],
-        "Figtree has ©, but ©️ asks for the emoji"
+        "M PLUS Rounded 1c has ©, but ©️ asks for the emoji"
     );
 }
