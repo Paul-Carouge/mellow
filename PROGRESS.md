@@ -2,6 +2,42 @@
 
 Session journal, most recent first. Rules and commands live in `CLAUDE.md`; milestones in `ROADMAP.md`.
 
+## 2026-12-08 (afternoon) — Iteration after 0.55.0: voice quality, pill conversations, invite icons, WSL voice
+
+Owner's brief (2026-12-08). Mockups first, the owner chooses, then both clients (web and GPUI). No truncated text, no ellipsis, no emoji as glyphs, seamless joins. One branch per work item, PR reviewed by `code-reviewer`, CI green, then release and deploy (backup first, `compose.yaml.previous`, no other stack touched).
+
+### To do (tick as it lands)
+- [ ] 1. Voice quality pass (priority): offline bench with real WAVs (noise, echo, levels, 0/5/10/20 % loss with jitter), objective scores (residual noise, distortion, SNR, DNSMOS), listening page A/B; evaluate Opus 64 kbit/s default with a per-voice-channel bitrate set by admins, complexity 10 fullband, a stronger denoiser than RNNoise (DeepFilterNet…, licence, CPU, latency, WASM), gate with attack and hold, AGC without pumping, soft limiter on the mix, resampling quality, PLC and adaptive jitter buffer without clicks. **Owner listens and chooses before defaults change.** Then both clients, same setting in Settings > Voice, ADR completing or superseding ADR-0030/0031, real call between two clients on the local WSL instance (never production).
+- [x] 2. Direct conversations as pill rows (variant "A · Pilules" of the channel list, without the overflowing dot), states unread, mention, hover, selected, online; web and desktop.
+- [x] 3. Server icon in the invite preview: `GET /api/v1/invites/{code}` returns the icon, served only to a valid code holder (same permission check and cache as the sibling icon routes); shown in Add a server > Join on both clients.
+- [x] 4. WSL test instance usable for real voice (ICE, UDP, ports) from Windows; documented in docs/development-notes.md.
+- [x] 5. Desktop composer: one or two lines decided by measuring the real mention chip.
+- [x] 6. (light theme and role drag checked with posted window events; the picture-then-create flow needs the system file dialog, not checked) Check what 0.55.0 left unchecked: desktop server settings in light theme, "picture then create" flow of Add a server, role drag and drop with a real mouse.
+- [x] 7. Guard: `dev/ui.ps1` and agent profiles refuse any profile whose instance is not local.
+- [x] 8. (cause found and documented, fix proposed: duplex streams) Make the 2 TLS tests failing under WSL deterministic (HTTP/2, paused clock) or explain why.
+- [x] 9. One-command deploy script to the owner's server: backup, image, switch, health check, automatic rollback.
+- [ ] 10. (owner, 2026-12-08, mid-session) Soft Anime theme for the whole app from `Documents/Games/Assets/01_References/SoftAnimeStyle/Interface`, **mockups to choose from**: audio player, YouTube card, link/site cards (GitHub…), checklist, progress bar, poll messages; settings navigation with section icons; member list.
+- [x] 11. (owner, mid-session) Profile links show the linked site's favicon automatically, whatever the site (today a generic chain icon).
+- [x] 12. (owner, mid-session) Typing indicator with avatars as well as names (like the mention chips), and a good shape when many people type at once; **mockups to choose from**.
+- [x] 13. (owner, mid-session) Every release has a name; the desktop update window shows the name, the notes, from which version to which, then installs. Convention: the CHANGELOG section's first paragraph opens with `« Name » : `; 0.55.0 clients show it in their summary, newer ones as the window title; GitHub release titled `Mellow X.Y.Z · Name`.
+
+### Status (2026-12-08, evening)
+- Ready, all checks green on the local integration branch `integration/next` (web check/1485 tests/build, desktop + client-core + media clippy and 1678 tests, server 758 tests with the 3 paused-clock TLS tests failing under WSL only): feat/invite-preview-server-icon, fix/profile-link-site-icons, chore/local-voice-instance-and-deploy, feat/pill-conversations, fix/windows-icon-refresh, feat/named-releases, feat/soft-anime-lists, fix/hover-bar-reach, fix/composer-mention-chip-width; feat/soft-anime-cards committed, to merge. `code-reviewer` running on the nine.
+- Voice: feat/voice-quality-bench (bench, report) and feat/voice-quality (gain after RNNoise, sinc drift steering, real device latency for the echo canceller) wait: the owner listened and found the recommended chains destroy the voice; iteration 2 of the bench (fidelity to the clean reference first, attenuation limits, de-esser) is running. No default changes before the owner listens.
+- An agent builds Windows playback (Media Foundation) for YouTube and video attachments.
+- Hypotheses: link preview tabs show the site's initial until item 19; deep PLC deferred (up to 3.9 ms per concealed frame on the audio thread, to measure).
+
+### Owner's choices on `design/mockups/soft-anime-pass-2.html` (2026-12-08)
+1 conversations **A** (status dot on the avatar) · 2 invite preview **C1 (round 3): ticket with the apricot stub on the left, notches cut through the card, the code printed as the ticket's number** · 3 audio player **B** (title band, rounded bar wave) · 4 YouTube **B** (channel tab joined to the card) · 5 link card **C, the site's tab like 4B; ordinary page **P2 modified** (round 3): picture on top, then the title; the description only when there is no picture; a tab never grows past its card: a long name wraps inside it** · 6 checklist/progress/poll **A** (striped fill, pills) · 7 settings icons **A** (icon in a disc, apricot when selected) · 8 members **B** (small cards) · 9 typing **A** (stacked avatars and sentence) · 10 profile links **B** (chips side by side).
+
+- [x] 14. (owner, mid-session) After updating, the app's icon (taskbar) is still the old one: an update alone must change it.
+- [ ] 15. (owner) Once everything is implemented: a test and optimisation pass, then deploy on the owner's server and cut the releases so every app updates itself with the pop-up.
+- [ ] 16. (owner, mid-session) Windows desktop: YouTube videos play inside the app, without ads, as on Linux (the native player streams YouTube's tracks; Windows lacks the decoding path).
+- [x] 17. (owner, mid-session) Hover bar: moving the pointer up to it crosses the message above, which takes the hover and the bar jumps away; the hovered row must keep it on the way (both clients).
+- [ ] 18. (owner, mid-session) Menus (server, channel, message, person) in the theme, no ellipsis in labels ("Mute…"): mockup `design/mockups/soft-anime-pass-2d.html` sent, A or B to choose.
+- [ ] 19. Plain link previews have no favicon in their tab (the instance fetches none for previews): reuse the profile links' site icon fetch.
+- [ ] End: French report (done, verified, not verified, incidents, proposals), PROGRESS.md and ROADMAP.md, session-wrap.
+
 ## 2026-12-08 — Soft Anime pass on both clients, release 0.55.0
 
 Branch `feat/interface-sounds`, released as v0.55.0 (owner asked for an unattended overnight release and deploy).

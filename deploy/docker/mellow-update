@@ -7,6 +7,10 @@
 #   mellow-update --check         # only print the installed and latest versions
 #
 # MELLOW_STACK_DIR: the directory holding compose.yaml (default: /srv/stacks/mellow).
+# MELLOW_KEEP_BACKUPS: backups taken before updates that are kept (default 3; 0 takes none).
+# Order: back up the running instance, keep compose.yaml as compose.yaml.previous, build the new
+# image, switch, wait for the health check and the new version, roll back if it never comes and
+# the database was not migrated.
 set -euo pipefail
 
 readonly REPOSITORY="Paul-Carouge/mellow"
@@ -19,6 +23,10 @@ readonly IMAGE_NAME="local/mellow-server"
 # database; past it, nothing is rolled back blindly.
 readonly HEALTHY_TIMEOUT_SECONDS=600
 readonly VERSION_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+$'
+# Backups `mellow-server backup` made before updates that stay in the data directory; older ones
+# are removed (they hold the attachments too). MELLOW_KEEP_BACKUPS=0 skips the backup.
+readonly KEEP_BACKUPS="${MELLOW_KEEP_BACKUPS:-3}"
+readonly UPDATE_BACKUPS_DIRECTORY="/data/backups/before-updates"
 
 fail() { echo "mellow-update: $*" >&2; exit 1; }
 
@@ -50,10 +58,16 @@ data_directory() {
 }
 
 # The server writes backups/pre-migration-<version>.db before migrating anything (ADR-0018).
+# When the data directory cannot be read from here (it belongs to the container's user and this
+# runs without root), the answer is "yes": nothing is ever rolled back blindly.
 has_migration_started_since_update() {
-  local backups
-  backups="$(data_directory)/backups"
-  [ -d "${backups}" ] && [ -n "$(find "${backups}" -maxdepth 1 -name 'pre-migration-*' \
+  local data backups
+  data="$(data_directory)"
+  { [ -r "${data}" ] && [ -x "${data}" ]; } || return 0
+  backups="${data}/backups"
+  [ -d "${backups}" ] || return 1
+  { [ -r "${backups}" ] && [ -x "${backups}" ]; } || return 0
+  [ -n "$(find "${backups}" -maxdepth 1 -name 'pre-migration-*' \
     -newer "${PREVIOUS_COMPOSE_FILE}" -print -quit)" ]
 }
 
@@ -80,8 +94,37 @@ wait_until_serving() {
 
 put_previous_compose_file_back() { mv "${PREVIOUS_COMPOSE_FILE}" "${COMPOSE_FILE}"; }
 
+# A consistent copy of the database and the attachments, taken by the running server into
+# backups/before-updates/backup-<time> of its data directory; only those backups rotate, never
+# one an administrator made. The master key is not copied: keep it apart.
+back_up_running_instance() {
+  [[ "${KEEP_BACKUPS}" =~ ^[0-9]+$ ]] || fail "MELLOW_KEEP_BACKUPS must be a number"
+  local keep=$((10#${KEEP_BACKUPS}))
+  [ "${keep}" -eq 0 ] && return
+  echo "Backing up the database and attachments (MELLOW_KEEP_BACKUPS=0 updates without a backup)"
+  # Inside the container, whose user owns the files: the oldest finished backups go first, so
+  # the new one keeps the count; then there must be room for one more copy of the data.
+  # shellcheck disable=SC2016 # expanded inside the container
+  compose exec -T -e KEEP="${keep}" -e DIRECTORY="${UPDATE_BACKUPS_DIRECTORY}" "${SERVICE}" sh -c '
+      mkdir -p "${DIRECTORY}" && cd "${DIRECTORY}" || exit 1
+      ls -1d backup-[0-9]* 2>/dev/null | grep -v "\.partial$" | sort -r | tail -n "+${KEEP}" \
+        | while read -r old; do rm -rf -- "${old}"; done
+      need=$(du -sk --exclude=backups /data | cut -f1)
+      free=$(df -Pk /data | awk "NR == 2 { print \$4 }")
+      if [ "${free}" -le $((need + need / 10)) ]; then
+        echo "only ${free} KiB free for a backup of ${need} KiB" >&2
+        exit 3
+      fi' \
+    || fail "no backup was taken (not enough room, or the server is not running); nothing was changed. MELLOW_KEEP_BACKUPS=0 updates without one"
+  compose exec -T "${SERVICE}" mellow-server backup --config /config/mellow.toml \
+    --output-directory "${UPDATE_BACKUPS_DIRECTORY}" \
+    || fail "the backup failed; nothing was changed. MELLOW_KEEP_BACKUPS=0 updates without one"
+}
+
 main() {
   [ -f "${COMPOSE_FILE}" ] || fail "no compose file at ${COMPOSE_FILE} (set MELLOW_STACK_DIR)"
+  { [ -w "${STACK_DIR}" ] && [ -w "${COMPOSE_FILE}" ]; } \
+    || fail "cannot write ${COMPOSE_FILE}: run as root, or give this user the stack directory"
   local current target
   current="$(installed_version)"
   [[ "${current}" =~ ${VERSION_PATTERN} ]] || fail "no MELLOW_VERSION found in ${COMPOSE_FILE}"
@@ -102,6 +145,7 @@ main() {
   fi
 
   echo "Updating Mellow ${current} -> ${target}"
+  back_up_running_instance
   cp "${COMPOSE_FILE}" "${PREVIOUS_COMPOSE_FILE}"
   sed -i -e "s/^\( *MELLOW_VERSION: *\)${current//./\\.} *$/\1${target}/" \
     -e "s/^\( *image: *${IMAGE_NAME//\//\\/}:\)${current//./\\.} *$/\1${target}/" "${COMPOSE_FILE}"
