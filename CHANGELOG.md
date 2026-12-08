@@ -4,6 +4,30 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-08
+**Soft Cards.** Messages, menus and lists finish their Soft Anime look on the web and the desktop: sounds, links, checklists, progress bars and polls stand on raised cards, every menu is made of pills, and conversations, members and who is typing get faces. The desktop plays YouTube and videos inside the app on Windows too. The protocol only grows; two migrations run at start (0045, 0046).
+
+### Added
+- Link previews show the site's own icon, fetched by the instance with the preview (the icon the page names, else its `/favicon.ico`), and profile links find more sites' icons (ICO files are read, the largest declared icon wins; sites without one are asked again once).
+- Join a server: the invite card shows the server's icon as an admission ticket (new `GET /api/v1/invites/{code}/icons/{id}`, only to whoever holds a valid code).
+- Who is typing shows their faces, and many people at once stay readable.
+- Progress bars can be dragged by whoever may update them; ticking a task, voting and a new progress value play a sound once the instance took them.
+- Desktop on Windows: YouTube videos and video attachments play inside the app, without ads, as on Linux.
+- Every release has a name, shown as the title of the desktop's update window and of the GitHub release.
+- New call sounds: the owner's Mellow ringtone and waiting tone, and their Christmas versions all December (the waiting tone has one too).
+
+### Changed
+- Sound player, link cards, checklists, progress bars (striped fill that slides, a star that sways) and polls stand on one raised card with pills; descriptions are never cut.
+- Every menu (message, person, channel, server, "+", status, share, camera) is a raised card of pill rows with an icon disc; no label ends with an ellipsis.
+- Direct conversations and Friends are pill rows with a red mention pip; members are small cards; settings sections have icons.
+- Desktop: the composer chooses one or two lines from the real width of mention chips.
+
+### Fixed
+- Desktop: a server emoji typed or picked in the composer was sent as `:name:` text instead of the emoji (animated ones included).
+- Desktop: square corners inside rounded frames: video pictures, the call tile's colour veil, still GIFs, the video player's controls, the composer's reply bar, dialog footers, the camera preview, the watched screen, the live pill's light, permission switches and the microphone meter.
+- The message hover bar no longer jumps to the message above while the pointer climbs to it.
+- Windows: the taskbar and shortcut icon refresh after an update.
+
 ## [0.55.0] - 2026-12-08
 A softer, rounder Mellow on the web and the desktop: new fonts, pill-shaped lists and buttons with a lip, interface sounds, and an update window that says what is new. The protocol only grows (`GET /api/v1/invites/{code}`); no migration.
 
