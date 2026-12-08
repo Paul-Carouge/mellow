@@ -808,6 +808,8 @@ export interface Invite {
 export interface InvitePreview {
   guild_id: Snowflake;
   guild_name: string;
+  /** The guild's icon, served to whoever holds the code at `GET /invites/{code}/icons/{id}` (and `/still`). */
+  icon?: ProfileImage;
   member_count: number;
   /** Members online now, invisible ones left out. */
   online_count: number;

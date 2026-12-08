@@ -169,9 +169,46 @@ impl Guilds {
         Ok(InvitePreview {
             guild_id: guild.guild_id,
             guild_name: guild.name,
+            icon: guild.icon,
             member_count: guild.member_count,
             online_count: u32::try_from(online_count).unwrap_or(u32::MAX),
             is_member: guild.is_member,
+        })
+    }
+
+    /// The file of the icon a usable invite's preview shows: only the guild's current icon (its
+    /// still frame when wanted), refused as the preview would be, so a code opens nothing a
+    /// preview does not already name.
+    pub(crate) async fn readable_invite_icon_file_id(
+        &self,
+        user_id: Snowflake,
+        code: &str,
+        icon_id: Snowflake,
+        is_still_wanted: bool,
+        now_unix_milliseconds: u64,
+    ) -> Result<Snowflake, GuildError> {
+        let code = normalize_invite_code(code);
+        let guild = invite_storage::find_usable_invite_guild(
+            &self.database,
+            &code,
+            user_id,
+            now_unix_milliseconds,
+        )
+        .await?
+        .ok_or(GuildError::InvalidInvite)?;
+        if guild.is_banned {
+            return Err(GuildError::Banned);
+        }
+        if guild.icon.is_none_or(|icon| icon.id != icon_id) {
+            return Err(GuildError::NotFound);
+        }
+        let image = crate::storage::guild_images::find_guild_image(&self.database, icon_id)
+            .await?
+            .ok_or(GuildError::NotFound)?;
+        Ok(if is_still_wanted {
+            image.still_id.unwrap_or(image.id)
+        } else {
+            image.id
         })
     }
 
