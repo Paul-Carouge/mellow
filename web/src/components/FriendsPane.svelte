@@ -1,6 +1,6 @@
 <script lang="ts">
   import { playInterfaceSound } from "./interface-sounds.svelte";
-  import { type Snippet, tick } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
   import { strings } from "../i18n";
@@ -298,7 +298,9 @@
         requestAnimationFrame(() => (thumb.isSettled = true));
       }
     };
-    place();
+    // Untracked: `place` reads and writes `thumb`, which would run this attachment again for ever
+    // (effect_update_depth_exceeded); only the tab and the badge should re-measure.
+    untrack(place);
     const observer = new ResizeObserver(place);
     observer.observe(rail);
     return () => observer.disconnect();
