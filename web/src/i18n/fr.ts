@@ -128,6 +128,12 @@ export const fr: Catalogue = {
     backOnline: "De retour en ligne",
   },
 
+  clientUpdate: {
+    ready: "Une nouvelle version de Mellow est prête.",
+    readyShort: "Nouvelle version prête",
+    apply: "Mettre à jour",
+  },
+
   time: {
     todayAt: (time) => `Aujourd’hui à ${time}`,
     yesterdayAt: (time) => `Hier à ${time}`,

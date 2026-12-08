@@ -128,6 +128,12 @@ export const en = {
     backOnline: "Back online",
   },
 
+  clientUpdate: {
+    ready: "A new version of Mellow is ready.",
+    readyShort: "New version ready",
+    apply: "Update",
+  },
+
   time: {
     todayAt: (time: string) => `Today at ${time}`,
     yesterdayAt: (time: string) => `Yesterday at ${time}`,

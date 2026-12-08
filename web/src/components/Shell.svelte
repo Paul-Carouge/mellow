@@ -17,6 +17,7 @@
     writeColumnWidths,
   } from "./column-widths";
   import ColumnResizeHandle from "./ColumnResizeHandle.svelte";
+  import ClientUpdateBar from "./ClientUpdateBar.svelte";
   import ConnectionBanner from "./ConnectionBanner.svelte";
   import Drawer from "./Drawer.svelte";
   import type { FriendsTab } from "./friends";
@@ -733,6 +734,9 @@
     onretry={() => client.reconnectNow()}
     fallbackFocus={focusComposer}
   />
+  {#if client.isNewerClientAvailable && !hasRoomForNavigator.current}
+    <ClientUpdateBar />
+  {/if}
   <NotificationPermissionBar status={client.status} isCompact={!hasRoomForNavigator.current} />
   <!-- As in the reference mockup, the ground shows twice the inset above the cards and after the
        last one (where the mockup keeps a row for its top bar and a column for the side sheet). -->

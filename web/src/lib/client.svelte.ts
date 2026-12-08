@@ -26,6 +26,7 @@ import {
   localRingMilliseconds,
   ringKeyOf,
 } from "./calls";
+import { isNewerClientServed, runningEntryScriptPath } from "./client-version";
 import { GatewayConnection, type GatewayUpdate } from "./gateway";
 import { channelSections } from "./channels";
 import { CustomEmojiLibrary } from "./custom-emoji-library.svelte";
@@ -164,6 +165,8 @@ export function errorReason(error: unknown): string {
 
 export class MellowClient {
   status = $state<ConnectionStatus>("signed-out");
+  /** The instance serves a newer build of this client (deployed while the page stayed open). */
+  isNewerClientAvailable = $state(false);
   user = $state<CurrentUser | null>(null);
   guilds = $state<Guild[]>([]);
   /** Most recent activity first. */
@@ -491,6 +494,14 @@ export class MellowClient {
     this.gateway.open();
   }
 
+  private async checkForNewerClient(): Promise<void> {
+    // Tests run without a document.
+    const runningEntry = typeof document === "undefined" ? null : runningEntryScriptPath();
+    if (runningEntry !== null && !this.isNewerClientAvailable) {
+      this.isNewerClientAvailable = await isNewerClientServed(runningEntry);
+    }
+  }
+
   private async isTokenRefused(): Promise<boolean> {
     try {
       await this.rest.currentUser();
@@ -566,6 +577,8 @@ export class MellowClient {
         this.status = "connected";
         this.voice.noteGatewayReady();
         void this.resendFailedMessages();
+        // An update restarts the instance, so every open page gets here right after it.
+        void this.checkForNewerClient();
         break;
       case "event":
         this.applyEvent(update.event, Date.now());
