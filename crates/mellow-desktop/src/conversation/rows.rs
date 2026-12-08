@@ -49,13 +49,14 @@ use crate::theme::tokens::{
     COMPONENT_ACTION_BAR_ENTER_OFFSET, COMPONENT_ACTION_BAR_ICON_SIZE,
     COMPONENT_ACTION_BAR_OFFSET_TOP, COMPONENT_ACTION_BAR_OFFSET_TRAILING,
     COMPONENT_ACTION_BAR_PILL_GAP, COMPONENT_ACTION_BAR_PILL_LIP_HEIGHT,
-    COMPONENT_ACTION_BAR_PILL_PADDING, COMPONENT_ACTION_BAR_SEPARATOR_DOT_SIZE,
-    COMPONENT_ACTION_BAR_SEPARATOR_HEIGHT, COMPONENT_ACTION_BAR_SEPARATOR_MARGIN,
-    COMPONENT_ACTION_BAR_SEPARATOR_SPACING, COMPONENT_MESSAGE_AVATAR_INSET,
-    COMPONENT_MESSAGE_AVATAR_SIZE, COMPONENT_MESSAGE_BLOCKED_ICON_SIZE,
-    COMPONENT_MESSAGE_CHANNEL_START_GAP, COMPONENT_MESSAGE_CHANNEL_START_ICON_CIRCLE_SIZE,
-    COMPONENT_MESSAGE_CHANNEL_START_ICON_SIZE, COMPONENT_MESSAGE_CHANNEL_START_PADDING_BLOCK,
-    COMPONENT_MESSAGE_GROUP_GAP, COMPONENT_MESSAGE_GUTTER, COMPONENT_MESSAGE_HIGHLIGHT_DURATION,
+    COMPONENT_ACTION_BAR_PILL_PADDING, COMPONENT_ACTION_BAR_REACH_START_SHARE,
+    COMPONENT_ACTION_BAR_SEPARATOR_DOT_SIZE, COMPONENT_ACTION_BAR_SEPARATOR_HEIGHT,
+    COMPONENT_ACTION_BAR_SEPARATOR_MARGIN, COMPONENT_ACTION_BAR_SEPARATOR_SPACING,
+    COMPONENT_MESSAGE_AVATAR_INSET, COMPONENT_MESSAGE_AVATAR_SIZE,
+    COMPONENT_MESSAGE_BLOCKED_ICON_SIZE, COMPONENT_MESSAGE_CHANNEL_START_GAP,
+    COMPONENT_MESSAGE_CHANNEL_START_ICON_CIRCLE_SIZE, COMPONENT_MESSAGE_CHANNEL_START_ICON_SIZE,
+    COMPONENT_MESSAGE_CHANNEL_START_PADDING_BLOCK, COMPONENT_MESSAGE_GROUP_GAP,
+    COMPONENT_MESSAGE_GUTTER, COMPONENT_MESSAGE_HIGHLIGHT_DURATION,
     COMPONENT_MESSAGE_PADDING_BLOCK, COMPONENT_MESSAGE_PADDING_TRAILING,
     COMPONENT_MESSAGE_REPLY_AVATAR_SIZE, COMPONENT_MESSAGE_SKELETON_BAR_HEIGHT,
     COMPONENT_MESSAGE_SKELETON_NAME_MAX_WIDTH, MOTION_DELAY_SKELETON, MOTION_EASING_EXIT,
@@ -949,7 +950,7 @@ impl ConversationView {
                 div()
                     .id(SharedString::from(format!("hover-reach-{}", id.raw())))
                     .absolute()
-                    .left_0()
+                    .left(relative(COMPONENT_ACTION_BAR_REACH_START_SHARE))
                     .right_0()
                     .bottom_full()
                     .h(length(-COMPONENT_ACTION_BAR_OFFSET_TOP))
@@ -977,6 +978,12 @@ impl ConversationView {
                     .on_hover(cx.listener(move |view, is_hovered: &bool, _, cx| {
                         if *is_hovered {
                             view.pointer_on_row = hover_id;
+                            // A live strip occludes the row under it, so a row the pointer is
+                            // really on means no strip holds it: one gone without its hover-out
+                            // (its message deleted, scrolled away) must not keep the bar.
+                            if view.pointer_in_reach != hover_id {
+                                view.pointer_in_reach = None;
+                            }
                         } else if view.pointer_on_row == hover_id {
                             view.pointer_on_row = None;
                         }

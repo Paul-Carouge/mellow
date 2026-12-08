@@ -693,7 +693,7 @@
          (owner, 2026-12-08). -->
     <span
       aria-hidden="true"
-      class="hover-bar-reach pointer-coarse:hidden"
+      class="hover-bar-reach"
       style:height="calc(-1 * (var(--mw-component-action-bar-offset-top) + {actionBarDropInPixels}px))"
     ></span>
     <!-- Hidden until the row is hovered or holds focus; hidden controls leave the Tab order. Its
@@ -797,12 +797,16 @@
   }
   .hover-bar-reach {
     position: absolute;
-    inset-inline: 0;
+    inset-inline-start: calc(var(--mw-component-action-bar-reach-start-share) * 100%);
+    inset-inline-end: 0;
     bottom: 100%;
     display: none;
   }
-  :global(.group:hover) > .hover-bar-reach {
-    display: block;
+  /* Only with a pointer that hovers: a tap leaves :hover stuck on touch screens. */
+  @media (hover: hover) and (pointer: fine) {
+    :global(.group:hover) > .hover-bar-reach {
+      display: block;
+    }
   }
   @keyframes hover-bar-in {
     from {
