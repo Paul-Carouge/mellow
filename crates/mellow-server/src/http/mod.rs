@@ -464,6 +464,25 @@ fn relationship_router() -> Router<AppState> {
         )
 }
 
+/// Previewing, joining and deleting an invite, and the icon a preview shows.
+fn invite_router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/v1/invites/{code}",
+            get(guild_routes::preview_invite)
+                .post(guild_routes::join_with_invite)
+                .delete(guild_routes::delete_invite),
+        )
+        .route(
+            "/api/v1/invites/{code}/icons/{id}",
+            get(guild_routes::get_invite_icon),
+        )
+        .route(
+            "/api/v1/invites/{code}/icons/{id}/still",
+            get(guild_routes::get_invite_icon_still),
+        )
+}
+
 pub(crate) fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health", get(health))
@@ -548,12 +567,7 @@ pub(crate) fn router(state: AppState) -> Router {
             put(guild_routes::set_permission_overwrite)
                 .delete(guild_routes::delete_permission_overwrite),
         )
-        .route(
-            "/api/v1/invites/{code}",
-            get(guild_routes::preview_invite)
-                .post(guild_routes::join_with_invite)
-                .delete(guild_routes::delete_invite),
-        )
+        .merge(invite_router())
         .merge(message_router())
         .merge(attachment_router(state.maximum_attachment_bytes))
         .route("/gateway", get(crate::gateway::upgrade))

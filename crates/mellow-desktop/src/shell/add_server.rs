@@ -13,18 +13,20 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, AppContext as _, Bounds, BoxShadow, Context,
     Corners, Entity, FocusHandle, Focusable as _, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, PathBuilder, PathPromptOptions, Pixels, Render, RenderImage,
-    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity,
-    Window, canvas, div, fill, img, point, prelude::FluentBuilder as _, px, size,
+    KeyDownEvent, ObjectFit, ParentElement as _, PathBuilder, PathPromptOptions, Pixels, Render,
+    RenderImage, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    StyledImage as _, Subscription, WeakEntity, Window, canvas, div, fill, img, point,
+    prelude::FluentBuilder as _, px, size,
 };
 use gpui_component::input::{Input, InputEvent, InputState, Position};
 use mellow_client_core::interface_sounds::InterfaceSound;
 use mellow_client_core::shared_logic::format::server_initials;
 use mellow_client_core::shared_logic::invites::{
     INVITE_CODE_PART_LENGTH, INVITE_CODE_PARTS, LEGACY_INVITE_CODE_LENGTH, edited_invite_code,
-    invite_code_caret, invite_code_parts, is_complete_invite_code,
+    invite_code_caret, invite_code_parts, is_complete_invite_code, spoken_invite_code,
 };
 use mellow_client_core::shared_logic::server_settings::MAXIMUM_SERVER_NAME_LENGTH;
+use mellow_client_core::{DownloadableFile, InviteCode};
 use mellow_protocol::{IconCropQuery, InvitePreview};
 
 use super::conversation_sheet::solid_lip;
@@ -35,6 +37,8 @@ use crate::components::{
 };
 use crate::i18n::{Strings, strings};
 use crate::interface_sounds::play_interface_sound;
+use crate::messages::picture_for_box;
+use crate::pictures::chosen_profile_image_animation;
 use crate::session::Session;
 use crate::settings::picture_crop::icon_crop_query;
 use crate::settings::picture_crop_dialog::{
@@ -51,8 +55,7 @@ use crate::theme::tokens::{
     COMPONENT_ADD_SERVER_CODE_HEIGHT, COMPONENT_ADD_SERVER_CODE_MIN_WIDTH,
     COMPONENT_ADD_SERVER_FIELD_HEIGHT, COMPONENT_ADD_SERVER_FIELD_INSET_HEIGHT,
     COMPONENT_ADD_SERVER_FIELD_PADDING_INLINE, COMPONENT_ADD_SERVER_FOCUS_RING_WIDTH,
-    COMPONENT_ADD_SERVER_FOOTER_PADDING_BLOCK, COMPONENT_ADD_SERVER_FOUND_ICON_SIZE,
-    COMPONENT_ADD_SERVER_FOUND_RADIUS, COMPONENT_ADD_SERVER_FRAME_LIP_HEIGHT,
+    COMPONENT_ADD_SERVER_FOOTER_PADDING_BLOCK, COMPONENT_ADD_SERVER_FRAME_LIP_HEIGHT,
     COMPONENT_ADD_SERVER_FRAME_PADDING, COMPONENT_ADD_SERVER_FRAME_RADIUS,
     COMPONENT_ADD_SERVER_GEM_ICON_SIZE, COMPONENT_ADD_SERVER_GEM_SHADE_HEIGHT,
     COMPONENT_ADD_SERVER_GEM_SIZE, COMPONENT_ADD_SERVER_LABEL_INSET,
@@ -72,13 +75,18 @@ use crate::theme::tokens::{
     COMPONENT_ADD_SERVER_TAB_GAP, COMPONENT_ADD_SERVER_TEMPLATE_GAP,
     COMPONENT_ADD_SERVER_TEMPLATE_LIP_HEIGHT, COMPONENT_ADD_SERVER_TEMPLATE_MIN_HEIGHT,
     COMPONENT_ADD_SERVER_TEMPLATE_PADDING_END, COMPONENT_ADD_SERVER_TEMPLATE_PADDING_START,
-    COMPONENT_ADD_SERVER_TITLE_RULE_GAP, COMPONENT_ADD_SERVER_WIDTH, COMPONENT_BUTTON_ICON_SIZE,
-    COMPONENT_CHANNEL_ROW_ICON_SIZE, COMPONENT_DIALOG_ERROR_GAP, COMPONENT_DIALOG_ERROR_ICON_SIZE,
-    COMPONENT_DIALOG_MARGIN, COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE,
-    COMPONENT_STATUS_SIZE_SMALL, MOTION_DURATION_SPRING, MOTION_SPRING_SETTLE_DAMPING_RATIO,
-    SIZE_HIT_WEB_MIN, SPACE_2XS, SPACE_3XS, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS, TYPE_BODY,
-    TYPE_BODY_LG, TYPE_BODY_SM, TYPE_BUTTON, TYPE_CATEGORY, TYPE_CHANNEL_NAME, TYPE_HEADING_LG,
-    TYPE_HEADING_MD, TYPE_HEADING_XL, TYPE_INVITE_CODE, ThemeTokens,
+    COMPONENT_ADD_SERVER_TICKET_ICON_LIP_HEIGHT, COMPONENT_ADD_SERVER_TICKET_ICON_RADIUS,
+    COMPONENT_ADD_SERVER_TICKET_ICON_SIZE, COMPONENT_ADD_SERVER_TICKET_NOTCH_RADIUS,
+    COMPONENT_ADD_SERVER_TICKET_PADDING, COMPONENT_ADD_SERVER_TICKET_PERFORATION_INSET,
+    COMPONENT_ADD_SERVER_TICKET_PERFORATION_WIDTH, COMPONENT_ADD_SERVER_TICKET_RADIUS,
+    COMPONENT_ADD_SERVER_TICKET_STUB_WIDTH, COMPONENT_ADD_SERVER_TITLE_RULE_GAP,
+    COMPONENT_ADD_SERVER_WIDTH, COMPONENT_BUTTON_ICON_SIZE, COMPONENT_CHANNEL_ROW_ICON_SIZE,
+    COMPONENT_DIALOG_ERROR_GAP, COMPONENT_DIALOG_ERROR_ICON_SIZE, COMPONENT_DIALOG_MARGIN,
+    COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE, COMPONENT_STATUS_SIZE_SMALL,
+    MOTION_DURATION_SPRING, MOTION_SPRING_SETTLE_DAMPING_RATIO, SIZE_HIT_WEB_MIN, SPACE_2XS,
+    SPACE_3XS, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS, TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM,
+    TYPE_BUTTON, TYPE_CATEGORY, TYPE_CHANNEL_NAME, TYPE_HEADING_LG, TYPE_HEADING_MD,
+    TYPE_HEADING_XL, TYPE_INVITE_CODE, ThemeTokens,
 };
 use crate::theme::{
     animation_duration, color, length, theme, token_pixel_scale, window_width_at_default_zoom,
@@ -1665,7 +1673,11 @@ impl AddServerBody {
             .into_any_element()
     }
 
-    /// The server a recognised code opens, popping in with a little bounce, ringed in apricot.
+    /// The server a recognised code opens as an admission ticket (owner's mockup C1,
+    /// 2026-12-08): the apricot stub holding its icon, a dotted perforation between two notches,
+    /// the code printed as the ticket's number. It pops in with a little bounce. GPUI has no
+    /// masks: the notches are discs of the panel's colour over the card and its lip.
+    #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
     fn render_found(
         symbols: &str,
         preview: &InvitePreview,
@@ -1674,86 +1686,169 @@ impl AddServerBody {
     ) -> AnyElement {
         let tokens = theme(cx);
         let words = strings(cx).add_server();
-        let ring = COMPONENT_ADD_SERVER_FOCUS_RING_WIDTH;
         let is_online = preview.online_count > 0;
-        let icon_side = COMPONENT_ADD_SERVER_FOUND_ICON_SIZE;
+        let icon_side = COMPONENT_ADD_SERVER_TICKET_ICON_SIZE;
+        let number = invite_code_parts(symbols)
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        let icon_picture = preview
+            .icon
+            .zip(InviteCode::new(&number))
+            .map(|(icon, code)| {
+                img(picture_for_box(
+                    DownloadableFile::InviteIcon {
+                        code,
+                        icon_id: icon.id,
+                    },
+                    icon_side,
+                    icon_side,
+                    chosen_profile_image_animation(&icon, true, cx),
+                    window,
+                ))
+                // GPUI does not clip a picture to its parent's corners: it rounds itself.
+                .size(length(icon_side))
+                .rounded(length(COMPONENT_ADD_SERVER_TICKET_ICON_RADIUS))
+                .object_fit(ObjectFit::Cover)
+                .into_any_element()
+            });
+        let icon_box = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(length(icon_side))
+            .overflow_hidden()
+            .rounded(length(COMPONENT_ADD_SERVER_TICKET_ICON_RADIUS))
+            .bg(color(tokens.component_add_server_card_icon))
+            .shadow(solid_lip(
+                color(tokens.component_add_server_ticket_icon_lip),
+                COMPONENT_ADD_SERVER_TICKET_ICON_LIP_HEIGHT,
+                window,
+            ))
+            .map(|icon_box| match icon_picture {
+                Some(picture) => icon_box.child(picture),
+                None => icon_box.child(
+                    with_type(div(), TYPE_HEADING_LG)
+                        .text_color(color(tokens.component_add_server_card_icon_text))
+                        .child(server_initials(&preview.guild_name)),
+                ),
+            });
+        let notch_side = COMPONENT_ADD_SERVER_TICKET_NOTCH_RADIUS * 2.0;
+        let notch = |is_top: bool| {
+            div()
+                .absolute()
+                .left(length(
+                    COMPONENT_ADD_SERVER_TICKET_STUB_WIDTH
+                        - COMPONENT_ADD_SERVER_TICKET_NOTCH_RADIUS,
+                ))
+                .when(is_top, |notch| {
+                    notch.top(length(-COMPONENT_ADD_SERVER_TICKET_NOTCH_RADIUS))
+                })
+                .when(!is_top, |notch| {
+                    // Over the lip too, so the cut goes through the whole ticket.
+                    notch.bottom(length(
+                        -COMPONENT_ADD_SERVER_TICKET_NOTCH_RADIUS
+                            - COMPONENT_ADD_SERVER_CARD_LIP_HEIGHT,
+                    ))
+                })
+                .size(length(notch_side))
+                .rounded_full()
+                .bg(color(tokens.component_add_server_panel_background))
+        };
+        let details = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .gap(length(SPACE_3XS))
+            .p(length(COMPONENT_ADD_SERVER_TICKET_PADDING))
+            .child(
+                with_type(div(), TYPE_CATEGORY)
+                    .text_color(color(tokens.component_add_server_ticket_kicker_text))
+                    .child(words.ticket_kicker().to_uppercase()),
+            )
+            .child(
+                with_type(div(), TYPE_HEADING_MD)
+                    .text_color(color(tokens.color_text_heading))
+                    .child(preview.guild_name.clone()),
+            )
+            .child(
+                with_type(div(), TYPE_BODY)
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_x(length(SPACE_SM))
+                    .text_color(color(tokens.color_text_muted))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(length(SPACE_2XS))
+                            .child(
+                                div()
+                                    .size(length(COMPONENT_STATUS_SIZE_SMALL))
+                                    .rounded_full()
+                                    .bg(color(if is_online {
+                                        tokens.color_status_online
+                                    } else {
+                                        tokens.color_status_offline
+                                    })),
+                            )
+                            .child(words.online_count(i64::from(preview.online_count))),
+                    )
+                    .child(words.member_count(i64::from(preview.member_count))),
+            )
+            .when(preview.is_member, |text| {
+                text.child(
+                    with_type(div(), TYPE_BODY_SM)
+                        .text_color(color(tokens.color_text_secondary))
+                        .child(words.already_member()),
+                )
+            })
+            .child(
+                with_type(div(), TYPE_BODY_SM)
+                    .id("add-server-ticket-number")
+                    .aria_label(words.ticket_number_spoken(&spoken_invite_code(&number)))
+                    .mt(length(SPACE_3XS))
+                    .text_color(color(tokens.component_add_server_ticket_serial_text))
+                    .child(words.ticket_number(&number)),
+            );
         let card = div()
             .relative()
             .mt(length(SPACE_LG))
             .flex()
-            .items_center()
-            .gap(length(SPACE_SM))
-            .py(length(SPACE_XS))
-            .pl(length(SPACE_XS))
-            .pr(length(SPACE_SM))
-            .rounded(length(COMPONENT_ADD_SERVER_FOUND_RADIUS))
+            .min_h(length(COMPONENT_ADD_SERVER_TICKET_STUB_WIDTH))
+            .rounded(length(COMPONENT_ADD_SERVER_TICKET_RADIUS))
             .bg(color(tokens.component_add_server_card_background))
-            .border(length(ring))
-            .border_color(color(tokens.component_add_server_found_ring))
             .shadow(solid_lip(
-                color(tokens.component_add_server_found_lip),
-                COMPONENT_ADD_SERVER_FRAME_LIP_HEIGHT,
+                color(tokens.component_add_server_card_lip),
+                COMPONENT_ADD_SERVER_CARD_LIP_HEIGHT,
                 window,
             ))
             .child(
-                pebble(div(), icon_side)
+                div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(length(icon_side))
-                    .bg(color(tokens.component_add_server_card_icon))
-                    .child(
-                        with_type(div(), TYPE_HEADING_LG)
-                            .text_color(color(tokens.component_add_server_card_icon_text))
-                            .child(server_initials(&preview.guild_name)),
-                    ),
+                    .w(length(COMPONENT_ADD_SERVER_TICKET_STUB_WIDTH))
+                    .rounded_l(length(COMPONENT_ADD_SERVER_TICKET_RADIUS))
+                    .bg(color(tokens.component_add_server_ticket_stub_background))
+                    .child(icon_box),
             )
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .min_w_0()
-                    .gap(length(SPACE_3XS))
-                    .child(
-                        with_type(div(), TYPE_HEADING_MD)
-                            .text_color(color(tokens.color_text_heading))
-                            .child(preview.guild_name.clone()),
-                    )
-                    .child(
-                        with_type(div(), TYPE_BODY)
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_x(length(SPACE_SM))
-                            .text_color(color(tokens.color_text_muted))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(length(SPACE_2XS))
-                                    .child(
-                                        div()
-                                            .size(length(COMPONENT_STATUS_SIZE_SMALL))
-                                            .rounded_full()
-                                            .bg(color(if is_online {
-                                                tokens.color_status_online
-                                            } else {
-                                                tokens.color_status_offline
-                                            })),
-                                    )
-                                    .child(words.online_count(i64::from(preview.online_count))),
-                            )
-                            .child(words.member_count(i64::from(preview.member_count))),
-                    )
-                    .when(preview.is_member, |text| {
-                        text.child(
-                            with_type(div(), TYPE_BODY_SM)
-                                .text_color(color(tokens.color_text_secondary))
-                                .child(words.already_member()),
-                        )
-                    }),
-            );
+                    .flex_none()
+                    .my(length(COMPONENT_ADD_SERVER_TICKET_PERFORATION_INSET))
+                    .border_l(length(COMPONENT_ADD_SERVER_TICKET_PERFORATION_WIDTH))
+                    .border_dashed()
+                    .border_color(color(tokens.component_add_server_ticket_perforation)),
+            )
+            .child(details)
+            .child(notch(true))
+            .child(notch(false));
         // GPUI cannot scale a box yet: the card rises a few pixels on the overshoot instead,
         // fading in. Reduced motion shows it at rest at once.
         let duration = animation_duration(COMPONENT_ICON_BUTTON_ICON_SPRING_RESPONSE, cx) * 2;

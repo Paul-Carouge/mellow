@@ -150,8 +150,6 @@ pub struct ThemeTokens {
     pub component_add_server_field_inset: u32,
     pub component_add_server_field_text: u32,
     pub component_add_server_focus_ring: u32,
-    pub component_add_server_found_lip: u32,
-    pub component_add_server_found_ring: u32,
     pub component_add_server_frame_background: u32,
     pub component_add_server_frame_lip: u32,
     pub component_add_server_gem_blank: u32,
@@ -195,6 +193,11 @@ pub struct ThemeTokens {
     pub component_add_server_template_lip_selected: u32,
     pub component_add_server_template_name: u32,
     pub component_add_server_template_name_selected: u32,
+    pub component_add_server_ticket_icon_lip: u32,
+    pub component_add_server_ticket_kicker_text: u32,
+    pub component_add_server_ticket_perforation: u32,
+    pub component_add_server_ticket_serial_text: u32,
+    pub component_add_server_ticket_stub_background: u32,
     pub component_attachment_download_icon: u32,
     pub component_attachment_download_icon_hover: u32,
     pub component_attachment_file_background: u32,
@@ -1350,8 +1353,6 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_add_server_field_inset: 0x0000_003D,
     component_add_server_field_text: 0xF8F4_F8FF,
     component_add_server_focus_ring: 0xF2A4_6EFF,
-    component_add_server_found_lip: 0xCC6A_2CFF,
-    component_add_server_found_ring: 0xF2A4_6EFF,
     component_add_server_frame_background: 0x1B15_1CFF,
     component_add_server_frame_lip: 0x0000_00B3,
     component_add_server_gem_blank: 0x3C35_3EFF,
@@ -1395,6 +1396,11 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_add_server_template_lip_selected: 0xCC6A_2CFF,
     component_add_server_template_name: 0xF8F4_F8FF,
     component_add_server_template_name_selected: 0x2B16_08FF,
+    component_add_server_ticket_icon_lip: 0xCC6A_2CFF,
+    component_add_server_ticket_kicker_text: 0xF2A4_6EFF,
+    component_add_server_ticket_perforation: 0x635A_64FF,
+    component_add_server_ticket_serial_text: 0xA99F_AAFF,
+    component_add_server_ticket_stub_background: 0xF2A4_6EFF,
     component_attachment_download_icon: 0xC5BE_C6FF,
     component_attachment_download_icon_hover: 0xD6D0_D7FF,
     component_attachment_file_background: 0x110B_11FF,
@@ -2550,8 +2556,6 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_add_server_field_inset: 0x0000_001A,
     component_add_server_field_text: 0x221B_23FF,
     component_add_server_focus_ring: 0xE889_4BFF,
-    component_add_server_found_lip: 0xA84F_1AFF,
-    component_add_server_found_ring: 0xE889_4BFF,
     component_add_server_frame_background: 0xF5F1_F6FF,
     component_add_server_frame_lip: 0xDFD8_DFFF,
     component_add_server_gem_blank: 0xE3DD_E4FF,
@@ -2595,6 +2599,11 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_add_server_template_lip_selected: 0xA84F_1AFF,
     component_add_server_template_name: 0x221B_23FF,
     component_add_server_template_name_selected: 0x2B16_08FF,
+    component_add_server_ticket_icon_lip: 0xA84F_1AFF,
+    component_add_server_ticket_kicker_text: 0xA84F_1AFF,
+    component_add_server_ticket_perforation: 0xA99F_AAFF,
+    component_add_server_ticket_serial_text: 0x695F_6BFF,
+    component_add_server_ticket_stub_background: 0xE889_4BFF,
     component_attachment_download_icon: 0x594E_5BFF,
     component_attachment_download_icon_hover: 0x392F_3AFF,
     component_attachment_file_background: 0xF5F1_F6FF,
@@ -3674,8 +3683,6 @@ pub const COMPONENT_ADD_SERVER_FIELD_PADDING_INLINE: f32 = 20.0;
 pub const COMPONENT_ADD_SERVER_FOCUS_RING_WIDTH: f32 = 3.0;
 pub const COMPONENT_ADD_SERVER_FOOTER_PADDING_BLOCK: f32 = 14.0;
 pub const COMPONENT_ADD_SERVER_FOUND_ENTER_SCALE: f32 = 0.92;
-pub const COMPONENT_ADD_SERVER_FOUND_ICON_SIZE: f32 = 56.0;
-pub const COMPONENT_ADD_SERVER_FOUND_RADIUS: f32 = 28.0;
 pub const COMPONENT_ADD_SERVER_FRAME_LIP_HEIGHT: f32 = 6.0;
 pub const COMPONENT_ADD_SERVER_FRAME_PADDING: f32 = 10.0;
 pub const COMPONENT_ADD_SERVER_FRAME_RADIUS: f32 = 34.0;
@@ -3715,6 +3722,15 @@ pub const COMPONENT_ADD_SERVER_TEMPLATE_LIP_HEIGHT: f32 = 3.0;
 pub const COMPONENT_ADD_SERVER_TEMPLATE_MIN_HEIGHT: f32 = 64.0;
 pub const COMPONENT_ADD_SERVER_TEMPLATE_PADDING_END: f32 = 16.0;
 pub const COMPONENT_ADD_SERVER_TEMPLATE_PADDING_START: f32 = 8.0;
+pub const COMPONENT_ADD_SERVER_TICKET_ICON_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_ADD_SERVER_TICKET_ICON_RADIUS: f32 = 22.0;
+pub const COMPONENT_ADD_SERVER_TICKET_ICON_SIZE: f32 = 70.0;
+pub const COMPONENT_ADD_SERVER_TICKET_NOTCH_RADIUS: f32 = 13.0;
+pub const COMPONENT_ADD_SERVER_TICKET_PADDING: f32 = 16.0;
+pub const COMPONENT_ADD_SERVER_TICKET_PERFORATION_INSET: f32 = 20.0;
+pub const COMPONENT_ADD_SERVER_TICKET_PERFORATION_WIDTH: f32 = 3.0;
+pub const COMPONENT_ADD_SERVER_TICKET_RADIUS: f32 = 22.0;
+pub const COMPONENT_ADD_SERVER_TICKET_STUB_WIDTH: f32 = 118.0;
 pub const COMPONENT_ADD_SERVER_TITLE_RULE_GAP: f32 = 10.0;
 pub const COMPONENT_ADD_SERVER_WIDTH: f32 = 760.0;
 pub const COMPONENT_ATTACHMENT_AUDIO_VOLUME_WIDTH: f32 = 72.0;

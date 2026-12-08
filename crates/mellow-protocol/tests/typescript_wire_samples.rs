@@ -1340,6 +1340,10 @@ fn sampled_types() -> serde_json::Result<Vec<SampledType>> {
             &[InvitePreview {
                 guild_id: id(1),
                 guild_name: "The Island".to_owned(),
+                icon: Some(ProfileImage {
+                    id: id(2),
+                    is_animated: true,
+                }),
                 member_count: 12,
                 online_count: 4,
                 is_member: false,

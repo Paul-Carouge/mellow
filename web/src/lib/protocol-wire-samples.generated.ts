@@ -1074,6 +1074,10 @@ export const invitePreviewSamples = [
   {
     "guild_id": "1",
     "guild_name": "The Island",
+    "icon": {
+      "id": "2",
+      "is_animated": true
+    },
     "is_member": false,
     "member_count": 12,
     "online_count": 4

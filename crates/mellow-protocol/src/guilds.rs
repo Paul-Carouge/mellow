@@ -536,12 +536,15 @@ pub struct Invite {
     pub expires_at_unix_milliseconds: Option<u64>,
 }
 
-/// `GET /api/v1/invites/{code}`: the guild a usable invite opens, shown before joining it. No
-/// icon: icons are served to members only.
+/// `GET /api/v1/invites/{code}`: the guild a usable invite opens, shown before joining it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InvitePreview {
     pub guild_id: Snowflake,
     pub guild_name: String,
+    /// The guild's icon, served to whoever holds the code at
+    /// `GET /api/v1/invites/{code}/icons/{id}` (and `/still`), not at the members' icon route.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<ProfileImage>,
     pub member_count: u32,
     /// Members online now, invisible ones left out.
     pub online_count: u32,
