@@ -557,6 +557,9 @@ jobs:
         run: |
           test -n "${CERTIFICATE_SHA1}"
           notes="Before clicking \"Open Anyway\" for Mellow.app, check that \`codesign -dr - /Applications/Mellow.app\` prints \`certificate leaf = H\"${CERTIFICATE_SHA1}\"\`."
+          # A named release (`**Clear Voice.** ...` opening its changelog section) carries its name.
+          name="$(sed -n '/[^[:space:]]/{s/^\*\*\([^*]*\)\*\*.*/\1/p;q}' "dist/mellow-${GITHUB_REF_NAME#v}-release-notes.md" | sed 's/[.:! ]*$//')"
+          title="Mellow ${GITHUB_REF_NAME}${name:+ · ${name}}"
           gh release create "${GITHUB_REF_NAME}" dist/* \
-            --repo "${GITHUB_REPOSITORY}" --verify-tag --title "Mellow ${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" --verify-tag --title "${title}" \
             --notes "${notes}" --generate-notes

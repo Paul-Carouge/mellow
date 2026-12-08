@@ -2599,6 +2599,7 @@ export const fr: Catalogue = {
     youTubeCannotPlay: "Impossible de lire cette vidéo ici.",
     youTubeOpenOnYouTube: "Ouvrir sur YouTube",
     updateWindowTitle: "Une nouvelle version de Mellow est prête",
+    updateWindowNamedTitle: (name) => `Mellow «${NO_BREAK_SPACE}${name}${NO_BREAK_SPACE}» est prête`,
     updateWindowSentence: "Déjà téléchargée et vérifiée. Mellow redémarre en quelques secondes et rouvre là où tu étais.",
     updateWindowSentenceInCall: `Elle attend la fin de ton appel${NO_BREAK_SPACE}: on ne coupe jamais une conversation.`,
     updateWindowVersions: (current, next) => `De Mellow ${current} à ${next}`,

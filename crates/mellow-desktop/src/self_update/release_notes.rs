@@ -8,9 +8,12 @@ const MAXIMUM_SECTIONS: usize = 12;
 const MAXIMUM_ITEMS: usize = 60;
 const MAXIMUM_TEXT_CHARACTERS: usize = 1_200;
 
-/// The notes of one release: its sentence and its bullets, grouped by heading.
+/// The notes of one release: its name, its sentence and its bullets, grouped by heading.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReleaseNotes {
+    /// The release's name: the bold words opening its first paragraph (`**Clear Voice.** …`),
+    /// which apps before it show at the start of the summary.
+    pub name: Option<String>,
     /// The first paragraph, before any heading or bullet.
     pub summary: Option<String>,
     pub sections: Vec<ReleaseNotesSection>,
@@ -26,7 +29,7 @@ pub struct ReleaseNotesSection {
 impl ReleaseNotes {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.summary.is_none() && self.sections.is_empty()
+        self.name.is_none() && self.summary.is_none() && self.sections.is_empty()
     }
 }
 
@@ -73,7 +76,10 @@ pub fn parse_release_notes(markdown: &str) -> ReleaseNotes {
     }
     finish_item(&mut item, &mut sections, &mut item_count);
 
-    notes.summary = Some(plain_text(&summary_lines.join(" ")))
+    let summary = summary_lines.join(" ");
+    let (name, summary) = split_release_name(&summary);
+    notes.name = name;
+    notes.summary = Some(plain_text(summary))
         .filter(|summary| !summary.is_empty() && is_within_bounds(summary));
     notes.sections = sections
         .into_iter()
@@ -81,6 +87,30 @@ pub fn parse_release_notes(markdown: &str) -> ReleaseNotes {
         .take(MAXIMUM_SECTIONS)
         .collect();
     notes
+}
+
+/// The longest name a release may show as the window's title; a longer one stays in the summary.
+const MAXIMUM_NAME_CHARACTERS: usize = 60;
+
+/// `**Clear Voice.** The rest` as the name (`Clear Voice`) and the rest of the paragraph; the
+/// whole paragraph when it opens with no bold words, or with too many.
+fn split_release_name(paragraph: &str) -> (Option<String>, &str) {
+    let Some((bold, rest)) = paragraph
+        .strip_prefix("**")
+        .and_then(|after| after.split_once("**"))
+    else {
+        return (None, paragraph);
+    };
+    let name = plain_text(bold)
+        .trim_end_matches(['.', ':', '!', ' '])
+        .to_owned();
+    if name.is_empty() || name.chars().count() > MAXIMUM_NAME_CHARACTERS {
+        return (None, paragraph);
+    }
+    (
+        Some(name),
+        rest.trim_start_matches([' ', ':', '—', '-']).trim_start(),
+    )
 }
 
 /// Adds the bullet read so far to the last section, within the bounds.
@@ -199,6 +229,27 @@ mod tests {
                     items: vec!["Pasting a screenshot".into()],
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn a_release_is_named_by_the_bold_words_opening_its_summary() {
+        let notes = parse_release_notes(
+            "**Clear Voice.** A clearer voice in calls.
+
+- x",
+        );
+        assert_eq!(notes.name.as_deref(), Some("Clear Voice"));
+        assert_eq!(notes.summary.as_deref(), Some("A clearer voice in calls."));
+        let unnamed = parse_release_notes("A fix with **bold** words.");
+        assert_eq!(unnamed.name, None);
+        assert_eq!(unnamed.summary.as_deref(), Some("A fix with bold words."));
+        let too_long = format!("**{}** Rest.", "N".repeat(61));
+        assert_eq!(parse_release_notes(&too_long).name, None);
+        assert_eq!(
+            parse_release_notes("**Name only**").summary,
+            None,
+            "a name alone leaves no summary"
         );
     }
 

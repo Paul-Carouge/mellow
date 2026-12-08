@@ -2716,6 +2716,7 @@ export const en = {
     youTubeCannotPlay: "Couldn't play this video here.",
     youTubeOpenOnYouTube: "Open on YouTube",
     updateWindowTitle: "A new version of Mellow is ready",
+    updateWindowNamedTitle: (name: string) => `Mellow ${name} is ready`,
     updateWindowSentence: "Already downloaded and checked. Mellow restarts in a few seconds and reopens where you were.",
     updateWindowSentenceInCall: "It waits for your call to end: a conversation is never cut.",
     updateWindowVersions: (current: string, next: string) => `From Mellow ${current} to ${next}`,
