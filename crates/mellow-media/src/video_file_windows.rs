@@ -325,7 +325,9 @@ mod edit_lists {
     }
 
     /// The boxes in `bytes`: type, offset of the box, body.
-    fn boxes(bytes: &[u8]) -> impl Iterator<Item = (&[u8], usize, &[u8])> {
+    /// Each box of `bytes`: its type, its offset, its header's length (8, or 16 with a 64-bit
+    /// size) and its body.
+    fn boxes(bytes: &[u8]) -> impl Iterator<Item = (&[u8], usize, usize, &[u8])> {
         let mut at = 0_usize;
         std::iter::from_fn(move || {
             let kind = bytes.get(at + 4..at + 8)?;
@@ -341,7 +343,7 @@ mod edit_lists {
                 size => (usize::try_from(size).ok()?, 8),
             };
             let body = bytes.get(at + header_length..at.checked_add(size)?)?;
-            let found = (kind, at, body);
+            let found = (kind, at, header_length, body);
             at += size;
             Some(found)
         })
@@ -349,8 +351,8 @@ mod edit_lists {
 
     fn child<'a>(bytes: &'a [u8], wanted: &[u8]) -> Option<&'a [u8]> {
         boxes(bytes)
-            .find(|(kind, _, _)| *kind == wanted)
-            .map(|(_, _, body)| body)
+            .find(|(kind, _, _, _)| *kind == wanted)
+            .map(|(_, _, _, body)| body)
     }
 
     fn be_u32(bytes: &[u8], at: usize) -> Option<u32> {
@@ -373,16 +375,20 @@ mod edit_lists {
     pub(super) fn of_movie(movie: &[u8], body_offset: u64) -> EditLists {
         let mut found = EditLists::default();
         let is_fragmented = child(movie, b"mvex").is_some();
-        for (_, track_offset, track) in boxes(movie).filter(|(kind, _, _)| *kind == b"trak") {
-            let Some((_, edits_offset, edits)) = boxes(track).find(|(kind, _, _)| *kind == b"edts")
+        for (_, track_offset, track_header_length, track) in
+            boxes(movie).filter(|(kind, _, _, _)| *kind == b"trak")
+        {
+            let Some((_, edits_offset, _, edits)) =
+                boxes(track).find(|(kind, _, _, _)| *kind == b"edts")
             else {
                 continue;
             };
             if is_fragmented {
-                // The track's body follows its 8-byte header; a type follows its box's size.
-                found
-                    .box_types
-                    .push(body_offset + (track_offset + 8 + edits_offset + 4) as u64);
+                // The track's body follows its header (8 bytes, or 16 with a 64-bit size); a
+                // type follows its box's 4-byte size.
+                found.box_types.push(
+                    body_offset + (track_offset + track_header_length + edits_offset + 4) as u64,
+                );
             }
             let media = child(track, b"mdia");
             let is_picture_track = media
@@ -410,9 +416,11 @@ mod edit_lists {
         source: &mut Box<dyn StreamSource>,
         length: u64,
     ) -> std::io::Result<EditLists> {
-        let mut at = 0;
+        let mut at = 0_u64;
         let mut found = EditLists::default();
-        while at + 8 <= length {
+        // Sizes come from the file: every step is checked, so a crafted size can neither wrap
+        // the offset back to an earlier box nor loop for ever.
+        while at.checked_add(8).is_some_and(|end| end <= length) {
             source.seek(SeekFrom::Start(at))?;
             let mut header = [0_u8; 16];
             source.read_exact(&mut header[..8])?;
@@ -439,7 +447,10 @@ mod edit_lists {
                 }
                 // Fragments come after the movie header: without one there is nothing to find.
                 b"moov" | b"moof" => break,
-                _ => at += size,
+                _ => match at.checked_add(size) {
+                    Some(next) => at = next,
+                    None => break,
+                },
             }
         }
         source.seek(SeekFrom::Start(0))?;
@@ -579,6 +590,50 @@ mod edit_lists {
                 }
             );
             assert_eq!(source.stream_position().unwrap(), 0);
+        }
+
+        #[test]
+        fn a_size_that_wraps_the_offset_ends_the_walk() {
+            // A box whose 64-bit size brings the offset back to 0: read as is, the walk would
+            // revisit the file's first box for ever.
+            let mut file = mp4_box(*b"ftyp", b"isom    ");
+            let at = file.len() as u64;
+            file.extend(1_u32.to_be_bytes());
+            file.extend(b"free");
+            file.extend((u64::MAX - at + 1).to_be_bytes());
+            let length = file.len() as u64;
+            let mut source: Box<dyn StreamSource> = Box::new(Cursor::new(file));
+            assert_eq!(of_file(&mut source, length).unwrap(), EditLists::default());
+        }
+
+        #[test]
+        fn a_track_with_a_64_bit_size_has_its_edit_list_found() {
+            let file = movie(true);
+            // The same movie, its track's header rewritten with a 64-bit size.
+            let trak = file
+                .windows(4)
+                .position(|window| window == b"trak")
+                .unwrap()
+                - 4;
+            let size = u32::from_be_bytes(file[trak..trak + 4].try_into().unwrap());
+            let mut wide = file[..trak].to_vec();
+            wide.extend(1_u32.to_be_bytes());
+            wide.extend(b"trak");
+            wide.extend((u64::from(size) + 8).to_be_bytes());
+            wide.extend(&file[trak + 8..]);
+            // The movie header grows by the same 8 bytes.
+            let moov = wide
+                .windows(4)
+                .position(|window| window == b"moov")
+                .unwrap()
+                - 4;
+            let moov_size = u32::from_be_bytes(wide[moov..moov + 4].try_into().unwrap()) + 8;
+            wide[moov..moov + 4].copy_from_slice(&moov_size.to_be_bytes());
+            let length = wide.len() as u64;
+            let mut source: Box<dyn StreamSource> = Box::new(Cursor::new(wide.clone()));
+            let found = of_file(&mut source, length).unwrap();
+            let at = usize::try_from(found.box_types[0]).unwrap();
+            assert_eq!(&wide[at..at + 4], b"edts");
         }
 
         #[test]
