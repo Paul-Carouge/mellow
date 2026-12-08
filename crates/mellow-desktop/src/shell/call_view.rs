@@ -2042,7 +2042,8 @@ impl CallView {
             .size_full()
             .flex()
             .flex_col()
-            .bg(color(tokens.component_stream_view_background))
+            // No background of its own: the call view under it paints the same colour with the
+            // sheet's corners, which a square fill here would cover (GPUI clips to a rectangle).
             .child(header)
             .child(picture_stage)
             .when(!is_fullscreen, |view| {

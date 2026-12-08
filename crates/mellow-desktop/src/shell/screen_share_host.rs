@@ -309,11 +309,15 @@ fn share_sweep(cx: &App) -> Option<AnyElement> {
             },
         );
     Some(
+        // Between the pill's round ends: GPUI clips to a rectangle, so a clip as wide as the pill
+        // would let the light pass over its ends.
         div()
             .absolute()
-            .inset_0()
+            .top_0()
+            .bottom_0()
+            .left(length(COMPONENT_VOICE_PANEL_PILL_HEIGHT / 2.0))
+            .right(length(COMPONENT_VOICE_PANEL_PILL_HEIGHT / 2.0))
             .overflow_hidden()
-            .rounded(length(COMPONENT_VOICE_PANEL_PILL_HEIGHT / 2.0))
             .child(band)
             .into_any_element(),
     )

@@ -296,6 +296,8 @@ impl Render for ModalDialog {
             .gap(length(COMPONENT_DIALOG_BUTTON_GAP))
             .px(length(COMPONENT_DIALOG_PADDING))
             .pb(length(COMPONENT_DIALOG_PADDING))
+            // The card's bottom corners: GPUI clips children to a rectangle.
+            .rounded_b(length(COMPONENT_DIALOG_RADIUS))
             .bg(color(tokens.component_dialog_footer_background))
             .child(
                 // Beside an action, Cancel stays quiet; alone, it is the dialog's button.

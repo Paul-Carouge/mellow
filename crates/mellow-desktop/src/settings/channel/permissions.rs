@@ -1050,6 +1050,10 @@ fn override_states(
             };
             let is_ring_shown = !is_locked && is_focus_visible(&focus, window);
             let on_change = on_change.clone();
+            // The group's corners on its ends, inside its border: GPUI clips to a rectangle.
+            let end_radius = COMPONENT_CHANNEL_SETTINGS_OVERRIDE_RADIUS
+                - COMPONENT_CHANNEL_SETTINGS_OVERRIDE_BORDER_WIDTH;
+            let (is_first, is_last) = (index == 0, index + 1 == OVERWRITE_STATES.len());
             with_type(div(), TYPE_BODY_SM)
                 .id(option_id)
                 .role(Role::RadioButton)
@@ -1071,6 +1075,8 @@ fn override_states(
                 .when(is_chosen, |option| {
                     option.font_weight(gpui::FontWeight::SEMIBOLD)
                 })
+                .when(is_first, |option| option.rounded_l(length(end_radius)))
+                .when(is_last, |option| option.rounded_r(length(end_radius)))
                 .when_some(fill, |option, fill| option.bg(color(fill)))
                 .text_color(color(text))
                 // Always followed, so a state chosen under the pointer forgets it once it leaves.
@@ -1092,7 +1098,8 @@ fn override_states(
                 ))
                 .child(word)
                 .when(is_ring_shown, |option| {
-                    option.child(inset_focus_ring(0.0, cx))
+                    let ring_radius = if is_first || is_last { end_radius } else { 0.0 };
+                    option.child(inset_focus_ring(ring_radius, cx))
                 })
                 .into_any_element()
         })

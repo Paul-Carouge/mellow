@@ -800,6 +800,11 @@ fn level_meter(
                         .bottom_0()
                         .left_0()
                         .w(relative(fills.quiet_width))
+                        // The track's round ends: GPUI clips to a rectangle.
+                        .rounded_l(length(COMPONENT_VOICE_METER_RADIUS))
+                        .when(fills.quiet_width >= 1.0, |fill| {
+                            fill.rounded_r(length(COMPONENT_VOICE_METER_RADIUS))
+                        })
                         .bg(color(tokens.component_voice_meter_level_quiet)),
                 )
                 .child(
@@ -809,6 +814,12 @@ fn level_meter(
                         .bottom_0()
                         .left(relative(fills.heard_start))
                         .w(relative(fills.heard_width))
+                        .when(fills.heard_start <= 0.0, |fill| {
+                            fill.rounded_l(length(COMPONENT_VOICE_METER_RADIUS))
+                        })
+                        .when(fills.heard_start + fills.heard_width >= 1.0, |fill| {
+                            fill.rounded_r(length(COMPONENT_VOICE_METER_RADIUS))
+                        })
                         .bg(color(tokens.component_voice_meter_level_heard)),
                 ),
         )
