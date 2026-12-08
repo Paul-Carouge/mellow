@@ -282,6 +282,17 @@ describe("MellowClient", () => {
     vi.unstubAllGlobals();
   });
 
+  it("resumes with the answer the startup script already asked for", async () => {
+    const early = Promise.resolve(new Response("{}"));
+    const currentUser = vi.fn(() => Promise.reject(new ApiError(401, "UNAUTHORIZED")));
+    const client = new MellowClient(fakeRest({ currentUser }));
+
+    await client.resumeStoredSession(Promise.resolve(), early);
+
+    expect(currentUser).toHaveBeenCalledWith(early);
+    expect(client.status).toBe("signed-out");
+  });
+
   it("joins a session resume already under way instead of starting another", async () => {
     let refuseCurrentUser: () => void = () => {};
     const currentUser = vi.fn(

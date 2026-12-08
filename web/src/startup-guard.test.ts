@@ -26,7 +26,19 @@ function pageWithGuard(
     removeItem: (key: string) => storage?.delete(key),
   };
   const languages = options.languages ?? ["fr-FR"];
-  const fetch = vi.fn(() => Promise.resolve(new Response("{}")));
+  // As the network does: a body not read yet fails once the request's signal aborts.
+  const fetch = vi.fn((_url: string, init: RequestInit) => {
+    const real = new Response('{"id":"1"}', { status: 200 });
+    const unlessAborted = <T>(read: () => Promise<T>) =>
+      init.signal?.aborted ? Promise.reject(new DOMException("timed out", "TimeoutError")) : read();
+    return Promise.resolve({
+      status: real.status,
+      statusText: real.statusText,
+      headers: real.headers,
+      text: () => unlessAborted(() => real.text()),
+      json: () => unlessAborted(() => real.json()),
+    });
+  });
   Object.assign(window, { fetch, sessionStorage, location: { reload }, navigator: { language: languages[0], languages } });
   // The guard is a classic script reading globals: these parameters stand in for them. This page
   // started now.
@@ -171,6 +183,21 @@ describe("startup guard", () => {
       signal: expect.any(AbortSignal),
     });
     expect((page.window as unknown as { mellowSessionCheck: unknown }).mellowSessionCheck).toBeInstanceOf(Promise);
+  });
+
+  it("reads the session answer at once, so its timeout can never cut a body the client reads later", async () => {
+    const timeout = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    const page = pageWithGuard();
+    const check = (page.window as unknown as { mellowSessionCheck: Promise<Response> }).mellowSessionCheck;
+
+    const answer = await check;
+    // The client's modules took longer than the timeout to arrive.
+    timeout.abort();
+
+    // An answer held in memory: reading it later needs neither the network nor the signal.
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ id: "1" });
   });
 });
 

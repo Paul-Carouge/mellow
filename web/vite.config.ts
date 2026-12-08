@@ -78,6 +78,7 @@ function precompressBuildOutput(): Plugin {
 
 const STARTUP_GUARD_SOURCE_NAME = "startup-guard.js";
 /** The string catalogues, one chunk per language (src/i18n/en.ts, fr.ts). */
+const LANGUAGES = ["en", "fr"] as const;
 const CATALOGUE_MODULE = /\/src\/i18n\/([a-z]{2})\.ts$/;
 
 /**
@@ -101,8 +102,10 @@ function emitStartupGuard(): Plugin {
             catalogues[language] = [output.fileName, ...output.imports].map((fileName) => `/${fileName}`);
           }
         }
-        if (Object.keys(catalogues).length === 0) {
-          throw new Error("the build has no string catalogue for the startup guard to preload");
+        for (const language of LANGUAGES) {
+          if (catalogues[language] === undefined) {
+            throw new Error(`the build has no ${language} catalogue chunk for the startup guard to preload`);
+          }
         }
         this.emitFile({
           type: "asset",

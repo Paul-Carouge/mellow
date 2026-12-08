@@ -121,12 +121,22 @@
   // The client would ask whether the session cookie still holds only once its modules ran: asked
   // here, the answer arrives with them. The client reads it once (lib/api.ts `currentUser`).
   try {
-    window.mellowSessionCheck = window.fetch("/api/v1/users/@me", {
-      credentials: "same-origin",
-      headers: { "X-Mellow-Session-Transport": "cookie" },
-      // As REQUEST_TIMEOUT_MILLISECONDS in lib/api.ts: a dead link must not leave a blank page.
-      signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MILLISECONDS),
-    });
+    // The body is read here, under the timeout, and handed over in memory: read later by the
+    // client, after modules slower than the timeout, it would be cut by the same signal.
+    window.mellowSessionCheck = window
+      .fetch("/api/v1/users/@me", {
+        credentials: "same-origin",
+        headers: { "X-Mellow-Session-Transport": "cookie" },
+        // As REQUEST_TIMEOUT_MILLISECONDS in lib/api.ts: a dead link must not leave a blank page.
+        signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MILLISECONDS),
+      })
+      .then(function (response) {
+        return response.text().then(function (body) {
+          return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+        });
+      });
+    // Offline at launch it fails before the client listens: not an unhandled rejection.
+    window.mellowSessionCheck.catch(function () {});
   } catch (error) {
     // No fetch: the client asks itself.
   }
