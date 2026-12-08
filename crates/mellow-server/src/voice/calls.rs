@@ -12,7 +12,8 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use mellow_protocol::{
-    Call, CallParticipant, GatewayEvent, Snowflake, VoiceDisconnectReason, VoiceJoinRefusal,
+    Call, CallParticipant, DEFAULT_VOICE_BITRATE, GatewayEvent, Snowflake, VoiceDisconnectReason,
+    VoiceJoinRefusal,
 };
 
 use super::{AdmittedVoiceAccess, MediaCommand, Participant, VideoSource, VoiceScope};
@@ -316,6 +317,7 @@ impl VoiceShared {
                 Ok(AdmittedVoiceAccess {
                     scope: VoiceScope::Call,
                     user_limit: None,
+                    bitrate: DEFAULT_VOICE_BITRATE,
                     may_speak: true,
                     may_use_soundboard: false,
                 })

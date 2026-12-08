@@ -346,7 +346,10 @@ export class RestClient {
 
   /** Absent fields stay unchanged. */
   /** `user_limit: null` clears a voice channel's limit. */
-  updateChannel(channelId: Snowflake, changes: { name?: string; topic?: string; user_limit?: number | null }): Promise<Channel> {
+  updateChannel(
+    channelId: Snowflake,
+    changes: { name?: string; topic?: string; user_limit?: number | null; bitrate?: number },
+  ): Promise<Channel> {
     return this.request("PATCH", `channels/${channelId}`, changes);
   }
 

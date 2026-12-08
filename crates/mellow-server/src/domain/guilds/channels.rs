@@ -4,15 +4,15 @@ use std::collections::{HashMap, HashSet};
 
 use mellow_protocol::{
     AuditAction, AuditChange, AuditChangeKey, Channel, ChannelKind, CreateChannelRequest,
-    GatewayEvent, Permissions, ReorderChannelsRequest, Snowflake, UpdateChannelRequest,
-    UserLimitChange,
+    DEFAULT_VOICE_BITRATE, GatewayEvent, Permissions, ReorderChannelsRequest, Snowflake,
+    UpdateChannelRequest, UserLimitChange,
 };
 
 use super::audience::AffectedMembers;
 use super::{GuildError, Guilds, channel_from_stored, limit_reached, text_change};
 use crate::domain::guild_rules::{
     ChannelPlace, GuildRuleViolation, MAXIMUM_CHANNELS_PER_GUILD, merge_channel_order,
-    normalize_channel_name, normalize_topic, validate_user_limit,
+    normalize_channel_name, normalize_topic, validate_user_limit, validate_voice_bitrate,
 };
 use crate::domain::permissions::{
     VoiceEntitlement, channel_permissions, may_send_video, may_use_soundboard, voice_entitlement,
@@ -81,6 +81,7 @@ impl Guilds {
                 icon: None,
                 permission_overwrites: Vec::new(),
                 user_limit,
+                bitrate: None,
             },
             MAXIMUM_CHANNELS_PER_GUILD,
             &audit,
@@ -182,6 +183,7 @@ impl Guilds {
             entitlement => VoiceAccess::Allowed {
                 guild_id: channel.guild_id,
                 user_limit: channel.user_limit,
+                bitrate: channel.bitrate.unwrap_or(DEFAULT_VOICE_BITRATE),
                 may_speak: entitlement == VoiceEntitlement::Speak,
                 may_use_soundboard: may_use_soundboard(permissions),
                 may_send_video: may_send_video(permissions),
@@ -240,6 +242,10 @@ impl Guilds {
             UserLimitChange::Clear => None,
             UserLimitChange::Set(limit) => Some(limit),
         };
+        let bitrate = request
+            .bitrate
+            .map(|bitrate| validate_voice_bitrate(channel.kind, bitrate))
+            .transpose()?;
         let user_limit_text = |limit: Option<u8>| limit.map(|limit| limit.to_string());
         let changes: Vec<AuditChange> = [
             text_change(AuditChangeKey::Name, &channel.name, name.as_deref()),
@@ -249,6 +255,16 @@ impl Guilds {
                 old_value: user_limit_text(channel.user_limit).unwrap_or_default(),
                 new_value: user_limit_text(new_user_limit).unwrap_or_default(),
             }),
+            bitrate
+                .filter(|bitrate| Some(*bitrate) != channel.bitrate)
+                .map(|bitrate| AuditChange {
+                    key: AuditChangeKey::Bitrate,
+                    old_value: channel
+                        .bitrate
+                        .map(|old| old.to_string())
+                        .unwrap_or_default(),
+                    new_value: bitrate.to_string(),
+                }),
         ]
         .into_iter()
         .flatten()
@@ -275,6 +291,7 @@ impl Guilds {
                 name: name.as_deref(),
                 topic: topic.as_deref(),
                 user_limit,
+                bitrate,
             },
             &audit,
         )

@@ -47,6 +47,8 @@ pub(crate) struct StoredChannel {
     pub(crate) permission_overwrites: Vec<PermissionOverwrite>,
     /// Voice channels only (ADR-0030).
     pub(crate) user_limit: Option<u8>,
+    /// Voice channels only, bits per second; `None` is the default (ADR-0066).
+    pub(crate) bitrate: Option<u32>,
 }
 
 pub(crate) type ChannelRow = (
@@ -59,10 +61,11 @@ pub(crate) type ChannelRow = (
     i64,
     Option<i64>,
     Option<i64>,
+    Option<i64>,
 );
 
 pub(crate) fn channel_from_row(row: ChannelRow) -> Result<StoredChannel, GuildStorageError> {
-    let (id, guild_id, kind, name, topic, parent_id, position, icon_id, user_limit) = row;
+    let (id, guild_id, kind, name, topic, parent_id, position, icon_id, user_limit, bitrate) = row;
     Ok(StoredChannel {
         id: to_snowflake(id)?,
         guild_id: to_snowflake(guild_id)?,
@@ -82,6 +85,7 @@ pub(crate) fn channel_from_row(row: ChannelRow) -> Result<StoredChannel, GuildSt
             .transpose()?,
         permission_overwrites: Vec::new(),
         user_limit: user_limit.map(convert_integer::<_, u8>).transpose()?,
+        bitrate: bitrate.map(convert_integer::<_, u32>).transpose()?,
     })
 }
 
@@ -151,7 +155,7 @@ pub(crate) async fn list_guild_channels(
     guild_id: Snowflake,
 ) -> Result<Vec<StoredChannel>, GuildStorageError> {
     let rows: Vec<ChannelRow> = sqlx::query_as(
-        "SELECT id, guild_id, kind, name, topic, parent_id, position, icon_id, user_limit FROM channels \
+        "SELECT id, guild_id, kind, name, topic, parent_id, position, icon_id, user_limit, bitrate FROM channels \
          WHERE guild_id = ? ORDER BY position, id",
     )
     .bind(to_sqlite_integer(guild_id.raw())?)
@@ -175,7 +179,7 @@ pub(crate) async fn find_guild_channel(
         return Ok(None);
     };
     let row: Option<ChannelRow> = sqlx::query_as(
-        "SELECT id, guild_id, kind, name, topic, parent_id, position, icon_id, user_limit FROM channels \
+        "SELECT id, guild_id, kind, name, topic, parent_id, position, icon_id, user_limit, bitrate FROM channels \
          WHERE id = ? AND guild_id IS NOT NULL",
     )
     .bind(channel_id)
@@ -412,6 +416,7 @@ pub(crate) struct ChannelFieldChanges<'a> {
     pub(crate) name: Option<&'a str>,
     pub(crate) topic: Option<&'a str>,
     pub(crate) user_limit: UserLimitChange,
+    pub(crate) bitrate: Option<u32>,
 }
 
 /// Writes only the given fields, so concurrent edits of different fields do not overwrite each
@@ -431,9 +436,9 @@ pub(crate) async fn update_channel_fields(
         .await?;
     let row: Option<ChannelRow> = sqlx::query_as(
         "UPDATE channels SET name = COALESCE(?, name), topic = COALESCE(?, topic), \
-         user_limit = CASE WHEN ? THEN user_limit ELSE ? END \
+         user_limit = CASE WHEN ? THEN user_limit ELSE ? END, bitrate = COALESCE(?, bitrate) \
          WHERE id = ? AND guild_id IS NOT NULL \
-         RETURNING id, guild_id, kind, name, topic, parent_id, position, icon_id, user_limit",
+         RETURNING id, guild_id, kind, name, topic, parent_id, position, icon_id, user_limit, bitrate",
     )
     .bind(changes.name)
     .bind(changes.topic)
@@ -442,6 +447,7 @@ pub(crate) async fn update_channel_fields(
         UserLimitChange::Set(limit) => Some(i64::from(limit)),
         UserLimitChange::Keep | UserLimitChange::Clear => None,
     })
+    .bind(changes.bitrate.map(i64::from))
     .bind(to_sqlite_integer(channel_id.raw())?)
     .fetch_optional(&mut *transaction)
     .await?;

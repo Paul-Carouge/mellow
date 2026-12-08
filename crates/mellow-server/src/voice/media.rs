@@ -107,6 +107,7 @@ pub(crate) fn answer_offer(
     sdp_offer: &str,
     candidate_address: SocketAddr,
     is_watching_video: bool,
+    opus_bitrate: u32,
 ) -> Option<(Box<Rtc>, String)> {
     let offer = SdpOffer::from_sdp_string(sdp_offer).ok()?;
     let mut config = Rtc::builder().set_ice_lite(true).clear_codecs();
@@ -126,8 +127,8 @@ pub(crate) fn answer_offer(
         true,
         H264_CONSTRAINED_BASELINE_PROFILE_LEVEL_ID,
     );
-    // In-band FEC and DTX in the answer ask the browser to send them (ADR-0030): FEC hides lost
-    // packets, DTX sends almost nothing in silence.
+    // In-band FEC in the answer asks the browser to send it (ADR-0030): it hides lost packets.
+    // DTX is asked off (ADR-0066): it dropped the quiet starts and ends of words.
     config.codec_config().add_config(
         Pt::new_with_value(OPUS_PAYLOAD_TYPE),
         None,
@@ -137,14 +138,30 @@ pub(crate) fn answer_offer(
         FormatParams {
             min_p_time: Some(OPUS_MINIMUM_PACKET_MILLISECONDS),
             use_inband_fec: Some(true),
-            use_dtx: Some(true),
+            use_dtx: Some(false),
             ..FormatParams::default()
         },
     );
     let mut rtc = config.build(Instant::now());
     rtc.add_local_candidate(Candidate::host(candidate_address, "udp").ok()?)?;
     let answer = rtc.sdp_api().accept_offer(offer).ok()?;
-    Some((Box::new(rtc), answer.to_sdp_string()))
+    let answer = with_opus_bitrate(&answer.to_sdp_string(), opus_bitrate);
+    Some((Box::new(rtc), answer))
+}
+
+/// `answer` with `maxaveragebitrate` on Opus's `a=fmtp` line: the bitrate browsers encode the
+/// voice at (RFC 7587). `str0m` has no field for it, and it only matters to the far end.
+fn with_opus_bitrate(answer: &str, opus_bitrate: u32) -> String {
+    let opus_format = format!("a=fmtp:{OPUS_PAYLOAD_TYPE} ");
+    answer
+        .split_inclusive("\r\n")
+        .map(|line| match line.strip_suffix("\r\n") {
+            Some(content) if content.starts_with(&opus_format) => {
+                format!("{content};maxaveragebitrate={opus_bitrate}\r\n")
+            }
+            _ => line.to_owned(),
+        })
+        .collect()
 }
 
 /// The video codecs an answered session agreed on (ADR-0052).
@@ -1842,6 +1859,7 @@ impl MediaLoop<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mellow_protocol::DEFAULT_VOICE_BITRATE;
 
     /// A client offer with one send and one receive line.
     fn client_offer() -> String {
@@ -1954,7 +1972,8 @@ mod tests {
         let (event_sender, _events) = tokio::sync::mpsc::unbounded_channel();
         let mut media = media_loop(&command_receiver, &event_sender);
         let candidate: SocketAddr = "127.0.0.1:50000".parse().unwrap();
-        let (rtc, answer) = answer_offer(&client_offer(), candidate, false).unwrap();
+        let (rtc, answer) =
+            answer_offer(&client_offer(), candidate, false, DEFAULT_VOICE_BITRATE).unwrap();
         // The client's send line is the offer's first m-line; `str0m` announces it once connected.
         let voice_mid = answer
             .lines()
@@ -2016,7 +2035,8 @@ mod tests {
         let (event_sender, mut events) = tokio::sync::mpsc::unbounded_channel();
         let mut media = media_loop(&command_receiver, &event_sender);
         let candidate: SocketAddr = "127.0.0.1:50000".parse().unwrap();
-        let (rtc, _) = answer_offer(&client_offer(), candidate, false).unwrap();
+        let (rtc, _) =
+            answer_offer(&client_offer(), candidate, false, DEFAULT_VOICE_BITRATE).unwrap();
         let camera_id = Snowflake::from_raw(1);
         media.apply(MediaCommand::Join(Box::new(MediaJoin {
             user_id: camera_id,
@@ -2082,7 +2102,8 @@ mod tests {
             (camera_id, 10, Snowflake::from_raw(5)),
             (watcher_id, 20, watcher_channel_id),
         ] {
-            let (rtc, _) = answer_offer(&client_offer(), candidate, false).unwrap();
+            let (rtc, _) =
+                answer_offer(&client_offer(), candidate, false, DEFAULT_VOICE_BITRATE).unwrap();
             media.apply(MediaCommand::Join(Box::new(MediaJoin {
                 user_id,
                 connection_id,
@@ -2291,7 +2312,8 @@ mod tests {
         let mut media = media_loop(&command_receiver, &event_sender);
         let candidate: SocketAddr = "127.0.0.1:50000".parse().unwrap();
         for (user_id, connection_id) in [(1, 10), (2, 20)] {
-            let (rtc, _) = answer_offer(&client_offer(), candidate, false).unwrap();
+            let (rtc, _) =
+                answer_offer(&client_offer(), candidate, false, DEFAULT_VOICE_BITRATE).unwrap();
             media.apply(MediaCommand::Join(Box::new(MediaJoin {
                 user_id: Snowflake::from_raw(user_id),
                 connection_id,
@@ -2349,7 +2371,7 @@ mod tests {
     }
 
     #[test]
-    fn offers_are_answered_with_opus_dtx_and_fec_even_without_a_track_yet() {
+    fn offers_are_answered_with_opus_fec_no_dtx_and_the_channel_bitrate_even_without_a_track_yet() {
         str0m::crypto::from_feature_flags().install_process_default();
         // A browser transceiver with no microphone track yet announces no stream.
         let without_track: String = client_offer()
@@ -2358,13 +2380,24 @@ mod tests {
             .collect();
         let candidate: SocketAddr = "127.0.0.1:50000".parse().unwrap();
 
-        let (_, answer) = answer_offer(&without_track, candidate, false).unwrap();
+        let (_, answer) = answer_offer(&without_track, candidate, false, 96_000).unwrap();
 
         assert!(answer.contains("a=ice-lite"), "{answer}");
         assert!(answer.contains("opus/48000/2"), "{answer}");
         assert!(answer.contains("useinbandfec=1"), "{answer}");
-        assert!(answer.contains("usedtx=1"), "{answer}");
+        assert!(answer.contains("usedtx=0"), "{answer}");
+        let opus_formats: Vec<&str> = answer
+            .lines()
+            .filter(|line| line.starts_with("a=fmtp:111 "))
+            .collect();
+        assert!(!opus_formats.is_empty(), "{answer}");
+        for opus_format in opus_formats {
+            assert!(
+                opus_format.ends_with(";maxaveragebitrate=96000"),
+                "{opus_format}"
+            );
+        }
         assert!(answer.contains("a=candidate:") && answer.contains("127.0.0.1 50000"));
-        assert!(answer_offer("not sdp", candidate, false).is_none());
+        assert!(answer_offer("not sdp", candidate, false, DEFAULT_VOICE_BITRATE).is_none());
     }
 }

@@ -160,6 +160,7 @@ pub fn channel_overview_changes(
         name: name.map(str::to_owned),
         topic: topic.map(str::to_owned),
         user_limit,
+        bitrate: None,
     }
 }
 
@@ -506,6 +507,7 @@ mod tests {
             icon: None,
             permission_overwrites: overwrites,
             user_limit: None,
+            bitrate: None,
         }
     }
 

@@ -306,6 +306,7 @@ mod tests {
             icon: None,
             permission_overwrites: Vec::new(),
             user_limit: None,
+            bitrate: None,
         }
     }
 

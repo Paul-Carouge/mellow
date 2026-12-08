@@ -236,6 +236,7 @@ fn channel() -> Channel {
         icon: Some(picture()),
         permission_overwrites: vec![overwrite()],
         user_limit: Some(8),
+        bitrate: Some(96_000),
     }
 }
 
@@ -246,6 +247,7 @@ fn sparse_channel() -> Channel {
         icon: None,
         permission_overwrites: Vec::new(),
         user_limit: None,
+        bitrate: None,
         ..channel()
     }
 }
@@ -1375,7 +1377,7 @@ fn sampled_types() -> serde_json::Result<Vec<SampledType>> {
             Interface,
             &every_variant!(AuditChangeKey:
                 Name, Topic, Color, Permissions, Allow, Deny, Code, Icon, Parent, UserLimit,
-                Emoji, DisplayedSeparately, Mentionable, Unknown,
+                Emoji, DisplayedSeparately, Mentionable, Bitrate, Unknown,
             )
             .into_iter()
             .map(|key| AuditChange {

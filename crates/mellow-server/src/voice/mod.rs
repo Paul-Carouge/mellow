@@ -108,6 +108,8 @@ struct PreparedJoin {
 struct AdmittedVoiceAccess {
     scope: VoiceScope,
     user_limit: Option<u8>,
+    /// The Opus bitrate the answer asks for, bits per second (ADR-0066).
+    bitrate: u32,
     may_speak: bool,
     may_use_soundboard: bool,
 }
@@ -410,8 +412,9 @@ impl VoiceService {
         };
         let sdp_offer = request.sdp_offer.clone();
         let is_watching_video = offer_shape.video_receive_slots > 0;
+        let bitrate = access.bitrate;
         let answered = tokio::task::spawn_blocking(move || {
-            media::answer_offer(&sdp_offer, candidate_address, is_watching_video)
+            media::answer_offer(&sdp_offer, candidate_address, is_watching_video, bitrate)
         })
         .await;
         let Ok(Some((rtc, sdp_answer))) = answered else {
@@ -491,6 +494,7 @@ impl VoiceService {
         let AdmittedVoiceAccess {
             scope,
             user_limit,
+            bitrate: _,
             may_speak,
             may_use_soundboard,
         } = match shared
@@ -783,12 +787,14 @@ impl VoiceShared {
             Ok(VoiceAccess::Allowed {
                 guild_id,
                 user_limit,
+                bitrate,
                 may_speak,
                 may_use_soundboard,
                 ..
             }) => Ok(AdmittedVoiceAccess {
                 scope: VoiceScope::Guild(guild_id),
                 user_limit,
+                bitrate,
                 may_speak,
                 may_use_soundboard,
             }),

@@ -210,6 +210,7 @@ export const permissionOverwriteSamples = [
 
 export const channelSamples = [
   {
+    "bitrate": 96000,
     "guild_id": "1",
     "icon": {
       "id": "900",
@@ -313,6 +314,7 @@ export const guildSamples = [
   {
     "channels": [
       {
+        "bitrate": 96000,
         "guild_id": "1",
         "icon": {
           "id": "900",
@@ -1204,6 +1206,11 @@ export const auditChangeSamples = [
     "old_value": "old"
   },
   {
+    "key": "bitrate",
+    "new_value": "new",
+    "old_value": "old"
+  },
+  {
     "key": "unknown",
     "new_value": "new",
     "old_value": "old"
@@ -1306,6 +1313,7 @@ export const readySamples = [
       {
         "channels": [
           {
+            "bitrate": 96000,
             "guild_id": "1",
             "icon": {
               "id": "900",
@@ -2073,6 +2081,7 @@ export const gatewayEventSamples = [
   },
   {
     "data": {
+      "bitrate": 96000,
       "guild_id": "1",
       "icon": {
         "id": "900",
@@ -2120,6 +2129,7 @@ export const gatewayEventSamples = [
     "data": {
       "channels": [
         {
+          "bitrate": 96000,
           "guild_id": "1",
           "icon": {
             "id": "900",
@@ -2729,6 +2739,7 @@ export const serverFrameSamples = [
         {
           "channels": [
             {
+              "bitrate": 96000,
               "guild_id": "1",
               "icon": {
                 "id": "900",

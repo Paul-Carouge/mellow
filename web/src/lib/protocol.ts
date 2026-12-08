@@ -239,7 +239,19 @@ export interface Channel {
   permission_overwrites: PermissionOverwrite[];
   /** Voice channels only: at most this many people at once; absent means unlimited. */
   user_limit?: number | null;
+  /**
+   * Voice channels only: the Opus bitrate its voices are sent at, in bits per second
+   * (ADR-0066). Absent on other kinds and from older servers, which means `DEFAULT_VOICE_BITRATE`.
+   */
+  bitrate?: number | null;
 }
+
+/** The bitrate a voice channel uses unless its managers chose another (`mellow_protocol`). */
+export const DEFAULT_VOICE_BITRATE = 64_000;
+/** The lowest bitrate a voice channel may be set to. */
+export const MINIMUM_VOICE_BITRATE = 24_000;
+/** The highest bitrate a voice channel may be set to. */
+export const MAXIMUM_VOICE_BITRATE = 128_000;
 
 /** Entry of `PUT /guilds/{id}/channels/order`. */
 export interface ChannelPlacement {
@@ -901,6 +913,8 @@ export interface AuditChange {
     | "displayed_separately"
     /** A role's "allow anyone to mention": `true` or `false`. */
     | "mentionable"
+    /** A voice channel's bitrate in bits per second, empty for the default. */
+    | "bitrate"
     | "unknown";
   /** Permissions and colours in decimal. */
   old_value: string;

@@ -216,7 +216,7 @@ pub(crate) async fn replace_channel_icon(
     .await?;
     let row: ChannelRow = sqlx::query_as(
         "UPDATE channels SET icon_id = ? WHERE id = ? \
-         RETURNING id, guild_id, kind, name, topic, parent_id, position, icon_id, user_limit",
+         RETURNING id, guild_id, kind, name, topic, parent_id, position, icon_id, user_limit, bitrate",
     )
     .bind(new_id)
     .bind(channel)

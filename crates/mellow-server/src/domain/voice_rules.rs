@@ -304,6 +304,8 @@ pub(crate) enum VoiceAccess {
     Allowed {
         guild_id: Snowflake,
         user_limit: Option<u8>,
+        /// The Opus bitrate its voices are asked for, bits per second (ADR-0066).
+        bitrate: u32,
         /// Holds `SPEAK`: their audio is forwarded.
         may_speak: bool,
         /// May play soundboard sounds there (`domain::permissions::may_use_soundboard`).

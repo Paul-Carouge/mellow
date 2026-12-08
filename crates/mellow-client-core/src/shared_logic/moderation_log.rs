@@ -503,6 +503,7 @@ pub fn audit_change_lines(
             | AuditChangeKey::Icon
             | AuditChangeKey::Parent
             | AuditChangeKey::UserLimit
+            | AuditChangeKey::Bitrate
             | AuditChangeKey::Unknown => {}
         }
     }
@@ -575,6 +576,7 @@ mod tests {
                 icon: None,
                 permission_overwrites: Vec::new(),
                 user_limit: None,
+                bitrate: None,
             }],
             emojis: vec![CustomEmoji {
                 id: Snowflake::from_raw(77),
