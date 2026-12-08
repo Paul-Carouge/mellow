@@ -642,6 +642,7 @@
       isPending={row.kind === "pending"}
       canEdit={message !== null && actions.canEditTracker(message)}
       onupdate={() => message && actions.updateProgressBar(message)}
+      onsetvalue={(value) => (message ? actions.setProgressBarValue(message, value) : Promise.resolve(false))}
     />
     {#if message}
       {@render reactionsOf(message)}

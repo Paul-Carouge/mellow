@@ -6,19 +6,19 @@
   import { retryImageOnceThenMarkFailed } from "../image-retry";
   import { thumbnailWidth } from "../link-previews";
   import { wikipediaLanguageName } from "./provider-cards";
-  import SiteLabel from "./SiteLabel.svelte";
+  import EmbedCard from "./EmbedCard.svelte";
 
-  // A Wikipedia article (docs/design/web-provider-embeds.md §4.6): the thumbnail card with the
-  // article's summary, six lines, and the wiki's language when it is not the reader's.
+  // A Wikipedia article (docs/design/web-provider-embeds.md §4.6, owner's Soft Anime mockup 5C): the
+  // site's tab with the wiki's language when it is not the reader's, the title as the link, the
+  // article's whole summary and its thumbnail.
   interface Props {
     preview: LinkPreview;
     embed: WikipediaArticleEmbed;
     /** The thumbnail as the instance stored it, or null. */
     imageUrl: string | null;
-    pageColor: string | null;
   }
 
-  let { preview, embed, imageUrl, pageColor }: Props = $props();
+  let { preview, embed, imageUrl }: Props = $props();
 
   const languageName = $derived(wikipediaLanguageName(embed.language, language));
   const retriedImageIds = new SvelteSet<Snowflake>();
@@ -26,27 +26,22 @@
   const summary = $derived(embed.is_disambiguation ? strings.providerCards.disambiguation : preview.description);
 </script>
 
-<div
-  role="group"
-  aria-label={preview.title ?? preview.url}
-  class="flex w-full max-w-(--mw-component-link-preview-max-width) flex-col gap-(--mw-component-link-preview-gap) rounded-(--mw-component-link-preview-radius) border-(length:--mw-component-link-preview-border-width) border-(--mw-component-link-preview-border) bg-(--mw-component-link-preview-background) p-(--mw-component-link-preview-padding)"
+<EmbedCard
+  siteName={languageName === null ? strings.providerCards.wikipedia : strings.providerCards.wikipediaIn(languageName)}
+  glyph="book-open"
+  label={preview.title ?? preview.url}
 >
-  <div class="flex min-w-0 flex-1 items-start gap-(--mw-component-link-preview-gap)">
+  <div class="flex min-w-0 items-start gap-(--mw-component-message-card-gap)">
     <div class="flex min-w-0 flex-1 flex-col gap-(--mw-component-link-preview-text-gap)">
-      <SiteLabel {pageColor} label={languageName === null ? strings.providerCards.wikipedia : strings.providerCards.wikipediaIn(languageName)} />
       <a
         href={preview.url}
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex min-h-(--mw-size-hit-desktop-min) items-center self-start rounded-xs type-body-lg font-semibold break-words text-(--mw-component-link-preview-title-text) hover:underline focus-visible:focus-ring pointer-coarse:min-h-(--mw-size-hit-web-min)"
+        class="inline-flex min-h-(--mw-size-hit-desktop-min) items-center self-start rounded-xs type-heading-md break-words text-(--mw-component-link-preview-title-text) hover:underline focus-visible:focus-ring pointer-coarse:min-h-(--mw-size-hit-web-min)"
         >{preview.title ?? preview.url}</a
       >
       {#if summary}
-        <p
-          class="line-clamp-(--mw-component-link-preview-wikipedia-extract-lines) type-body break-words text-(--mw-component-link-preview-description-text)"
-        >
-          {summary}
-        </p>
+        <p class="type-body break-words text-(--mw-component-link-preview-description-text)">{summary}</p>
       {/if}
     </div>
     {#if imageUrl !== null && preview.image && !failedImageIds.has(preview.id)}
@@ -61,11 +56,11 @@
             loading="lazy"
             decoding="async"
             style:width={thumbnailWidth(preview.image)}
-            class="block h-auto rounded-(--mw-component-link-preview-picture-radius) bg-(--mw-component-link-preview-picture-placeholder)"
+            class="block h-auto rounded-(--mw-component-message-card-inner-radius) bg-(--mw-component-link-preview-picture-placeholder)"
             onerror={() => retryImageOnceThenMarkFailed(preview.id, retriedImageIds, failedImageIds)}
           />
         {/key}
       </a>
     {/if}
   </div>
-</div>
+</EmbedCard>

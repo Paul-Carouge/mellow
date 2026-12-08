@@ -1,6 +1,8 @@
-//! A sound attachment's player (DESIGN.md 5.4, "Sound player", the web's `AudioPlayer.svelte`):
-//! the file card holding a play key and the sound's **waveform as the seek bar**, then the time
-//! and size, the speed, mute and volume. The shape shows once the sound played
+//! A sound attachment's player (DESIGN.md 5.4, "Sound player", the web's `AudioPlayer.svelte`,
+//! owner's validated Soft Anime mockup 3B): a raised card, its band with the file's whole name and
+//! the download key, a large apricot play key and the sound's **waveform as the seek bar** in
+//! rounded bars, then the time, the size, the speed and the volume in pills. The shape shows once
+//! the sound played
 //! (`attachment_audio::read_sound_shape`); until then the line is flat. Nothing loads before play
 //! and one sound plays at a time (ADR-0038).
 
@@ -21,7 +23,7 @@ use mellow_client_core::shared_logic::link_previews::{clock_duration_label, dura
 use mellow_protocol::Attachment;
 
 use super::attachments::file_size_label;
-use super::audio_attachment::media_card;
+use super::message_card::chip;
 use super::time::locale;
 use crate::attachment_audio::{
     AttachmentVolume, AudioPlayback, AudioView, attachment_sound_shape, attachment_speed,
@@ -30,22 +32,26 @@ use crate::attachment_audio::{
 };
 use crate::attachment_download::{download_control, save_attachment};
 use crate::components::{
-    Button, ButtonSize, ButtonVariant, IconButton, IconButtonColours, RangeBounds, RangeField,
-    Tooltip, child_id, easing, focus_ring, icon, is_focus_visible, remembered_focus_handle,
-    remembered_hover, with_type,
+    IconButton, IconButtonColours, RangeBounds, RangeField, child_id, easing, focus_ring, icon,
+    is_focus_visible, lip_shadow, remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::i18n::{self, Strings};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_ATTACHMENT_DOWNLOAD_BUTTON_SIZE, COMPONENT_ATTACHMENT_DOWNLOAD_ICON_SIZE,
-    COMPONENT_ATTACHMENT_FILE_GAP, COMPONENT_ATTACHMENT_ROW_GAP,
-    COMPONENT_ATTACHMENT_ROW_ICON_SIZE, COMPONENT_AUDIO_PLAYER_CONTROL_SIZE,
-    COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_ICON_SIZE, COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_SIZE,
-    COMPONENT_AUDIO_PLAYER_VOLUME_WIDTH, COMPONENT_AUDIO_PLAYER_WAVE_BAR_COUNT,
-    COMPONENT_AUDIO_PLAYER_WAVE_BAR_GAP, COMPONENT_AUDIO_PLAYER_WAVE_BAR_MIN_HEIGHT,
-    COMPONENT_AUDIO_PLAYER_WAVE_HEIGHT, COMPONENT_AUDIO_PLAYER_WAVE_PLACEHOLDER_LEVEL,
-    MOTION_DELAY_LOADING_NOTICE, MOTION_DURATION_BASE, MOTION_EASING_ENTER, RADIUS_FULL, RADIUS_XS,
-    SPACE_2XS, TYPE_BODY_LG, TYPE_BODY_SM,
+    COMPONENT_ATTACHMENT_FILE_MAX_WIDTH, COMPONENT_AUDIO_PLAYER_BAND_DISC_SIZE,
+    COMPONENT_AUDIO_PLAYER_BAND_GAP, COMPONENT_AUDIO_PLAYER_BAND_PADDING_BLOCK,
+    COMPONENT_AUDIO_PLAYER_BAND_PADDING_INLINE, COMPONENT_AUDIO_PLAYER_BODY_GAP,
+    COMPONENT_AUDIO_PLAYER_CONTROL_HEIGHT, COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_ICON_SIZE,
+    COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_SIZE, COMPONENT_AUDIO_PLAYER_VOLUME_GAP,
+    COMPONENT_AUDIO_PLAYER_VOLUME_PADDING_END, COMPONENT_AUDIO_PLAYER_VOLUME_TRACK_WIDTH,
+    COMPONENT_AUDIO_PLAYER_WAVE_BAR_COUNT, COMPONENT_AUDIO_PLAYER_WAVE_BAR_GAP,
+    COMPONENT_AUDIO_PLAYER_WAVE_BAR_MIN_HEIGHT, COMPONENT_AUDIO_PLAYER_WAVE_HEIGHT,
+    COMPONENT_AUDIO_PLAYER_WAVE_PLACEHOLDER_LEVEL, COMPONENT_MESSAGE_CARD_CHIP_GAP,
+    COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE, COMPONENT_MESSAGE_CARD_LIP_HEIGHT,
+    COMPONENT_MESSAGE_CARD_PADDING_BLOCK, COMPONENT_MESSAGE_CARD_PADDING_INLINE,
+    COMPONENT_MESSAGE_CARD_PEBBLE_ICON_SIZE, COMPONENT_MESSAGE_CARD_PEBBLE_SIZE,
+    COMPONENT_MESSAGE_CARD_RADIUS, MOTION_DELAY_LOADING_NOTICE, MOTION_DURATION_BASE,
+    MOTION_EASING_ENTER, RADIUS_FULL, RADIUS_XS, SPACE_2XS, TYPE_BODY_SM, TYPE_BUTTON,
 };
 use crate::theme::{animation_duration, color, delay, length, theme};
 
@@ -98,7 +104,10 @@ fn fraction_at(position_x: Pixels, track: Bounds<Pixels>) -> f32 {
     }
 }
 
-/// The card of a sound the app plays: name row, player row, time and controls, problems.
+/// The card of a sound the app plays (owner's validated Soft Anime mockup 3B): the band with the
+/// notes, the whole name and the download key, then the large apricot play key and the waveform,
+/// then the time, the size, the speed and the volume in pills, and problems.
+#[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
 pub(super) fn sound_player(
     id: &ElementId,
     attachment: &Attachment,
@@ -138,13 +147,12 @@ pub(super) fn sound_player(
             .flex()
             .items_center()
             .gap(length(SPACE_2XS))
-            .pl(length(
-                COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_SIZE + COMPONENT_ATTACHMENT_FILE_GAP,
-            ))
+            .px(length(COMPONENT_MESSAGE_CARD_PADDING_INLINE))
+            .pb(length(COMPONENT_MESSAGE_CARD_PADDING_BLOCK))
             .text_color(color(tokens.component_audio_player_error_text))
             .child(icon(
                 IconName::WarningCircle,
-                COMPONENT_ATTACHMENT_ROW_ICON_SIZE,
+                COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE,
                 color(tokens.component_audio_player_error_text),
             ))
             .child(messages.sound_stopped())
@@ -153,15 +161,34 @@ pub(super) fn sound_player(
                 messages.sound_stopped().into(),
             ))
     });
-    media_card(id.clone(), messages.audio_player(&attachment.file_name), cx)
-        .gap(length(COMPONENT_ATTACHMENT_ROW_GAP))
-        .child(name_row(id, attachment, window, cx))
+    let card_radius = length(COMPONENT_MESSAGE_CARD_RADIUS);
+    div()
+        .id(id.clone())
+        .role(Role::Group)
+        .aria_label(SharedString::from(
+            messages.audio_player(&attachment.file_name),
+        ))
+        .flex()
+        .flex_col()
+        .w_full()
+        .max_w(length(COMPONENT_ATTACHMENT_FILE_MAX_WIDTH))
+        .mb(length(COMPONENT_MESSAGE_CARD_LIP_HEIGHT))
+        .rounded(card_radius)
+        .bg(color(tokens.component_message_card_background))
+        .shadow(lip_shadow(
+            color(tokens.component_message_card_lip),
+            COMPONENT_MESSAGE_CARD_LIP_HEIGHT,
+            window.rem_size(),
+        ))
+        .child(band(id, attachment, window, cx))
         .child(
             div()
                 .debug_selector(|| "audio-player".to_owned())
                 .flex()
                 .items_center()
-                .gap(length(COMPONENT_ATTACHMENT_FILE_GAP))
+                .gap(length(COMPONENT_AUDIO_PLAYER_BODY_GAP))
+                .px(length(COMPONENT_MESSAGE_CARD_PADDING_INLINE))
+                .py(length(COMPONENT_MESSAGE_CARD_PADDING_BLOCK))
                 .child(play_key(id, attachment, view.playback, cx))
                 .child(waveform(
                     id,
@@ -178,40 +205,39 @@ pub(super) fn sound_player(
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap_x(length(COMPONENT_ATTACHMENT_FILE_GAP))
-                .pl(length(
-                    COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_SIZE + COMPONENT_ATTACHMENT_FILE_GAP,
-                ))
-                .child(
-                    with_type(div(), TYPE_BODY_SM)
-                        .flex_1()
-                        .flex()
-                        .flex_wrap()
-                        .gap_x(length(COMPONENT_ATTACHMENT_FILE_GAP))
-                        .text_color(color(tokens.component_audio_player_time_text))
-                        .children(time_text)
-                        .child(file_size_label(attachment.size_bytes, strings)),
-                )
-                .child(controls(id, attachment, window, cx)),
+                .gap(length(COMPONENT_MESSAGE_CARD_CHIP_GAP))
+                .px(length(COMPONENT_MESSAGE_CARD_PADDING_INLINE))
+                .pb(length(COMPONENT_MESSAGE_CARD_PADDING_BLOCK))
+                .children(time_text.map(|text| chip(cx).child(text)))
+                .child(chip(cx).child(file_size_label(attachment.size_bytes, strings)))
+                .child(div().flex_1())
+                .child(speed_key(id, attachment, window, cx))
+                .child(volume(id, window, cx)),
         )
         .children(problem)
         .when(view.playback == AudioPlayback::NoOutput, |card| {
-            card.child(super::audio_attachment::playback_note(
-                messages.no_audio_output(),
-                cx,
-            ))
+            card.child(
+                div()
+                    .px(length(COMPONENT_MESSAGE_CARD_PADDING_INLINE))
+                    .pb(length(COMPONENT_MESSAGE_CARD_PADDING_BLOCK))
+                    .child(super::audio_attachment::playback_note(
+                        messages.no_audio_output(),
+                        cx,
+                    )),
+            )
         })
-        .children(saved)
+        .children(saved.map(|saved| {
+            div()
+                .px(length(COMPONENT_MESSAGE_CARD_PADDING_INLINE))
+                .pb(length(COMPONENT_MESSAGE_CARD_PADDING_BLOCK))
+                .child(saved)
+        }))
 }
 
-/// The file's name as the download link (the card's first Tab stop), and the download key, which
-/// repeats it for the pointer only.
-fn name_row(
-    id: &ElementId,
-    attachment: &Attachment,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+/// The band across the card's top: the notes in a round, the file's whole name as the download
+/// link (the card's first Tab stop, wrapping, never cut), and the download key, which repeats it
+/// for the pointer only.
+fn band(id: &ElementId, attachment: &Attachment, window: &mut Window, cx: &mut App) -> AnyElement {
     let tokens = theme(cx);
     let strings = i18n::strings(cx);
     let link_id = child_id(id, "name");
@@ -222,13 +248,32 @@ fn name_row(
     let name = SharedString::from(attachment.file_name.clone());
     let label = SharedString::from(strings.messages().download(&attachment.file_name));
     let (saved_by_link, saved_by_key) = (attachment.clone(), attachment.clone());
-    let name_tooltip = name.clone();
+    let card_radius = length(COMPONENT_MESSAGE_CARD_RADIUS);
     div()
         .flex()
         .items_center()
-        .gap(length(COMPONENT_ATTACHMENT_FILE_GAP))
+        .gap(length(COMPONENT_AUDIO_PLAYER_BAND_GAP))
+        .px(length(COMPONENT_AUDIO_PLAYER_BAND_PADDING_INLINE))
+        .py(length(COMPONENT_AUDIO_PLAYER_BAND_PADDING_BLOCK))
+        .rounded_t(card_radius)
+        .bg(color(tokens.component_audio_player_band_background))
         .child(
-            with_type(div(), TYPE_BODY_LG)
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(length(COMPONENT_AUDIO_PLAYER_BAND_DISC_SIZE))
+                .rounded_full()
+                .bg(color(tokens.component_audio_player_band_disc_background))
+                .child(icon(
+                    IconName::MusicNotes,
+                    COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE,
+                    color(tokens.component_message_card_disc_icon),
+                )),
+        )
+        .child(
+            with_type(div(), TYPE_BUTTON)
                 .id(link_id)
                 .role(Role::Link)
                 .aria_label(label.clone())
@@ -236,13 +281,10 @@ fn name_row(
                 .relative()
                 .flex_1()
                 .min_w_0()
-                .truncate()
                 .rounded(length(RADIUS_XS))
                 .cursor_pointer()
-                .text_color(color(tokens.component_attachment_file_name_text))
+                .text_color(color(tokens.component_audio_player_name_text))
                 .when(is_hovered, gpui::Styled::underline)
-                .tooltip(move |_, cx| Tooltip::view(name_tooltip.clone(), cx))
-                .tooltip_show_delay(Tooltip::show_delay())
                 .on_hover(move |is_hovered, _, cx| {
                     hover.update(cx, |remembered, cx| {
                         *remembered = *is_hovered;
@@ -258,16 +300,25 @@ fn name_row(
         .child(
             IconButton::new(key_id, IconName::DownloadSimple, label)
                 .sizes(
-                    COMPONENT_ATTACHMENT_DOWNLOAD_BUTTON_SIZE,
-                    COMPONENT_ATTACHMENT_DOWNLOAD_ICON_SIZE,
+                    COMPONENT_MESSAGE_CARD_PEBBLE_SIZE,
+                    COMPONENT_MESSAGE_CARD_PEBBLE_ICON_SIZE,
                 )
+                .round(false)
+                .colours(IconButtonColours {
+                    fill: color(tokens.component_message_card_pebble_background),
+                    fill_hover: color(tokens.component_message_card_pebble_background_hover),
+                    icon: color(tokens.component_message_card_pebble_icon),
+                    icon_hover: color(tokens.component_message_card_pebble_icon_hover),
+                })
+                .lip(color(tokens.component_message_card_pebble_lip))
                 .pointer_only()
                 .on_click(move |_, cx| save_attachment(&saved_by_key, cx)),
         )
         .into_any_element()
 }
 
-/// The 44 px round key: apricot while the sound plays or loads after a press (one key at a time).
+/// The large round apricot key on its lip: play, or pause while the sound plays or loads after a
+/// press (one sound at a time).
 fn play_key(
     id: &ElementId,
     attachment: &Attachment,
@@ -277,25 +328,13 @@ fn play_key(
     let tokens = theme(cx);
     let messages = i18n::strings(cx).messages();
     let is_lit = matches!(playback, AudioPlayback::Playing | AudioPlayback::Loading);
-    let (fill, fill_hover, glyph) = if is_lit {
-        (
-            tokens.component_audio_player_play_button_background_playing,
-            tokens.component_audio_player_play_button_background_playing_hover,
-            tokens.component_audio_player_play_button_icon_playing,
-        )
-    } else {
-        (
-            tokens.component_audio_player_play_button_background,
-            tokens.component_audio_player_play_button_background_hover,
-            tokens.component_audio_player_play_button_icon,
-        )
-    };
     let label = if is_lit {
         messages.pause_sound(&attachment.file_name)
     } else {
         messages.play_sound(&attachment.file_name)
     };
     let toggled = attachment.clone();
+    let glyph = color(tokens.component_audio_player_play_button_icon);
     IconButton::new(
         child_id(id, "toggle"),
         if is_lit {
@@ -309,12 +348,14 @@ fn play_key(
         COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_SIZE,
         COMPONENT_AUDIO_PLAYER_PLAY_BUTTON_ICON_SIZE,
     )
+    .round(false)
     .colours(IconButtonColours {
-        fill: color(fill),
-        fill_hover: color(fill_hover),
-        icon: color(glyph),
-        icon_hover: color(glyph),
+        fill: color(tokens.component_audio_player_play_button_background),
+        fill_hover: color(tokens.component_audio_player_play_button_background_hover),
+        icon: glyph,
+        icon_hover: glyph,
     })
+    .lip(color(tokens.component_audio_player_play_button_lip))
     .on_click(move |_, cx| toggle_attachment_audio(&toggled, cx))
 }
 
@@ -365,12 +406,7 @@ fn waveform(
         None => placeholder,
     };
     let played_bars = played_bar_count(fraction, count);
-    let is_playing = view.playback == AudioPlayback::Playing;
-    let played_colour = color(if is_playing {
-        tokens.component_audio_player_wave_played
-    } else {
-        tokens.component_audio_player_wave_played_paused
-    });
+    let played_colour = color(tokens.component_audio_player_wave_played);
     let unplayed_colour = color(tokens.component_audio_player_wave_unplayed);
     let duration_seconds = view.duration.map(|duration| duration.as_secs_f64());
     let value_text: SharedString = match duration_seconds {
@@ -485,37 +521,68 @@ fn waveform(
         .into_any_element()
 }
 
-/// The speed key: each press goes to the next speed and back to 1×.
-fn speed_key(id: &ElementId, attachment: &Attachment, cx: &App) -> Button {
+/// The speed key, a pill: each press goes to the next speed and back to 1×.
+fn speed_key(
+    id: &ElementId,
+    attachment: &Attachment,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let tokens = theme(cx);
     let strings = i18n::strings(cx);
     let speed = attachment_speed(attachment.id, cx);
     let speed_number = playback_speed_number(speed, locale(strings));
     let attachment_id = attachment.id;
-    Button::new(child_id(id, "speed"), format!("{speed_number}×"))
-        .variant(ButtonVariant::Ghost)
-        .size(ButtonSize::Small)
-        .accessible_label(strings.messages().playback_speed(&speed_number))
-        .on_click(move |_, cx| {
+    let key_id = child_id(id, "speed");
+    let focus = remembered_focus_handle(&key_id, window, cx);
+    let hover = remembered_hover(&key_id, window, cx);
+    let is_hovered = *hover.read(cx);
+    chip(cx)
+        .id(key_id)
+        .role(Role::Button)
+        .aria_label(SharedString::from(
+            strings.messages().playback_speed(&speed_number),
+        ))
+        .track_focus(&focus)
+        .relative()
+        .min_h(length(COMPONENT_AUDIO_PLAYER_CONTROL_HEIGHT))
+        .cursor_pointer()
+        .when(is_hovered, |key| {
+            key.text_color(color(tokens.component_message_card_chip_strong_text))
+        })
+        .on_hover(move |is_hovered, _, cx| {
+            hover.update(cx, |remembered, cx| {
+                *remembered = *is_hovered;
+                cx.notify();
+            });
+        })
+        .on_click(move |_, _, cx| {
             set_attachment_speed(attachment_id, next_playback_speed(speed), cx);
         })
+        .child(format!("{speed_number}×"))
+        .when(is_focus_visible(&focus, window), |key| {
+            key.child(focus_ring(RADIUS_FULL, cx))
+        })
+        .into_any_element()
 }
 
-/// Speed, mute and volume, at the trailing end of the time row.
-fn controls(
-    id: &ElementId,
-    attachment: &Attachment,
-    _window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+/// Mute and the volume slider in one pill, at the trailing end of the facts.
+fn volume(id: &ElementId, _window: &mut Window, cx: &mut App) -> AnyElement {
+    let tokens = theme(cx);
     let strings = i18n::strings(cx);
     let messages = strings.messages();
     let volume = attachment_volume(cx);
     let shown_volume = if volume.is_muted { 0.0 } else { volume.volume };
-    div()
-        .flex()
-        .items_center()
-        .gap(length(SPACE_2XS))
-        .child(speed_key(id, attachment, cx))
+    let ink = color(tokens.component_message_card_chip_text);
+    let ink_hover = color(tokens.component_message_card_chip_strong_text);
+    let pill = color(tokens.component_message_card_disc_background);
+    // The slider's knob is centred on its value: the gap and the end padding keep it whole inside
+    // the pill at 0 % and 100 %.
+    chip(cx)
+        .min_h(length(COMPONENT_AUDIO_PLAYER_CONTROL_HEIGHT))
+        .gap(length(COMPONENT_AUDIO_PLAYER_VOLUME_GAP))
+        .pl_0()
+        .pr(length(COMPONENT_AUDIO_PLAYER_VOLUME_PADDING_END))
         .child(
             IconButton::new(
                 child_id(id, "mute"),
@@ -530,10 +597,17 @@ fn controls(
                     messages.mute_sound()
                 },
             )
+            .circle()
             .sizes(
-                COMPONENT_AUDIO_PLAYER_CONTROL_SIZE,
-                COMPONENT_ATTACHMENT_ROW_ICON_SIZE,
+                COMPONENT_AUDIO_PLAYER_CONTROL_HEIGHT,
+                COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE,
             )
+            .colours(IconButtonColours {
+                fill: pill,
+                fill_hover: pill,
+                icon: ink,
+                icon_hover: ink_hover,
+            })
             .on_click(move |_, cx| {
                 set_attachment_volume(
                     AttachmentVolume {
@@ -545,11 +619,12 @@ fn controls(
             }),
         )
         .child(
-            // shortcut: the slider takes `component.slider.accent`, which `RangeField` draws for
-            // every slider, not `audio-player.volume-accent` (the same apricot today).
+            // shortcut: the slider is `RangeField`, drawn for every slider in
+            // `component.slider.*` (apricot track, white knob), not in the volume's own tokens;
+            // give `RangeField` colours of its own if they ever differ.
             div()
                 .flex_none()
-                .w(length(COMPONENT_AUDIO_PLAYER_VOLUME_WIDTH))
+                .w(length(COMPONENT_AUDIO_PLAYER_VOLUME_TRACK_WIDTH))
                 .child(
                     RangeField::new(
                         child_id(id, "volume"),

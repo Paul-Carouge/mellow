@@ -1,7 +1,7 @@
 //! `MessageLinkPreviews.svelte` (ADR-0041, ADR-0044, DESIGN.md 5.4 "Link cards"): the previews
 //! the instance fetched for a message's links, under its files. A picture link alone, a YouTube
-//! video as a screen, a provider's card by its kind (YouTube Music, GitHub, Wikipedia), or the
-//! page card with the site's seal, title, description and picture (`link_cards`).
+//! video, a provider's card by its kind (YouTube Music, GitHub, Wikipedia), or the page card,
+//! each on the raised card under the site's tab (`link_cards`, `message_card`).
 //!
 //! Every title opens the link in the system browser, through the messages' own opener (http and
 //! https only); videos play in the Mellow player window. Every text is plain; pictures come from
@@ -27,9 +27,10 @@ use mellow_protocol::{
 
 use super::attachments::picture_box;
 use super::link_cards::{
-    Shown, description, link_address_tooltip, page_card, page_frame, picture, picture_link,
-    screen_card, site_label, thumbnail_box, title_link,
+    Shown, description, link_address_tooltip, link_frame, page_card, picture, picture_link,
+    screen_card, thumbnail_box, title_link,
 };
+use super::message_card::{SiteMark, Tab, chip};
 use super::rich_text::open_message_link;
 use super::time::{local_date_time, locale};
 use crate::components::{
@@ -40,20 +41,19 @@ use crate::i18n;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
-    COMPONENT_ATTACHMENT_GAP, COMPONENT_ATTACHMENT_IMAGE_RADIUS,
-    COMPONENT_LINK_PREVIEW_BORDER_WIDTH, COMPONENT_LINK_PREVIEW_COVER_RADIUS,
-    COMPONENT_LINK_PREVIEW_COVER_SIZE, COMPONENT_LINK_PREVIEW_DESCRIPTION_LINES,
+    COMPONENT_ATTACHMENT_GAP, COMPONENT_ATTACHMENT_IMAGE_RADIUS, COMPONENT_LINK_PREVIEW_COVER_SIZE,
     COMPONENT_LINK_PREVIEW_GAP, COMPONENT_LINK_PREVIEW_LANGUAGE_DOT_SIZE,
-    COMPONENT_LINK_PREVIEW_OWNER_AVATAR_SIZE, COMPONENT_LINK_PREVIEW_PICTURE_RADIUS,
-    COMPONENT_LINK_PREVIEW_PLAY_BUTTON_ICON_SIZE, COMPONENT_LINK_PREVIEW_STAT_GAP,
-    COMPONENT_LINK_PREVIEW_STAT_ICON_SIZE, COMPONENT_LINK_PREVIEW_STATE_BADGE_HEIGHT,
-    COMPONENT_LINK_PREVIEW_STATE_BADGE_ICON_SIZE, COMPONENT_LINK_PREVIEW_STATE_BADGE_RADIUS,
-    COMPONENT_LINK_PREVIEW_TEXT_GAP, COMPONENT_LINK_PREVIEW_TOPIC_PADDING_BLOCK,
-    COMPONENT_LINK_PREVIEW_TOPIC_PADDING_INLINE, COMPONENT_LINK_PREVIEW_TOPIC_RADIUS,
-    COMPONENT_LINK_PREVIEW_WIKIPEDIA_EXTRACT_LINES, FONT_WEIGHT_SEMIBOLD, SPACE_2XS, SPACE_3XS,
-    SPACE_XS, TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM, ThemeTokens,
+    COMPONENT_LINK_PREVIEW_PLAY_BUTTON_ICON_SIZE, COMPONENT_LINK_PREVIEW_STATE_BADGE_HEIGHT,
+    COMPONENT_LINK_PREVIEW_STATE_BADGE_ICON_SIZE, COMPONENT_LINK_PREVIEW_STATE_DRAFT_BORDER_WIDTH,
+    COMPONENT_LINK_PREVIEW_TEXT_GAP, COMPONENT_MESSAGE_CARD_CHIP_GAP,
+    COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE, COMPONENT_MESSAGE_CARD_INNER_RADIUS, SPACE_2XS,
+    SPACE_XS, TYPE_BODY, TYPE_BODY_SM,
 };
 use crate::theme::{color, length, theme};
+
+/// The name of YouTube Music's site when the page does not say it: the service's own, never
+/// translated.
+const YOUTUBE_MUSIC_NAME: &str = "YouTube Music";
 
 /// The previews of one sent message; a preview with nothing to show takes no room.
 #[derive(IntoElement)]
@@ -244,14 +244,14 @@ fn music_card(shown: &Shown<'_>, artist: &str, window: &mut Window, cx: &mut App
     let service = preview
         .site_name
         .clone()
-        .unwrap_or_else(|| "YouTube Music".to_owned());
+        .unwrap_or_else(|| YOUTUBE_MUSIC_NAME.to_owned());
     let cover_size = COMPONENT_LINK_PREVIEW_COVER_SIZE;
     let cover = match shown.picture {
         Some(file) => picture(
             file,
             cover_size,
             cover_size,
-            COMPONENT_LINK_PREVIEW_COVER_RADIUS,
+            COMPONENT_MESSAGE_CARD_INNER_RADIUS,
             window,
             cx,
         ),
@@ -261,7 +261,7 @@ fn music_card(shown: &Shown<'_>, artist: &str, window: &mut Window, cx: &mut App
             .flex()
             .items_center()
             .justify_center()
-            .rounded(length(COMPONENT_LINK_PREVIEW_COVER_RADIUS))
+            .rounded(length(COMPONENT_MESSAGE_CARD_INNER_RADIUS))
             .bg(color(tokens.component_link_preview_cover_placeholder))
             .child(icon(
                 IconName::MusicNotes,
@@ -273,7 +273,7 @@ fn music_card(shown: &Shown<'_>, artist: &str, window: &mut Window, cx: &mut App
     let url = preview.url.clone();
     let listen = Button::new(child_id(&shown.id, "listen"), words.listen())
         .leading_icon(IconName::Play, COMPONENT_BUTTON_ICON_SIZE_SMALL)
-        .variant(ButtonVariant::Secondary)
+        .variant(ButtonVariant::Primary)
         .size(ButtonSize::Small)
         .accessible_label(words.listen_on(&shown.title, artist, &service))
         .on_click(move |_, cx| open_message_link(&url, cx));
@@ -289,7 +289,6 @@ fn music_card(shown: &Shown<'_>, artist: &str, window: &mut Window, cx: &mut App
             &preview.url,
             shown.title.clone(),
             color(tokens.component_link_preview_title_text),
-            None,
             window,
             cx,
         ))
@@ -311,48 +310,52 @@ fn music_card(shown: &Shown<'_>, artist: &str, window: &mut Window, cx: &mut App
         .child(cover)
         .child(column)
         .into_any_element();
-    page_frame(
+    link_frame(
         &shown.id,
         Some(label),
-        vec![
-            site_label(shown.page_colour, &service, None, None, tokens),
-            row,
-        ],
-        tokens,
+        Tab {
+            mark: SiteMark::Glyph(IconName::MusicNotes),
+            site: service,
+            detail: None,
+            mark_link: None,
+        },
+        vec![row],
+        window,
+        cx,
     )
 }
 
-/// One fact of a repository: a glyph and the compact figure, the exact one read out and in the
-/// tooltip.
+/// One fact of a repository in a pill: a glyph and the compact figure, the exact one read out and
+/// in the tooltip.
 fn stat(id: ElementId, glyph: IconName, shown: String, spoken: String, cx: &App) -> AnyElement {
     let tokens = theme(cx);
     let tooltip = SharedString::from(spoken.clone());
-    div()
+    chip(cx)
         .id(id)
         .role(Role::Group)
         .aria_label(spoken)
-        .flex()
-        .items_center()
-        .gap(length(SPACE_2XS))
         .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
         .tooltip_show_delay(Tooltip::show_delay())
         .child(icon(
             glyph,
-            COMPONENT_LINK_PREVIEW_STAT_ICON_SIZE,
+            COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE,
             color(tokens.component_link_preview_stat_icon),
         ))
-        .child(shown)
+        .child(
+            div()
+                .text_color(color(tokens.component_message_card_chip_strong_text))
+                .child(shown),
+        )
         .into_any_element()
 }
 
-fn stats_row(children: Vec<AnyElement>, tokens: &ThemeTokens) -> AnyElement {
-    with_type(div(), TYPE_BODY_SM)
+/// Facts in pills that wrap to the next line.
+fn stats_row(children: Vec<AnyElement>) -> AnyElement {
+    div()
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_x(length(COMPONENT_LINK_PREVIEW_STAT_GAP))
-        .gap_y(length(SPACE_3XS))
-        .text_color(color(tokens.component_link_preview_stat_text))
+        .gap(length(COMPONENT_MESSAGE_CARD_CHIP_GAP))
         .children(children)
         .into_any_element()
 }
@@ -390,13 +393,13 @@ fn state_badge(
         .gap(length(SPACE_2XS))
         .h(length(COMPONENT_LINK_PREVIEW_STATE_BADGE_HEIGHT))
         .px(length(SPACE_XS))
-        .rounded(length(COMPONENT_LINK_PREVIEW_STATE_BADGE_RADIUS))
-        .font_weight(FontWeight(f32::from(FONT_WEIGHT_SEMIBOLD)))
+        .rounded_full()
+        .font_weight(FontWeight::BOLD)
         .text_color(color(text))
         .map(|badge| match background {
             Some(background) => badge.bg(color(background)),
             None => badge
-                .border(length(COMPONENT_LINK_PREVIEW_BORDER_WIDTH))
+                .border(length(COMPONENT_LINK_PREVIEW_STATE_DRAFT_BORDER_WIDTH))
                 .border_color(color(tokens.component_link_preview_state_draft_border)),
         })
         .children(glyph.map(|glyph| {
@@ -410,9 +413,10 @@ fn state_badge(
         .into_any_element()
 }
 
-/// A repository (`GitHubCard.svelte`): avatar, owner / name, description, topics, then
-/// language, stars, forks and licence.
-#[allow(clippy::too_many_lines)] // One card's element tree, in the order it is drawn.
+/// A repository (`GitHubCard.svelte`, owner's validated Soft Anime mockup 5C): the site's tab,
+/// owner / name as the link, the whole description, topics, then language, stars, forks and
+/// licence in pills.
+#[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
 fn github_repository_card(
     shown: &Shown<'_>,
     repository: &GitHubRepositoryEmbed,
@@ -423,83 +427,32 @@ fn github_repository_card(
     let strings = i18n::strings(cx);
     let words = strings.provider_cards();
     let preview = shown.preview;
-    let avatar_size = COMPONENT_LINK_PREVIEW_OWNER_AVATAR_SIZE;
-    let avatar = match shown.picture {
-        Some(file) => picture(
-            file,
-            avatar_size,
-            avatar_size,
-            COMPONENT_LINK_PREVIEW_PICTURE_RADIUS,
+    let heading = div()
+        .min_w_0()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(length(COMPONENT_LINK_PREVIEW_GAP))
+        .child(title_link(
+            child_id(&shown.id, "title"),
+            &preview.url,
+            format!("{} / {}", repository.owner, repository.name).into(),
+            color(tokens.component_link_preview_title_text),
             window,
             cx,
-        ),
-        None => with_type(div(), TYPE_BODY_LG)
-            .flex_none()
-            .size(length(avatar_size))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(length(COMPONENT_LINK_PREVIEW_PICTURE_RADIUS))
-            .bg(color(tokens.component_link_preview_picture_placeholder))
-            .font_weight(FontWeight(f32::from(FONT_WEIGHT_SEMIBOLD)))
-            .text_color(color(tokens.component_link_preview_site_text))
-            .child(
-                repository
-                    .owner
-                    .chars()
-                    .next()
-                    .map(|initial| initial.to_uppercase().to_string())
-                    .unwrap_or_default(),
-            )
-            .into_any_element(),
-    };
-    let heading = div()
-        .flex()
-        .items_center()
-        .gap(length(COMPONENT_LINK_PREVIEW_GAP))
-        .child(avatar)
-        .child(
-            div()
-                .min_w_0()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap_x(length(COMPONENT_LINK_PREVIEW_GAP))
-                .child(title_link(
-                    child_id(&shown.id, "title"),
-                    &preview.url,
-                    format!("{} / {}", repository.owner, repository.name).into(),
-                    color(tokens.component_link_preview_title_text),
-                    None,
-                    window,
-                    cx,
-                ))
-                .when(repository.is_archived, |line| {
-                    line.child(state_badge(
-                        words.archived(),
-                        None,
-                        IssueStateTone::Draft,
-                        cx,
-                    ))
-                }),
-        )
+        ))
+        .when(repository.is_archived, |line| {
+            line.child(state_badge(
+                words.archived(),
+                None,
+                IssueStateTone::Draft,
+                cx,
+            ))
+        })
         .into_any_element();
-    let mut content = vec![
-        site_label(
-            shown.page_colour,
-            &site_label_of(preview),
-            None,
-            None,
-            tokens,
-        ),
-        heading,
-    ];
+    let mut content = vec![heading];
     if let Some(text) = &preview.description {
-        content.push(description(
-            text,
-            COMPONENT_LINK_PREVIEW_DESCRIPTION_LINES,
-            tokens,
-        ));
+        content.push(description(text, tokens));
     }
     if !repository.topics.is_empty() {
         let topics = repository
@@ -507,11 +460,7 @@ fn github_repository_card(
             .iter()
             .take(MAXIMUM_SHOWN_TOPICS)
             .map(|topic| {
-                with_type(div(), TYPE_BODY_SM)
-                    .px(length(COMPONENT_LINK_PREVIEW_TOPIC_PADDING_INLINE))
-                    .py(length(COMPONENT_LINK_PREVIEW_TOPIC_PADDING_BLOCK))
-                    .rounded(length(COMPONENT_LINK_PREVIEW_TOPIC_RADIUS))
-                    .bg(color(tokens.component_link_preview_topic_background))
+                chip(cx)
                     .text_color(color(tokens.component_link_preview_topic_text))
                     .child(topic.clone())
             });
@@ -522,7 +471,7 @@ fn github_repository_card(
                 .aria_label(words.topics())
                 .flex()
                 .flex_wrap()
-                .gap(length(SPACE_2XS))
+                .gap(length(COMPONENT_MESSAGE_CARD_CHIP_GAP))
                 .children(topics)
                 .into_any_element(),
         );
@@ -535,13 +484,10 @@ fn github_repository_card(
             |rgb| color((rgb << 8) | 0xFF),
         );
         stats.push(
-            div()
+            chip(cx)
                 .id(child_id(&shown.id, "language"))
                 .role(Role::Group)
                 .aria_label(words.language(language))
-                .flex()
-                .items_center()
-                .gap(length(SPACE_2XS))
                 .child(
                     div()
                         .flex_none()
@@ -579,8 +525,8 @@ fn github_repository_card(
             cx,
         ));
     }
-    content.push(stats_row(stats, tokens));
-    page_frame(
+    content.push(stats_row(stats));
+    link_frame(
         &shown.id,
         Some(
             preview
@@ -589,8 +535,15 @@ fn github_repository_card(
                 .unwrap_or_else(|| preview.url.clone())
                 .into(),
         ),
+        Tab {
+            mark: SiteMark::Glyph(IconName::GitFork),
+            site: site_label_of(preview),
+            detail: None,
+            mark_link: None,
+        },
         content,
-        tokens,
+        window,
+        cx,
     )
 }
 
@@ -611,13 +564,6 @@ fn github_issue_card(
     let preview = shown.preview;
     let mut content = Vec::new();
     let repository_path = format!("{}/{}", issue.owner, issue.repository);
-    content.push(site_label(
-        shown.page_colour,
-        &site_label_of(preview),
-        Some(repository_path.clone()),
-        None,
-        tokens,
-    ));
     if let Some((glyph, tone)) = issue_state_badge(issue.state, is_pull_request) {
         let label = match issue.state {
             GitHubIssueState::Open => states.open(),
@@ -643,6 +589,7 @@ fn github_issue_card(
                 .child(state_badge(label, Some(glyph), tone, cx))
                 .child(
                     with_type(div(), TYPE_BODY_SM)
+                        .font_weight(FontWeight::BOLD)
                         .text_color(color(tokens.component_link_preview_site_text))
                         .child(format!("#{}", issue.number)),
                 )
@@ -658,16 +605,11 @@ fn github_issue_card(
         &preview.url,
         title.into(),
         color(tokens.component_link_preview_title_text),
-        None,
         window,
         cx,
     ));
     if let Some(text) = &preview.description {
-        content.push(description(
-            text,
-            COMPONENT_LINK_PREVIEW_DESCRIPTION_LINES,
-            tokens,
-        ));
+        content.push(description(text, tokens));
     }
     let place = locale(strings);
     let day_of = |milliseconds: u64| local_date_time(milliseconds).date;
@@ -678,7 +620,7 @@ fn github_issue_card(
     if let Some(opened_at) = opened_at {
         let date = format_medium_date_without_repeated_year(place, day_of(opened_at), None);
         facts.push(
-            div()
+            chip(cx)
                 .child(words.opened_by(&issue.author, &date))
                 .into_any_element(),
         );
@@ -690,7 +632,7 @@ fn github_issue_card(
             day_of(merged_at),
             opened_at.map(day_of),
         );
-        facts.push(div().child(words.merged_on(&date)).into_any_element());
+        facts.push(chip(cx).child(words.merged_on(&date)).into_any_element());
     }
     facts.push(stat(
         child_id(&shown.id, "comments"),
@@ -699,8 +641,8 @@ fn github_issue_card(
         words.comments(i64::from(issue.comments)),
         cx,
     ));
-    content.push(stats_row(facts, tokens));
-    page_frame(
+    content.push(stats_row(facts));
+    link_frame(
         &shown.id,
         Some(
             preview
@@ -709,13 +651,20 @@ fn github_issue_card(
                 .unwrap_or_else(|| preview.url.clone())
                 .into(),
         ),
+        Tab {
+            mark: SiteMark::Glyph(IconName::GitFork),
+            site: site_label_of(preview),
+            detail: Some(repository_path),
+            mark_link: None,
+        },
         content,
-        tokens,
+        window,
+        cx,
     )
 }
 
-/// A Wikipedia article (`WikipediaCard.svelte`): the wiki (and its language when it is not the
-/// reader's), the title, six lines of summary and the thumbnail.
+/// A Wikipedia article (`WikipediaCard.svelte`): the wiki's tab (with its language when it is not
+/// the reader's), the title, the whole summary and the thumbnail.
 fn wikipedia_card(
     shown: &Shown<'_>,
     article: &WikipediaArticleEmbed,
@@ -750,35 +699,27 @@ fn wikipedia_card(
                     file,
                     width,
                     height,
-                    COMPONENT_LINK_PREVIEW_PICTURE_RADIUS,
+                    COMPONENT_MESSAGE_CARD_INNER_RADIUS,
                     window,
                     cx,
                 ),
                 child_id(&shown.id, "thumbnail"),
             )
         });
-    let mut texts = vec![
-        site_label(shown.page_colour, &wiki, None, None, tokens),
-        title_link(
-            child_id(&shown.id, "title"),
-            &preview.url,
-            preview
-                .title
-                .clone()
-                .unwrap_or_else(|| preview.url.clone())
-                .into(),
-            color(tokens.component_link_preview_title_text),
-            None,
-            window,
-            cx,
-        ),
-    ];
+    let mut texts = vec![title_link(
+        child_id(&shown.id, "title"),
+        &preview.url,
+        preview
+            .title
+            .clone()
+            .unwrap_or_else(|| preview.url.clone())
+            .into(),
+        color(tokens.component_link_preview_title_text),
+        window,
+        cx,
+    )];
     if let Some(summary) = summary {
-        texts.push(description(
-            &summary,
-            COMPONENT_LINK_PREVIEW_WIKIPEDIA_EXTRACT_LINES,
-            tokens,
-        ));
+        texts.push(description(&summary, tokens));
     }
     let row = div()
         .flex()
@@ -795,7 +736,7 @@ fn wikipedia_card(
         )
         .children(thumbnail)
         .into_any_element();
-    page_frame(
+    link_frame(
         &shown.id,
         Some(
             preview
@@ -804,8 +745,15 @@ fn wikipedia_card(
                 .unwrap_or_else(|| preview.url.clone())
                 .into(),
         ),
+        Tab {
+            mark: SiteMark::Glyph(IconName::BookOpen),
+            site: wiki,
+            detail: None,
+            mark_link: None,
+        },
         vec![row],
-        tokens,
+        window,
+        cx,
     )
 }
 

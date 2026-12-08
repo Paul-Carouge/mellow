@@ -1,17 +1,20 @@
 //! The cards a message may carry instead of text (DESIGN.md §5.4): `PollCard.svelte` (ADR-0043,
 //! docs/design/web-polls.md), `ChecklistCard.svelte` and `ProgressBarCard.svelte` (ADR-0047,
-//! docs/design/web-checklists-and-progress.md). The three share the poll's well, rows, marks and
-//! level colours, so they read as one family. They draw what they are given and say what the
+//! docs/design/web-checklists-and-progress.md), on the raised card of the owner's validated Soft
+//! Anime mockup 6A (`message_card`): an icon in a round before the title, answers and tasks as
+//! pills with round marks, actions as dark pills, so the three read as one family. They draw what they are given and say what the
 //! reader did through callbacks; the conversation view owns the requests and the state that
 //! changes a card's height (results shown, a checklist being edited).
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, AnyView, App, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled as _, Toggled, Window, div, prelude::FluentBuilder as _,
-    relative,
+    Animation, AnimationExt as _, AnyElement, AnyView, App, Bounds, ContentMask, ElementId, Entity,
+    FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, PathBuilder,
+    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled as _, Toggled,
+    Transformation, Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
 };
 use gpui_base::motion::{Transition, transition};
 use mellow_client_core::shared_logic::poll_view::{
@@ -20,139 +23,78 @@ use mellow_client_core::shared_logic::poll_view::{
 use mellow_client_core::state::{checklist_progress, is_poll_ended, progress_percent};
 use mellow_protocol::{Checklist, Poll, ProgressBar};
 
+use super::message_card::{accent_chip, card_heading, chip, raised_card};
 use super::time::{full_timestamp_label, local_date_time};
 use crate::components::{
-    ActivationHandler, Button, ButtonSize, ButtonVariant, ProgressMeter, Tooltip, child_id,
-    colour_transition, easing, icon, inset_focus_ring, is_focus_visible, polite_live_region,
-    remembered_focus_handle, remembered_hover, with_type,
+    ActivationHandler, Button, ButtonSize, ButtonVariant, LOOPING_ANIMATION_FRAMES_PER_SECOND,
+    Tooltip, child_id, colour_transition, easing, focus_ring, icon, inset_focus_ring,
+    is_focus_visible, lip_shadow, polite_live_region, remembered_focus_handle, remembered_hover,
+    with_type,
 };
 use crate::i18n::catalogue::MinutesOrHoursOrDays;
 use crate::i18n::{Strings, strings};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_CHECKLIST_GAP, COMPONENT_CHECKLIST_HEADER_GAP, COMPONENT_CHECKLIST_MARK_BORDER_WIDTH,
-    COMPONENT_CHECKLIST_MARK_GLYPH_SIZE, COMPONENT_CHECKLIST_MARK_RADIUS,
-    COMPONENT_CHECKLIST_MARK_SIZE, COMPONENT_CHECKLIST_MAX_WIDTH, COMPONENT_CHECKLIST_PADDING,
-    COMPONENT_CHECKLIST_ROW_GAP, COMPONENT_CHECKLIST_ROW_INNER_GAP,
-    COMPONENT_CHECKLIST_ROW_MIN_HEIGHT, COMPONENT_CHECKLIST_ROW_PADDING_BLOCK,
+    COMPONENT_CHECKLIST_HEADER_GAP, COMPONENT_CHECKLIST_MARK_BORDER_WIDTH,
+    COMPONENT_CHECKLIST_MARK_GLYPH_SIZE, COMPONENT_CHECKLIST_MARK_LIP_HEIGHT,
+    COMPONENT_CHECKLIST_MARK_SIZE, COMPONENT_CHECKLIST_MAX_WIDTH, COMPONENT_CHECKLIST_ROW_GAP,
+    COMPONENT_CHECKLIST_ROW_INNER_GAP, COMPONENT_CHECKLIST_ROW_MIN_HEIGHT,
+    COMPONENT_CHECKLIST_ROW_PADDING_BLOCK, COMPONENT_CHECKLIST_ROW_PADDING_END,
     COMPONENT_CHECKLIST_ROW_PADDING_INLINE, COMPONENT_CHECKLIST_ROW_RADIUS,
-    COMPONENT_POLL_ANSWER_BORDER_WIDTH, COMPONENT_POLL_ANSWER_GAP, COMPONENT_POLL_ANSWER_INNER_GAP,
-    COMPONENT_POLL_ANSWER_MIN_HEIGHT, COMPONENT_POLL_ANSWER_PADDING_BLOCK,
-    COMPONENT_POLL_ANSWER_PADDING_INLINE, COMPONENT_POLL_ANSWER_RADIUS,
-    COMPONENT_POLL_BORDER_WIDTH, COMPONENT_POLL_COUNT_MIN_WIDTH, COMPONENT_POLL_FOOTER_GAP,
-    COMPONENT_POLL_GAP, COMPONENT_POLL_HEADER_GAP, COMPONENT_POLL_LEADER_ICON_SIZE,
-    COMPONENT_POLL_MARK_BORDER_WIDTH, COMPONENT_POLL_MARK_GLYPH_SIZE,
-    COMPONENT_POLL_MARK_RADIUS_CHECKBOX, COMPONENT_POLL_MARK_SIZE, COMPONENT_POLL_MAX_WIDTH,
-    COMPONENT_POLL_PADDING, COMPONENT_POLL_RADIUS, MOTION_DURATION_SETTLE, MOTION_DURATION_SLOW,
-    MOTION_EASING_SETTLE, MOTION_EASING_STANDARD, SPACE_2XS, SPACE_3XS, SPACE_XS, TYPE_BODY,
-    TYPE_BODY_SM, TYPE_HEADING_MD, TYPE_MESSAGE, TypeToken,
+    COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE, COMPONENT_MESSAGE_CARD_DISC_SIZE,
+    COMPONENT_MESSAGE_CARD_WELL_INSET_HEIGHT, COMPONENT_POLL_ANSWER_BORDER_WIDTH,
+    COMPONENT_POLL_ANSWER_GAP, COMPONENT_POLL_ANSWER_INNER_GAP, COMPONENT_POLL_ANSWER_MIN_HEIGHT,
+    COMPONENT_POLL_ANSWER_PADDING_BLOCK, COMPONENT_POLL_ANSWER_PADDING_INLINE,
+    COMPONENT_POLL_ANSWER_RADIUS, COMPONENT_POLL_COUNT_MIN_WIDTH, COMPONENT_POLL_FOOTER_GAP,
+    COMPONENT_POLL_HEADER_GAP, COMPONENT_POLL_LEADER_ICON_SIZE, COMPONENT_POLL_MARK_BORDER_WIDTH,
+    COMPONENT_POLL_MARK_GLYPH_SIZE, COMPONENT_POLL_MARK_SIZE, COMPONENT_POLL_MAX_WIDTH,
+    COMPONENT_PROGRESS_BAR_FILL_LIP_HEIGHT, COMPONENT_PROGRESS_BAR_FILL_STRIPE_WIDTH,
+    COMPONENT_PROGRESS_BAR_KNOB_DRAG_SCALE, COMPONENT_PROGRESS_BAR_KNOB_ICON_SIZE,
+    COMPONENT_PROGRESS_BAR_KNOB_LIP_HEIGHT, COMPONENT_PROGRESS_BAR_KNOB_SIZE,
+    COMPONENT_PROGRESS_BAR_KNOB_WIGGLE_ANGLE, COMPONENT_PROGRESS_BAR_KNOB_WIGGLE_DURATION,
+    COMPONENT_PROGRESS_BAR_STRIPE_DURATION, COMPONENT_PROGRESS_BAR_TRACK_HEIGHT,
+    MOTION_DURATION_SETTLE, MOTION_DURATION_SLOW, MOTION_EASING_SETTLE, MOTION_EASING_STANDARD,
+    RADIUS_FULL, SPACE_3XS, SPACE_XS, TYPE_BODY, TYPE_BODY_SM, TYPE_MESSAGE,
 };
-use crate::theme::{animation_duration, color, length, theme};
+use crate::theme::{animation_duration, color, delay, length, theme};
 
 /// Runs with an answer's or item's id.
 pub type CardItemHandler = Arc<dyn Fn(u32, &mut Window, &mut App) + 'static>;
 
-/// The well every card sits in, 432 px at most.
-fn card_frame(id: ElementId, label: SharedString, gap: f32, cx: &App) -> gpui::Stateful<gpui::Div> {
-    let tokens = theme(cx);
-    div()
-        .id(id)
-        .role(Role::Group)
-        .aria_label(label)
+/// The raised card every card stands on, `max_width` at most.
+fn card_frame(
+    id: ElementId,
+    label: SharedString,
+    max_width: f32,
+    window: &Window,
+    cx: &App,
+) -> gpui::Stateful<gpui::Div> {
+    raised_card(id, label, window, cx)
         .mt(length(SPACE_3XS))
-        .flex()
-        .flex_col()
-        .gap(length(gap))
-        .w_full()
-        .max_w(length(COMPONENT_POLL_MAX_WIDTH))
-        .p(length(COMPONENT_POLL_PADDING))
-        .rounded(length(COMPONENT_POLL_RADIUS))
-        .border(length(COMPONENT_POLL_BORDER_WIDTH))
-        .border_color(color(tokens.component_poll_border))
-        .bg(color(tokens.component_poll_background))
+        .max_w(length(max_width))
 }
 
-/// A poll's heading: its question, at heading size.
-fn card_heading(title: SharedString, cx: &App) -> impl IntoElement {
-    let tokens = theme(cx);
-    with_type(div(), TYPE_HEADING_MD)
-        .flex()
-        .items_center()
-        .gap(length(SPACE_2XS))
-        .text_color(color(tokens.component_poll_question_text))
-        .child(div().min_w_0().child(title))
-}
-
-/// A quiet action under a poll ("Remove vote", "Show results").
-fn link_button(
+/// An action under a card ("Remove vote", "Show results", "Edit list", "Update"): a dark pill on
+/// its lip, with its icon when it has one.
+fn pill_button(
     id: ElementId,
     glyph: Option<IconName>,
     label: SharedString,
     on_click: ActivationHandler,
 ) -> AnyElement {
     Button::new(id, label)
-        .variant(ButtonVariant::Ghost)
+        .variant(ButtonVariant::Dark)
         .size(ButtonSize::Small)
         .when_some(glyph, |button, glyph| {
-            button.leading_icon(glyph, COMPONENT_POLL_MARK_GLYPH_SIZE)
+            button.leading_icon(glyph, COMPONENT_CHECKLIST_MARK_GLYPH_SIZE)
         })
         .on_click(move |window, cx| on_click(window, cx))
         .into_any_element()
 }
 
-/// A quiet action under a card, with its icon ("Edit list", "Update").
-fn quiet_button(
-    id: ElementId,
-    glyph: IconName,
-    label: SharedString,
-    on_click: ActivationHandler,
-) -> AnyElement {
-    Button::new(id, label)
-        .variant(ButtonVariant::Ghost)
-        .size(ButtonSize::Small)
-        .leading_icon(glyph, COMPONENT_CHECKLIST_MARK_GLYPH_SIZE)
-        .on_click(move |window, cx| on_click(window, cx))
-        .into_any_element()
-}
-
-/// The frame of a checklist or a progress bar: the poll's well, wider, its title glyph over the
-/// column of boxes.
-fn tracker_frame(id: ElementId, label: SharedString, cx: &App) -> gpui::Stateful<gpui::Div> {
-    card_frame(id, label, COMPONENT_CHECKLIST_GAP, cx)
-        .max_w(length(COMPONENT_CHECKLIST_MAX_WIDTH))
-        .p(length(COMPONENT_CHECKLIST_PADDING))
-}
-
-/// A checklist's or a progress bar's heading and level, inset like the rows below.
-fn tracker_header(glyph: IconName, title: SharedString, level: AnyElement, cx: &App) -> gpui::Div {
-    let tokens = theme(cx);
-    div()
-        .flex()
-        .flex_col()
-        .gap(length(SPACE_XS))
-        .px(length(COMPONENT_CHECKLIST_ROW_PADDING_INLINE))
-        .pt(length(SPACE_2XS))
-        .child(
-            with_type(div(), TYPE_HEADING_MD)
-                .flex()
-                .items_start()
-                .gap(length(COMPONENT_CHECKLIST_HEADER_GAP))
-                .text_color(color(tokens.component_poll_question_text))
-                .child(
-                    icon(
-                        glyph,
-                        COMPONENT_CHECKLIST_MARK_SIZE,
-                        color(tokens.component_poll_hint_text),
-                    )
-                    .mt(length(first_line_nudge(TYPE_HEADING_MD))),
-                )
-                .child(div().min_w_0().child(title)),
-        )
-        .child(level)
-}
-
-/// A radio dot or a checkbox square, filled with its glyph when chosen.
-fn mark(is_checkbox: bool, is_checked: bool, cx: &App) -> impl IntoElement {
+/// An answer's round knob: a hollow ring until chosen, then apricot with a check (single or
+/// several answers alike, as the mockup's 6A).
+fn mark(is_checked: bool, cx: &App) -> impl IntoElement {
     let tokens = theme(cx);
     div()
         .flex()
@@ -160,33 +102,20 @@ fn mark(is_checkbox: bool, is_checked: bool, cx: &App) -> impl IntoElement {
         .items_center()
         .justify_center()
         .size(length(COMPONENT_POLL_MARK_SIZE))
+        .rounded_full()
         .map(|mark| {
-            if is_checkbox {
-                mark.rounded(length(COMPONENT_POLL_MARK_RADIUS_CHECKBOX))
+            if is_checked {
+                mark.bg(color(tokens.component_poll_mark_checked))
+                    .child(icon(
+                        IconName::Check,
+                        COMPONENT_POLL_MARK_GLYPH_SIZE,
+                        color(tokens.component_poll_mark_glyph),
+                    ))
             } else {
-                mark.rounded_full()
-            }
-        })
-        .map(|mark| {
-            if !is_checked {
-                return mark
+                mark.bg(color(tokens.component_poll_mark_background))
                     .border(length(COMPONENT_POLL_MARK_BORDER_WIDTH))
-                    .border_color(color(tokens.component_poll_mark_border));
+                    .border_color(color(tokens.component_poll_mark_border))
             }
-            let glyph = color(tokens.component_poll_mark_glyph);
-            mark.bg(color(tokens.component_poll_mark_checked))
-                .map(|mark| {
-                    if is_checkbox {
-                        mark.child(icon(IconName::Check, COMPONENT_POLL_MARK_GLYPH_SIZE, glyph))
-                    } else {
-                        mark.child(
-                            div()
-                                .size(length(COMPONENT_POLL_MARK_GLYPH_SIZE / 2.0))
-                                .rounded_full()
-                                .bg(glyph),
-                        )
-                    }
-                })
         })
 }
 
@@ -354,15 +283,16 @@ impl RenderOnce for PollCard {
                     );
                     let is_winner = is_ended && result.is_leading;
                     let hover = remembered_hover(&row_id, window, cx);
-                    let border = if answer.me_voted {
-                        tokens.component_poll_answer_border_mine
-                    } else if can_vote_now && *hover.read(cx) {
-                        tokens.component_poll_answer_border_hover
-                    } else {
-                        tokens.component_poll_answer_border
-                    };
-                    let border =
-                        colour_transition(child_id(&row_id, "border"), color(border), window, cx);
+                    let background = colour_transition(
+                        child_id(&row_id, "background"),
+                        color(if can_vote_now && !answer.me_voted && *hover.read(cx) {
+                            tokens.component_checklist_row_background_hover
+                        } else {
+                            tokens.component_poll_answer_background
+                        }),
+                        window,
+                        cx,
+                    );
                     // Grows from nothing when results appear, then follows each vote.
                     #[allow(clippy::cast_precision_loss)] // A percentage, at most 100.
                     let share = transition(
@@ -407,7 +337,8 @@ impl RenderOnce for PollCard {
                         .min_w_0()
                         .items_center()
                         .gap(length(COMPONENT_POLL_ANSWER_INNER_GAP))
-                        .px(length(COMPONENT_POLL_ANSWER_PADDING_INLINE))
+                        .pl(length(COMPONENT_POLL_ANSWER_PADDING_BLOCK))
+                        .pr(length(COMPONENT_POLL_ANSWER_PADDING_INLINE))
                         .py(length(COMPONENT_POLL_ANSWER_PADDING_BLOCK))
                         .when(can_vote_now, gpui::Styled::cursor_pointer)
                         .on_click(move |_, window, cx| {
@@ -415,12 +346,16 @@ impl RenderOnce for PollCard {
                                 on_choose(answer_id, window, cx);
                             }
                         })
-                        .child(mark(is_multiple, answer.me_voted, cx))
+                        .child(mark(answer.me_voted, cx))
                         .child(
                             with_type(div(), TYPE_MESSAGE)
                                 .min_w_0()
+                                .font_weight(if is_winner {
+                                    FontWeight::EXTRA_BOLD
+                                } else {
+                                    FontWeight::BOLD
+                                })
                                 .text_color(color(tokens.component_poll_answer_text))
-                                .when(is_winner, |text| text.font_weight(FontWeight::SEMIBOLD))
                                 .child(answer.text.clone()),
                         )
                         .when(is_winner, |choice| {
@@ -450,7 +385,7 @@ impl RenderOnce for PollCard {
                             )
                             .child(
                                 with_type(div(), TYPE_BODY)
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .font_weight(FontWeight::BOLD)
                                     .text_color(color(tokens.component_poll_percent_text))
                                     .child(polls.percent(i64::from(result.percent))),
                             )
@@ -506,9 +441,7 @@ impl RenderOnce for PollCard {
                         .min_h(length(COMPONENT_POLL_ANSWER_MIN_HEIGHT))
                         .overflow_hidden()
                         .rounded(length(COMPONENT_POLL_ANSWER_RADIUS))
-                        .border(length(COMPONENT_POLL_ANSWER_BORDER_WIDTH))
-                        .border_color(border)
-                        .bg(color(tokens.component_poll_answer_background))
+                        .bg(background)
                         .on_hover(move |is_hovered, _, cx| {
                             hover.update(cx, |remembered, cx| {
                                 *remembered = *is_hovered;
@@ -523,11 +456,23 @@ impl RenderOnce for PollCard {
                                     .bottom_0()
                                     .left_0()
                                     .w(relative(share))
+                                    .rounded(length(COMPONENT_POLL_ANSWER_RADIUS))
                                     .bg(bar_fill),
                             )
                         })
                         .child(choice)
                         .children(results_column)
+                        // The reader's answer is ringed in apricot, over its fill, inside its pill.
+                        .when(answer.me_voted, |row| {
+                            row.child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .rounded(length(COMPONENT_POLL_ANSWER_RADIUS))
+                                    .border(length(COMPONENT_POLL_ANSWER_BORDER_WIDTH))
+                                    .border_color(color(tokens.component_poll_answer_border_mine)),
+                            )
+                        })
                         .into_any_element()
                 })
                 .collect();
@@ -601,7 +546,7 @@ impl RenderOnce for PollCard {
             self.on_remove_vote
                 .filter(|_| self.can_vote)
                 .map(|on_remove| {
-                    link_button(
+                    pill_button(
                         child_id(&id, "remove-vote"),
                         None,
                         polls.remove_vote().into(),
@@ -615,14 +560,15 @@ impl RenderOnce for PollCard {
                 } else {
                     polls.show_results()
                 };
-                link_button(child_id(&id, "results"), None, label.into(), on_toggle)
+                pill_button(child_id(&id, "results"), None, label.into(), on_toggle)
             })
         };
 
         card_frame(
             id.clone(),
             poll.question.clone().into(),
-            COMPONENT_POLL_GAP,
+            COMPONENT_POLL_MAX_WIDTH,
+            window,
             cx,
         )
         .child(
@@ -630,10 +576,18 @@ impl RenderOnce for PollCard {
                 .flex()
                 .flex_col()
                 .gap(length(COMPONENT_POLL_HEADER_GAP))
-                .child(card_heading(poll.question.clone().into(), cx))
+                .child(card_heading(
+                    IconName::ChartBarHorizontal,
+                    poll.question.clone().into(),
+                    None,
+                    cx,
+                ))
                 .when(!is_ended, |header| {
                     header.child(
                         with_type(div(), TYPE_BODY_SM)
+                            .pl(length(
+                                COMPONENT_MESSAGE_CARD_DISC_SIZE + COMPONENT_CHECKLIST_HEADER_GAP,
+                            ))
                             .text_color(color(tokens.component_poll_hint_text))
                             .child(if is_multiple {
                                 polls.choose_several()
@@ -654,6 +608,7 @@ impl RenderOnce for PollCard {
                 .child(
                     with_type(div(), TYPE_BODY_SM)
                         .id(child_id(&id, "time-left"))
+                        .pl(length(COMPONENT_POLL_ANSWER_PADDING_BLOCK))
                         .text_color(color(tokens.component_poll_footer_text))
                         .tooltip(move |_, cx| Tooltip::view(end_tooltip.clone(), cx))
                         .tooltip_show_delay(Tooltip::show_delay())
@@ -771,9 +726,9 @@ impl ChecklistCard {
     }
 }
 
-/// The box of an item: empty with a border that brightens under the pointer, or filled with the
-/// lamp, its check growing in when it is ticked. `transition` adopts its first value at once, so a
-/// page of history appears with its checks already in place.
+/// The round box of a task: a hollow ring that brightens under the pointer, or green on its lip
+/// with a white check, the check growing in when it is ticked. `transition` adopts its first value
+/// at once, so a page of history appears with its checks already in place.
 fn checklist_box(
     row_id: &ElementId,
     is_checked: bool,
@@ -796,7 +751,7 @@ fn checklist_box(
     let fill = if is_checked {
         checked
     } else {
-        checked.opacity(0.0)
+        color(tokens.component_checklist_mark_background)
     };
     let glyph_size = transition(
         child_id(row_id, "glyph"),
@@ -815,9 +770,8 @@ fn checklist_box(
         .flex_none()
         .items_center()
         .justify_center()
-        .mt(length(first_line_nudge(TYPE_MESSAGE)))
         .size(length(COMPONENT_CHECKLIST_MARK_SIZE))
-        .rounded(length(COMPONENT_CHECKLIST_MARK_RADIUS))
+        .rounded_full()
         .border(length(COMPONENT_CHECKLIST_MARK_BORDER_WIDTH))
         .border_color(colour_transition(
             child_id(row_id, "box-border"),
@@ -831,6 +785,13 @@ fn checklist_box(
             window,
             cx,
         ))
+        .when(is_checked, |mark| {
+            mark.shadow(lip_shadow(
+                color(tokens.component_checklist_mark_checked_lip),
+                COMPONENT_CHECKLIST_MARK_LIP_HEIGHT,
+                window.rem_size(),
+            ))
+        })
         .when(glyph_size > 0.5, |mark| {
             mark.child(icon(
                 IconName::Check,
@@ -838,13 +799,6 @@ fn checklist_box(
                 color(tokens.component_checklist_mark_glyph),
             ))
         })
-}
-
-/// What centres a 22 px glyph or box on the first line of `text` (negative when the line is
-/// shorter than the box), as the web's `mt-[calc(…)]`: at the default chat font size, since the
-/// box does not grow with it.
-fn first_line_nudge(text: TypeToken) -> f32 {
-    (text.font_size * text.line_height - COMPONENT_CHECKLIST_MARK_SIZE) / 2.0
 }
 
 impl RenderOnce for ChecklistCard {
@@ -881,11 +835,11 @@ impl RenderOnce for ChecklistCard {
                 let is_hovered = can_tick_now && *hover.read(cx);
                 let on_toggle = self.on_toggle.clone().filter(|_| can_tick_now);
                 let mark = checklist_box(&row_id, is_checked, is_hovered, can_tick_now, window, cx);
-                let row_background = if is_hovered {
-                    color(tokens.component_checklist_row_background_hover)
+                let row_background = color(if is_hovered {
+                    tokens.component_checklist_row_background_hover
                 } else {
-                    color(tokens.component_checklist_row_background_hover).opacity(0.0)
-                };
+                    tokens.component_checklist_row_background
+                });
                 let row = div()
                     .id(row_id.clone())
                     .debug_selector(move || format!("checklist-row-{item_id}"))
@@ -905,7 +859,8 @@ impl RenderOnce for ChecklistCard {
                     .items_start()
                     .gap(length(COMPONENT_CHECKLIST_ROW_INNER_GAP))
                     .min_h(length(COMPONENT_CHECKLIST_ROW_MIN_HEIGHT))
-                    .px(length(COMPONENT_CHECKLIST_ROW_PADDING_INLINE))
+                    .pl(length(COMPONENT_CHECKLIST_ROW_PADDING_INLINE))
+                    .pr(length(COMPONENT_CHECKLIST_ROW_PADDING_END))
                     .py(length(COMPONENT_CHECKLIST_ROW_PADDING_BLOCK))
                     .rounded(length(COMPONENT_CHECKLIST_ROW_RADIUS))
                     .bg(colour_transition(
@@ -933,8 +888,11 @@ impl RenderOnce for ChecklistCard {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
+                            .min_h(length(COMPONENT_CHECKLIST_MARK_SIZE))
+                            .justify_center()
                             .child(
                                 with_type(div(), TYPE_MESSAGE)
+                                    .font_weight(FontWeight::BOLD)
                                     .text_color(color(if is_checked {
                                         tokens.component_checklist_item_text_done
                                     } else {
@@ -978,7 +936,7 @@ impl RenderOnce for ChecklistCard {
                 } else {
                     (IconName::PencilSimple, words.edit())
                 };
-                quiet_button(child_id(&id, "edit"), glyph, label.into(), on_edit)
+                pill_button(child_id(&id, "edit"), Some(glyph), label.into(), on_edit)
             });
         let can_write = self.can_write;
         let read_only_hint = (!self.can_tick && !self.is_pending).then(|| {
@@ -990,7 +948,6 @@ impl RenderOnce for ChecklistCard {
                         "checklist-read-only".to_owned()
                     }
                 })
-                .px(length(COMPONENT_CHECKLIST_ROW_PADDING_INLINE))
                 .text_color(color(tokens.component_checklist_footer_text))
                 .child(if can_write {
                     words.cannot_tick()
@@ -1000,45 +957,74 @@ impl RenderOnce for ChecklistCard {
         });
         let has_footer = edit_button.is_some() || read_only_hint.is_some();
 
+        // The list's level as a chip: "2/4", or "All done" once every item is ticked.
+        let count_chip = chip(cx)
+            .debug_selector(move || {
+                if is_all_done {
+                    "checklist-complete".to_owned()
+                } else {
+                    "checklist-count".to_owned()
+                }
+            })
+            .map(|count| {
+                if is_all_done {
+                    count
+                        .bg(color(tokens.component_checklist_done_chip_background))
+                        .text_color(color(tokens.component_checklist_done_text))
+                        .child(icon(
+                            IconName::CheckCircle,
+                            COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE,
+                            color(tokens.component_checklist_done_text),
+                        ))
+                        .child(words.all_done())
+                } else {
+                    count.child(words.done(i64::from(done), i64::from(total)))
+                }
+            });
         let level = level(
             &child_id(&id, "level"),
             title.clone(),
             done,
             total,
-            words.done(i64::from(done), i64::from(total)),
             words.done_spoken(i64::from(done), i64::from(total)),
-            LevelShape::Segmented {
-                complete_label: is_all_done.then(|| SharedString::from(words.all_done())),
-            },
+            count_chip.into_any_element(),
+            false,
             window,
             cx,
         );
-        tracker_frame(id.clone(), title.clone(), cx)
-            .child(tracker_header(IconName::ListChecks, title, level, cx))
-            .map(|card| match self.editor {
-                Some(editor) => card.child(editor),
-                None => card.child(
-                    div()
-                        .id(child_id(&id, "items"))
-                        .role(Role::List)
-                        .flex()
-                        .flex_col()
-                        .gap(length(COMPONENT_CHECKLIST_ROW_GAP))
-                        .children(rows),
-                ),
-            })
-            .when(has_footer, |card| {
-                card.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .justify_between()
-                        .gap(length(SPACE_XS))
-                        .children(read_only_hint)
-                        .children(edit_button),
-                )
-            })
+        card_frame(
+            id.clone(),
+            title.clone(),
+            COMPONENT_CHECKLIST_MAX_WIDTH,
+            window,
+            cx,
+        )
+        .child(card_heading(IconName::ListChecks, title, Some(level), cx))
+        .map(|card| match self.editor {
+            Some(editor) => card.child(editor),
+            None => card.child(
+                div()
+                    .id(child_id(&id, "items"))
+                    .role(Role::List)
+                    .flex()
+                    .flex_col()
+                    .gap(length(COMPONENT_CHECKLIST_ROW_GAP))
+                    .children(rows),
+            ),
+        })
+        .when(has_footer, |card| {
+            card.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap(length(SPACE_XS))
+                    .children(read_only_hint)
+                    .child(div().flex_1())
+                    .children(edit_button),
+            )
+        })
     }
 }
 
@@ -1051,26 +1037,19 @@ impl std::fmt::Debug for ChecklistCard {
     }
 }
 
-/// A checklist's segmented level, or a progress bar's continuous one.
-enum LevelShape {
-    Segmented {
-        complete_label: Option<SharedString>,
-    },
-    Continuous,
-}
-
-/// A level with its figure, and a polite live region saying each new value once it changes:
-/// screen readers do not announce a progress bar's new value on their own, and a page of history
-/// stays quiet (the web's `liveAnnouncer`).
-#[allow(clippy::too_many_arguments)] // The meter's own arguments, plus the window.
+/// A level the reader sees (`shown`: the checklist's chip, the progress bar's track) as a
+/// `progressbar` named by its card's title, and a polite live region saying each new value once it
+/// changes: screen readers do not announce a progress bar's new value on their own, and a page of
+/// history stays quiet (the web's `liveAnnouncer`).
+#[allow(clippy::too_many_arguments)] // The level's own arguments, plus the window.
 fn level(
     id: &ElementId,
     label: SharedString,
     value: u32,
     maximum: u32,
-    figure: String,
     spoken: String,
-    shape: LevelShape,
+    shown: AnyElement,
+    is_slider: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -1093,18 +1072,410 @@ fn level(
     div()
         .flex()
         .flex_col()
-        .child(
-            ProgressMeter::new(id.clone(), label, value, maximum, figure, spoken).map(|meter| {
-                match shape {
-                    LevelShape::Segmented { complete_label } => {
-                        meter.segmented().complete_label(complete_label)
-                    }
-                    LevelShape::Continuous => meter,
-                }
-            }),
-        )
+        .child(if is_slider {
+            // The knob is the slider and says the value itself.
+            div().id(id.clone()).child(shown)
+        } else {
+            div()
+                .id(id.clone())
+                .role(Role::ProgressIndicator)
+                .aria_label(label)
+                .aria_value(SharedString::from(spoken))
+                .aria_numeric_value(f64::from(value))
+                .aria_min_numeric_value(0.0)
+                .aria_max_numeric_value(f64::from(maximum))
+                .child(shown)
+        })
         .child(polite_live_region(child_id(id, "announcement"), announced))
         .into_any_element()
+}
+
+/// The diagonal stripes of a progress bar's fill, on its straight stretch between the round ends,
+/// slid `shift` (0 to 1) of a stripe pair along it.
+fn paint_stripes(bounds: Bounds<Pixels>, stripe: Hsla, shift: f32, window: &mut Window) {
+    let height = bounds.size.height;
+    let radius = height / 2.0;
+    let width = px(COMPONENT_PROGRESS_BAR_FILL_STRIPE_WIDTH);
+    if bounds.size.width <= height {
+        return;
+    }
+    // CSS's `120deg`: each stripe leans 30° from the vertical.
+    let lean = height * 0.577;
+    let straight = Bounds::from_corners(
+        bounds.origin + point(radius, px(0.0)),
+        bounds.bottom_right() - point(radius, px(0.0)),
+    );
+    window.with_content_mask(Some(ContentMask { bounds: straight }), |window| {
+        let mut left = bounds.left() - lean - width * 2.0 + width * 2.0 * shift;
+        while left < bounds.right() {
+            let mut builder = PathBuilder::fill();
+            builder.move_to(point(left, bounds.bottom()));
+            builder.line_to(point(left + width, bounds.bottom()));
+            builder.line_to(point(left + width + lean, bounds.top()));
+            builder.line_to(point(left + lean, bounds.top()));
+            builder.close();
+            // A malformed path cannot come from these points; drawing nothing is harmless.
+            if let Ok(path) = builder.build() {
+                window.paint_path(path, stripe);
+            }
+            left += width * 2.0;
+        }
+    });
+}
+
+/// The fill's stripes, sliding endlessly along it (owner, 2026-12-08); still under reduced motion.
+/// Capped as the app's other endless loops; a card scrolled out of the list is not drawn, so it
+/// costs nothing there.
+fn stripes(id: ElementId, stripe: Hsla, cx: &App) -> AnyElement {
+    let painted = move |shift: f32| {
+        canvas(
+            |_, _, _| {},
+            move |bounds, (), window, _| {
+                paint_stripes(bounds, stripe, shift, window);
+            },
+        )
+        .absolute()
+        .inset_0()
+    };
+    if cx.reduce_motion() {
+        return painted(0.0).into_any_element();
+    }
+    div()
+        .absolute()
+        .inset_0()
+        .with_animation(
+            id,
+            Animation::new(delay(COMPONENT_PROGRESS_BAR_STRIPE_DURATION))
+                .repeat()
+                .with_max_fps(LOOPING_ANIMATION_FRAMES_PER_SECOND),
+            move |layer, shift| layer.child(painted(shift)),
+        )
+        .into_any_element()
+}
+
+/// The knob's star, swaying a few degrees one way and back; still under reduced motion.
+fn swaying_star(id: ElementId, tint: Hsla, cx: &App) -> AnyElement {
+    let star = icon(IconName::Star, COMPONENT_PROGRESS_BAR_KNOB_ICON_SIZE, tint);
+    if cx.reduce_motion() {
+        return star.into_any_element();
+    }
+    let sway = COMPONENT_PROGRESS_BAR_KNOB_WIGGLE_ANGLE.to_radians();
+    star.with_animation(
+        id,
+        Animation::new(delay(COMPONENT_PROGRESS_BAR_KNOB_WIGGLE_DURATION))
+            .repeat()
+            .with_max_fps(LOOPING_ANIMATION_FRAMES_PER_SECOND),
+        move |star, elapsed| {
+            // A smooth swing: one way at the start and the end, the other halfway.
+            let swing = -(elapsed * std::f32::consts::TAU).cos();
+            star.with_transformation(Transformation::rotate(gpui::radians(sway * swing)))
+        },
+    )
+    .into_any_element()
+}
+
+/// A progress bar's track (owner's validated Soft Anime mockup 6A): thick and hollow, an apricot
+/// fill striped on the diagonal standing on its lip, and a round white knob with a star at the
+/// fill's end, never past the track's ends. The fill follows each update.
+fn progress_track(
+    id: &ElementId,
+    percent: f32,
+    slider: Option<KnobSlider>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let tokens = theme(cx);
+    let share = transition(
+        child_id(id, "share"),
+        (percent / 100.0).clamp(0.0, 1.0),
+        Transition::new(animation_duration(MOTION_DURATION_SLOW, cx))
+            .easing(easing(MOTION_EASING_STANDARD)),
+        window,
+        cx,
+    );
+    let stripe = color(tokens.component_progress_bar_fill_stripe);
+    let knob = COMPONENT_PROGRESS_BAR_KNOB_SIZE;
+    let track = COMPONENT_PROGRESS_BAR_TRACK_HEIGHT;
+    let rem = window.rem_size();
+    let is_dragging = slider.as_ref().is_some_and(|slider| slider.is_dragging);
+    // The knob follows the pointer at once while dragged, and grows a little.
+    let share = if is_dragging {
+        (percent / 100.0).clamp(0.0, 1.0)
+    } else {
+        share
+    };
+    let knob = if is_dragging {
+        knob * COMPONENT_PROGRESS_BAR_KNOB_DRAG_SCALE
+    } else {
+        knob
+    };
+    let knob_element = div()
+        .absolute()
+        .top(length((track - knob) / 2.0))
+        .left(relative(share))
+        .ml(length(-knob * share))
+        .size(length(knob))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(color(tokens.component_message_card_knob))
+        .shadow(lip_shadow(
+            color(tokens.component_message_card_knob_lip),
+            COMPONENT_PROGRESS_BAR_KNOB_LIP_HEIGHT,
+            rem,
+        ))
+        .child(swaying_star(
+            child_id(id, "star"),
+            color(tokens.component_progress_bar_knob_icon),
+            cx,
+        ));
+    let knob_element = match slider {
+        Some(slider) => slider.attach(knob_element, window, cx),
+        None => knob_element.into_any_element(),
+    };
+    div()
+        .debug_selector(|| "progress-track".to_owned())
+        .relative()
+        .w_full()
+        .my(length((knob - track) / 2.0))
+        .h(length(track))
+        .rounded_full()
+        .bg(color(tokens.component_message_card_well_background))
+        // Its top edge in shade, so it reads sunken.
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded_full()
+                .border_t(length(COMPONENT_MESSAGE_CARD_WELL_INSET_HEIGHT))
+                .border_color(color(tokens.component_message_card_well_inset)),
+        )
+        .when(share > 0.0, |bar| {
+            bar.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left_0()
+                    .w(relative(share))
+                    .rounded_full()
+                    .bg(color(tokens.component_progress_bar_fill))
+                    .shadow(lip_shadow(
+                        color(tokens.component_progress_bar_fill_lip),
+                        COMPONENT_PROGRESS_BAR_FILL_LIP_HEIGHT,
+                        rem,
+                    ))
+                    .child(stripes(child_id(id, "stripes"), stripe, cx)),
+            )
+        })
+        .child(
+            // Centred on the fill's end, kept inside the track: its left edge travels the track
+            // less the knob's width.
+            div().absolute().inset_0().child(knob_element),
+        )
+        .into_any_element()
+}
+
+/// The value under a pointer at `x` on `track`: whole steps of the bar, 0 to `maximum`.
+fn value_at_track_point(x: Pixels, track: Bounds<Pixels>, maximum: u32) -> u32 {
+    let width = f32::from(track.size.width);
+    if width <= 0.0 {
+        return 0;
+    }
+    let share = (f32::from(x - track.origin.x) / width).clamp(0.0, 1.0);
+    // At most the bar's maximum.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    let value = (share * maximum as f32).round() as u32;
+    value.min(maximum)
+}
+
+/// The value after a key on the knob, or `None` for a key that does not move it.
+fn value_after_key(key: &str, value: u32, maximum: u32) -> Option<u32> {
+    match key {
+        "right" | "up" => Some((value + 1).min(maximum)),
+        "left" | "down" => Some(value.saturating_sub(1)),
+        "home" => Some(0),
+        "end" => Some(maximum),
+        _ => None,
+    }
+}
+
+/// Where a dragged bar stands: the value under the pointer or the keys while it moves, then the
+/// one sent with the bar's value it replaces, until the instance answers.
+#[derive(Debug, Clone, Copy, Default)]
+struct KnobDrag {
+    is_dragging: bool,
+    draft: Option<u32>,
+    sent: Option<(u32, u32)>,
+}
+
+impl KnobDrag {
+    /// The value the card shows for a bar standing at `value`.
+    fn shown(self, value: u32) -> u32 {
+        self.draft
+            .or(self
+                .sent
+                .filter(|(_, original)| *original == value)
+                .map(|(sent, _)| sent))
+            .unwrap_or(value)
+    }
+}
+
+/// Runs with the value let go on and what puts the bar back if the instance refuses it.
+pub type ProgressValueHandler =
+    Arc<dyn Fn(u32, Rc<dyn Fn(&mut App)>, &mut Window, &mut App) + 'static>;
+
+/// The knob as a slider (owner, 2026-12-08), for whoever may update the bar: dragged, it follows
+/// the pointer by whole steps; the arrows, Home and End move it while it has the focus; one change
+/// is sent when it is let go.
+struct KnobSlider {
+    id: ElementId,
+    label: SharedString,
+    spoken: SharedString,
+    value: u32,
+    bar_value: u32,
+    maximum: u32,
+    is_dragging: bool,
+    drag: Entity<KnobDrag>,
+    on_set_value: ProgressValueHandler,
+}
+
+impl KnobSlider {
+    #[allow(clippy::too_many_lines)] // One slider's handlers, in the order they happen.
+    fn attach(self, knob: gpui::Div, window: &mut Window, cx: &mut App) -> AnyElement {
+        let focus = remembered_focus_handle(&self.id, window, cx);
+        let track_bounds = window.use_keyed_state(child_id(&self.id, "track"), cx, |_, _| {
+            Bounds::<Pixels>::default()
+        });
+        let maximum = self.maximum;
+        let bar_value = self.bar_value;
+        let value = self.value;
+        let on_set_value = self.on_set_value;
+        // Lets go: one request when the value moved, the bar put back if it is refused.
+        let let_go = {
+            let drag = self.drag.clone();
+            let on_set_value = on_set_value.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let state = *drag.read(cx);
+                drag.update(cx, |drag, cx| {
+                    drag.is_dragging = false;
+                    drag.draft = None;
+                    if let Some(draft) = state.draft.filter(|draft| *draft != bar_value) {
+                        drag.sent = Some((draft, bar_value));
+                    }
+                    cx.notify();
+                });
+                if let Some(draft) = state.draft.filter(|draft| *draft != bar_value) {
+                    let reverted = drag.clone();
+                    let revert: Rc<dyn Fn(&mut App)> = Rc::new(move |cx: &mut App| {
+                        reverted.update(cx, |drag, cx| {
+                            drag.sent = None;
+                            cx.notify();
+                        });
+                    });
+                    on_set_value(draft, revert, window, cx);
+                }
+            }
+        };
+        let let_go = Rc::new(let_go);
+        let (down_drag, down_track) = (self.drag.clone(), track_bounds.clone());
+        let (paint_drag, paint_track) = (self.drag.clone(), track_bounds);
+        let (key_drag, key_up_drag) = (self.drag.clone(), self.drag.clone());
+        let (paint_let_go, key_let_go) = (let_go.clone(), let_go);
+        let is_ring_shown = is_focus_visible(&focus, window);
+        div()
+            .size_full()
+            .child(
+                // Measures the track for the pointer and, while dragging, follows the pointer
+                // across the whole window, as the sound's waveform does.
+                canvas(
+                    move |bounds, _, cx| paint_track.update(cx, |stored, _| *stored = bounds),
+                    move |track, (), window, cx| {
+                        if !paint_drag.read(cx).is_dragging {
+                            return;
+                        }
+                        let (move_drag, up_drag) = (paint_drag.clone(), paint_drag);
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                            if !phase.bubble() || !move_drag.read(cx).is_dragging {
+                                return;
+                            }
+                            let value = value_at_track_point(event.position.x, track, maximum);
+                            move_drag.update(cx, |drag, cx| {
+                                drag.draft = Some(value);
+                                cx.notify();
+                            });
+                        });
+                        let let_go = paint_let_go;
+                        window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+                            if phase.bubble() && up_drag.read(cx).is_dragging {
+                                let_go(window, cx);
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
+            .child(
+                knob.id(self.id)
+                    .role(Role::Slider)
+                    .aria_label(self.label)
+                    .aria_value(self.spoken)
+                    .aria_numeric_value(f64::from(value))
+                    .aria_min_numeric_value(0.0)
+                    .aria_max_numeric_value(f64::from(maximum))
+                    .track_focus(&focus)
+                    .cursor_grab()
+                    .when(self.is_dragging, gpui::Styled::cursor_grabbing)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        move |event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            let value = value_at_track_point(
+                                event.position.x,
+                                *down_track.read(cx),
+                                maximum,
+                            );
+                            down_drag.update(cx, |drag, cx| {
+                                drag.is_dragging = true;
+                                drag.draft = Some(value);
+                                cx.notify();
+                            });
+                            // The next paint registers the window-level drag listeners.
+                            window.refresh();
+                        },
+                    )
+                    .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                        if event.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        if let Some(next) = value_after_key(&event.keystroke.key, value, maximum) {
+                            cx.stop_propagation();
+                            key_drag.update(cx, |drag, cx| {
+                                drag.draft = Some(next);
+                                cx.notify();
+                            });
+                        }
+                    })
+                    // One change per run of keys: sent when the key is let go.
+                    .on_key_up(move |event: &KeyUpEvent, window, cx| {
+                        if value_after_key(&event.keystroke.key, value, maximum).is_some()
+                            && key_up_drag.read(cx).draft.is_some()
+                        {
+                            key_let_go(window, cx);
+                        }
+                    })
+                    .when(is_ring_shown, |knob| {
+                        knob.child(focus_ring(RADIUS_FULL, cx))
+                    }),
+            )
+            .into_any_element()
+    }
 }
 
 // ---- Progress bar --------------------------------------------------------------------------
@@ -1116,6 +1487,7 @@ pub struct ProgressBarCard {
     bar: ProgressBar,
     is_pending: bool,
     on_update: Option<ActivationHandler>,
+    on_set_value: Option<ProgressValueHandler>,
 }
 
 impl ProgressBarCard {
@@ -1126,6 +1498,7 @@ impl ProgressBarCard {
             bar,
             is_pending: false,
             on_update: None,
+            on_set_value: None,
         }
     }
 
@@ -1141,6 +1514,17 @@ impl ProgressBarCard {
         self.on_update = Some(Arc::new(handler));
         self
     }
+
+    /// The knob let go on a value, for the same readers as "Update": `revert` puts the bar back
+    /// if the instance refuses it.
+    #[must_use]
+    pub fn on_set_value(
+        mut self,
+        handler: impl Fn(u32, Rc<dyn Fn(&mut App)>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_set_value = Some(Arc::new(handler));
+        self
+    }
 }
 
 impl RenderOnce for ProgressBarCard {
@@ -1148,39 +1532,74 @@ impl RenderOnce for ProgressBarCard {
         let words = strings(cx).progress_bars();
         let id = self.id;
         let bar = self.bar;
-        let percent = i64::from(progress_percent(bar.value, bar.maximum));
-        let (value, maximum) = (i64::from(bar.value), i64::from(bar.maximum));
+        let drag = window.use_keyed_state(child_id(&id, "drag"), cx, |_, _| KnobDrag::default());
+        let state = *drag.read(cx);
+        // The instance answered (or the bar moved meanwhile): the sent value is no longer shown.
+        if state
+            .sent
+            .is_some_and(|(_, original)| original != bar.value)
+        {
+            drag.update(cx, |drag, _| drag.sent = None);
+        }
+        let shown_value = state.shown(bar.value);
+        let percent = i64::from(progress_percent(shown_value, bar.maximum));
+        let (value, maximum) = (i64::from(shown_value), i64::from(bar.maximum));
         let label: SharedString = bar.label.clone().into();
+        let spoken = words.spoken(value, maximum, percent);
+        let slider = self
+            .on_set_value
+            .filter(|_| !self.is_pending)
+            .map(|on_set_value| KnobSlider {
+                id: child_id(&id, "knob"),
+                label: label.clone(),
+                spoken: spoken.clone().into(),
+                value: shown_value,
+                bar_value: bar.value,
+                maximum: bar.maximum,
+                is_dragging: state.is_dragging,
+                drag: drag.clone(),
+                on_set_value,
+            });
+        let is_slider = slider.is_some();
         let update_button = self
             .on_update
             .filter(|_| !self.is_pending)
             .map(|on_update| {
-                quiet_button(
+                pill_button(
                     child_id(&id, "update"),
-                    IconName::PencilSimple,
+                    Some(IconName::PencilSimple),
                     words.update().into(),
                     on_update,
                 )
             });
+        #[allow(clippy::cast_precision_loss)] // A percentage, at most 100.
+        let track = progress_track(&child_id(&id, "track"), percent as f32, slider, window, cx);
         let level = level(
             &child_id(&id, "level"),
             label.clone(),
-            bar.value,
+            shown_value,
             bar.maximum,
-            words.figure(value, maximum, percent),
-            words.spoken(value, maximum, percent),
-            LevelShape::Continuous,
+            spoken,
+            track,
+            is_slider,
             window,
             cx,
         );
-        tracker_frame(id.clone(), label.clone(), cx)
-            .child(div().pb(length(SPACE_2XS)).child(tracker_header(
-                IconName::Gauge,
-                label,
-                level,
-                cx,
-            )))
-            .children(update_button.map(|button| div().flex().child(button)))
+        card_frame(
+            id.clone(),
+            label.clone(),
+            COMPONENT_CHECKLIST_MAX_WIDTH,
+            window,
+            cx,
+        )
+        .child(card_heading(
+            IconName::Gauge,
+            label,
+            Some(accent_chip(words.figure(value, maximum, percent), window, cx).into_any_element()),
+            cx,
+        ))
+        .child(level)
+        .children(update_button.map(|button| div().flex().justify_end().child(button)))
     }
 }
 
@@ -1190,6 +1609,51 @@ impl std::fmt::Debug for ProgressBarCard {
             .debug_struct("ProgressBarCard")
             .field("id", &self.id)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod knob_tests {
+    use gpui::{point, px, size};
+
+    use super::*;
+
+    #[test]
+    fn a_dragged_knob_lands_on_whole_steps_between_0_and_the_maximum() {
+        let track = Bounds::new(point(px(100.0), px(0.0)), size(px(200.0), px(20.0)));
+        assert_eq!(value_at_track_point(px(150.0), track, 10), 3);
+        assert_eq!(value_at_track_point(px(50.0), track, 10), 0);
+        assert_eq!(value_at_track_point(px(400.0), track, 10), 10);
+        let empty = Bounds::new(point(px(0.0), px(0.0)), size(px(0.0), px(20.0)));
+        assert_eq!(value_at_track_point(px(10.0), empty, 10), 0);
+    }
+
+    #[test]
+    fn the_keys_move_one_step_or_to_the_ends() {
+        assert_eq!(value_after_key("right", 4, 10), Some(5));
+        assert_eq!(value_after_key("left", 4, 10), Some(3));
+        assert_eq!(value_after_key("right", 10, 10), Some(10));
+        assert_eq!(value_after_key("down", 0, 10), Some(0));
+        assert_eq!(value_after_key("home", 4, 10), Some(0));
+        assert_eq!(value_after_key("end", 4, 10), Some(10));
+        assert_eq!(value_after_key("a", 4, 10), None);
+    }
+
+    #[test]
+    fn a_sent_value_shows_until_the_bar_moves() {
+        let sent = KnobDrag {
+            sent: Some((40, 75)),
+            ..KnobDrag::default()
+        };
+        assert_eq!(sent.shown(75), 40, "waiting for the answer");
+        assert_eq!(sent.shown(40), 40, "taken");
+        assert_eq!(sent.shown(60), 60, "the bar moved meanwhile");
+        let dragging = KnobDrag {
+            is_dragging: true,
+            draft: Some(12),
+            sent: None,
+        };
+        assert_eq!(dragging.shown(75), 12);
     }
 }
 
@@ -1269,23 +1733,17 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_level_lights_one_segment_per_ticked_item(cx: &mut TestAppContext) {
+    fn the_level_counts_ticked_items_in_its_chip(cx: &mut TestAppContext) {
         let cx = draw(ticking(release(&[1])), cx);
-        assert!(cx.debug_bounds("meter-segment-0-lit").is_some());
-        assert!(cx.debug_bounds("meter-segment-1-dim").is_some());
-        assert!(cx.debug_bounds("meter-segment-2-dim").is_some());
-        assert!(
-            cx.debug_bounds("meter-segment-3-dim").is_none(),
-            "one per item"
-        );
-        assert!(cx.debug_bounds("meter-complete").is_none());
+        assert!(cx.debug_bounds("checklist-count").is_some());
+        assert!(cx.debug_bounds("checklist-complete").is_none());
     }
 
     #[gpui::test]
     fn a_finished_list_says_so_instead_of_its_figure(cx: &mut TestAppContext) {
         let cx = draw(ticking(release(&[1, 2, 3])), cx);
-        assert!(cx.debug_bounds("meter-complete").is_some());
-        assert!(cx.debug_bounds("meter-segment-2-lit").is_some());
+        assert!(cx.debug_bounds("checklist-complete").is_some());
+        assert!(cx.debug_bounds("checklist-count").is_none());
     }
 
     #[gpui::test]

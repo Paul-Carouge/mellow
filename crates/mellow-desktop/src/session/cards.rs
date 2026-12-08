@@ -15,8 +15,10 @@ use mellow_protocol::{
 };
 
 use super::{Session, now_unix_milliseconds};
+use crate::interface_sounds::play_interface_sound;
 use crate::sign_in_form::describe_error;
 use crate::strings_pending_i18n::strings;
+use mellow_client_core::interface_sounds::InterfaceSound;
 
 /// Who voted for an answer, a page at a time (the web's `POLL_VOTERS_PAGE_SIZE`).
 pub const POLL_VOTERS_PAGE_SIZE: u32 = 100;
@@ -166,6 +168,10 @@ impl Session {
                     .state
                     .finish_poll_vote_changes(&changes, sent, outcome);
                 Self::emit_changes(cx, vec![change]);
+                // A vote the instance took sounds once; "Remove my vote" is a button, already heard.
+                if error.is_none() && answer_id.is_some() {
+                    play_interface_sound(InterfaceSound::SwitchOn, cx);
+                }
                 if let Some(error) = error {
                     let sentence = vote_failure_sentence(&error, &failure_summary, &has_ended, cx);
                     session.report_request_error(&error, "vote in poll", cx);
@@ -283,6 +289,17 @@ impl Session {
                 };
                 let change = session.state.finish_checklist_tick(&tick, outcome);
                 Self::emit_changes(cx, vec![change]);
+                // A tick and an untick sound apart, once the instance took it.
+                if error.is_none() {
+                    play_interface_sound(
+                        if is_ticking {
+                            InterfaceSound::SwitchOn
+                        } else {
+                            InterfaceSound::SwitchOff
+                        },
+                        cx,
+                    );
+                }
                 if let Some(error) = error {
                     let sentence = describe_error(&error, &failure_summary, strings(cx));
                     session.report_request_error(&error, "tick checklist item", cx);
@@ -362,6 +379,7 @@ impl Session {
                         .state
                         .apply_progress_bar(channel_id, message_id, &bar);
                     Self::emit_changes(cx, vec![change]);
+                    play_interface_sound(InterfaceSound::Send, cx);
                 }
                 Err(sentence) => cx.defer(move |cx| on_failed(sentence, cx)),
             },

@@ -8,8 +8,9 @@
 </script>
 
 <script lang="ts">
-  // YouTube's own icon, unaltered, white on the dark stage (design/brands/README.md): its branding
-  // rules want it next to the content it attributes and linking to that content on YouTube.
+  // YouTube's own icon, unaltered in its full colours (red, the triangle showing the tab's white
+  // plate), in the video's tab (design/brands/README.md): its branding rules want it next to the
+  // content it attributes and linking to that content on YouTube.
   interface Props {
     href: string;
     /** The link's tooltip, "Ouvrir sur YouTube : {titre}". */
@@ -27,9 +28,9 @@
   tabindex="-1"
   aria-hidden="true"
   title={label}
-  class="-m-2xs grid shrink-0 place-items-center p-2xs text-(--mw-component-link-preview-brand-mark-color) pointer-coarse:-m-sm pointer-coarse:p-sm"
+  class="grid size-full place-items-center text-(--mw-component-link-preview-brand-mark-red)"
 >
-  <svg {viewBox} fill="currentColor" class="h-(--mw-component-link-preview-brand-mark-height) w-auto"
+  <svg {viewBox} fill="currentColor" class="w-(--mw-component-link-preview-brand-mark-size) h-auto"
     ><path fill-rule="evenodd" d={pathData} /></svg
   >
 </a>

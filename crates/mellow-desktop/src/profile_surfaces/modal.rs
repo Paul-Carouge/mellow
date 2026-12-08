@@ -25,10 +25,10 @@ use crate::calls::CallStartFailure;
 use crate::components::{
     Avatar, AvatarPerson, Button, ButtonVariant, FocusNextControl, FocusPreviousControl,
     IconButton, LiveRegion as _, MenuAlignment, ProfileCardParts, Tooltip, avatar_tint,
-    bounds_recorder, bullet_heading, easing, focus_next_inside, focus_previous_inside, icon,
-    inset_focus_ring, is_focus_visible, menu_origin_beside, presence_pill, profile_banner_veil,
-    profile_card, profile_frame_height, profile_tile, remembered_focus_handle, remembered_hover,
-    role_icon, shadow, with_type,
+    bounds_recorder, bullet_heading, colour_transition, easing, focus_next_inside,
+    focus_previous_inside, focus_ring, icon, is_focus_visible, lip_shadow, menu_origin_beside,
+    presence_pill, profile_banner_veil, profile_card, profile_frame_height, profile_tile,
+    remembered_focus_handle, remembered_hover, role_icon, shadow, with_type,
 };
 use crate::home::{PersonMenuRequest, shown_presence};
 use crate::i18n::strings;
@@ -44,21 +44,22 @@ use crate::theme::tokens::{
     COMPONENT_PROFILE_CARD_AVATAR_SIZE, COMPONENT_PROFILE_CARD_BUMP_RISE,
     COMPONENT_PROFILE_CARD_FRAME_RADIUS, COMPONENT_PROFILE_CARD_TILE_GAP,
     COMPONENT_PROFILE_CARD_TILE_MIN_WIDTH, COMPONENT_PROFILE_CARD_WELL_PADDING,
-    COMPONENT_PROFILE_CARD_WELL_RADIUS, COMPONENT_PROFILE_MODAL_ACTION_GAP,
-    COMPONENT_PROFILE_MODAL_BORDER_WIDTH, COMPONENT_PROFILE_MODAL_CLOSE_INSET,
-    COMPONENT_PROFILE_MODAL_CLOSE_SIZE, COMPONENT_PROFILE_MODAL_DETAILS_PADDING,
-    COMPONENT_PROFILE_MODAL_IDENTITY_PADDING, COMPONENT_PROFILE_MODAL_IDENTITY_WIDTH,
-    COMPONENT_PROFILE_MODAL_MARGIN, COMPONENT_PROFILE_MODAL_MIN_HEIGHT,
-    COMPONENT_PROFILE_MODAL_RADIUS, COMPONENT_PROFILE_MODAL_SECTION_GAP,
-    COMPONENT_PROFILE_MODAL_SECTION_LABEL_GAP, COMPONENT_PROFILE_MODAL_SHEET_RADIUS,
-    COMPONENT_PROFILE_MODAL_SHEET_TOP_GAP, COMPONENT_PROFILE_MODAL_STATUS_PADDING_BLOCK,
-    COMPONENT_PROFILE_MODAL_STATUS_PADDING_INLINE, COMPONENT_PROFILE_MODAL_STATUS_RADIUS,
-    COMPONENT_PROFILE_MODAL_WIDTH, COMPONENT_PROFILE_POPOVER_LINK_GAP,
-    COMPONENT_PROFILE_POPOVER_LINK_ICON_PLATE_SIZE, COMPONENT_PROFILE_POPOVER_LINK_ICON_RADIUS,
-    COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE, COMPONENT_PROFILE_POPOVER_LINK_ROW_HEIGHT,
-    COMPONENT_ROLE_ICON_GAP, COMPONENT_ROLE_ICON_MESSAGE_SIZE, COMPONENT_STATUS_SIZE_LARGE,
+    COMPONENT_PROFILE_CARD_WELL_RADIUS, COMPONENT_PROFILE_LINK_DISC_SIZE,
+    COMPONENT_PROFILE_LINK_GAP, COMPONENT_PROFILE_LINK_HEIGHT, COMPONENT_PROFILE_LINK_ICON_SIZE,
+    COMPONENT_PROFILE_LINK_LIP_HEIGHT, COMPONENT_PROFILE_LINK_LIST_GAP,
+    COMPONENT_PROFILE_LINK_PADDING_END, COMPONENT_PROFILE_LINK_PADDING_START,
+    COMPONENT_PROFILE_MODAL_ACTION_GAP, COMPONENT_PROFILE_MODAL_BORDER_WIDTH,
+    COMPONENT_PROFILE_MODAL_CLOSE_INSET, COMPONENT_PROFILE_MODAL_CLOSE_SIZE,
+    COMPONENT_PROFILE_MODAL_DETAILS_PADDING, COMPONENT_PROFILE_MODAL_IDENTITY_PADDING,
+    COMPONENT_PROFILE_MODAL_IDENTITY_WIDTH, COMPONENT_PROFILE_MODAL_MARGIN,
+    COMPONENT_PROFILE_MODAL_MIN_HEIGHT, COMPONENT_PROFILE_MODAL_RADIUS,
+    COMPONENT_PROFILE_MODAL_SECTION_GAP, COMPONENT_PROFILE_MODAL_SECTION_LABEL_GAP,
+    COMPONENT_PROFILE_MODAL_SHEET_RADIUS, COMPONENT_PROFILE_MODAL_SHEET_TOP_GAP,
+    COMPONENT_PROFILE_MODAL_STATUS_PADDING_BLOCK, COMPONENT_PROFILE_MODAL_STATUS_PADDING_INLINE,
+    COMPONENT_PROFILE_MODAL_STATUS_RADIUS, COMPONENT_PROFILE_MODAL_WIDTH, COMPONENT_ROLE_ICON_GAP,
+    COMPONENT_ROLE_ICON_MESSAGE_SIZE, COMPONENT_STATUS_SIZE_LARGE,
     COMPONENT_USER_PANEL_BUTTON_ICON_SIZE, DARK_THEME, MOTION_DURATION_BASE, MOTION_DURATION_SLOW,
-    MOTION_EASING_ENTER, MOTION_EASING_SETTLE, MOTION_EASING_STANDARD, RADIUS_SM, RADIUS_XS,
+    MOTION_EASING_ENTER, MOTION_EASING_SETTLE, MOTION_EASING_STANDARD, RADIUS_FULL, RADIUS_SM,
     SIZE_HIT_WEB_MIN, TYPE_BODY, TYPE_BODY_SM, TYPE_HEADING_LG,
 };
 use crate::theme::{animation_duration, color, length, theme, window_width_at_default_zoom};
@@ -688,9 +689,15 @@ impl ProfileSurfaces {
                     sections.push(
                         section("profile-links", catalogue.profile_details().links(), cx)
                             .child(
+                                // Chips side by side that wrap (owner's validated Soft Anime
+                                // mockup 10B).
                                 div()
                                     .id("profile-link-list")
                                     .role(Role::List)
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap(length(COMPONENT_PROFILE_LINK_LIST_GAP))
+                                    .pb(length(COMPONENT_PROFILE_LINK_LIP_HEIGHT))
                                     .children(rows),
                             )
                             .into_any_element(),
@@ -1065,8 +1072,10 @@ fn section(id: &'static str, title: &'static str, cx: &App) -> gpui::Stateful<gp
         )
 }
 
-/// A link with its site's icon, stored by the instance, or a link glyph until it is fetched; its
-/// label, or its host, names it. It opens in the browser.
+/// A link as a chip on its lip (owner's validated Soft Anime mockup 10B): its site's icon in a
+/// round, stored by the instance, or a link glyph until it is fetched; its label, or its host, in
+/// bold, wrapping, never cut. It opens in the browser.
+#[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
 fn link_row(index: usize, link: ShownProfileLink, window: &mut Window, cx: &mut App) -> AnyElement {
     let tokens = theme(cx);
     let catalogue = strings(cx);
@@ -1075,61 +1084,79 @@ fn link_row(index: usize, link: ShownProfileLink, window: &mut Window, cx: &mut 
     let hover = remembered_hover(&id, window, cx);
     let is_hovered = *hover.read(cx);
     let is_ring_shown = is_focus_visible(&focus_handle, window);
-    let name: SharedString = match &link.label {
+    let spoken_name: SharedString = match &link.label {
         Some(label) => catalogue
             .profile_details()
             .link_label(label, &link.host)
             .into(),
         None => link.host.clone().into(),
     };
+    let shown_name = link.label.clone().unwrap_or_else(|| link.host.clone());
     let accessible_name = format!(
-        "{name} ({})",
+        "{spoken_name} ({})",
         catalogue.profile_details().opens_in_new_tab()
     );
-    let fallback_glyph_colour = color(tokens.component_profile_popover_link_icon_fallback);
-    let plate = div()
+    let fallback_glyph_colour = color(tokens.component_profile_link_fallback_icon);
+    let round = div()
         .flex_none()
-        .size(length(COMPONENT_PROFILE_POPOVER_LINK_ICON_PLATE_SIZE))
+        .size(length(COMPONENT_PROFILE_LINK_DISC_SIZE))
         .flex()
         .items_center()
         .justify_center()
-        .rounded(length(COMPONENT_PROFILE_POPOVER_LINK_ICON_RADIUS));
-    let plate = match link.icon_id {
+        .rounded_full();
+    let round = match link.icon_id {
         // On a light plate: many sites draw dark marks on transparency.
-        Some(icon_id) => plate
-            .bg(color(tokens.component_profile_popover_link_icon_plate))
-            .child(
-                img(picture_for_box(
-                    DownloadableFile::LinkIcon(icon_id),
-                    COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE,
-                    COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE,
-                    PictureAnimation::StillFrame,
-                    window,
-                ))
-                .size(length(COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE))
-                // Its plate's corners: GPUI does not clip children to rounded corners.
-                .rounded(length(COMPONENT_PROFILE_POPOVER_LINK_ICON_RADIUS))
-                .object_fit(ObjectFit::Contain)
-                .with_fallback(move || link_glyph(fallback_glyph_colour).into_any_element()),
-            ),
-        None => plate.child(link_glyph(fallback_glyph_colour)),
+        Some(icon_id) => round.bg(color(tokens.component_profile_link_plate)).child(
+            img(picture_for_box(
+                DownloadableFile::LinkIcon(icon_id),
+                COMPONENT_PROFILE_LINK_ICON_SIZE,
+                COMPONENT_PROFILE_LINK_ICON_SIZE,
+                PictureAnimation::StillFrame,
+                window,
+            ))
+            .size(length(COMPONENT_PROFILE_LINK_ICON_SIZE))
+            .object_fit(ObjectFit::Contain)
+            .with_fallback(move || link_glyph(fallback_glyph_colour).into_any_element()),
+        ),
+        None => round
+            .bg(color(tokens.component_profile_link_fallback_background))
+            .child(link_glyph(fallback_glyph_colour)),
     };
+    let background = colour_transition(
+        ElementId::NamedInteger("profile-link-background".into(), index as u64),
+        color(if is_hovered {
+            tokens.component_profile_link_background_hover
+        } else {
+            tokens.component_profile_link_background
+        }),
+        window,
+        cx,
+    );
     let url = link.url.clone();
     let tooltip: SharedString = link.url.into();
     let item_id = ElementId::NamedInteger("profile-link-item".into(), index as u64);
-    let row = div()
+    let chip = with_type(div(), TYPE_BODY)
         .id(id)
         .role(Role::Link)
         .aria_label(accessible_name)
         .track_focus(&focus_handle)
         .relative()
-        .min_h(length(COMPONENT_PROFILE_POPOVER_LINK_ROW_HEIGHT))
+        .min_h(length(COMPONENT_PROFILE_LINK_HEIGHT))
         .flex()
         .items_center()
-        .gap(length(COMPONENT_PROFILE_POPOVER_LINK_GAP))
-        .rounded(length(RADIUS_XS))
+        .gap(length(COMPONENT_PROFILE_LINK_GAP))
+        .pl(length(COMPONENT_PROFILE_LINK_PADDING_START))
+        .pr(length(COMPONENT_PROFILE_LINK_PADDING_END))
+        .rounded_full()
+        .bg(background)
+        .shadow(lip_shadow(
+            color(tokens.component_profile_link_lip),
+            COMPONENT_PROFILE_LINK_LIP_HEIGHT,
+            window.rem_size(),
+        ))
+        .font_weight(gpui::FontWeight::BOLD)
         .cursor_pointer()
-        .text_color(color(tokens.component_profile_popover_link_text))
+        .text_color(color(tokens.component_profile_link_text))
         .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
         .tooltip_show_delay(Tooltip::show_delay())
         .on_hover(move |is_hovered, _, cx| {
@@ -1139,20 +1166,21 @@ fn link_row(index: usize, link: ShownProfileLink, window: &mut Window, cx: &mut 
             });
         })
         .on_click(move |_, _, cx| cx.open_url(&url))
-        .child(plate)
+        .child(round)
         .child(
-            with_type(div(), TYPE_BODY)
+            div()
                 .min_w_0()
                 .when(is_hovered, gpui::Styled::underline)
-                .child(name),
+                .child(shown_name),
         )
-        .when(is_ring_shown, |row| {
-            row.child(inset_focus_ring(RADIUS_XS, cx))
+        .when(is_ring_shown, |chip| {
+            chip.child(focus_ring(RADIUS_FULL, cx))
         });
     div()
         .id(item_id)
         .role(Role::ListItem)
-        .child(row)
+        .max_w_full()
+        .child(chip)
         .into_any_element()
 }
 
@@ -1160,7 +1188,7 @@ fn link_row(index: usize, link: ShownProfileLink, window: &mut Window, cx: &mut 
 fn link_glyph(colour: gpui::Hsla) -> impl IntoElement {
     icon(
         IconName::LinkSimple,
-        COMPONENT_PROFILE_POPOVER_LINK_ICON_SIZE,
+        COMPONENT_PROFILE_LINK_ICON_SIZE,
         colour,
     )
 }

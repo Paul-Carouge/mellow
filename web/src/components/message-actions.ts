@@ -39,6 +39,8 @@ export interface ReactionAndPinActions {
   renameChecklistItem: (message: Message, itemId: number, text: string) => Promise<boolean>;
   removeChecklistItem: (message: Message, itemId: number) => Promise<boolean>;
   updateProgressBar: (message: Message) => void;
+  /** The knob let go on `value`; resolves `true` once the instance took it. */
+  setProgressBarValue: (message: Message, value: number) => Promise<boolean>;
 }
 
 /** The keys of a message's hover bar after its reactions, in order (DESIGN.md §5.4). */

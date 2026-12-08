@@ -8,7 +8,6 @@
   import { EMBED_PLAYER_SANDBOX, MUSIC_PLAYER_PERMISSIONS, type YouTubeEmbed, youTubeEmbedUrl } from "../link-previews";
   import EmbedCard from "./EmbedCard.svelte";
   import { embedPlayerKey, embedPlayers } from "./embed-players.svelte";
-  import EmbedTitleLink from "./EmbedTitleLink.svelte";
   import PreviewPicture from "./PreviewPicture.svelte";
   import { playYouTubeAtRememberedVolume } from "./youtube-player";
 
@@ -23,11 +22,10 @@
     service: string;
     messageId: Snowflake;
     title: string;
-    pageColor: string | null;
     imageUrl: string | null;
   }
 
-  let { preview, track, artist, service, messageId, title, pageColor, imageUrl }: Props = $props();
+  let { preview, track, artist, service, messageId, title, imageUrl }: Props = $props();
 
   const id = $props.id();
   const playerId = `${id}-player`;
@@ -55,11 +53,16 @@
   }
 </script>
 
-<EmbedCard {pageColor} siteName={service} label={`${title}, ${artist}, ${service}`} hasVideoPlayer>
+<EmbedCard
+  siteName={service}
+  glyph="music-notes"
+  label={`${title}, ${artist}, ${service}`}
+  class="w-full max-w-[calc(var(--mw-component-link-preview-video-player-width)+2*var(--mw-component-message-card-padding-inline))]"
+>
   <!-- The text column keeps text-min-width beside the cover, else wraps under it. -->
   <div class="flex flex-wrap items-start gap-(--mw-component-link-preview-gap)">
     <div
-      class="grid aspect-square w-[clamp(var(--mw-component-link-preview-cover-size-min),30%,var(--mw-component-link-preview-cover-size))] shrink-0 place-items-center overflow-hidden rounded-(--mw-component-link-preview-cover-radius) bg-(--mw-component-link-preview-cover-placeholder) text-(--mw-component-link-preview-cover-placeholder-icon)"
+      class="grid aspect-square w-[clamp(var(--mw-component-link-preview-cover-size-min),30%,var(--mw-component-link-preview-cover-size))] shrink-0 place-items-center overflow-hidden rounded-(--mw-component-message-card-inner-radius) bg-(--mw-component-link-preview-cover-placeholder) text-(--mw-component-link-preview-cover-placeholder-icon)"
     >
       {#if imageUrl !== null && !isPictureFailed}
         <!-- The title link is the keyboard's way to the page; the cover is the art, already named. -->
@@ -75,9 +78,16 @@
       {/if}
     </div>
     <div class="flex min-w-0 flex-1 basis-(--mw-component-link-preview-text-min-width) flex-col items-start gap-(--mw-component-link-preview-text-gap)">
-      <EmbedTitleLink href={preview.url} {title} />
+      <a
+        href={preview.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex min-h-(--mw-size-hit-desktop-min) items-center self-start rounded-xs type-heading-md break-words text-(--mw-component-link-preview-title-text) hover:underline focus-visible:focus-ring pointer-coarse:min-h-(--mw-size-hit-web-min)"
+        >{title}</a
+      >
       <p class="type-body break-words text-(--mw-component-link-preview-description-text)">{artist}</p>
       <Button
+        variant="primary"
         size="small"
         icon={isPlaying ? "caret-up" : "play"}
         aria-label={isPlaying ? undefined : strings.linkPreviews.listenOn(title, artist, service)}
@@ -96,7 +106,7 @@
   {#if isPlaying}
     <div
       id={playerId}
-      class="relative aspect-video w-full overflow-hidden rounded-(--mw-component-link-preview-picture-radius) bg-(--mw-component-link-preview-player-background)"
+      class="relative aspect-video w-full overflow-hidden rounded-(--mw-component-message-card-inner-radius) bg-(--mw-component-link-preview-player-background)"
     >
       <iframe
         src={youTubeEmbedUrl(track, location.origin)}

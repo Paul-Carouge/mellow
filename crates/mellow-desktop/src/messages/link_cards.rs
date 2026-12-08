@@ -1,8 +1,9 @@
-//! The two families of link cards (DESIGN.md 5.4, "Link cards", the web's `components/embeds/`):
-//! a **page** is a piece of the ground headed by the site's seal (`PageCard`, `SiteLabel`); a
-//! **screen** is a YouTube video on the media stage, its poster full-bleed (`VideoEmbed`,
-//! `YouTubeMark`). On the desktop a screen plays in the Mellow player window (ADR-0061): while the
-//! window plays its video, the card dims under an apricot "Playing in the player" key.
+//! Link cards (DESIGN.md 5.4, "Link cards", the web's `components/embeds/`, owner's validated
+//! Soft Anime mockups 4B and 5C): every card wears the site's tab over the raised card
+//! (`message_card`). A **page** shows its picture at the head, then its whole title (`PageCard`); a
+//! **video** shows its poster with a large apricot play key, then its whole title, under the tab
+//! "YouTube · channel" with YouTube's own mark (`VideoEmbed`). On the desktop a video plays in
+//! its card (ADR-0063), or in the browser where it cannot yet.
 
 use std::time::Duration;
 
@@ -10,16 +11,15 @@ use gpui::{
     Animation, AnimationExt as _, AnyElement, App, ElementId, FontWeight, Hsla, ImageSource,
     InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, StyledImage as _, Transformation, Window, div,
-    img, linear_color_stop, linear_gradient, percentage, prelude::FluentBuilder as _, svg,
+    img, percentage, prelude::FluentBuilder as _,
 };
-use gpui_base::motion::Transition;
 use mellow_client_core::DownloadableFile;
 use mellow_client_core::shared_logic::link_previews::{
-    LinkPreviewLayout, SiteSealInk, YouTubeEmbed, clock_duration_label, duration_parts,
-    site_initial_of, site_seal_ink_on,
+    LinkPreviewLayout, YouTubeEmbed, clock_duration_label, duration_parts,
 };
 use mellow_protocol::{Attachment, LinkPreview};
 
+use super::message_card::{MarkLink, SiteMark, Tab, tabbed_body, tabbed_card};
 use super::rich_text::open_message_link;
 use super::video_player::{VideoScreen, play_video};
 use super::{picture_animation, picture_for_box};
@@ -28,41 +28,37 @@ use crate::attachment_audio::{
 };
 use crate::components::{Button, IconButton};
 use crate::components::{
-    Tooltip, child_id, colour_transition, colour_transition_with, easing, focus_ring, icon,
-    is_focus_visible, remembered_focus_handle, remembered_hover, with_type,
+    Tooltip, child_id, colour_transition, focus_ring, icon, is_focus_visible, lip_shadow,
+    remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::i18n::Strings;
+use crate::interface_sounds::play_interface_sound;
 use crate::media_viewer::{ViewerSet, open_media_viewer};
 use crate::theme::icons::IconName;
 use crate::theme::tokens::{
-    COMPONENT_LINK_PREVIEW_ACTION_ICON_SIZE, COMPONENT_LINK_PREVIEW_BORDER_WIDTH,
-    COMPONENT_LINK_PREVIEW_BRAND_MARK_HEIGHT, COMPONENT_LINK_PREVIEW_DESCRIPTION_LINES,
-    COMPONENT_LINK_PREVIEW_GAP, COMPONENT_LINK_PREVIEW_MAX_WIDTH, COMPONENT_LINK_PREVIEW_PADDING,
-    COMPONENT_LINK_PREVIEW_PICTURE_RADIUS, COMPONENT_LINK_PREVIEW_PLAY_BUTTON_ICON_SIZE,
-    COMPONENT_LINK_PREVIEW_PLAY_BUTTON_RADIUS_LIT, COMPONENT_LINK_PREVIEW_PLAY_BUTTON_SIZE,
-    COMPONENT_LINK_PREVIEW_RADIUS, COMPONENT_LINK_PREVIEW_SCREEN_AVATAR_SIZE,
-    COMPONENT_LINK_PREVIEW_SCREEN_FADE_RATIO, COMPONENT_LINK_PREVIEW_SCREEN_PADDING,
-    COMPONENT_LINK_PREVIEW_SEAL_RADIUS, COMPONENT_LINK_PREVIEW_SEAL_SIZE,
-    COMPONENT_LINK_PREVIEW_SHORT_PLAYER_MAX_HEIGHT, COMPONENT_LINK_PREVIEW_START_CHIP_INSET,
-    COMPONENT_LINK_PREVIEW_START_CHIP_RADIUS, COMPONENT_LINK_PREVIEW_TEXT_GAP,
-    COMPONENT_LINK_PREVIEW_THUMBNAIL_SIZE, COMPONENT_LINK_PREVIEW_VIDEO_PLAYER_WIDTH,
-    FONT_WEIGHT_SEMIBOLD, MOTION_DURATION_SETTLE, MOTION_EASING_SETTLE, RADIUS_XS,
-    SIZE_FOCUS_RING_WIDTH, SIZE_HIT_DESKTOP_MIN, SPACE_2XS, SPACE_3XS, SPACE_XS, TYPE_BADGE,
-    TYPE_BODY, TYPE_BODY_LG, TYPE_BODY_SM, ThemeTokens,
+    COMPONENT_LINK_PREVIEW_ACTION_ICON_SIZE, COMPONENT_LINK_PREVIEW_GAP,
+    COMPONENT_LINK_PREVIEW_MAX_WIDTH, COMPONENT_LINK_PREVIEW_PICTURE_MAX_HEIGHT,
+    COMPONENT_LINK_PREVIEW_PLAY_BUTTON_ICON_SIZE, COMPONENT_LINK_PREVIEW_PLAY_BUTTON_LIP_HEIGHT,
+    COMPONENT_LINK_PREVIEW_PLAY_BUTTON_SIZE, COMPONENT_LINK_PREVIEW_POSTER_RADIUS,
+    COMPONENT_LINK_PREVIEW_SCREEN_PADDING, COMPONENT_LINK_PREVIEW_SHORT_PLAYER_MAX_HEIGHT,
+    COMPONENT_LINK_PREVIEW_START_CHIP_INSET, COMPONENT_LINK_PREVIEW_START_CHIP_RADIUS,
+    COMPONENT_LINK_PREVIEW_TEXT_GAP, COMPONENT_LINK_PREVIEW_THUMBNAIL_SIZE,
+    COMPONENT_LINK_PREVIEW_VIDEO_PLAYER_WIDTH, COMPONENT_MESSAGE_CARD_INNER_RADIUS,
+    COMPONENT_MESSAGE_CARD_PADDING_INLINE, COMPONENT_MESSAGE_CARD_RADIUS, RADIUS_XS,
+    SIZE_FOCUS_RING_WIDTH, SIZE_HIT_DESKTOP_MIN, SPACE_2XS, SPACE_3XS, SPACE_XS, TYPE_BODY,
+    TYPE_BODY_SM, TYPE_HEADING_MD, ThemeTokens,
 };
-use crate::theme::{
-    YOUTUBE_MARK_ASPECT_RATIO, YOUTUBE_MARK_PATH, animation_duration, color, length, theme,
-};
+use crate::theme::{color, length, theme};
 use crate::youtube_video::{
     YouTubeFailure, plays_youtube_here, youtube_attachment, youtube_failure_of,
 };
+use mellow_client_core::interface_sounds::InterfaceSound;
 
 /// A video's poster box, 16:9; a Short's, 9:16.
 const VIDEO_ASPECT_RATIO: f32 = 16.0 / 9.0;
 const SHORT_ASPECT_RATIO: f32 = 9.0 / 16.0;
-/// A Short's title wraps one line further: its card is narrow.
-const SHORT_TITLE_LINES: usize = 3;
-const VIDEO_TITLE_LINES: usize = 2;
+/// The service's own name, as its mark says it: never translated.
+const YOUTUBE_NAME: &str = "YouTube";
 /// Groups the poster with its key, so the key shows the press anywhere on the poster.
 const POSTER_GROUP: &str = "link-card-poster";
 
@@ -79,103 +75,35 @@ pub(super) struct Shown<'a> {
 
 // ---- Page cards ----
 
-/// A card's first line (`SiteLabel.svelte`): the site's seal (its colour and initial, decoration
-/// only) and its name, `detail` after it, then `trailing` at the end.
-pub(super) fn site_label(
-    page_colour: Option<u32>,
-    label: &str,
-    detail: Option<String>,
-    trailing: Option<AnyElement>,
-    tokens: &ThemeTokens,
-) -> AnyElement {
-    let ink = page_colour.and_then(|page| {
-        site_seal_ink_on(
-            page,
-            tokens.component_link_preview_seal_ink_dark >> 8,
-            tokens.component_link_preview_seal_ink_light >> 8,
-        )
-        .map(|ink| (page, ink))
-    });
-    let (fill, text) = match ink {
-        Some((page, SiteSealInk::Dark)) => (
-            color((page << 8) | 0xFF),
-            tokens.component_link_preview_seal_ink_dark,
-        ),
-        Some((page, SiteSealInk::Light)) => (
-            color((page << 8) | 0xFF),
-            tokens.component_link_preview_seal_ink_light,
-        ),
-        None => (
-            color(tokens.component_link_preview_seal_fallback),
-            tokens.component_link_preview_seal_fallback_text,
-        ),
-    };
-    let label_text = match detail {
-        Some(detail) => format!("{label} {detail}"),
-        None => label.to_owned(),
-    };
-    div()
-        .flex()
-        .min_w_0()
-        .items_center()
-        .gap(length(COMPONENT_LINK_PREVIEW_GAP))
-        .child(
-            with_type(div(), TYPE_BADGE)
-                .flex_none()
-                .size(length(COMPONENT_LINK_PREVIEW_SEAL_SIZE))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(length(COMPONENT_LINK_PREVIEW_SEAL_RADIUS))
-                .bg(fill)
-                .text_color(color(text))
-                .child(site_initial_of(label)),
-        )
-        .child(
-            with_type(div(), TYPE_BODY_SM)
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .text_color(color(tokens.component_link_preview_site_text))
-                .child(label_text),
-        )
-        .children(trailing)
-        .into_any_element()
-}
-
-/// The frame provider cards share (`EmbedCard.svelte`): the ground, its border and padding, the
-/// kind's content under the seal line. `label` names the card for screen readers.
-pub(super) fn page_frame(
+/// A provider card's frame (`EmbedCard.svelte`): the site's tab over the raised card, the kind's
+/// content inside. `label` names the card for screen readers.
+pub(super) fn link_frame(
     id: &ElementId,
     label: Option<SharedString>,
+    tab: Tab,
     content: Vec<AnyElement>,
-    tokens: &ThemeTokens,
+    window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
-    div()
-        .id(child_id(id, "card"))
-        .when_some(label, |card, label| {
-            card.role(Role::Group).aria_label(label)
-        })
-        .flex()
-        .flex_col()
-        .gap(length(COMPONENT_LINK_PREVIEW_GAP))
-        .w_full()
-        .max_w(length(COMPONENT_LINK_PREVIEW_MAX_WIDTH))
-        .p(length(COMPONENT_LINK_PREVIEW_PADDING))
-        .rounded(length(COMPONENT_LINK_PREVIEW_RADIUS))
-        .border(length(COMPONENT_LINK_PREVIEW_BORDER_WIDTH))
-        .border_color(color(tokens.component_link_preview_border))
-        .bg(color(tokens.component_link_preview_background))
-        .children(content)
-        .into_any_element()
+    let tokens = theme(cx);
+    tabbed_card(
+        child_id(id, "card"),
+        tab,
+        color(tokens.component_link_preview_background),
+        tabbed_body().children(content),
+        window,
+        cx,
+    )
+    .when_some(label, |card, label| {
+        card.role(Role::Group).aria_label(label)
+    })
+    .max_w(length(COMPONENT_LINK_PREVIEW_MAX_WIDTH))
+    .into_any_element()
 }
 
-pub(super) fn description(text: &str, lines: f32, tokens: &ThemeTokens) -> AnyElement {
-    // Token line counts are small whole numbers.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let lines = lines as usize;
+/// A description, whole: never cut.
+pub(super) fn description(text: &str, tokens: &ThemeTokens) -> AnyElement {
     with_type(div(), TYPE_BODY)
-        .line_clamp(lines)
         .text_color(color(tokens.component_link_preview_description_text))
         .child(text.to_owned())
         .into_any_element()
@@ -221,6 +149,16 @@ pub(super) fn thumbnail_box(width: u32, height: u32) -> (f32, f32) {
     (shown_width, shown_width * height / width)
 }
 
+/// A banner across the card's width, never taller than `picture-max-height`: its height is the
+/// one it takes at the card's widest, cropped to fill.
+fn banner_height(width: u32, height: u32) -> f32 {
+    #[allow(clippy::cast_precision_loss)] // Picture sides are far below 2^24.
+    let (width, height) = (width as f32, height as f32);
+    let inner_width =
+        COMPONENT_LINK_PREVIEW_MAX_WIDTH - 2.0 * COMPONENT_MESSAGE_CARD_PADDING_INLINE;
+    (inner_width.min(width) * height / width).min(COMPONENT_LINK_PREVIEW_PICTURE_MAX_HEIGHT)
+}
+
 /// The link's full address, shown before it opens.
 pub(super) fn link_address_tooltip(
     url: &str,
@@ -244,9 +182,10 @@ pub(super) fn picture_link(url: &str, picture: AnyElement, id: ElementId) -> Any
         .into_any_element()
 }
 
-/// A page (`PageCard.svelte`): the seal line, the title, the description and the page's picture,
-/// a hero across the top when wide, a thumbnail at the trailing top otherwise. The whole card is
-/// the link and one Tab stop; it lights like a row under the pointer.
+/// A page (`PageCard.svelte`, the owner's choice P2, modified): the site's tab, the page's picture
+/// at the head of the card (a banner across it, a smaller picture at its own size), then the whole
+/// title; the description shows only when there is no picture. The whole card is the link and one
+/// Tab stop; it lights up under the pointer, tab included.
 #[allow(clippy::too_many_lines)] // One card's element tree, in the order it is drawn.
 pub(super) fn page_card(
     shown: &Shown<'_>,
@@ -276,130 +215,90 @@ pub(super) fn page_card(
             .image
             .filter(|image| image.width > 0 && image.height > 0),
     );
-    let thumbnail = image
-        .filter(|_| layout == LinkPreviewLayout::Thumbnail)
-        .map(|(file, image)| {
-            let (width, height) = thumbnail_box(image.width, image.height);
-            picture(
-                file,
-                width,
-                height,
-                COMPONENT_LINK_PREVIEW_PICTURE_RADIUS,
-                window,
-                cx,
-            )
-        });
-    let hero = image
-        .filter(|_| layout == LinkPreviewLayout::LargePicture)
-        .map(|(file, image)| {
+    let inner_radius = COMPONENT_MESSAGE_CARD_INNER_RADIUS;
+    let head_picture = image.map(|(file, image)| {
+        if layout == LinkPreviewLayout::LargePicture {
+            let height = banner_height(image.width, image.height);
             #[allow(clippy::cast_precision_loss)] // Picture sides are far below 2^24.
-            let (width, height) = (image.width as f32, image.height as f32);
-            let shown_width = width.min(COMPONENT_LINK_PREVIEW_MAX_WIDTH);
-            let source = picture_for_box(
-                file,
-                shown_width,
-                shown_width * height / width,
-                picture_animation(cx),
-                window,
-            );
-            let inner_radius =
-                length(COMPONENT_LINK_PREVIEW_RADIUS - COMPONENT_LINK_PREVIEW_BORDER_WIDTH);
-            // Full-bleed at its own ratio, clipped by the card's top corners.
+            let width = height * image.width as f32 / image.height as f32;
+            let source = picture_for_box(file, width, height, picture_animation(cx), window);
             div()
                 .w_full()
-                .aspect_ratio(width / height)
-                .rounded_t(inner_radius)
+                .h(length(height))
+                .rounded(length(inner_radius))
                 .bg(color(tokens.component_link_preview_picture_placeholder))
                 .child(
                     img(source)
                         .size_full()
-                        .rounded_t(inner_radius)
+                        .rounded(length(inner_radius))
                         .object_fit(ObjectFit::Cover)
                         .with_fallback(|| div().into_any_element()),
                 )
-        });
-    let external = thumbnail.is_none().then(|| {
-        icon(
-            IconName::ArrowSquareOut,
-            COMPONENT_LINK_PREVIEW_ACTION_ICON_SIZE,
-            color(tokens.component_link_preview_external_icon),
-        )
-        .into_any_element()
+                .into_any_element()
+        } else {
+            let (width, height) = thumbnail_box(image.width, image.height);
+            picture(file, width, height, inner_radius, window, cx)
+        }
     });
-    let mut texts = vec![
-        site_label(shown.page_colour, site, None, external, tokens),
-        with_type(div(), TYPE_BODY_LG)
-            .mt(length(COMPONENT_LINK_PREVIEW_TEXT_GAP))
-            .font_weight(FontWeight(f32::from(FONT_WEIGHT_SEMIBOLD)))
-            .text_color(color(tokens.component_link_preview_page_title_text))
-            .when(is_hovered, gpui::Styled::underline)
-            .child(shown.title.clone())
-            .into_any_element(),
-    ];
-    if let Some(text) = &preview.description {
-        texts.push(description(
-            text,
-            COMPONENT_LINK_PREVIEW_DESCRIPTION_LINES,
-            tokens,
-        ));
-    }
-    let url = preview.url.clone();
-    div()
-        .id(card_id)
-        .role(Role::Link)
-        .aria_label(shown.title.clone())
-        .track_focus(&focus)
-        .relative()
-        .flex()
-        .flex_col()
-        .w_full()
-        .max_w(length(COMPONENT_LINK_PREVIEW_MAX_WIDTH))
-        .rounded(length(COMPONENT_LINK_PREVIEW_RADIUS))
-        .border(length(COMPONENT_LINK_PREVIEW_BORDER_WIDTH))
-        .border_color(color(tokens.component_link_preview_border))
-        .bg(background)
-        .cursor_pointer()
-        // The real address, as a browser's status bar shows it: the card's text is the page's own.
-        .tooltip(link_address_tooltip(&url))
-        .tooltip_show_delay(Tooltip::show_delay())
-        .on_hover(move |is_hovered, _, cx| {
-            hover.update(cx, |remembered, cx| {
-                *remembered = *is_hovered;
-                cx.notify();
-            });
-        })
-        .on_click(move |_, _, cx| open_message_link(&url, cx))
-        .children(hero)
+    let has_picture = head_picture.is_some();
+    let body = tabbed_body()
+        .children(head_picture)
         .child(
-            div()
-                .flex()
-                .items_start()
-                .gap(length(COMPONENT_LINK_PREVIEW_GAP))
-                .p(length(COMPONENT_LINK_PREVIEW_PADDING))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(length(COMPONENT_LINK_PREVIEW_TEXT_GAP))
-                        .children(texts),
-                )
-                .children(thumbnail),
+            with_type(div(), TYPE_HEADING_MD)
+                .text_color(color(tokens.component_link_preview_page_title_text))
+                .when(is_hovered, gpui::Styled::underline)
+                .child(shown.title.clone()),
         )
-        .when(is_focus_visible(&focus, window), |card| {
-            card.child(focus_ring(COMPONENT_LINK_PREVIEW_RADIUS, cx))
-        })
-        .into_any_element()
+        .when_some(
+            preview.description.as_ref().filter(|_| !has_picture),
+            |body, text| body.child(description(text, tokens)),
+        )
+        .relative()
+        .when(is_focus_visible(&focus, window), |body| {
+            body.child(focus_ring(COMPONENT_MESSAGE_CARD_RADIUS, cx))
+        });
+    let url = preview.url.clone();
+    tabbed_card(
+        card_id,
+        Tab {
+            mark: SiteMark::Seal {
+                page_colour: shown.page_colour,
+                site: site.to_owned(),
+            },
+            site: site.to_owned(),
+            detail: None,
+            mark_link: None,
+        },
+        background,
+        body,
+        window,
+        cx,
+    )
+    .role(Role::Link)
+    .aria_label(shown.title.clone())
+    .track_focus(&focus)
+    .max_w(length(COMPONENT_LINK_PREVIEW_MAX_WIDTH))
+    .cursor_pointer()
+    // The real address, as a browser's status bar shows it: the card's text is the page's own.
+    .tooltip(link_address_tooltip(&url))
+    .tooltip_show_delay(Tooltip::show_delay())
+    .on_hover(move |is_hovered, _, cx| {
+        hover.update(cx, |remembered, cx| {
+            *remembered = *is_hovered;
+            cx.notify();
+        });
+    })
+    .on_click(move |_, _, cx| open_message_link(&url, cx))
+    .into_any_element()
 }
 
-/// A title as a link of its own (provider cards, the screen's band), opening the browser.
+/// A title as a link of its own (provider cards, a video's title), opening the browser. Whole,
+/// wrapping, never cut.
 pub(super) fn title_link(
     id: ElementId,
     url: &str,
     title: SharedString,
     text: Hsla,
-    lines: Option<usize>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -407,7 +306,7 @@ pub(super) fn title_link(
     let hover = remembered_hover(&id, window, cx);
     let is_hovered = *hover.read(cx);
     let url = url.to_owned();
-    with_type(div(), TYPE_BODY_LG)
+    with_type(div(), TYPE_HEADING_MD)
         .id(id)
         .role(Role::Link)
         .aria_label(title.clone())
@@ -415,10 +314,8 @@ pub(super) fn title_link(
         .relative()
         .min_h(length(SIZE_HIT_DESKTOP_MIN))
         .rounded(length(RADIUS_XS))
-        .font_weight(FontWeight(f32::from(FONT_WEIGHT_SEMIBOLD)))
         .text_color(text)
         .cursor_pointer()
-        .when_some(lines, gpui::Styled::line_clamp)
         .when(is_hovered, gpui::Styled::underline)
         .tooltip(link_address_tooltip(&url))
         .tooltip_show_delay(Tooltip::show_delay())
@@ -486,6 +383,7 @@ fn poster_chip(text: String, glyph: Option<IconName>, tokens: &ThemeTokens) -> g
         .gap(length(SPACE_2XS))
         .px(length(SPACE_XS))
         .py(length(SPACE_3XS))
+        .font_weight(FontWeight::BOLD)
         .rounded(length(COMPONENT_LINK_PREVIEW_START_CHIP_RADIUS))
         .bg(color(tokens.component_link_preview_start_chip_background))
         .text_color(tint)
@@ -493,57 +391,22 @@ fn poster_chip(text: String, glyph: Option<IconName>, tokens: &ThemeTokens) -> g
         .child(text)
 }
 
-/// The 56 px key at rest and lit: a circle settling into an apricot squircle under the pointer
-/// or the focus (DESIGN.md 5.4), at once under reduced motion.
-fn play_disc(
-    id: &ElementId,
-    is_lit: bool,
-    has_poster: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+/// The large apricot play key on its lip, lighter under the pointer or the focus, sinking onto
+/// a thinner lip while the poster is pressed.
+fn play_disc(id: &ElementId, is_lit: bool, window: &mut Window, cx: &mut App) -> AnyElement {
     let tokens = theme(cx);
-    let settle = Transition::new(animation_duration(MOTION_DURATION_SETTLE, cx))
-        .easing(easing(MOTION_EASING_SETTLE));
-    let radius = gpui_base::motion::transition(
-        child_id(id, "radius"),
-        if is_lit {
-            COMPONENT_LINK_PREVIEW_PLAY_BUTTON_RADIUS_LIT
-        } else {
-            COMPONENT_LINK_PREVIEW_PLAY_BUTTON_SIZE / 2.0
-        },
-        settle.clone(),
-        window,
-        cx,
-    );
-    // Without a poster the resting disc takes the stage's lifted tone, or it would vanish.
-    let resting = if has_poster {
-        tokens.component_link_preview_play_button_background
-    } else {
-        tokens.component_link_preview_play_button_background_hover
-    };
-    let fill = colour_transition_with(
+    let fill = colour_transition(
         child_id(id, "fill"),
         color(if is_lit {
-            tokens.component_link_preview_play_button_background_lit
+            tokens.component_link_preview_play_button_background_hover
         } else {
-            resting
+            tokens.component_link_preview_play_button_background
         }),
-        settle.clone(),
         window,
         cx,
     );
-    let glyph = colour_transition_with(
-        child_id(id, "glyph"),
-        color(if is_lit {
-            tokens.component_link_preview_play_button_icon_lit
-        } else {
-            tokens.component_link_preview_play_button_icon
-        }),
-        settle,
-        window,
-        cx,
-    );
+    let lip = color(tokens.component_link_preview_play_button_lip);
+    let rem = window.rem_size();
     let pressed = color(tokens.component_link_preview_play_button_background_pressed);
     div()
         .id(child_id(id, "disc"))
@@ -551,42 +414,19 @@ fn play_disc(
         .flex()
         .items_center()
         .justify_center()
-        .rounded(length(radius.max(0.0)))
+        .rounded_full()
         .bg(fill)
-        // shortcut: GPUI cannot scale a div, so the press darkens without shrinking to
-        // `play-button-pressed-scale`; scale it once GPUI has element transforms.
+        .shadow(lip_shadow(
+            lip,
+            COMPONENT_LINK_PREVIEW_PLAY_BUTTON_LIP_HEIGHT,
+            rem,
+        ))
         .group_active(POSTER_GROUP, move |style| style.bg(pressed))
         .child(icon(
             IconName::Play,
             COMPONENT_LINK_PREVIEW_PLAY_BUTTON_ICON_SIZE,
-            glyph,
+            color(tokens.component_link_preview_play_button_icon),
         ))
-        .into_any_element()
-}
-
-/// YouTube's mark (`YouTubeMark.svelte`): its own icon, white on the stage, a link to the video
-/// for the pointer only (the title already is one for keyboards and screen readers).
-fn youtube_mark(id: ElementId, url: &str, tooltip: String, tokens: &ThemeTokens) -> AnyElement {
-    let url = url.to_owned();
-    let tooltip = SharedString::from(tooltip);
-    div()
-        .id(id)
-        .flex_none()
-        .p(length(SPACE_2XS))
-        .m(-length(SPACE_2XS))
-        .cursor_pointer()
-        .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
-        .tooltip_show_delay(Tooltip::show_delay())
-        .on_click(move |_, _, cx| open_message_link(&url, cx))
-        .child(
-            svg()
-                .path(YOUTUBE_MARK_PATH)
-                .h(length(COMPONENT_LINK_PREVIEW_BRAND_MARK_HEIGHT))
-                .w(length(
-                    COMPONENT_LINK_PREVIEW_BRAND_MARK_HEIGHT * YOUTUBE_MARK_ASPECT_RATIO,
-                ))
-                .text_color(color(tokens.component_link_preview_brand_mark_color)),
-        )
         .into_any_element()
 }
 
@@ -702,20 +542,19 @@ pub(super) fn screen_card(
     });
     let key_label: SharedString =
         play_key_label(strings, video, &shown.title, channel, duration_seconds).into();
-    let (box_width, aspect_ratio, title_lines) = if video.is_short {
+    let (box_width, aspect_ratio) = if video.is_short {
         (
             COMPONENT_LINK_PREVIEW_SHORT_PLAYER_MAX_HEIGHT * SHORT_ASPECT_RATIO,
             SHORT_ASPECT_RATIO,
-            SHORT_TITLE_LINES,
         )
     } else {
         (
             COMPONENT_LINK_PREVIEW_VIDEO_PLAYER_WIDTH,
             VIDEO_ASPECT_RATIO,
-            VIDEO_TITLE_LINES,
         )
     };
-    let inner_radius = length(COMPONENT_LINK_PREVIEW_RADIUS);
+    // The poster's corner under the tab stays square, as the tab runs into it.
+    let inner_radius = length(COMPONENT_LINK_PREVIEW_POSTER_RADIUS);
     let poster_source = shown.picture.map(|file| {
         picture_for_box(
             file,
@@ -732,20 +571,19 @@ pub(super) fn screen_card(
             .absolute()
             .inset_0()
             .size_full()
-            .rounded_t(inner_radius)
+            .rounded_tr(inner_radius)
+            .rounded_b(inner_radius)
             .object_fit(ObjectFit::Cover)
             .with_fallback(|| div().into_any_element())
     };
     let poster = poster_source.clone().map(poster_picture);
-    let has_poster = poster.is_some();
-    let fade = color(tokens.component_link_preview_screen_fade);
     let key_id = child_id(&shown.id, "play");
     let focus = remembered_focus_handle(&key_id, window, cx);
     let hover = remembered_hover(&key_id, window, cx);
     let is_hovered = *hover.read(cx);
     let is_ring_shown = is_focus_visible(&focus, window);
     let is_lit = is_hovered || is_ring_shown;
-    let centre = play_disc(&key_id, is_lit, has_poster, window, cx);
+    let centre = play_disc(&key_id, is_lit, window, cx);
     let inset = length(COMPONENT_LINK_PREVIEW_START_CHIP_INSET);
     let chips: Vec<gpui::Div> = {
         let mut chips = Vec::new();
@@ -796,6 +634,9 @@ pub(super) fn screen_card(
         .flex()
         .items_center()
         .justify_center()
+        .rounded_tr(inner_radius)
+        .rounded_b(inner_radius)
+        .bg(color(tokens.component_link_preview_player_background))
         .cursor_pointer()
         .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
         .tooltip_show_delay(Tooltip::show_delay())
@@ -808,26 +649,13 @@ pub(super) fn screen_card(
         // Enter or Space on the focused poster fire this too.
         .on_click(move |_, window, cx| match played.as_ref() {
             Some(played) => {
+                play_interface_sound(InterfaceSound::Press, cx);
                 poster_hand_off.focus(window, cx);
                 toggle_attachment_audio(played, cx);
             }
             None => open_message_link(&url, cx),
         })
         .children(poster)
-        // The picture sets into the stage instead of ending on a hard edge.
-        .child(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom_0()
-                .h(gpui::relative(COMPONENT_LINK_PREVIEW_SCREEN_FADE_RATIO))
-                .bg(linear_gradient(
-                    180.0,
-                    linear_color_stop(Hsla { a: 0.0, ..fade }, 0.0),
-                    linear_color_stop(fade, 1.0),
-                )),
-        )
         .children(chips)
         .child(centre)
         .when(is_ring_shown, |poster| {
@@ -836,7 +664,8 @@ pub(super) fn screen_card(
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded_t(inner_radius)
+                    .rounded_tr(inner_radius)
+                    .rounded_b(inner_radius)
                     .border(length(SIZE_FOCUS_RING_WIDTH))
                     .border_color(color(tokens.component_link_preview_screen_focus_ring)),
             )
@@ -867,7 +696,8 @@ pub(super) fn screen_card(
                 })
                 .w_full()
                 .aspect_ratio(aspect_ratio)
-                .rounded_t(inner_radius)
+                .rounded_tr(inner_radius)
+                .rounded_b(inner_radius)
                 .into_any_element()
         });
     let enlarge = attachment
@@ -895,35 +725,16 @@ pub(super) fn screen_card(
         .flex()
         .items_start()
         .gap(length(COMPONENT_LINK_PREVIEW_GAP))
+        .px(length(COMPONENT_LINK_PREVIEW_TEXT_GAP))
         .child(div().flex_1().min_w_0().child(title_link(
             child_id(&shown.id, "title"),
             &preview.url,
             shown.title.clone(),
             color(tokens.component_link_preview_screen_title_text),
-            Some(title_lines),
             window,
             cx,
         )))
         .children(enlarge);
-    let channel_row = div()
-        .flex()
-        .items_center()
-        .gap(length(COMPONENT_LINK_PREVIEW_GAP))
-        .min_h(length(COMPONENT_LINK_PREVIEW_SCREEN_AVATAR_SIZE))
-        .child(
-            with_type(div(), TYPE_BODY_SM)
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .text_color(color(tokens.component_link_preview_screen_meta_text))
-                .child(channel.unwrap_or_default().to_owned()),
-        )
-        .child(youtube_mark(
-            child_id(&shown.id, "mark"),
-            &preview.url,
-            words.open_on_you_tube(&shown.title),
-            tokens,
-        ));
     let unavailable = failure.map(|failure| {
         let desktop = strings.desktop();
         let note: SharedString = match failure {
@@ -995,34 +806,47 @@ pub(super) fn screen_card(
         Some(channel) => format!("{}, {channel}", shown.title).into(),
         None => shown.title.clone(),
     };
-    div()
-        .id(child_id(&shown.id, "card"))
-        .role(Role::Group)
-        .aria_label(group_label)
+    let site = match channel {
+        Some(channel) => format!("{YOUTUBE_NAME} · {channel}"),
+        None => YOUTUBE_NAME.to_owned(),
+    };
+    let body = div()
         .flex()
         .flex_col()
-        .map(|card| {
-            if video.is_short {
-                card.w(length(box_width)).max_w_full()
-            } else {
-                card.w_full().max_w(length(box_width))
-            }
-        })
-        .rounded(length(COMPONENT_LINK_PREVIEW_RADIUS))
-        .bg(color(tokens.component_link_preview_screen_background))
+        .gap(length(COMPONENT_LINK_PREVIEW_TEXT_GAP))
+        .px(length(COMPONENT_LINK_PREVIEW_SCREEN_PADDING))
+        .pb(length(COMPONENT_LINK_PREVIEW_SCREEN_PADDING))
         .child(screen.unwrap_or_else(|| poster_key.into_any_element()))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(length(COMPONENT_LINK_PREVIEW_TEXT_GAP))
-                .px(length(COMPONENT_LINK_PREVIEW_SCREEN_PADDING))
-                .pb(length(COMPONENT_LINK_PREVIEW_SCREEN_PADDING))
-                .child(title_row)
-                .child(channel_row)
-                .children(unavailable),
-        )
-        .into_any_element()
+        .child(title_row)
+        .children(unavailable);
+    tabbed_card(
+        child_id(&shown.id, "card"),
+        Tab {
+            mark: SiteMark::YouTube,
+            site,
+            detail: None,
+            mark_link: Some(MarkLink {
+                id: child_id(&shown.id, "mark"),
+                url: preview.url.clone(),
+                tooltip: words.open_on_you_tube(&shown.title).into(),
+            }),
+        },
+        color(tokens.component_link_preview_screen_background),
+        body,
+        window,
+        cx,
+    )
+    .role(Role::Group)
+    .aria_label(group_label)
+    .map(|card| {
+        let width = box_width + 2.0 * COMPONENT_LINK_PREVIEW_SCREEN_PADDING;
+        if video.is_short {
+            card.w(length(width)).max_w_full()
+        } else {
+            card.max_w(length(width))
+        }
+    })
+    .into_any_element()
 }
 
 #[cfg(test)]

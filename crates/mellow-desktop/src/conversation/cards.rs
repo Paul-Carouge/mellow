@@ -27,6 +27,9 @@ use crate::messages::{
 };
 use crate::session::now_unix_milliseconds;
 
+/// Puts a dragged progress bar back where it was when the instance refuses its new value.
+type Revert = std::rc::Rc<dyn Fn(&mut gpui::App)>;
+
 /// The poll clock moves once a minute, as the web's shared clock (`poll-clock.svelte.ts`).
 const POLL_CLOCK_TICK: Duration = Duration::from_secs(60);
 
@@ -329,7 +332,21 @@ impl ConversationView {
         let bar = message.progress_bar.as_ref()?;
         let card = ProgressBarCard::new(id, bar.clone());
         let card = if can_edit {
-            card.on_update(move |window, cx| {
+            let setter = view.clone();
+            let (label, maximum) = (bar.label.clone(), bar.maximum);
+            card.on_set_value(move |value, revert, _, cx| {
+                let bar = NewProgressBar {
+                    label: label.clone(),
+                    value,
+                    maximum,
+                };
+                let _ = setter.update(cx, |view, cx| {
+                    if let Some(channel_id) = view.open_channel_id() {
+                        view.update_progress_bar(channel_id, message_id, bar, Some(revert), cx);
+                    }
+                });
+            })
+            .on_update(move |window, cx| {
                 let _ = view.update(cx, |view, cx| {
                     view.open_card_dialog(
                         CardDialogKind::ProgressBar(Some(message_id)),
@@ -615,7 +632,7 @@ impl ConversationView {
             CardDialogDone::Closed => {}
             CardDialogDone::Send(card) => self.send_card(channel_id, card, cx),
             CardDialogDone::UpdateProgressBar(message_id, bar) => {
-                self.update_progress_bar(channel_id, message_id, bar, cx);
+                self.update_progress_bar(channel_id, message_id, bar, None, cx);
             }
         }
         cx.notify();
@@ -636,11 +653,14 @@ impl ConversationView {
         self.jump_to_present(cx);
     }
 
+    /// "Update"'s exact value, or the knob let go on one: `revert` puts a dragged bar back when
+    /// the instance refuses it.
     fn update_progress_bar(
         &mut self,
         channel_id: Snowflake,
         message_id: Snowflake,
         bar: NewProgressBar,
+        revert: Option<Revert>,
         cx: &mut Context<Self>,
     ) {
         self.action_error = None;
@@ -653,6 +673,9 @@ impl ConversationView {
                 bar,
                 summary,
                 move |sentence, cx| {
+                    if let Some(revert) = revert {
+                        revert(cx);
+                    }
                     let _ = view.update(cx, |view, cx| {
                         view.show_action_error(channel_id, sentence, cx);
                     });
