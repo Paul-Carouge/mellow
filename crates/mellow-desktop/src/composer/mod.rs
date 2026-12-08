@@ -1631,8 +1631,37 @@ fn toolbar_place(tool: Tool, tools: &[Tool]) -> gpui::Div {
         .right(length(bubble::toolbar_right(tool, tools)))
 }
 
-/// The text's width on one line in `type.message`, in token pixels.
-fn single_line_text_width(text: &str, window: &Window) -> f32 {
+/// The message's width on one line as the field shows it, in token pixels: each mention as its
+/// chip (face, the shown name in bold, the chip's insets), never as the `@name` typed.
+fn single_line_message_width(text: &str, people: &[PublicUser], window: &Window) -> f32 {
+    let chips = composer_mention_chips(text, &mentionable_people(people));
+    if chips.is_empty() {
+        return single_line_text_width(text, FONT_WEIGHT_REGULAR_OF_MESSAGE, window);
+    }
+    let em = TYPE_MESSAGE.font_size;
+    let chip_frame = em
+        * (COMPONENT_MENTION_CHIP_FACE_INSET_SHARE
+            + COMPONENT_MENTION_CHIP_FACE_SHARE
+            + COMPONENT_MENTION_CHIP_FACE_GAP_SHARE
+            + COMPONENT_MENTION_CHIP_PADDING_END_SHARE);
+    let mut plain = String::with_capacity(text.len());
+    let mut chips_width = 0.0;
+    let mut cursor = 0;
+    for (range, person) in chips {
+        plain.push_str(text.get(cursor..range.start).unwrap_or_default());
+        cursor = range.end;
+        chips_width +=
+            chip_frame + single_line_text_width(display_name(&person), FONT_WEIGHT_BOLD, window);
+    }
+    plain.push_str(text.get(cursor..).unwrap_or_default());
+    single_line_text_width(&plain, FONT_WEIGHT_REGULAR_OF_MESSAGE, window) + chips_width
+}
+
+/// `type.message`'s own weight.
+const FONT_WEIGHT_REGULAR_OF_MESSAGE: u16 = TYPE_MESSAGE.font_weight;
+
+/// The text's width on one line in `type.message` at `weight`, in token pixels.
+fn single_line_text_width(text: &str, weight: u16, window: &Window) -> f32 {
     let scale = token_pixel_scale(window);
     let family = TYPE_MESSAGE
         .font_family
@@ -1642,7 +1671,7 @@ fn single_line_text_width(text: &str, window: &Window) -> f32 {
     let run = gpui::TextRun {
         len: text.len(),
         font: gpui::Font {
-            weight: gpui::FontWeight(f32::from(TYPE_MESSAGE.font_weight)),
+            weight: gpui::FontWeight(f32::from(weight)),
             ..gpui::font(family)
         },
         color: gpui::Hsla::default(),
@@ -1709,7 +1738,7 @@ impl Composer {
                 text.contains('\n')
                     || !bubble::fits_on_one_line(
                         text,
-                        single_line_text_width(text, window),
+                        single_line_message_width(text, &self.mention_candidates, window),
                         single_line_width,
                     )
             });
