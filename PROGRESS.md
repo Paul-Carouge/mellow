@@ -23,8 +23,13 @@ Branch `feat/interface-sounds`, released as v0.55.0 (owner asked for an unattend
 ### Incidents
 - An agent started the desktop app once with the `alice` profile, which is signed in to the owner's real instance, for about 10 s (no input). Profiles used by agents must point at the local instance.
 
+### Released and deployed (2026-12-08, 05:37 UTC)
+- PR #392 merged (rebase), tag `v0.55.0`; Release workflow green, `release` environment approved twice by Claude on the owner's explicit overnight request; GitHub release "Mellow v0.55.0" marked Latest with 20 signed assets (server x86_64 and aarch64, Windows installer, macOS universal, Linux FFmpeg 6 to 9, signed release notes, SHA256SUMS).
+- CI fixes on the way: new advisories (serde_json 1.0.157, url 2.5.9, pin-project-lite 0.2.19; chrono's unmaintained advisory ignored with its reason) and the Linux font tests' embedded-face indices.
+- Owner's server (192.168.1.18, `/srv/stacks/mellow`): image `local/mellow-server:0.55.0` built from the signed binary, data, keys and config copied to `/srv/appdata/mellow-backups/2026-12-08-before-0.55.0/` with the container stopped, then started: healthy, `{"status":"ok","version":"0.55.0"}`, no warning or error in the logs, public health 200, the new web client served. `compose.yaml.previous` holds the 0.53.1 version for a rollback.
+
 ### Next step
-After the release: watch the Release workflow, deploy 0.55.0 on the owner's server (`/srv/stacks/mellow`), write the morning report.
+The owner checks the morning report; the Copilot review of PR #392 had no quota (nothing to act on).
 
 ## 2026-12-07 — Windows screen share, interface sounds, owner's polish backlog
 
