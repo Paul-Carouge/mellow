@@ -3,23 +3,23 @@
 // (from "Cute & Cozy UI SFX Pack" by Case Portman Audio and, for the keys, "400 Sounds Pack",
 // trimmed and levelled); Vite hashes and caches them for good. Mirrors `mellow_client_core::interface_sounds`, so both clients sound the
 // same.
-import attachUrl from "../../../design/sounds/ui-attach.opus?url";
-import closeUrl from "../../../design/sounds/ui-close.opus?url";
-import deleteUrl from "../../../design/sounds/ui-delete.opus?url";
-import errorUrl from "../../../design/sounds/ui-error.opus?url";
-import navigateUrl from "../../../design/sounds/ui-navigate.opus?url";
-import openUrl from "../../../design/sounds/ui-open.opus?url";
-import press1Url from "../../../design/sounds/ui-press-1.opus?url";
-import press2Url from "../../../design/sounds/ui-press-2.opus?url";
-import reactUrl from "../../../design/sounds/ui-react.opus?url";
-import sendUrl from "../../../design/sounds/ui-send.opus?url";
-import shareStartUrl from "../../../design/sounds/ui-share-start.opus?url";
-import shareStopUrl from "../../../design/sounds/ui-share-stop.opus?url";
-import switchOffUrl from "../../../design/sounds/ui-switch-off.opus?url";
-import switchOnUrl from "../../../design/sounds/ui-switch-on.opus?url";
-import type1Url from "../../../design/sounds/ui-type-1.opus?url";
-import type2Url from "../../../design/sounds/ui-type-2.opus?url";
-import type3Url from "../../../design/sounds/ui-type-3.opus?url";
+import attachUrl from "../../../design/sounds/ui-attach.opus?no-inline";
+import closeUrl from "../../../design/sounds/ui-close.opus?no-inline";
+import deleteUrl from "../../../design/sounds/ui-delete.opus?no-inline";
+import errorUrl from "../../../design/sounds/ui-error.opus?no-inline";
+import navigateUrl from "../../../design/sounds/ui-navigate.opus?no-inline";
+import openUrl from "../../../design/sounds/ui-open.opus?no-inline";
+import press1Url from "../../../design/sounds/ui-press-1.opus?no-inline";
+import press2Url from "../../../design/sounds/ui-press-2.opus?no-inline";
+import reactUrl from "../../../design/sounds/ui-react.opus?no-inline";
+import sendUrl from "../../../design/sounds/ui-send.opus?no-inline";
+import shareStartUrl from "../../../design/sounds/ui-share-start.opus?no-inline";
+import shareStopUrl from "../../../design/sounds/ui-share-stop.opus?no-inline";
+import switchOffUrl from "../../../design/sounds/ui-switch-off.opus?no-inline";
+import switchOnUrl from "../../../design/sounds/ui-switch-on.opus?no-inline";
+import type1Url from "../../../design/sounds/ui-type-1.opus?no-inline";
+import type2Url from "../../../design/sounds/ui-type-2.opus?no-inline";
+import type3Url from "../../../design/sounds/ui-type-3.opus?no-inline";
 
 export type InterfaceSound =
   | "press"

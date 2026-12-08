@@ -81,6 +81,31 @@ export function setInterfaceSoundsOff(isOff: boolean): void {
   }
 }
 
+/** How long a browser without idle callbacks (Safari) waits before warming the sounds. */
+const WARM_SOUNDS_FALLBACK_DELAY_MILLISECONDS = 2_000;
+
+/**
+ * The sounds are files of their own, kept out of the startup code: once the page is idle they are
+ * fetched into the HTTP cache (hashed, cached for good), so the first press still sounds at once.
+ */
+export function warmInterfaceSounds(): void {
+  if (choice.isOff) {
+    return;
+  }
+  const warm = () => {
+    for (const url of new Set(Object.values(INTERFACE_SOUND_URLS).flat())) {
+      fetch(url, { priority: "low" }).catch(() => {
+        // Fetched again when first played.
+      });
+    }
+  };
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(warm);
+  } else {
+    setTimeout(warm, WARM_SOUNDS_FALLBACK_DELAY_MILLISECONDS);
+  }
+}
+
 function decoded(context: AudioContext, url: string): Promise<AudioBuffer | null> {
   let buffer = decodedByUrl.get(url);
   if (buffer === undefined) {
