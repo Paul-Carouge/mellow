@@ -157,8 +157,13 @@ pub struct ConversationView {
     visit: Visit,
     /// A blocked author's messages the reader chose to show, for this visit only.
     revealed_blocked_message_ids: HashSet<Snowflake>,
-    /// The message row under the pointer: its hover bar shows.
+    /// The message row under the pointer: its hover bar shows. The strip above a hovered row
+    /// (`pointer_in_reach`) wins over the row under it, so the way up to the bar keeps it.
     hovered_message_id: Option<Snowflake>,
+    /// The row whose own area is under the pointer.
+    pointer_on_row: Option<Snowflake>,
+    /// The row whose reach strip, between it and its raised hover bar, is under the pointer.
+    pointer_in_reach: Option<Snowflake>,
     /// The row keyboard focus is on, while the list has focus (one Tab stop, arrows move).
     focused_row_key: Option<String>,
     menu: Option<(Entity<ContextMenu>, Subscription, Snowflake)>,
@@ -301,6 +306,8 @@ impl ConversationView {
             visit: Visit::default(),
             revealed_blocked_message_ids: HashSet::new(),
             hovered_message_id: None,
+            pointer_on_row: None,
+            pointer_in_reach: None,
             focused_row_key: None,
             menu: None,
             emoji_picker: None,
@@ -409,6 +416,8 @@ impl ConversationView {
             self.highlight = None;
             self.jump_generation += 1;
             self.hovered_message_id = None;
+            self.pointer_on_row = None;
+            self.pointer_in_reach = None;
             self.focused_row_key = None;
             self.menu = None;
             self.emoji_picker = None;
