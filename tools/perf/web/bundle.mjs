@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { argument, emulate, evaluate, HERE, launch, median, ORIGIN, OUT, readSeed, setSessionCookie, sleep, SHELL_READY, summary, waitFor } from "./lib.mjs";
+import { argument, emulate, evaluate, HERE, launch, ORIGIN, OUT, readSeed, setSessionCookie, sleep, SHELL_READY, summary, waitFor } from "./lib.mjs";
 
 const WEB = join(HERE, "..", "..", "..", "web");
 const DIST = join(WEB, "dist");
