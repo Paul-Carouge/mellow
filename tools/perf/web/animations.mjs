@@ -10,7 +10,7 @@
 //   node tools/perf/web/animations.mjs [--runs=5] [--idle-seconds=60]
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { activateNamed, argument, centerOf, click, closeNavigator, emulate, evaluate, launch, openChannel, openSignedIn, OUT, percentile, pressKey, noteOpenSurfaces, readSeed, sleep, summary, waitForNewSurface, waitForSurfaceClosed, tap, waitFor } from "./lib.mjs";
+import { activateNamed, argument, centerOf, click, closeNavigator, emulate, evaluate, launch, openChannel, openSignedIn, OUT, percentile, pressKey, noteOpenSurfaces, readSeed, sleep, summary, waitForNewSurface, waitForSurfaceClosed, tap } from "./lib.mjs";
 
 const RUNS = Number(argument("runs", 5));
 const IDLE_SECONDS = Number(argument("idle-seconds", 60));
