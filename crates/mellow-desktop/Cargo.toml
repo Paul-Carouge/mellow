@@ -90,6 +90,10 @@ ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }
 # the rest of the app. Not on macOS, which does not stream video yet.
 [target.'cfg(any(target_os = "linux", windows))'.dependencies]
 rustypipe = { version = "0.11.4", default-features = false, features = ["rustls-tls-webpki-roots"] }
+# Mellow's own copy of yt-dlp (ADR-0067): downloaded from yt-dlp's GitHub release and checked
+# against its SHA-256 sums, with the workspace's client and hash.
+reqwest.workspace = true
+sha2.workspace = true
 
 # The notification area icon and the single-instance pipe (ADR-0056): the `windows` version and
 # features GPUI's Windows platform already builds, plus `Win32_System_Pipes`.

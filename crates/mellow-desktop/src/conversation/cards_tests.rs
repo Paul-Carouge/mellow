@@ -300,3 +300,22 @@ fn the_checklist_dialog_sends_the_trimmed_title_and_its_items(cx: &mut TestAppCo
         )))
     );
 }
+
+#[gpui::test]
+fn closing_the_progress_bar_dialog_after_editing_it_closes_it(cx: &mut TestAppContext) {
+    let (view, _session, cx) = open_general(cx, release_checklist_and_sync_bar(), None);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_card_dialog(
+                CardDialogKind::ProgressBar(Some(Snowflake::from_raw(10_003))),
+                window,
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_input(" v2");
+    // Used to panic: the dialog's "closed" ran inside the conversation's own update.
+    press(cx, "escape");
+    assert!(view.read_with(cx, |view, _| view.confirmation.is_none()));
+}

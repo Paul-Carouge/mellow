@@ -142,7 +142,9 @@ pub(super) fn open_card_dialog(
     window.focus(&title_focus, cx);
     let subscription = cx.subscribe(&dialog, move |_, _, event: &ModalDialogEvent, cx| {
         if *event == ModalDialogEvent::Closed {
-            on_done(CardDialogDone::Closed, cx);
+            // Deferred: this runs inside the conversation's update, which `on_done` updates.
+            let on_done = on_done.clone();
+            cx.defer(move |cx| on_done(CardDialogDone::Closed, cx));
         }
     });
     (dialog, subscription)

@@ -1187,3 +1187,40 @@ fn the_menus_quick_reaction_keys_are_checked_for_reactions_already_given(cx: &mu
         .collect();
     assert_eq!(checked, [("👍", true), ("❤️", false), ("😂", false)]);
 }
+
+#[gpui::test]
+fn the_wheel_over_the_hover_bar_still_scrolls_the_list(cx: &mut TestAppContext) {
+    let page: Vec<Message> = (101..=150)
+        .map(|id| {
+            message(
+                10_000 + id,
+                &ana(),
+                "A message long enough to take its own line",
+            )
+        })
+        .collect();
+    let (view, _session, cx) = open_general(cx, page, None);
+    let hovered = Snowflake::from_raw(10_140);
+    view.update(cx, |view, cx| {
+        view.pointer_on_row = Some(hovered);
+        view.hovered_message_id = Some(hovered);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let reach = cx
+        .debug_bounds("hover-reach")
+        .expect("the hovered row's bar has its reach");
+    let on_reach = reach.center();
+    cx.simulate_mouse_move(on_reach, None, gpui::Modifiers::none());
+    let offset = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| view.list.scroll_px_offset_for_scrollbar().y)
+    };
+    let before = offset(cx);
+    cx.simulate_event(gpui::ScrollEvent {
+        position: on_reach,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(120.0))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    assert_ne!(offset(cx), before, "the list scrolls under the bar's reach");
+}
