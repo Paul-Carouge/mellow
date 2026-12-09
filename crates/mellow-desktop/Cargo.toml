@@ -18,6 +18,9 @@ path = "src/main.rs"
 # Release builds on a Mac with the Metal toolchain pass `--no-default-features` (ADR-0051).
 default = ["runtime-shaders"]
 runtime-shaders = ["gpui_platform/runtime_shaders"]
+# Measurement builds only: start-up milestones and GPUI's frame journal written to the file
+# `MELLOW_PERF_PROBE` names (`src/perf_probe.rs`, `tools/perf/desktop`). Off in every shipped build.
+perf-probe = ["gpui/profiler"]
 
 [dependencies]
 anyhow.workspace = true

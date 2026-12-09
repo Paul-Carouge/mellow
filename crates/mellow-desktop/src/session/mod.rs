@@ -362,6 +362,7 @@ impl Session {
         for update in burst {
             let change = match update {
                 GatewayUpdate::Ready(ready) => {
+                    crate::perf_probe::milestone("gateway_ready");
                     self.status = ConnectionStatus::Connected;
                     should_resend_failed_messages = true;
                     // `Ready` emptied the member lists and the history: the views ask again.

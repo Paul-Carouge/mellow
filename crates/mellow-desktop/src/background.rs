@@ -154,7 +154,9 @@ fn open_main_window(cx: &mut App) -> Result<WindowHandle<MainWindow>> {
     if let Some(bounds) = remembered_bounds {
         options.window_bounds = Some(placed_on_a_display(bounds, cx));
     }
+    crate::perf_probe::milestone("window_requested");
     cx.open_window(options, |window, cx| {
+        crate::perf_probe::milestone("platform_window_created");
         theme::follow_window_appearance(window, cx);
         cx.new(|cx| {
             // Moves, resizes, maximising and full screen all report here; read only when the
@@ -179,6 +181,7 @@ fn open_main_window(cx: &mut App) -> Result<WindowHandle<MainWindow>> {
             MainWindow::new(session, window, cx)
         })
     })
+    .inspect(|_| crate::perf_probe::milestone("window_opened"))
     .context("cannot open the main window")
 }
 
