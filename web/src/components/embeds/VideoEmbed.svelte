@@ -119,7 +119,7 @@
   class={video.isShort
     ? "w-[calc(var(--mw-component-link-preview-short-player-max-height)*9/16+2*var(--mw-component-link-preview-screen-padding))] max-w-full"
     : "w-full max-w-[calc(var(--mw-component-link-preview-video-player-width)+2*var(--mw-component-link-preview-screen-padding))]"}
-  boxClass="gap-(--mw-component-link-preview-text-gap) px-(--mw-component-link-preview-screen-padding) pb-(--mw-component-link-preview-screen-padding)"
+  boxClass="gap-(--mw-component-link-preview-text-gap) p-(--mw-component-link-preview-screen-padding)"
 >
   {#snippet brand()}
     <YouTubeMark href={preview.url} label={strings.linkPreviews.openOnYouTube(title)} />
