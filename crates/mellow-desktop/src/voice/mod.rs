@@ -494,6 +494,7 @@ impl Voice {
             call_sound_counts: CallSoundCounts::default(),
             _subscriptions: subscriptions,
         };
+        voice.screen.learn_the_picker_in_the_background(cx);
         voice.follow_preferences(cx);
         voice
     }
