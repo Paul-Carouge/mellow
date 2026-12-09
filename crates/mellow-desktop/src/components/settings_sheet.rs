@@ -52,7 +52,6 @@ use crate::theme::tokens::{
     TYPE_CHANNEL_NAME, TYPE_HEADING_LG, TYPE_HEADING_MD, TYPE_HEADING_XL,
 };
 use crate::theme::{animation_duration, color, length, theme};
-use crate::window_chrome::TITLE_BAR_BAND_HEIGHT;
 
 /// Wide, the gap between the navigation and the page: its column scrolls, so it clips sideways,
 /// and each line keeps the gap in its own margin, which the open tab drops to reach the page.
@@ -804,11 +803,7 @@ impl RenderOnce for SettingsSheet {
             .on_action(move |_: &FocusPreviousControl, window, cx| {
                 focus_previous_inside(&previous_focus, window, cx);
             })
-            .pt(length(if is_wide {
-                SIZE_SHEET_INSET.max(TITLE_BAR_BAND_HEIGHT)
-            } else {
-                TITLE_BAR_BAND_HEIGHT
-            }))
+            .when(is_wide, |sheet| sheet.pt(length(SIZE_SHEET_INSET)))
             // The web's `sheet-inset-padding`: the card 8 px from every window edge, the
             // navigation column included, so both columns split the same width as on the web.
             // No gap: the open item joins the page, so the gap lives in the navigation's lines.

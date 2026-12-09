@@ -113,8 +113,10 @@ rav1d = { workspace = true, features = ["asm"] }
 # mark on saved attachments; already in the tree.
 libc.workspace = true
 objc2 = "0.6.5"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSButton", "NSControl", "NSDockTile", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSButton", "NSControl", "NSDockTile", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSGeometry", "NSObject", "NSString"] }
+# The main window's `NSWindow`, to hide its traffic lights (ADR-0071); the version GPUI already uses.
+raw-window-handle = "0.6.2"
 
 # The Windows icon and version information (ADR-0060; GPUI links the manifest): the version GPUI
 # already builds (with the `windows-manifest` feature), so nothing new is built or audited. It

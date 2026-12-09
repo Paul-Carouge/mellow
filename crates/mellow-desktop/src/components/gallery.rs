@@ -40,7 +40,7 @@ use crate::theme::tokens::{
     SPACE_XL, TYPE_CATEGORY, TYPE_HEADING_LG,
 };
 use crate::theme::{ActiveTheme, SANS_FONT_FAMILY, apply_theme, color, length, theme};
-use crate::window_chrome::{TITLE_BAR_BAND_HEIGHT, main_window_options};
+use crate::window_chrome::main_window_options;
 
 /// The environment variable that opens the gallery instead of the app.
 pub const COMPONENT_GALLERY_VARIABLE: &str = "MELLOW_COMPONENT_GALLERY";
@@ -889,7 +889,7 @@ impl Render for ComponentGallery {
                     .font_family(SANS_FONT_FAMILY)
                     .text_color(color(tokens.color_text_normal))
                     .p(length(SPACE_LG))
-                    .pt(length(TITLE_BAR_BAND_HEIGHT))
+                    .pt(length(GALLERY_TOP_PADDING))
                     .child(mellis),
                 &self.root_focus,
             )
@@ -904,7 +904,7 @@ impl Render for ComponentGallery {
                 .font_family(SANS_FONT_FAMILY)
                 .text_color(color(tokens.color_text_normal))
                 .p(length(SPACE_LG))
-                .pt(length(TITLE_BAR_BAND_HEIGHT))
+                .pt(length(GALLERY_TOP_PADDING))
                 .flex()
                 .flex_col()
                 .gap(length(SPACE_LG))
@@ -951,6 +951,8 @@ pub fn gallery_requested() -> Option<Option<WindowAppearance>> {
 #[must_use]
 pub fn gallery_window_options(cx: &App) -> gpui::WindowOptions {
     let mut options = main_window_options(cx);
+    // The gallery draws no title band: `AppKit` moves it by its title bar, traffic lights shown.
+    options.app_owns_titlebar_drag = false;
     if let Some(screen) = cx.primary_display().map(|display| display.bounds().size) {
         let size = gpui::size(
             screen.width * GALLERY_SHARE_OF_SCREEN,
@@ -964,6 +966,12 @@ pub fn gallery_window_options(cx: &App) -> gpui::WindowOptions {
 }
 
 const GALLERY_SHARE_OF_SCREEN: f32 = 0.95;
+/// Room for the macOS traffic lights the gallery keeps, as it draws no title band.
+const GALLERY_TOP_PADDING: f32 = if cfg!(target_os = "macos") {
+    SPACE_XL
+} else {
+    0.0
+};
 /// The sample settings sheet's sections; the last is its danger item.
 const SAMPLE_SETTINGS_SECTIONS: [&str; 4] = ["Overview", "Roles", "Emoji", "Delete server"];
 /// The message column of a 1280 px window with the navigator and the side sheet docked.

@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+- Desktop on macOS: the window looks as on Windows and Linux. The traffic lights give way to Mellow's Minimise, Maximise and Close buttons at the right of the title band; Maximise fills the screen and restores, a double click on the band follows the system's setting (ADR-0071).
+
 ## [0.59.0] - 2026-12-09
 **House Keys.** What Discord leaves to bots, built in: `/clear` purges a channel, role menus hand out roles, servers give roles on join, and private conversations can be archived or deleted from their row. On the desktop, YouTube videos play without installing anything, and four crashes and annoyances are gone. Two migrations run at start (0049, 0050).
 

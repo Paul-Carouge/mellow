@@ -1,7 +1,8 @@
 //! The main window's options and chrome (DESIGN.md §4.2, Window chrome).
 //!
-//! macOS: the title bar is transparent, so the dusk ground runs under it and the traffic lights sit
-//! in a ground band above the cards; `AppKit` still drags the window by that band.
+//! macOS (owner, 2026-12-09, ADR-0071): as on Windows. The title bar is transparent and its traffic
+//! lights hidden, so Mellow's band holds its own buttons at the trailing end and moves the window;
+//! `AppKit` keeps the frame, its shadow, rounded corners and resizing.
 //! Linux: client-side decorations. Mellow draws a title band of ground with its own buttons, and,
 //! while the window floats, a transparent margin holding the shadow and the resize grips. When the
 //! system insists on drawing the frame (`Decorations::Server`: a compositor without client-side
@@ -34,7 +35,7 @@ use crate::theme::tokens::{
     COMPONENT_WINDOW_CHROME_FRAME_BORDER_WIDTH, COMPONENT_WINDOW_CHROME_FRAME_INSET,
     COMPONENT_WINDOW_CHROME_FRAME_RADIUS, COMPONENT_WINDOW_CHROME_ICON_SIZE, SIZE_SHEET_INSET,
     SIZE_WINDOW_DEFAULT_HEIGHT, SIZE_WINDOW_DEFAULT_WIDTH, SIZE_WINDOW_MIN_HEIGHT,
-    SIZE_WINDOW_MIN_WIDTH, SPACE_MD, ThemeTokens,
+    SIZE_WINDOW_MIN_WIDTH, ThemeTokens,
 };
 use crate::theme::{color, length, theme};
 use mellow_client_core::interface_sounds::InterfaceSound;
@@ -43,22 +44,10 @@ pub const WINDOW_TITLE: &str = "Mellow";
 /// The Linux desktop entry's name, so docks group the window with it.
 const APP_ID: &str = "mellow";
 
-/// Height of the ground band the macOS traffic lights sit in; nothing elsewhere, where the band
-/// Mellow draws itself depends on the window's decorations (`client_title_band_height`).
-#[cfg(target_os = "macos")]
-pub const TITLE_BAR_BAND_HEIGHT: f32 = crate::theme::tokens::SPACE_XL;
-#[cfg(not(target_os = "macos"))]
-pub const TITLE_BAR_BAND_HEIGHT: f32 = 0.0;
+/// The ground above the cards: twice the inset, as on the web. The title band Mellow draws
+/// (`client_title_band_height`) is taller, so the cards start right under it.
+pub const TOP_BAND_HEIGHT: f32 = 2.0 * SIZE_SHEET_INSET;
 
-/// The ground above the cards: twice the inset, as on the web, or the title bar band if taller.
-pub const TOP_BAND_HEIGHT: f32 = if TITLE_BAR_BAND_HEIGHT > 2.0 * SIZE_SHEET_INSET {
-    TITLE_BAR_BAND_HEIGHT
-} else {
-    2.0 * SIZE_SHEET_INSET
-};
-
-/// The close, minimise and zoom buttons of macOS are this tall; centring them in the band needs it.
-const MACOS_WINDOW_BUTTON_HEIGHT: f32 = 14.0;
 /// How far the pointer travels with the button down on the band before the window moves, so a
 /// slightly shaky click or double click stays a click.
 const WINDOW_MOVE_DRAG_THRESHOLD: Pixels = px(3.0);
@@ -80,16 +69,14 @@ pub fn main_window_options(cx: &App) -> WindowOptions {
         ))),
         titlebar: Some(TitlebarOptions {
             title: Some(WINDOW_TITLE.into()),
-            // macOS: the ground runs under the title bar. Windows: the system title bar is hidden
-            // and Mellow's band takes its place. Linux ignores it.
+            // macOS and Windows: the system title bar is hidden and Mellow's band takes its place
+            // (the traffic lights are hidden as the window draws). Linux ignores it.
             appears_transparent: cfg!(any(target_os = "macos", target_os = "windows")),
-            traffic_light_position: cfg!(target_os = "macos").then(|| {
-                point(
-                    px(SPACE_MD),
-                    px((TITLE_BAR_BAND_HEIGHT - MACOS_WINDOW_BUTTON_HEIGHT) / 2.0),
-                )
-            }),
+            traffic_light_position: None,
         }),
+        // macOS: the band moves the window itself (`start_window_move`), so `AppKit` neither drags
+        // from under its buttons nor zooms a second time on a double click.
+        app_owns_titlebar_drag: cfg!(target_os = "macos"),
         app_id: Some(APP_ID.to_owned()),
         window_min_size: Some(minimum_size),
         // Linux: a request; the compositor may still decide (`Decorations::Server`).
@@ -169,10 +156,9 @@ fn client_chrome_for(
     is_fullscreen: bool,
 ) -> ClientChrome {
     match (system, decorations) {
-        (WindowSystem::MacOs, _) | (WindowSystem::Linux, Decorations::Server) => {
-            ClientChrome::default()
-        }
-        (WindowSystem::Windows, _) => ClientChrome {
+        (WindowSystem::Linux, Decorations::Server) => ClientChrome::default(),
+        // The system keeps the frame; its own title bar buttons are hidden.
+        (WindowSystem::MacOs | WindowSystem::Windows, _) => ClientChrome {
             is_title_band_drawn: !is_fullscreen,
             client_frame_tiling: None,
         },
@@ -348,6 +334,39 @@ fn resize_cursor(edge: ResizeEdge) -> CursorStyle {
     }
 }
 
+/// Hides the macOS traffic lights: the band holds Mellow's own buttons. `AppKit` brings them back
+/// on its own (full screen, a new title bar after a style change), so this runs each time the
+/// window draws, which every resize, full-screen change and activation causes.
+#[cfg(target_os = "macos")]
+fn hide_system_window_buttons(window: &Window) {
+    use objc2_app_kit::{NSView, NSWindowButton};
+    use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+
+    let Ok(handle) = window.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+        return;
+    };
+    // SAFETY: GPUI's AppKit handle points at the window's content view, alive while `window` is
+    // borrowed; windows draw on the main thread, where `AppKit` views may be used.
+    let content_view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    let Some(ns_window) = content_view.window() else {
+        return;
+    };
+    for kind in [
+        NSWindowButton::CloseButton,
+        NSWindowButton::MiniaturizeButton,
+        NSWindowButton::ZoomButton,
+    ] {
+        if let Some(button) = ns_window.standardWindowButton(kind)
+            && !button.isHidden()
+        {
+            button.setHidden(true);
+        }
+    }
+}
+
 /// Wraps the window's content (already holding its title band) in the chrome Mellow draws: on
 /// Linux with client-side decorations, the frame margin, resize grips, outline, rounded corners
 /// and shadow of a floating window; elsewhere, the ground alone.
@@ -358,6 +377,8 @@ pub fn framed_window_content(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    #[cfg(target_os = "macos")]
+    hide_system_window_buttons(window);
     let Some(tiling) = chrome.client_frame_tiling else {
         return div()
             .size_full()
@@ -526,9 +547,10 @@ impl WindowButton {
     }
 }
 
-/// The band at the window's top: drags the window, maximises it on a double click, opens the
-/// system's window menu on a right click, and holds the buttons at its trailing end. Drawn over
-/// the content's top, which leaves `client_title_band_height` of room for it.
+/// The band at the window's top: drags the window, maximises it on a double click (on macOS, what
+/// the system's "double-click a window's title bar" setting asks), opens the system's window menu
+/// on a right click where there is one (not on macOS), and holds the buttons at its trailing end.
+/// Drawn over the content's top, which leaves `client_title_band_height` of room for it.
 pub fn title_band(window: &mut Window, cx: &mut App) -> impl IntoElement {
     let controls = window.window_controls();
     let buttons = window_buttons(controls, window.is_maximized());
@@ -576,8 +598,12 @@ pub fn title_band(window: &mut Window, cx: &mut App) -> impl IntoElement {
                     move |event: &MouseDownEvent, window, cx| {
                         let pressed_at = (event.click_count < 2).then_some(event.position);
                         press_position.update(cx, |remembered, _| *remembered = pressed_at);
-                        if event.click_count >= 2 && controls.maximize {
-                            window.zoom_window();
+                        if event.click_count >= 2 {
+                            if CURRENT_WINDOW_SYSTEM == WindowSystem::MacOs {
+                                window.titlebar_double_click();
+                            } else if controls.maximize {
+                                window.zoom_window();
+                            }
                         }
                     }
                 })
@@ -597,11 +623,18 @@ pub fn title_band(window: &mut Window, cx: &mut App) -> impl IntoElement {
                         window.start_window_move();
                     }
                 })
-                .when(controls.window_menu, |band| {
-                    band.on_mouse_down(MouseButton::Right, |event: &MouseDownEvent, window, _| {
-                        window.show_window_menu(event.position);
-                    })
-                }),
+                // macOS has no window menu.
+                .when(
+                    controls.window_menu && CURRENT_WINDOW_SYSTEM == WindowSystem::Linux,
+                    |band| {
+                        band.on_mouse_down(
+                            MouseButton::Right,
+                            |event: &MouseDownEvent, window, _| {
+                                window.show_window_menu(event.position);
+                            },
+                        )
+                    },
+                ),
         })
         .children(buttons.into_iter().map(|button| WindowButtonElement {
             button,
@@ -868,13 +901,39 @@ mod tests {
     }
 
     #[test]
-    fn macos_keeps_its_own_title_bar() {
+    fn macos_draws_the_band_as_windows_does_and_leaves_the_frame_to_the_system() {
         for decorations in [Decorations::Server, FLOATING] {
+            let macos = client_chrome_for(WindowSystem::MacOs, decorations, false);
             assert_eq!(
-                client_chrome_for(WindowSystem::MacOs, decorations, false),
-                ClientChrome::default()
+                macos,
+                client_chrome_for(WindowSystem::Windows, decorations, false)
+            );
+            assert!(
+                macos.is_title_band_drawn,
+                "Mellow's buttons replace the traffic lights"
+            );
+            assert_eq!(macos.client_frame_tiling, None);
+            assert_eq!(
+                macos.title_band_height(),
+                COMPONENT_WINDOW_CHROME_BAND_HEIGHT
             );
         }
+    }
+
+    #[test]
+    fn macos_full_screen_hides_the_band() {
+        let macos = client_chrome_for(WindowSystem::MacOs, Decorations::Server, true);
+        assert_eq!(macos, ClientChrome::default());
+    }
+
+    #[test]
+    fn the_macos_content_starts_under_the_band_with_nothing_reserved_on_the_left() {
+        let viewport = size(px(1000.0), px(800.0));
+        let macos = client_chrome_for(WindowSystem::MacOs, Decorations::Server, false);
+        assert_eq!(
+            content_bounds_for(macos, viewport, px(32.0)),
+            Bounds::new(point(px(0.0), px(32.0)), size(px(1000.0), px(768.0)))
+        );
     }
 
     #[test]

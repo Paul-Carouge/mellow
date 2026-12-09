@@ -23,7 +23,6 @@ use crate::theme::tokens::{
     SIZE_SHEET_INSET,
 };
 use crate::theme::{animation_duration, color, length, theme, window_width_at_default_zoom};
-use crate::window_chrome::TITLE_BAR_BAND_HEIGHT;
 
 /// Which edge a panel slides in from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,11 +47,7 @@ impl DuskShell {
             .render_navigator(channels_width, true, window, cx)
             .into_any_element();
         let label = strings(cx).shell().servers_and_channels();
-        let panel = div()
-            .h_full()
-            .pt(length(TITLE_BAR_BAND_HEIGHT))
-            .child(navigator)
-            .into_any_element();
+        let panel = div().h_full().child(navigator).into_any_element();
         self.overlay(
             "navigation-drawer",
             label.to_owned(),
@@ -79,7 +74,6 @@ impl DuskShell {
             let window_corners = crate::window_chrome::client_frame_inner_corner_radii(window);
             div()
                 .size_full()
-                .pt(length(TITLE_BAR_BAND_HEIGHT))
                 .rounded_br(length(window_corners.bottom_right))
                 .bg(color(tokens.component_side_sheet_background))
                 .child(sheet)
@@ -87,7 +81,7 @@ impl DuskShell {
             // Inside the conversation sheet's frame, as in the mockup.
             div()
                 .h_full()
-                .pt(length(TITLE_BAR_BAND_HEIGHT + 3.0 * SIZE_SHEET_INSET))
+                .pt(length(3.0 * SIZE_SHEET_INSET))
                 .pb(length(2.0 * SIZE_SHEET_INSET))
                 .pr(length(2.0 * SIZE_SHEET_INSET))
                 .child(

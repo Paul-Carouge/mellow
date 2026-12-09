@@ -72,7 +72,7 @@ use crate::theme::tokens::{
     COMPONENT_NOTICE_BAR_PADDING_INLINE, SIZE_SHEET_INSET,
 };
 use crate::theme::{SANS_FONT_FAMILY, color, length, theme, window_width_at_default_zoom};
-use crate::window_chrome::{TITLE_BAR_BAND_HEIGHT, TOP_BAND_HEIGHT};
+use crate::window_chrome::TOP_BAND_HEIGHT;
 
 pub(crate) use self::conversation_sheet::solid_lip;
 use self::quick_switcher::{QuickSwitcher, QuickSwitcherEvent};
@@ -1385,17 +1385,14 @@ impl Render for DuskShell {
         let is_notice_shown =
             banner.trouble().is_some() || banner.is_back_online_shown() || notice_bar.is_some();
         // The notices sit below the title band, and the cards keep their gap below them. The band
-        // Mellow draws itself (Linux, Windows) sits above this view, as tall as the macOS one, so
-        // the cards start right under it.
+        // Mellow draws itself sits above this view, taller than the ground the cards keep, so the
+        // cards start right under it.
         let top_padding = if is_full_bleed {
             0.0
         } else if is_notice_shown {
             2.0 * SIZE_SHEET_INSET
         } else {
-            (TOP_BAND_HEIGHT
-                - TITLE_BAR_BAND_HEIGHT
-                - crate::window_chrome::client_title_band_height(window))
-            .max(0.0)
+            (TOP_BAND_HEIGHT - crate::window_chrome::client_title_band_height(window)).max(0.0)
         };
 
         // Under a full-screen call view the cards would be drawn hidden, yet stay in the
@@ -1562,9 +1559,6 @@ impl Render for DuskShell {
             }))
             .on_mouse_move(cx.listener(Self::follow_column_drag))
             .capture_any_mouse_up(cx.listener(|shell, _, _, cx| shell.end_column_drag(cx)))
-            .when(TITLE_BAR_BAND_HEIGHT > 0.0, |root| {
-                root.child(div().flex_none().h(length(TITLE_BAR_BAND_HEIGHT)))
-            })
             .child(self.banner.clone())
             .children(notice_bar)
             .children(cards)
