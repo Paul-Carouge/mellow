@@ -1,5 +1,5 @@
-//! YouTube's tracks through yt-dlp, when it is installed (ADR-0063): the most up-to-date
-//! extractor, tried before the built-in `rustypipe`. It runs as a process of its own with no
+//! YouTube's tracks through yt-dlp (ADR-0063): the most up-to-date extractor, tried before the
+//! built-in `rustypipe`; the system's when it is installed, else Mellow's own copy (ADR-0067). It runs as a process of its own with no
 //! configuration, no cookie (neither a file nor a browser's) and no cache, for one video address
 //! built here from its checked id, within a time and an output size limit; its JavaScript
 //! runtime's cache goes to a temporary folder removed right after. It is looked for only in known
@@ -70,9 +70,12 @@ fn executable() -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// Asks yt-dlp for `video_id`'s tracks; `None` when it is not installed.
+/// Asks yt-dlp for `video_id`'s tracks; `None` when it is neither installed nor downloadable.
 pub(crate) async fn yt_dlp_tracks(video_id: &str) -> Option<Result<YouTubeTracks, YouTubeFailure>> {
-    let executable = executable()?;
+    let executable = match executable() {
+        Some(installed) => installed,
+        None => crate::youtube_yt_dlp_copy::ready_copy().await?,
+    };
     Some(run(executable, video_id).await)
 }
 
