@@ -108,6 +108,11 @@ const SPEAKING_HOLD_MILLISECONDS = 300;
  * it, that microphone uses the browser's filter, and the next one waits for RNNoise again.
  */
 const NOISE_SUPPRESSOR_LOAD_TIMEOUT_MILLISECONDS = 3_000;
+/**
+ * Without a hint of voice (a voice channel pointed at or focused), RNNoise loads this long after the
+ * shell starts: out of the start's downloads and main thread, still ahead of most first joins.
+ */
+export const NOISE_SUPPRESSOR_PRELOAD_DELAY_MILLISECONDS = 60_000;
 /** The manual sensitivity gate stays open this long after the level falls under the threshold. */
 const SENSITIVITY_GATE_HOLD_MILLISECONDS = 250;
 
@@ -666,13 +671,27 @@ export class VoiceSession {
   }
 
   /**
-   * Loads RNNoise ahead of the first join (the instance is ready, or Voice settings opened), so
-   * joining does not wait for it. Nothing is remembered: a failure here is retried on joining.
+   * Loads RNNoise ahead of the first join (a voice channel pointed at, Voice settings opened, or
+   * the first minute gone by), so joining does not wait for it. Nothing is remembered: a failure
+   * here is retried on joining.
    */
   preloadNoiseSuppressor(): void {
     if (this.settings.noiseSuppression === "advanced" && this.noiseSuppressorProblem === null) {
       void this.ports.prepareNoiseSuppressor();
     }
+  }
+
+  /**
+   * Preloads RNNoise once the start is long over (`NOISE_SUPPRESSOR_PRELOAD_DELAY_MILLISECONDS`), if
+   * the instance has voice then; returns the cancel.
+   */
+  preloadNoiseSuppressorAfterStart(): () => void {
+    const timer = setTimeout(() => {
+      if (this.isVoiceEnabledOnInstance) {
+        this.preloadNoiseSuppressor();
+      }
+    }, NOISE_SUPPRESSOR_PRELOAD_DELAY_MILLISECONDS);
+    return () => clearTimeout(timer);
   }
 
   /** Asks for the microphone only so the browser names the devices; nothing keeps listening. */

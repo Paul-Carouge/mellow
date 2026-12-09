@@ -147,6 +147,13 @@ describe("words", () => {
     const preview = messagePreviewText({ content: "é".repeat(500) }, NO_ROLES);
     expect(Array.from(preview)).toHaveLength(MAXIMUM_PREVIEW_CHARACTERS);
     expect(preview.endsWith("…")).toBe(true);
+    // 120 graphemes in more UTF-16 units are not cut; 121 are.
+    const family = "👨‍👩‍👧";
+    expect(messagePreviewText({ content: family.repeat(MAXIMUM_PREVIEW_CHARACTERS) }, NO_ROLES)).toBe(
+      family.repeat(MAXIMUM_PREVIEW_CHARACTERS),
+    );
+    expect(messagePreviewText({ content: "a".repeat(MAXIMUM_PREVIEW_CHARACTERS) }, NO_ROLES)).toBe("a".repeat(MAXIMUM_PREVIEW_CHARACTERS));
+    expect(messagePreviewText({ content: "a".repeat(MAXIMUM_PREVIEW_CHARACTERS + 1) }, NO_ROLES)).toHaveLength(MAXIMUM_PREVIEW_CHARACTERS);
   });
 
   it("names the author in the body, except in a one-to-one conversation, and counts a burst", () => {

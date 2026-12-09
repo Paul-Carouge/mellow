@@ -3336,8 +3336,8 @@ describe("Voice states", () => {
   it("takes who is where from Ready, leaving out channels this reader cannot see", () => {
     const { client, noiseSuppressorLoads } = voiceClient();
     expect(client.voice.isVoiceEnabledOnInstance).toBe(true);
-    // The instance has voice: RNNoise loads now, not when joining.
-    expect(noiseSuppressorLoads.count).toBe(1);
+    // The instance has voice, but RNNoise stays out of the start (the shell preloads it later).
+    expect(noiseSuppressorLoads.count).toBe(0);
     expect(
       client.voiceParticipants(LOUNGE).map((state) => state.user_id),
     ).toEqual([OTHER]);

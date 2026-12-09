@@ -702,10 +702,8 @@ export class MellowClient {
     this.pendingMessages = this.pendingMessages.filter((pending) => this.isKnownChannel(pending.channelId));
     this.voiceStatesByUserId.clear();
     this.speakingUserIds.clear();
+    // RNNoise is not loaded here: the shell loads it on a hint of voice or after the first minute.
     this.voice.isVoiceEnabledOnInstance = ready.voice_enabled ?? false;
-    if (this.voice.isVoiceEnabledOnInstance) {
-      this.voice.preloadNoiseSuppressor();
-    }
     for (const state of ready.voice_states ?? []) {
       if (this.isKnownChannel(state.channel_id)) {
         this.voiceStatesByUserId.set(state.user_id, state);

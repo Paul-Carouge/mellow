@@ -922,6 +922,8 @@
               "pe-[calc(var(--mw-component-channel-row-settings-button-size)+var(--mw-component-channel-row-pill-padding-end))] pointer-coarse:pe-(--mw-size-hit-web-min)",
           ]}
           onclick={() => joinVoiceChannel(channel.id)}
+          onpointerenter={() => client.voice.preloadNoiseSuppressor()}
+          onfocus={() => client.voice.preloadNoiseSuppressor()}
         >
           <span aria-hidden="true" class={["channel-disc", isHere && "is-here"]}>
             <Icon name={canConnect ? "speaker-high" : "lock"} class="size-(--mw-component-channel-row-disc-glyph-size)" />

@@ -4,7 +4,7 @@
   import Button from "./components/Button.svelte";
   import Shell from "./components/Shell.svelte";
   import SignInScreen from "./components/SignInScreen.svelte";
-  import { warmInterfaceSounds } from "./components/interface-sounds.svelte";
+  import { warmInterfaceSoundsOnFirstInteraction } from "./components/interface-sounds.svelte";
   import { strings } from "./i18n";
   import type { MellowClient } from "./lib/client.svelte";
   import { retryWhenOnlineAndPeriodically } from "./lib/unreachable-retry";
@@ -34,7 +34,7 @@
 
   onMount(() => {
     void startingResume.finally(() => (isResumingSession = false));
-    warmInterfaceSounds();
+    const stopWaitingToWarmSounds = warmInterfaceSoundsOnFirstInteraction();
     // Messages that arrived while the tab was hidden are read once it shows again.
     const noteVisibility = () => {
       if (document.visibilityState === "visible") {
@@ -44,7 +44,10 @@
       }
     };
     document.addEventListener("visibilitychange", noteVisibility);
-    return () => document.removeEventListener("visibilitychange", noteVisibility);
+    return () => {
+      stopWaitingToWarmSounds();
+      document.removeEventListener("visibilitychange", noteVisibility);
+    };
   });
 </script>
 

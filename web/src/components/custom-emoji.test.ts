@@ -128,12 +128,17 @@ describe("jumbo emoji", () => {
     expect(isJumbo("<:party:500> <a:party_parrot:501>")).toBe(true);
     expect(isJumbo("👍 ❤️ <:party:500>")).toBe(true);
     expect(isJumbo("👨‍👩‍👧 🇫🇷 1️⃣")).toBe(true);
+    // A letter-like symbol and a tag sequence (its tags spell "gbeng") are still emoji.
+    expect(isJumbo("ℹ️ #️⃣ 🏴󠁧󠁢󠁥󠁮󠁧󠁿")).toBe(true);
     expect(isJumbo("<:party:500>".repeat(30))).toBe(true);
   });
 
   it("are not with text, formatting, an unknown emoji, more than 30 or several blocks", () => {
     for (const text of [
       "hi <:party:500>",
+      "👍 ok",
+      "😀x",
+      "こんにちは 😀",
       "**<:party:500>**",
       "<:gone:999>",
       "<:party:500>".repeat(31),
