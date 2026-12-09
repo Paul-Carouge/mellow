@@ -71,7 +71,7 @@ pub use choice::{ChoiceGroup, ChoiceLegend, ChoiceOption, next_choice_index};
 pub use dialog::{ModalDialog, ModalDialogEvent};
 pub use friend_code::{FriendCode, FriendCodeCopyState};
 pub use live_region::{LiveRegion, assertive_live_region, polite_live_region};
-pub use melli::{Melli, MelliState};
+pub use melli::{Melli, MelliState, rest_while_the_messages_scroll};
 pub use menu::{
     ContextMenu, MenuAlignment, MenuAnchor, MenuChoice, MenuEntry, MenuHeader, MenuItem,
     MenuItemTone, MenuKey, MenuKeys, MenuOrigin, MenuPlacement, PlacementArea,

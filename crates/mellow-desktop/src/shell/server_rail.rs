@@ -40,8 +40,12 @@ use crate::theme::{animation_duration, color, delay, length, theme};
 
 /// What a rail entry shows.
 enum RailMark<'a> {
-    /// Melli, in the state the Home button gives it (`homeMelliState`).
-    Home(MelliState),
+    /// Melli, in the state the Home button gives it (`homeMelliState`), and whether the settings
+    /// sheet or the media viewer covers it.
+    Home {
+        melli_state: MelliState,
+        is_covered: bool,
+    },
     Server {
         guild: &'a Guild,
         is_muted: bool,
@@ -198,7 +202,11 @@ impl DuskShell {
         let mut tab_stop = self.regions.rail.tab_stop_chooser(has_selected_row, window);
         let mut items: Vec<AnyElement> = Vec::with_capacity(servers.len() + 3);
         items.push(Self::rail_item(
-            &RailMark::Home(home_melli_state),
+            &RailMark::Home {
+                melli_state: home_melli_state,
+                is_covered: self.is_settings_screen_open()
+                    || crate::media_viewer::is_media_viewer_open(cx),
+            },
             &strings.rail().direct_messages().into(),
             is_home_selected,
             has_unread_conversation,
@@ -278,12 +286,12 @@ impl DuskShell {
         let tokens = theme(cx);
         let strings = strings(cx);
         let (guild_id, is_muted) = match mark {
-            RailMark::Home(_) | RailMark::AddServer { .. } => (None, false),
+            RailMark::Home { .. } | RailMark::AddServer { .. } => (None, false),
             RailMark::Server { guild, is_muted } => (Some(guild.id), *is_muted),
         };
         let (is_add_server, is_menu_open) = match mark {
             RailMark::AddServer { is_menu_open } => (true, *is_menu_open),
-            RailMark::Home(_) | RailMark::Server { .. } => (false, false),
+            RailMark::Home { .. } | RailMark::Server { .. } => (false, false),
         };
         let id = match (guild_id, is_add_server) {
             (Some(guild_id), _) => ElementId::from(("rail-server", guild_id.raw())),
@@ -298,7 +306,7 @@ impl DuskShell {
         );
         let hover = remembered_hover(&id, window, cx);
         // Home held down, for Melli's squash (`button:active` in `Melli.svelte`).
-        let home_press = matches!(mark, RailMark::Home(_))
+        let home_press = matches!(mark, RailMark::Home { .. })
             .then(|| window.use_keyed_state(child_id(&id, "press"), cx, |_, _| false));
         let is_ring_shown = is_focus_visible(&focus_handle, window);
         let is_active = is_selected || is_menu_open || *hover.read(cx) || is_ring_shown;
@@ -340,8 +348,10 @@ impl DuskShell {
         // and switch its marks to ink (DESIGN.md §2.10). A selected server without artwork takes
         // the selected wash (DESIGN.md §5.2).
         let (fill, ink) = match (mark, is_active) {
-            (RailMark::Home(_), true) => (tokens.color_accent_fill, tokens.color_text_on_accent),
-            (RailMark::Home(_), false) => (0, tokens.component_rail_icon_text_rest),
+            (RailMark::Home { .. }, true) => {
+                (tokens.color_accent_fill, tokens.color_text_on_accent)
+            }
+            (RailMark::Home { .. }, false) => (0, tokens.component_rail_icon_text_rest),
             (RailMark::Server { .. }, false) => (
                 tokens.component_rail_icon_background_rest,
                 tokens.component_rail_icon_text_rest,
@@ -364,7 +374,10 @@ impl DuskShell {
             ),
         };
         let content: AnyElement = match mark {
-            RailMark::Home(melli_state) => Melli::new(
+            RailMark::Home {
+                melli_state,
+                is_covered,
+            } => Melli::new(
                 child_id(&id, "melli"),
                 *melli_state,
                 COMPONENT_RAIL_ITEM_SIZE,
@@ -373,9 +386,10 @@ impl DuskShell {
             .chime(crate::notifier::melli_chime_count(cx))
             .hovered(*hover.read(cx))
             .pressed(home_press.as_ref().is_some_and(|press| *press.read(cx)))
-            // Melli plays while it can be seen (DESIGN.md 2.10). Under the media viewer's opaque
-            // ground it cannot, and each of its frames would rebuild the whole shell.
-            .still(crate::media_viewer::is_media_viewer_open(cx))
+            // Melli plays while it can be seen (DESIGN.md 2.10). Under the settings sheet or the
+            // media viewer's opaque ground it cannot, and each of its frames would rebuild the
+            // whole shell.
+            .covered(*is_covered)
             .into_any_element(),
             RailMark::AddServer { .. } => {
                 icon(IconName::Plus, COMPONENT_RAIL_ITEM_SIZE / 2.0, color(ink)).into_any_element()
