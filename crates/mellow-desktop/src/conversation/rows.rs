@@ -277,6 +277,10 @@ impl ConversationView {
             let session = self.session.read(cx);
             let state = session.state();
             let messages = state.messages(channel_id);
+            if !messages.is_empty() {
+                // The next frame presented after it is the first useful one.
+                crate::perf_probe::milestone("first_history_rows");
+            }
             let pending: Vec<_> = state.pending_messages(channel_id).collect();
             let pending_facts: Vec<PendingRowFacts<'_>> = pending
                 .iter()

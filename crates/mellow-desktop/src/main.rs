@@ -16,6 +16,7 @@ use mellow_desktop::theme::EmbeddedAssets;
 use mellow_desktop::tokio_bridge::build_network_runtime;
 
 fn main() -> ExitCode {
+    mellow_desktop::perf_probe::milestone("main");
     // Answered before anything starts: the release workflow checks the installed copy with it.
     if std::env::args_os()
         .nth(1)
@@ -67,6 +68,7 @@ fn main() -> ExitCode {
     let network_handle = network_runtime.handle().clone();
 
     let application = gpui_platform::application().with_assets(EmbeddedAssets);
+    mellow_desktop::perf_probe::milestone("platform_created");
     // macOS: the Dock icon clicked, or the app opened again, with no window open.
     application.on_reopen(mellow_desktop::background::show_main_window);
     application.run(move |cx| {
