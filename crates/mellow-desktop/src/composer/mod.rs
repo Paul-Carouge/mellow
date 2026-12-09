@@ -504,15 +504,20 @@ impl Composer {
         cx.notify();
     }
 
-    /// "Send polls" and "Send checklists" in the open channel: the "/" menu offers their commands.
+    /// "Send polls", "Send checklists" and "Manage messages" (ADR-0068) in the open channel: the
+    /// "/" menu offers their commands.
     pub fn set_card_permissions(
         &mut self,
         can_create_polls: bool,
         can_create_checklists: bool,
+        can_purge_messages: bool,
         cx: &mut Context<Self>,
     ) {
-        self.slash_menu
-            .set_card_permissions(can_create_polls, can_create_checklists);
+        self.slash_menu.set_card_permissions(
+            can_create_polls,
+            can_create_checklists,
+            can_purge_messages,
+        );
         self.suggestions_read_at = None;
         self.refresh_suggestions(cx);
     }

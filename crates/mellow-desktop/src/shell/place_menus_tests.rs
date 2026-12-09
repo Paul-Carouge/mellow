@@ -7,7 +7,7 @@ use mellow_client_core::shared_logic::notification_settings::{
 
 use super::*;
 use crate::shell_fixtures::{
-    GUILD_RUST, ME, RUST_GENERAL, RUST_TALK, open_shell, sample_state,
+    GUILD_RUST, ME, RUST_GENERAL, RUST_TALK, RUST_VOICE, open_shell, sample_state,
     sample_state_administering_rust,
 };
 use crate::theme::tokens::BREAKPOINT_NAVIGATOR;
@@ -233,6 +233,26 @@ fn an_administrator_reaches_the_settings_from_the_menus(cx: &mut TestAppContext)
     assert!(
         more_options.iter().any(|label| label == "Channel settings"),
         "{more_options:?}"
+    );
+}
+
+#[gpui::test]
+fn a_voice_channel_opens_its_menu_with_join_and_its_settings(cx: &mut TestAppContext) {
+    let (shell, cx) = open_shell(cx, sample_state_administering_rust(), 1280.0);
+    let voice = menu_labels(&shell, PlaceMenuTarget::Channel(RUST_VOICE), cx);
+    assert_eq!(voice.first().map(String::as_str), Some("Join"), "{voice:?}");
+    assert!(
+        voice.iter().any(|label| label == "Edit channel"),
+        "{voice:?}"
+    );
+    assert!(
+        !voice.iter().any(|label| label.starts_with("Mute")),
+        "a voice channel holds no messages to mute: {voice:?}"
+    );
+    open_menu_at_a_point(&shell, PlaceMenuTarget::Channel(RUST_VOICE), cx);
+    assert_eq!(
+        open_target(&shell, cx),
+        Some(PlaceMenuTarget::Channel(RUST_VOICE))
     );
 }
 

@@ -67,6 +67,7 @@ import {
   type PresenceStatus,
   type ProgressBar,
   type PublicUser,
+  type PurgeMessagesRequest,
   type ReactionSummary,
   type Ready,
   type Relationship,
@@ -816,6 +817,26 @@ export class MellowClient {
           this.messagesByChannel.set(
             event.data.channel_id,
             messages.filter((message) => message.id !== event.data.id),
+          );
+        }
+        return;
+      }
+      case "MESSAGE_DELETE_BULK": {
+        const { channel_id: channelId, ids } = event.data;
+        for (const id of ids) {
+          this.deletedMessageIds.add(id);
+          this.dropPin(channelId, id);
+        }
+        const messages = this.messagesByChannel.get(channelId);
+        if (messages && this.isKnownChannel(channelId)) {
+          const deletedIds = new Set(ids);
+          for (const id of deletedIds) {
+            this.adjustMentionCount(channelId, this.cachedMessage(channelId, id), undefined);
+          }
+          // One pass: the rows left keep their identity.
+          this.messagesByChannel.set(
+            channelId,
+            messages.filter((message) => !deletedIds.has(message.id)),
           );
         }
         return;
@@ -2000,6 +2021,14 @@ export class MellowClient {
       }
     }
     this.applyEvent({ t: "MESSAGE_DELETE", data: { channel_id: message.channel_id, id: message.id } }, Date.now());
+  }
+
+  /**
+   * `/clear` (ADR-0068): deletes the channel's newest messages passing the filters, or with
+   * `dry_run` counts them. The rows go with the instance's `MESSAGE_DELETE_BULK`.
+   */
+  async purgeMessages(channelId: Snowflake, request: PurgeMessagesRequest): Promise<number> {
+    return (await this.rest.purgeMessages(channelId, request)).count;
   }
 
   // --- Reactions and pins --------------------------------------------------------------------

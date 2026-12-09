@@ -835,6 +835,27 @@ describe("MellowClient", () => {
     expect(olderRequests).toBe(2);
   });
 
+  it("takes a purge's rows away at once, keeps the others as they were and never brings them back", async () => {
+    let answerPage: (page: Message[]) => void = () => {};
+    const client = new MellowClient(
+      fakeRest({
+        ...QUIET_REST,
+        listMessages: () => new Promise<Message[]>((resolve) => (answerPage = resolve)),
+      }),
+    );
+    client.applyReady(ready());
+    for (const id of ["300", "301", "302"]) {
+      client.applyEvent({ t: "MESSAGE_CREATE", data: message(id) }, 0);
+    }
+    const kept = client.messages(GENERAL)[1];
+    client.applyEvent({ t: "MESSAGE_DELETE_BULK", data: { guild_id: GUILD, channel_id: GENERAL, ids: ["302", "300"] } }, 0);
+    expect(client.messages(GENERAL)).toEqual([kept]);
+    expect(client.messages(GENERAL)[0]).toBe(kept);
+    answerPage([message("300"), message("301"), message("302")]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(client.messages(GENERAL).map((cached) => cached.id)).toEqual(["301"]);
+  });
+
   it("never brings back a message deleted while a history page was on its way", async () => {
     let answerFirstPage: (page: Message[]) => void = () => {};
     const client = new MellowClient(

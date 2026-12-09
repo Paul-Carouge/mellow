@@ -17,3 +17,6 @@ android/local.properties
 spikes/*/target/
 
 graphify-out/
+
+# Notes the review agents keep in a worktree.
+.claude/agent-memory/

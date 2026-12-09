@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mellow, permissions Soft Anime</title>
+<style>
+@font-face { font-family: "M PLUS Rounded 1c"; src: url("../fonts/MPLUSRounded1c-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "M PLUS Rounded 1c"; src: url("../fonts/MPLUSRounded1c-Medium.ttf"); font-weight: 500; }
+@font-face { font-family: "M PLUS Rounded 1c"; src: url("../fonts/MPLUSRounded1c-Bold.ttf"); font-weight: 700; }
+@font-face { font-family: "M PLUS Rounded 1c"; src: url("../fonts/MPLUSRounded1c-ExtraBold.ttf"); font-weight: 800; }
+@font-face { font-family: "Baloo 2"; src: url("../fonts/Baloo2[wght].ttf"); font-weight: 400 800; }
+:root {
+  --ground: #110B11; --navigator: #1B151C; --chat: #221B23; --card: #1A141A; --card-raised: #2B242C;
+  --pill: #2B242C; --pill-hover: #362E37; --disc: #312A32; --rule: #3C353E; --lip: #0A060A;
+  --accent: #F2A46E; --accent-hover: #E8925A; --accent-lip: #CC6A2C; --on-accent: #2B1608; --accent-wash: #F2A46E29;
+  --heading: #F8F4F8; --text: #D6D0D7; --secondary: #C5BEC6; --muted: #A99FAA; --faint: #635A64;
+  --link: #33B8FF; --online: #23A55A; --idle: #F0B232; --dnd: #F45A5E; --offline: #988E9A; --danger: #FA777C;
+  --mention: #DA373C; --mention-lip: #A12829; --positive: #2DC770;
+  --t1: #B4505C; --t2: #3878B8; --t3: #208460; --t4: #7A5BA6; --t5: #A0662B; --t6: #6F7A3A; --t7: #9A4E86; --t8: #4D7C8A;
+  --sans: "M PLUS Rounded 1c", "Noto Sans", sans-serif; --heading-font: "Baloo 2", "M PLUS Rounded 1c", sans-serif;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --ground: #EFE7DC; --navigator: #F7F1E8; --chat: #FBF7F1; --card: #F3ECE1; --card-raised: #EADFD0;
+  --pill: #EADFD0; --pill-hover: #E1D4C2; --disc: #E1D4C2; --rule: #CFC1AE; --lip: #C9B9A3;
+  --accent: #E58E4F; --accent-hover: #D47F47; --accent-lip: #B5612A; --on-accent: #2B1608; --accent-wash: #E58E4F2E;
+  --heading: #3F332D; --text: #4A3D36; --secondary: #5C4E46; --muted: #7D6E64; --faint: #B3A597;
+  --link: #0B7FC2; --offline: #8C7F76;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--text); font-family: var(--sans); font-size: 15px; line-height: 1.45; }
+svg.i { width: 1em; height: 1em; fill: currentColor; flex: none; }
+header.page { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 24px; background: var(--navigator); box-shadow: 0 3px 0 var(--lip); }
+header.page h1 { margin: 0; font: 800 22px/1.1 var(--heading-font); color: var(--heading); }
+header.page p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.toggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--pill); }
+.toggle button { border: 0; border-radius: 999px; padding: 6px 14px; background: transparent; color: var(--secondary); font: 700 13px var(--sans); cursor: pointer; }
+.toggle button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: 0 3px 0 var(--accent-lip); }
+main { max-width: 1240px; margin: 0 auto; padding: 8px 24px 64px; }
+section.topic { margin-top: 28px; }
+section.topic > h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font: 800 24px/1.2 var(--heading-font); color: var(--heading); }
+section.topic > h2 .n { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 17px; box-shadow: 0 3px 0 var(--accent-lip); }
+section.topic > p.why { margin: 0 0 14px; color: var(--muted); max-width: 900px; }
+.dotted { height: 3px; background: radial-gradient(circle, var(--rule) 1.5px, transparent 2px) 0 50% / 7px 3px repeat-x; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 999px; padding: 11px 20px; font: 800 15px var(--sans); cursor: pointer; }
+.btn.gold { background: var(--accent); color: var(--on-accent); box-shadow: 0 3px 0 var(--accent-lip); }
+.btn.dark { background: var(--card-raised); color: var(--heading); box-shadow: 0 3px 0 var(--lip); }
+/* The sheet */
+.sheet { display: grid; grid-template-columns: 1fr auto; gap: 18px; padding: 28px 28px 32px; border-radius: 28px; background: var(--chat); box-shadow: 0 4px 0 var(--lip); }
+.sheet h1 { margin: 0; font: 800 28px/1.15 var(--heading-font); color: var(--heading); }
+.sheet .lead { margin: 6px 0 16px; color: var(--secondary); }
+.close { display: grid; justify-items: center; gap: 6px; color: var(--muted); font: 800 13px var(--sans); }
+.close .pebble { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 999px; background: var(--card-raised); color: var(--heading); font-size: 20px; box-shadow: 0 3px 0 var(--lip); }
+.cols { display: grid; grid-template-columns: 280px 1fr; gap: 24px; margin-top: 18px; }
+.who-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 8px; color: var(--muted); font: 800 13px var(--sans); }
+.who-head .dotted { flex: 1; }
+.who { display: flex; align-items: center; gap: 10px; min-height: 46px; margin: 4px 0; padding: 6px 14px 6px 8px; border-radius: 999px; color: var(--secondary); font-weight: 700; }
+.who .dot { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 999px; background: var(--disc); }
+.who .dot i { width: 12px; height: 12px; border-radius: 999px; }
+.who .name { flex: 1; overflow-wrap: anywhere; }
+.who .sub { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+.who.hover { background: var(--pill); color: var(--text); }
+.who.selected { background: var(--accent); color: var(--on-accent); box-shadow: 0 3px 0 var(--accent-lip); }
+.who.selected .dot { background: #ffffff55; }
+.who.selected .sub { color: #5a3416; }
+.who .count { padding: 2px 9px; border-radius: 999px; background: var(--disc); color: var(--text); font: 800 12px var(--sans); }
+.who.selected .count { background: #00000022; color: var(--on-accent); }
+.target { display: flex; align-items: center; gap: 12px; }
+.target .dot { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 999px; background: var(--disc); }
+.target .dot i { width: 16px; height: 16px; border-radius: 999px; background: #A99FAA; }
+.target h2 { margin: 0; font: 800 22px/1.2 var(--heading-font); color: var(--heading); }
+.target p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.group-head { display: flex; align-items: center; gap: 10px; margin: 22px 0 8px; color: var(--accent); font: 800 15px var(--heading-font); }
+.group-head .dotted { flex: 1; }
+.perm { display: flex; align-items: center; gap: 16px; padding: 14px 14px 14px 18px; margin: 8px 0; border-radius: 22px; background: var(--card-raised); box-shadow: 0 3px 0 var(--lip); }
+.perm .words { flex: 1; min-width: 0; }
+.perm .name { font: 800 16px/1.25 var(--heading-font); color: var(--heading); }
+.perm .desc { color: var(--secondary); font-size: 14px; }
+.perm .inherit-note { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 2px 10px; border-radius: 999px; background: var(--disc); color: var(--secondary); font: 700 12px var(--sans); }
+.perm .inherit-note .y { color: var(--positive); } .perm .inherit-note .n { color: var(--danger); }
+/* A: three-notch pill */
+.tri { display: inline-flex; flex: none; gap: 4px; padding: 5px; border-radius: 999px; background: var(--card); box-shadow: inset 0 3px 0 var(--lip); }
+.tri button { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 8px 14px; background: transparent; color: var(--muted); font: 800 14px var(--sans); cursor: pointer; white-space: nowrap; }
+.tri button:hover { background: var(--pill-hover); color: var(--text); }
+.tri button.deny[aria-pressed="true"] { background: #E5484D; color: #fff; box-shadow: 0 3px 0 #9E2A2E; }
+.tri button.inherit[aria-pressed="true"] { background: var(--pill-hover); color: var(--heading); box-shadow: 0 3px 0 var(--lip); }
+.tri button.allow[aria-pressed="true"] { background: #2DC770; color: #0B2A17; box-shadow: 0 3px 0 #1C8C4C; }
+/* B: three-stop knob */
+.knob3 { position: relative; flex: none; width: 168px; height: 44px; border-radius: 999px; background: var(--card); box-shadow: inset 0 3px 0 var(--lip); cursor: pointer; }
+.knob3 .stop { position: absolute; top: 0; bottom: 0; width: 56px; display: grid; place-items: center; color: var(--faint); font-size: 16px; }
+.knob3 .stop:nth-child(1) { left: 0; } .knob3 .stop:nth-child(2) { left: 56px; } .knob3 .stop:nth-child(3) { left: 112px; }
+.knob3 .ball { position: absolute; top: 4px; width: 48px; height: 36px; border-radius: 999px; display: grid; place-items: center; font-size: 18px; transition: left .22s cubic-bezier(.34,1.56,.64,1), background .2s; }
+.knob3[data-v="deny"] .ball { left: 4px; background: #E5484D; color: #fff; box-shadow: 0 3px 0 #9E2A2E; }
+.knob3[data-v="inherit"] .ball { left: 60px; background: var(--pill-hover); color: var(--heading); box-shadow: 0 3px 0 var(--lip); }
+.knob3[data-v="allow"] .ball { left: 116px; background: #2DC770; color: #0B2A17; box-shadow: 0 3px 0 #1C8C4C; }
+.knob3-label { width: 168px; display: flex; justify-content: space-between; padding: 4px 8px 0; color: var(--muted); font: 700 12px var(--sans); }
+.perm .control { display: grid; justify-items: end; }
+.variants { display: grid; gap: 28px; }
+.vtag { display: inline-flex; padding: 2px 12px; border-radius: 999px; background: var(--disc); color: var(--accent); font: 800 13px var(--sans); }
+</style></head><body>
+<svg width="0" height="0" style="position:absolute">
+<symbol id="i-x" viewBox="0 0 256 256"><path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"/></symbol>
+<symbol id="i-check" viewBox="0 0 256 256"><path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 256 256"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"/></symbol>
+<symbol id="i-users" viewBox="0 0 256 256"><path d="M164.47,195.63a8,8,0,0,1-6.7,12.37H10.23a8,8,0,0,1-6.7-12.37,95.83,95.83,0,0,1,47.22-37.71,60,60,0,1,1,66.5,0A95.83,95.83,0,0,1,164.47,195.63Zm87.91-.15a95.87,95.87,0,0,0-47.13-37.56A60,60,0,0,0,144.7,54.59a4,4,0,0,0-1.33,6A75.83,75.83,0,0,1,147,150.53a4,4,0,0,0,1.07,5.53,112.32,112.32,0,0,1,29.85,30.83,23.92,23.92,0,0,1,3.65,16.47,4,4,0,0,0,3.95,4.64h60.3a8,8,0,0,0,7.73-5.93A8.22,8.22,0,0,0,252.38,195.48Z"/></symbol>
+<symbol id="i-shield" viewBox="0 0 256 256"><path d="M224,56v56c0,52.72-25.52,84.67-46.93,102.19-23.06,18.86-46,25.27-47,25.53a8,8,0,0,1-4.2,0c-1-.26-23.91-6.67-47-25.53C57.52,196.67,32,164.72,32,112V56A16,16,0,0,1,48,40H208A16,16,0,0,1,224,56Z"/></symbol>
+<symbol id="i-user" viewBox="0 0 256 256"><path d="M230.93,220a8,8,0,0,1-6.93,4H32a8,8,0,0,1-6.92-12c15.23-26.33,38.7-45.21,66.09-54.16a72,72,0,1,1,73.66,0c27.39,8.95,50.86,27.83,66.09,54.16A8,8,0,0,1,230.93,220Z"/></symbol>
+<symbol id="i-minus" viewBox="0 0 256 256"><path d="M228,128a12,12,0,0,1-12,12H40a12,12,0,0,1,0-24H216A12,12,0,0,1,228,128Z"/></symbol>
+</svg>
+<header class="page"><div><h1>Mellow, permissions d’un salon (Soft Anime)</h1><p>Deux variantes du réglage à trois états. Même écran pour le web et le bureau.</p></div>
+<div class="toggle" role="group" aria-label="Thème"><button aria-pressed="true" onclick="setTheme('dark',this)">Sombre</button><button aria-pressed="false" onclick="setTheme('light',this)">Clair</button></div></header>
+<main>
+<section class="topic"><h2><span class="n">A</span>Pilule à trois crans</h2><p class="why">Les trois choix restent lisibles d’un coup d’œil : Refusée en rouge, Héritée neutre, Autorisée en vert, chacun posé sur sa lèvre quand il est choisi. Chaque permission devient une carte pleine largeur, les groupes ont un titre abricot suivi de pointillés, la liste à gauche reprend les pilules du Navigator.</p>
+<div class="sheet">
+  <div>
+    <h1>Permissions</h1>
+    <p class="lead">Choisis qui peut voir et utiliser #Général. « Héritée » reprend ce que leurs rôles permettent sur tout le serveur.</p>
+    <button class="btn gold" style="width:100%"><svg class="i"><use href="#i-plus"/></svg>Ajouter un rôle ou un membre</button>
+    <div class="cols">
+      <div>
+        <div class="who-head">Rôles et membres <span class="dotted"></span></div>
+        <div class="who selected"><span class="dot"><i style="background:#F8F4F8"></i></span><span class="name">@everyone<span class="sub">Tout le serveur</span></span><span class="count">3 réglées</span></div>
+        <div class="who hover"><span class="dot"><i style="background:#3878B8"></i></span><span class="name">Modérateurs<span class="sub">Rôle</span></span><span class="count">1 réglée</span></div>
+        <div class="who"><span class="dot"><i style="background:#208460"></i></span><span class="name">Membres vérifiés<span class="sub">Rôle</span></span></div>
+        <div class="who"><span class="dot"><svg class="i" style="color:var(--secondary)"><use href="#i-user"/></svg></span><span class="name">Gensu<span class="sub">Membre</span></span></div>
+      </div>
+      <div>
+        <div class="target"><span class="dot"><i></i></span><div><h2>@everyone</h2><p>S’applique à tout le monde sur le serveur. Les rôles et les membres de la liste passent avant.</p></div></div>
+<div class="group-head">Général <span class="dotted"></span></div>
+<div class="perm"><div class="words"><div class="name">Voir le salon</div><div class="desc">Voir ce salon et lire ce qui y est publié.</div><span class="inherit-note">Héritée : <span class="y">autorisée</span> par les rôles</span></div><div class="tri" role="radiogroup" aria-label="Voir le salon"><button class="deny" aria-pressed="false"><svg class="i"><use href="#i-x"/></svg>Refusée</button><button class="inherit" aria-pressed="true"><svg class="i"><use href="#i-minus"/></svg>Héritée</button><button class="allow" aria-pressed="false"><svg class="i"><use href="#i-check"/></svg>Autorisée</button></div></div>
+<div class="perm"><div class="words"><div class="name">Gérer le salon</div><div class="desc">Renommer ce salon et changer son sujet et son icône.</div><span class="inherit-note">Héritée : <span class="n">refusée</span> par les rôles</span></div><div class="tri" role="radiogroup" aria-label="Gérer le salon"><button class="deny" aria-pressed="true"><svg class="i"><use href="#i-x"/></svg>Refusée</button><button class="inherit" aria-pressed="false"><svg class="i"><use href="#i-minus"/></svg>Héritée</button><button class="allow" aria-pressed="false"><svg class="i"><use href="#i-check"/></svg>Autorisée</button></div></div>
+<div class="perm"><div class="words"><div class="name">Gérer les permissions</div><div class="desc">Changer qui peut faire quoi dans ce salon.</div><span class="inherit-note">Héritée : <span class="n">refusée</span> par les rôles</span></div><div class="tri" role="radiogroup" aria-label="Gérer les permissions"><button class="deny" aria-pressed="false"><svg class="i"><use href="#i-x"/></svg>Refusée</button><button class="inherit" aria-pressed="true"><svg class="i"><use href="#i-minus"/></svg>Héritée</button><button class="allow" aria-pressed="false"><svg class="i"><use href="#i-check"/></svg>Autorisée</button></div></div>
+<div class="group-head">Adhésion <span class="dotted"></span></div>
+<div class="perm"><div class="words"><div class="name">Créer une invitation</div><div class="desc">Inviter de nouvelles personnes sur ce serveur.</div><span class="inherit-note">Héritée : <span class="y">autorisée</span> par les rôles</span></div><div class="tri" role="radiogroup" aria-label="Créer une invitation"><button class="deny" aria-pressed="false"><svg class="i"><use href="#i-x"/></svg>Refusée</button><button class="inherit" aria-pressed="false"><svg class="i"><use href="#i-minus"/></svg>Héritée</button><button class="allow" aria-pressed="true"><svg class="i"><use href="#i-check"/></svg>Autorisée</button></div></div>
+<div class="group-head">Messages <span class="dotted"></span></div>
+<div class="perm"><div class="words"><div class="name">Envoyer des messages</div><div class="desc">Écrire dans ce salon.</div><span class="inherit-note">Héritée : <span class="y">autorisée</span> par les rôles</span></div><div class="tri" role="radiogroup" aria-label="Envoyer des messages"><button class="deny" aria-pressed="false"><svg class="i"><use href="#i-x"/></svg>Refusée</button><button class="inherit" aria-pressed="true"><svg class="i"><use href="#i-minus"/></svg>Héritée</button><button class="allow" aria-pressed="false"><svg class="i"><use href="#i-check"/></svg>Autorisée</button></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="close"><span class="pebble"><svg class="i"><use href="#i-x"/></svg></span>Échap</div>
+</div></section>
+<section class="topic"><h2><span class="n">B</span>Galet à trois arrêts</h2><p class="why">Un seul galet glisse entre trois arrêts (refus, hérité, autorisé) avec un petit rebond ; plus compact, les mots sont en dessous. Chaque permission devient une carte pleine largeur, les groupes ont un titre abricot suivi de pointillés, la liste à gauche reprend les pilules du Navigator.</p>
+<div class="sheet">
+  <div>
+    <h1>Permissions</h1>
+    <p class="lead">Choisis qui peut voir et utiliser #Général. « Héritée » reprend ce que leurs rôles permettent sur tout le serveur.</p>
+    <button class="btn gold" style="width:100%"><svg class="i"><use href="#i-plus"/></svg>Ajouter un rôle ou un membre</button>
+    <div class="cols">
+      <div>
+        <div class="who-head">Rôles et membres <span class="dotted"></span></div>
+        <div class="who selected"><span class="dot"><i style="background:#F8F4F8"></i></span><span class="name">@everyone<span class="sub">Tout le serveur</span></span><span class="count">3 réglées</span></div>
+        <div class="who hover"><span class="dot"><i style="background:#3878B8"></i></span><span class="name">Modérateurs<span class="sub">Rôle</span></span><span class="count">1 réglée</span></div>
+        <div class="who"><span class="dot"><i style="background:#208460"></i></span><span class="name">Membres vérifiés<span class="sub">Rôle</span></span></div>
+        <div class="who"><span class="dot"><svg class="i" style="color:var(--secondary)"><use href="#i-user"/></svg></span><span class="name">Gensu<span class="sub">Membre</span></span></div>
+      </div>
+      <div>
+        <div class="target"><span class="dot"><i></i></span><div><h2>@everyone</h2><p>S’applique à tout le monde sur le serveur. Les rôles et les membres de la liste passent avant.</p></div></div>
+<div class="group-head">Général <span class="dotted"></span></div>
+<div class="perm"><div class="words"><div class="name">Voir le salon</div><div class="desc">Voir ce salon et lire ce qui y est publié.</div><span class="inherit-note">Héritée : <span class="y">autorisée</span> par les rôles</span></div><div class="control"><div class="knob3" data-v="inherit" role="slider" aria-label="Voir le salon"><span class="stop"><svg class="i"><use href="#i-x"/></svg></span><span class="stop"><svg class="i"><use href="#i-minus"/></svg></span><span class="stop"><svg class="i"><use href="#i-check"/></svg></span><span class="ball"><svg class="i"><use href="#i-minus"/></svg></span></div><div class="knob3-label"><span>Refusée</span><span>Héritée</span><span>Autorisée</span></div></div></div>
+<div class="perm"><div class="words"><div class="name">Gérer le salon</div><div class="desc">Renommer ce salon et changer son sujet et son icône.</div><span class="inherit-note">Héritée : <span class="n">refusée</span> par les rôles</span></div><div class="control"><div class="knob3" data-v="deny" role="slider" aria-label="Gérer le salon"><span class="stop"><svg class="i"><use href="#i-x"/></svg></span><span class="stop"><svg class="i"><use href="#i-minus"/></svg></span><span class="stop"><svg class="i"><use href="#i-check"/></svg></span><span class="ball"><svg class="i"><use href="#i-x"/></svg></span></div><div class="knob3-label"><span>Refusée</span><span>Héritée</span><span>Autorisée</span></div></div></div>
+<div class="perm"><div class="words"><div class="name">Gérer les permissions</div><div class="desc">Changer qui peut faire quoi dans ce salon.</div><span class="inherit-note">Héritée : <span class="n">refusée</span> par les rôles</span></div><div class="control"><div class="knob3" data-v="inherit" role="slider" aria-label="Gérer les permissions"><span class="stop"><svg class="i"><use href="#i-x"/></svg></span><span class="stop"><svg class="i"><use href="#i-minus"/></svg></span><span class="stop"><svg class="i"><use href="#i-check"/></svg></span><span class="ball"><svg class="i"><use href="#i-minus"/></svg></span></div><div class="knob3-label"><span>Refusée</span><span>Héritée</span><span>Autorisée</span></div></div></div>
+<div class="group-head">Adhésion <span class="dotted"></span></div>
+<div class="perm"><div class="words"><div class="name">Créer une invitation</div><div class="desc">Inviter de nouvelles personnes sur ce serveur.</div><span class="inherit-note">Héritée : <span class="y">autorisée</span> par les rôles</span></div><div class="control"><div class="knob3" data-v="allow" role="slider" aria-label="Créer une invitation"><span class="stop"><svg class="i"><use href="#i-x"/></svg></span><span class="stop"><svg class="i"><use href="#i-minus"/></svg></span><span class="stop"><svg class="i"><use href="#i-check"/></svg></span><span class="ball"><svg class="i"><use href="#i-check"/></svg></span></div><div class="knob3-label"><span>Refusée</span><span>Héritée</span><span>Autorisée</span></div></div></div>
+<div class="group-head">Messages <span class="dotted"></span></div>
+<div class="perm"><div class="words"><div class="name">Envoyer des messages</div><div class="desc">Écrire dans ce salon.</div><span class="inherit-note">Héritée : <span class="y">autorisée</span> par les rôles</span></div><div class="control"><div class="knob3" data-v="inherit" role="slider" aria-label="Envoyer des messages"><span class="stop"><svg class="i"><use href="#i-x"/></svg></span><span class="stop"><svg class="i"><use href="#i-minus"/></svg></span><span class="stop"><svg class="i"><use href="#i-check"/></svg></span><span class="ball"><svg class="i"><use href="#i-minus"/></svg></span></div><div class="knob3-label"><span>Refusée</span><span>Héritée</span><span>Autorisée</span></div></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="close"><span class="pebble"><svg class="i"><use href="#i-x"/></svg></span>Échap</div>
+</div></section>
+</main>
+<script>
+function setTheme(t, b) { document.documentElement.dataset.theme = t; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); }
+document.querySelectorAll('.tri').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
+document.querySelectorAll('.knob3').forEach(k => k.addEventListener('click', e => { const r = k.getBoundingClientRect(); const i = Math.min(2, Math.floor((e.clientX - r.left) / (r.width / 3))); const v = ['deny','inherit','allow'][i]; k.dataset.v = v; k.querySelector('.ball use').setAttribute('href', '#i-' + ['x','minus','check'][i]); }));
+</script>
+</body></html>

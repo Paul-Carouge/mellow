@@ -10,6 +10,7 @@ mod group_conversations;
 mod link_previews;
 mod pins;
 mod polls;
+mod purge;
 mod reactions;
 mod search;
 

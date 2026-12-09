@@ -37,6 +37,7 @@ pub mod notifications;
 pub mod poll_form;
 pub mod poll_view;
 pub mod profiles;
+pub mod purge_form;
 pub mod push_to_talk_keys;
 pub mod qr_code;
 pub mod quick_switcher;

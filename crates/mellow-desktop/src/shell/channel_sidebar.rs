@@ -1257,7 +1257,7 @@ impl DuskShell {
 
     /// Joins a voice channel from its row; in the channel you are in, it shows the call
     /// (ADR-0035), as on Discord.
-    fn join_voice(&mut self, channel_id: Snowflake, cx: &mut Context<Self>) {
+    pub(super) fn join_voice(&mut self, channel_id: Snowflake, cx: &mut Context<Self>) {
         if let Some(voice) = self.voice.clone() {
             voice.update(cx, |voice, cx| {
                 if voice.channel_id() == Some(channel_id) {

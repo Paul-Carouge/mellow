@@ -153,6 +153,10 @@ impl Strings {
         ProgressBarsStrings { language: self.language }
     }
 
+    pub fn purge(self) -> PurgeStrings {
+        PurgeStrings { language: self.language }
+    }
+
     pub fn emoji_picker(self) -> EmojiPickerStrings {
         EmojiPickerStrings { language: self.language }
     }
@@ -3992,6 +3996,10 @@ impl ChatSlashCommandsStrings {
     pub fn progress_bar(self) -> ChatSlashCommandsProgressBarStrings {
         ChatSlashCommandsProgressBarStrings { language: self.language }
     }
+
+    pub fn clear(self) -> ChatSlashCommandsClearStrings {
+        ChatSlashCommandsClearStrings { language: self.language }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4374,6 +4382,27 @@ impl ChatSlashCommandsProgressBarStrings {
         match self.language {
             Language::English => "A bar showing how far something is",
             Language::French => "Une barre qui montre où en est quelque chose",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChatSlashCommandsClearStrings {
+    language: Language,
+}
+
+impl ChatSlashCommandsClearStrings {
+    pub fn name(self) -> &'static str {
+        match self.language {
+            Language::English => "Clear",
+            Language::French => "Effacer",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self.language {
+            Language::English => "Delete the channel's recent messages",
+            Language::French => "Supprime les messages récents du salon",
         }
     }
 }
@@ -5910,6 +5939,158 @@ impl ProgressBarsStrings {
         match self.language {
             Language::English => "Couldn't update the progress bar",
             Language::French => "Impossible de mettre à jour la progression",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PurgeStrings {
+    language: Language,
+}
+
+impl PurgeStrings {
+    pub fn title(self) -> &'static str {
+        match self.language {
+            Language::English => "Delete messages",
+            Language::French => "Supprimer des messages",
+        }
+    }
+
+    pub fn subtitle(self, channel: &str) -> String {
+        match self.language {
+            Language::English => format!("Deletes recent messages of #{channel} for everyone. This can't be undone."),
+            Language::French => format!("Supprime pour tout le monde les messages récents de #{channel}. Impossible à annuler."),
+        }
+    }
+
+    pub fn count(self) -> &'static str {
+        match self.language {
+            Language::English => "How many",
+            Language::French => "Combien",
+        }
+    }
+
+    pub fn count_hint(self, maximum: i64) -> String {
+        let maximum = maximum as f64;
+        match self.language {
+            Language::English => format!("Newest first, up to {}.", super::format_count(Language::English, maximum)),
+            Language::French => format!("Les plus récents d’abord, jusqu’à {}.", super::format_count(Language::French, maximum)),
+        }
+    }
+
+    pub fn whole_number_up_to(self, maximum: i64) -> String {
+        let maximum = maximum as f64;
+        match self.language {
+            Language::English => format!("Enter a whole number from 1 to {}.", super::format_count(Language::English, maximum)),
+            Language::French => format!("Un nombre entier de 1 à {}.", super::format_count(Language::French, maximum)),
+        }
+    }
+
+    pub fn author(self) -> &'static str {
+        match self.language {
+            Language::English => "From",
+            Language::French => "De",
+        }
+    }
+
+    pub fn author_placeholder(self) -> &'static str {
+        match self.language {
+            Language::English => "Anyone",
+            Language::French => "N’importe qui",
+        }
+    }
+
+    pub fn author_unknown(self, name: &str) -> String {
+        match self.language {
+            Language::English => format!("No one here is called {name}."),
+            Language::French => format!("Personne ici ne s’appelle {name}."),
+        }
+    }
+
+    pub fn contains(self) -> &'static str {
+        match self.language {
+            Language::English => "Containing",
+            Language::French => "Contenant",
+        }
+    }
+
+    pub fn contains_placeholder(self) -> &'static str {
+        match self.language {
+            Language::English => "Any text",
+            Language::French => "N’importe quel texte",
+        }
+    }
+
+    pub fn with_links(self) -> &'static str {
+        match self.language {
+            Language::English => "Only messages with a link",
+            Language::French => "Seulement les messages avec un lien",
+        }
+    }
+
+    pub fn with_files(self) -> &'static str {
+        match self.language {
+            Language::English => "Only messages with a file",
+            Language::French => "Seulement les messages avec un fichier",
+        }
+    }
+
+    pub fn period(self) -> &'static str {
+        match self.language {
+            Language::English => "Sent",
+            Language::French => "Envoyés",
+        }
+    }
+
+    pub fn period_option(self, hours: i64) -> String {
+        let hours = hours as f64;
+        match self.language {
+            Language::English => if hours == 0.0 { "Any time".to_owned() } else { if hours == 1.0 { "In the last hour".to_owned() } else { if hours == 24.0 { "In the last 24 hours".to_owned() } else { format!("In the last {} days", super::format_count(Language::English, hours / 24.0)) } } },
+            Language::French => if hours == 0.0 { "Peu importe quand".to_owned() } else { if hours == 1.0 { "Dans la dernière heure".to_owned() } else { if hours == 24.0 { "Dans les dernières 24 heures".to_owned() } else { format!("Dans les {} derniers jours", super::format_count(Language::French, hours / 24.0)) } } },
+        }
+    }
+
+    pub fn counting(self) -> &'static str {
+        match self.language {
+            Language::English => "Counting…",
+            Language::French => "Calcul…",
+        }
+    }
+
+    pub fn preview(self, messages: i64) -> String {
+        let messages = messages as f64;
+        match self.language {
+            Language::English => if messages == 0.0 { "No recent message matches.".to_owned() } else { format!("{} {} will be deleted.", super::format_count(Language::English, messages), if super::is_plural_one(Language::English, messages) { "message" } else { "messages" }) },
+            Language::French => if messages == 0.0 { "Aucun message récent ne correspond.".to_owned() } else { format!("{} {}.", super::format_count(Language::French, messages), if super::is_plural_one(Language::French, messages) { "message sera supprimé" } else { "messages seront supprimés" }) },
+        }
+    }
+
+    pub fn submit(self) -> &'static str {
+        match self.language {
+            Language::English => "Delete",
+            Language::French => "Supprimer",
+        }
+    }
+
+    pub fn deleting(self) -> &'static str {
+        match self.language {
+            Language::English => "Deleting…",
+            Language::French => "Suppression…",
+        }
+    }
+
+    pub fn failed(self) -> &'static str {
+        match self.language {
+            Language::English => "Couldn't delete the messages",
+            Language::French => "Impossible de supprimer les messages",
+        }
+    }
+
+    pub fn done(self, messages: i64) -> String {
+        let messages = messages as f64;
+        match self.language {
+            Language::English => if messages == 0.0 { "No message matched: nothing was deleted.".to_owned() } else { format!("{} {} deleted.", super::format_count(Language::English, messages), if super::is_plural_one(Language::English, messages) { "message" } else { "messages" }) },
+            Language::French => if messages == 0.0 { "Aucun message ne correspondait : rien n’a été supprimé.".to_owned() } else { format!("{} {}.", super::format_count(Language::French, messages), if super::is_plural_one(Language::French, messages) { "message supprimé" } else { "messages supprimés" }) },
         }
     }
 }
@@ -12155,6 +12336,22 @@ impl ServerSettingsModerationLogStrings {
         }
     }
 
+    pub fn message_bulk_delete(self, actor: &str, messages: i64, channel: &str) -> String {
+        let messages = messages as f64;
+        match self.language {
+            Language::English => format!("{actor} deleted {} {} in #{channel}", super::format_count(Language::English, messages), if super::is_plural_one(Language::English, messages) { "message" } else { "messages" }),
+            Language::French => format!("{actor} a supprimé {} {} dans #{channel}", super::format_count(Language::French, messages), if super::is_plural_one(Language::French, messages) { "message" } else { "messages" }),
+        }
+    }
+
+    pub fn message_bulk_delete_by(self, actor: &str, messages: i64, author: &str, channel: &str) -> String {
+        let messages = messages as f64;
+        match self.language {
+            Language::English => format!("{actor} deleted {} {} by {author} in #{channel}", super::format_count(Language::English, messages), if super::is_plural_one(Language::English, messages) { "message" } else { "messages" }),
+            Language::French => format!("{actor} a supprimé {} {} de {author} dans #{channel}", super::format_count(Language::French, messages), if super::is_plural_one(Language::French, messages) { "message" } else { "messages" }),
+        }
+    }
+
     pub fn message_pin(self, actor: &str, channel: &str) -> String {
         match self.language {
             Language::English => format!("{actor} pinned a message in #{channel}"),
@@ -12469,8 +12666,8 @@ pub struct ChannelSettingsPermissionsStrings {
 impl ChannelSettingsPermissionsStrings {
     pub fn intro(self, channel: &str) -> String {
         match self.language {
-            Language::English => format!("Choose who can see and use #{channel}. Inherit keeps what their roles allow on the whole server."),
-            Language::French => format!("Choisis qui peut voir et utiliser #{channel}. «\u{a0}Héritée\u{a0}» reprend ce que leurs rôles permettent sur tout le serveur."),
+            Language::English => format!("Choose who can see and use #{channel}. Inherit keeps what their roles and this channel's other settings allow."),
+            Language::French => format!("Choisis qui peut voir et utiliser #{channel}. «\u{a0}Héritée\u{a0}» reprend ce que leurs rôles et les autres réglages de ce salon permettent."),
         }
     }
 
@@ -12618,6 +12815,22 @@ impl ChannelSettingsPermissionsStrings {
         ChannelSettingsPermissionsStatesStrings { language: self.language }
     }
 
+    pub fn target_kinds(self) -> ChannelSettingsPermissionsTargetKindsStrings {
+        ChannelSettingsPermissionsTargetKindsStrings { language: self.language }
+    }
+
+    pub fn set_count(self, permissions: i64) -> String {
+        let permissions = permissions as f64;
+        match self.language {
+            Language::English => format!("{} {}", super::format_count(Language::English, permissions), if super::is_plural_one(Language::English, permissions) { "override" } else { "overrides" }),
+            Language::French => format!("{} {}", super::format_count(Language::French, permissions), if super::is_plural_one(Language::French, permissions) { "réglée" } else { "réglées" }),
+        }
+    }
+
+    pub fn inherited(self) -> ChannelSettingsPermissionsInheritedStrings {
+        ChannelSettingsPermissionsInheritedStrings { language: self.language }
+    }
+
     pub fn channel_words(self) -> ChannelSettingsPermissionsChannelWordsStrings {
         ChannelSettingsPermissionsChannelWordsStrings { language: self.language }
     }
@@ -12647,6 +12860,69 @@ impl ChannelSettingsPermissionsStatesStrings {
         match self.language {
             Language::English => "Allow",
             Language::French => "Autorisée",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelSettingsPermissionsTargetKindsStrings {
+    language: Language,
+}
+
+impl ChannelSettingsPermissionsTargetKindsStrings {
+    pub fn role(self) -> &'static str {
+        match self.language {
+            Language::English => "Role",
+            Language::French => "Rôle",
+        }
+    }
+
+    pub fn member(self) -> &'static str {
+        match self.language {
+            Language::English => "Member",
+            Language::French => "Membre",
+        }
+    }
+
+    pub fn everyone(self) -> &'static str {
+        match self.language {
+            Language::English => "Everyone on the server",
+            Language::French => "Tout le serveur",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelSettingsPermissionsInheritedStrings {
+    language: Language,
+}
+
+impl ChannelSettingsPermissionsInheritedStrings {
+    pub fn before(self) -> &'static str {
+        match self.language {
+            Language::English => "Inherited: ",
+            Language::French => "Héritée\u{202f}: ",
+        }
+    }
+
+    pub fn allowed(self) -> &'static str {
+        match self.language {
+            Language::English => "allowed",
+            Language::French => "autorisée",
+        }
+    }
+
+    pub fn denied(self) -> &'static str {
+        match self.language {
+            Language::English => "denied",
+            Language::French => "refusée",
+        }
+    }
+
+    pub fn after(self) -> &'static str {
+        match self.language {
+            Language::English => " by the roles",
+            Language::French => " par les rôles",
         }
     }
 }

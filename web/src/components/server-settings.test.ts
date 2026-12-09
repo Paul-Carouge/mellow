@@ -354,6 +354,15 @@ describe("moderation log", () => {
     expect(auditEntrySentence(deleted, soundContext)).toBe("Ana deleted the sound horn");
   });
 
+  it("says how many messages a purge deleted, and whose when it was limited to someone", () => {
+    const changes = [{ key: "count" as const, old_value: "", new_value: "42" }];
+    const everyone = entry({ action: "message_bulk_delete", context_id: "300", changes });
+    expect(auditEntrySentence(everyone, context)).toBe("Ana deleted 42 messages in #general");
+    expect(auditChangeLines(everyone, context)).toEqual([]);
+    const one = entry({ action: "message_bulk_delete", target_id: OTHER, context_id: "300", changes: [{ ...changes[0]!, new_value: "1" }] });
+    expect(auditEntrySentence(one, context)).toBe("Ana deleted 1 message by Paul in #general");
+  });
+
   it("lists granted and removed permissions by name", () => {
     const update = entry({
       action: "role_update",

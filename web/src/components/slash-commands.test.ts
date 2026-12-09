@@ -194,6 +194,12 @@ describe("applySlashCommand", () => {
     expect(idsFor("progress", FRENCH)[0]).toBe("progressBar");
     expect(idsFor("todo", FRENCH)[0]).toBe("checklist");
   });
+
+  it("finds /clear by its name in either language or as /purge", () => {
+    expect(idsFor("clear", FRENCH)[0]).toBe("clear");
+    expect(idsFor("eff", FRENCH)[0]).toBe("clear");
+    expect(idsFor("purge", FRENCH)[0]).toBe("clear");
+  });
 });
 
 describe("formattingMarksForShortcut", () => {

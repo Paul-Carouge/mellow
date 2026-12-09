@@ -55,9 +55,10 @@ pub use messages::{
     GitHubRepositoryEmbed, LinkEmbed, LinkPreview, LinkPreviewImage, MAXIMUM_CHECKLIST_ITEM_LENGTH,
     MAXIMUM_CHECKLIST_ITEMS, MAXIMUM_CHECKLIST_TITLE_LENGTH, MAXIMUM_COUNTED_UNREAD_MENTIONS,
     MAXIMUM_POLL_ANSWER_LENGTH, MAXIMUM_POLL_ANSWERS, MAXIMUM_POLL_QUESTION_LENGTH,
-    MAXIMUM_PROGRESS_BAR_LABEL_LENGTH, MAXIMUM_PROGRESS_BAR_MAXIMUM, MINIMUM_POLL_ANSWERS, Message,
-    MessageHistoryQuery, MusicEmbed, MusicItem, MusicProvider, NewChecklist, NewPoll,
-    NewProgressBar, POLL_DURATIONS_IN_HOURS, Poll, PollAnswer, ProgressBar, ReactionSummary,
+    MAXIMUM_PROGRESS_BAR_LABEL_LENGTH, MAXIMUM_PROGRESS_BAR_MAXIMUM, MAXIMUM_PURGE_CONTAINS_LENGTH,
+    MAXIMUM_PURGED_MESSAGES, MINIMUM_POLL_ANSWERS, Message, MessageHistoryQuery, MusicEmbed,
+    MusicItem, MusicProvider, NewChecklist, NewPoll, NewProgressBar, POLL_DURATIONS_IN_HOURS, Poll,
+    PollAnswer, ProgressBar, PurgeMessagesRequest, PurgeMessagesResult, ReactionSummary,
     ReactionUsersQuery, ReadState, SendMessageRequest, TwitchEmbed, TwitchItem, VimeoVideoEmbed,
     WikipediaArticleEmbed, YouTubeMusicTrackEmbed, YouTubeVideoEmbed,
 };

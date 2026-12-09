@@ -344,16 +344,15 @@ pub struct ThemeTokens {
     pub component_channel_row_text_unread: u32,
     pub component_channel_row_unread_dot: u32,
     pub component_channel_row_unread_pill_color: u32,
-    pub component_channel_settings_override_allow_background_selected: u32,
-    pub component_channel_settings_override_allow_text_selected: u32,
-    pub component_channel_settings_override_background_hover: u32,
-    pub component_channel_settings_override_background_selected: u32,
-    pub component_channel_settings_override_border: u32,
-    pub component_channel_settings_override_deny_background_selected: u32,
-    pub component_channel_settings_override_deny_text_selected: u32,
-    pub component_channel_settings_override_text: u32,
-    pub component_channel_settings_override_text_hover: u32,
-    pub component_channel_settings_override_text_selected: u32,
+    pub component_channel_settings_group_title_text: u32,
+    pub component_channel_settings_inherited_chip_allowed_text: u32,
+    pub component_channel_settings_inherited_chip_background: u32,
+    pub component_channel_settings_inherited_chip_denied_text: u32,
+    pub component_channel_settings_inherited_chip_text: u32,
+    pub component_channel_settings_target_disc_background: u32,
+    pub component_channel_settings_target_disc_background_selected: u32,
+    pub component_channel_settings_target_subtitle_text: u32,
+    pub component_channel_settings_target_subtitle_text_selected: u32,
     pub component_chat_header_background: u32,
     pub component_chat_header_icon: u32,
     pub component_chat_header_name_text: u32,
@@ -805,6 +804,20 @@ pub struct ThemeTokens {
     pub component_permission_badge_disk: u32,
     pub component_permission_badge_disk_icon: u32,
     pub component_permission_badge_text: u32,
+    pub component_permission_toggle_allow_background: u32,
+    pub component_permission_toggle_allow_lip: u32,
+    pub component_permission_toggle_allow_text: u32,
+    pub component_permission_toggle_deny_background: u32,
+    pub component_permission_toggle_deny_lip: u32,
+    pub component_permission_toggle_deny_text: u32,
+    pub component_permission_toggle_inherit_background: u32,
+    pub component_permission_toggle_inherit_lip: u32,
+    pub component_permission_toggle_inherit_text: u32,
+    pub component_permission_toggle_option_background_hover: u32,
+    pub component_permission_toggle_option_text: u32,
+    pub component_permission_toggle_option_text_hover: u32,
+    pub component_permission_toggle_well_background: u32,
+    pub component_permission_toggle_well_inset: u32,
     pub component_picture_viewer_background: u32,
     pub component_picture_viewer_control_background_hover: u32,
     pub component_picture_viewer_control_icon: u32,
@@ -1574,16 +1587,15 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_channel_row_text_unread: 0xF8F4_F8FF,
     component_channel_row_unread_dot: 0xF2A4_6EFF,
     component_channel_row_unread_pill_color: 0xF8F4_F8FF,
-    component_channel_settings_override_allow_background_selected: 0x2231_2CFF,
-    component_channel_settings_override_allow_text_selected: 0x2DC7_70FF,
-    component_channel_settings_override_background_hover: 0x221B_23FF,
-    component_channel_settings_override_background_selected: 0x362E_37FF,
-    component_channel_settings_override_border: 0x8C82_8DFF,
-    component_channel_settings_override_deny_background_selected: 0x4425_2CFF,
-    component_channel_settings_override_deny_text_selected: 0xFA77_7CFF,
-    component_channel_settings_override_text: 0xA99F_AAFF,
-    component_channel_settings_override_text_hover: 0xD6D0_D7FF,
-    component_channel_settings_override_text_selected: 0xF8F4_F8FF,
+    component_channel_settings_group_title_text: 0xF2A4_6EFF,
+    component_channel_settings_inherited_chip_allowed_text: 0x2DC7_70FF,
+    component_channel_settings_inherited_chip_background: 0x312A_32FF,
+    component_channel_settings_inherited_chip_denied_text: 0xFA77_7CFF,
+    component_channel_settings_inherited_chip_text: 0xC5BE_C6FF,
+    component_channel_settings_target_disc_background: 0x312A_32FF,
+    component_channel_settings_target_disc_background_selected: 0xE892_5AFF,
+    component_channel_settings_target_subtitle_text: 0xA99F_AAFF,
+    component_channel_settings_target_subtitle_text_selected: 0x2B16_08FF,
     component_chat_header_background: 0x221B_23FF,
     component_chat_header_icon: 0xC5BE_C6FF,
     component_chat_header_name_text: 0xF8F4_F8FF,
@@ -2035,6 +2047,20 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_permission_badge_disk: 0xFA77_7CFF,
     component_permission_badge_disk_icon: 0x2B24_2CFF,
     component_permission_badge_text: 0xFA77_7CFF,
+    component_permission_toggle_allow_background: 0x2DC7_70FF,
+    component_permission_toggle_allow_lip: 0x1A7F_45FF,
+    component_permission_toggle_allow_text: 0x0B2A_17FF,
+    component_permission_toggle_deny_background: 0xDA37_3CFF,
+    component_permission_toggle_deny_lip: 0x7E1D_20FF,
+    component_permission_toggle_deny_text: 0xFFFF_FFFF,
+    component_permission_toggle_inherit_background: 0x362E_37FF,
+    component_permission_toggle_inherit_lip: 0x0000_00B3,
+    component_permission_toggle_inherit_text: 0xF8F4_F8FF,
+    component_permission_toggle_option_background_hover: 0x362E_37FF,
+    component_permission_toggle_option_text: 0xA99F_AAFF,
+    component_permission_toggle_option_text_hover: 0xD6D0_D7FF,
+    component_permission_toggle_well_background: 0x1A14_1AFF,
+    component_permission_toggle_well_inset: 0x0000_00B3,
     component_picture_viewer_background: 0x110B_11FF,
     component_picture_viewer_control_background_hover: 0x362E_37FF,
     component_picture_viewer_control_icon: 0xECE6_EDFF,
@@ -2804,16 +2830,15 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_channel_row_text_unread: 0x221B_23FF,
     component_channel_row_unread_dot: 0xA84F_1AFF,
     component_channel_row_unread_pill_color: 0x221B_23FF,
-    component_channel_settings_override_allow_background_selected: 0xEDF8_F2FF,
-    component_channel_settings_override_allow_text_selected: 0x1A7F_45FF,
-    component_channel_settings_override_background_hover: 0xECE6_EDFF,
-    component_channel_settings_override_background_selected: 0xDFD8_DFFF,
-    component_channel_settings_override_border: 0x8C82_8DFF,
-    component_channel_settings_override_deny_background_selected: 0xFBEB_ECFF,
-    component_channel_settings_override_deny_text_selected: 0xC426_2BFF,
-    component_channel_settings_override_text: 0x695F_6BFF,
-    component_channel_settings_override_text_hover: 0x392F_3AFF,
-    component_channel_settings_override_text_selected: 0x221B_23FF,
+    component_channel_settings_group_title_text: 0xA84F_1AFF,
+    component_channel_settings_inherited_chip_allowed_text: 0x1A7F_45FF,
+    component_channel_settings_inherited_chip_background: 0xFFFF_FFFF,
+    component_channel_settings_inherited_chip_denied_text: 0xC426_2BFF,
+    component_channel_settings_inherited_chip_text: 0x594E_5BFF,
+    component_channel_settings_target_disc_background: 0xECE6_EDFF,
+    component_channel_settings_target_disc_background_selected: 0xE07B_39FF,
+    component_channel_settings_target_subtitle_text: 0x695F_6BFF,
+    component_channel_settings_target_subtitle_text_selected: 0x2B16_08FF,
     component_chat_header_background: 0xFFFF_FFFF,
     component_chat_header_icon: 0x594E_5BFF,
     component_chat_header_name_text: 0x221B_23FF,
@@ -3265,6 +3290,20 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_permission_badge_disk: 0xC426_2BFF,
     component_permission_badge_disk_icon: 0xF5F1_F6FF,
     component_permission_badge_text: 0xC426_2BFF,
+    component_permission_toggle_allow_background: 0x2DC7_70FF,
+    component_permission_toggle_allow_lip: 0x1A7F_45FF,
+    component_permission_toggle_allow_text: 0x0B2A_17FF,
+    component_permission_toggle_deny_background: 0xDA37_3CFF,
+    component_permission_toggle_deny_lip: 0x7E1D_20FF,
+    component_permission_toggle_deny_text: 0xFFFF_FFFF,
+    component_permission_toggle_inherit_background: 0xE3DD_E4FF,
+    component_permission_toggle_inherit_lip: 0xCBC5_CCFF,
+    component_permission_toggle_inherit_text: 0x221B_23FF,
+    component_permission_toggle_option_background_hover: 0xECE6_EDFF,
+    component_permission_toggle_option_text: 0x695F_6BFF,
+    component_permission_toggle_option_text_hover: 0x392F_3AFF,
+    component_permission_toggle_well_background: 0xFFFF_FFFF,
+    component_permission_toggle_well_inset: 0xDFD8_DFFF,
     component_picture_viewer_background: 0x110B_11FF,
     component_picture_viewer_control_background_hover: 0x362E_37FF,
     component_picture_viewer_control_icon: 0xECE6_EDFF,
@@ -3993,13 +4032,21 @@ pub const COMPONENT_CHANNEL_ROW_TRAILING_ICON_SIZE: f32 = 16.0;
 pub const COMPONENT_CHANNEL_ROW_UNREAD_DOT_SIZE: f32 = 10.0;
 pub const COMPONENT_CHANNEL_ROW_UNREAD_PILL_OFFSET: f32 = 4.0;
 pub const COMPONENT_CHANNEL_ROW_UNREAD_PILL_WIDTH: f32 = 4.0;
-pub const COMPONENT_CHANNEL_SETTINGS_OVERRIDE_BORDER_WIDTH: f32 = 1.0;
-pub const COMPONENT_CHANNEL_SETTINGS_OVERRIDE_HEIGHT: f32 = 32.0;
-pub const COMPONENT_CHANNEL_SETTINGS_OVERRIDE_ICON_GAP: f32 = 4.0;
-pub const COMPONENT_CHANNEL_SETTINGS_OVERRIDE_ICON_SIZE: f32 = 16.0;
-pub const COMPONENT_CHANNEL_SETTINGS_OVERRIDE_PADDING_INLINE: f32 = 8.0;
-pub const COMPONENT_CHANNEL_SETTINGS_OVERRIDE_RADIUS: f32 = 8.0;
+pub const COMPONENT_CHANNEL_SETTINGS_CARD_GAP: f32 = 16.0;
+pub const COMPONENT_CHANNEL_SETTINGS_CARD_PADDING_BLOCK: f32 = 14.0;
+pub const COMPONENT_CHANNEL_SETTINGS_CARD_PADDING_END: f32 = 14.0;
+pub const COMPONENT_CHANNEL_SETTINGS_CARD_PADDING_START: f32 = 18.0;
+pub const COMPONENT_CHANNEL_SETTINGS_CARD_SPACING: f32 = 8.0;
+pub const COMPONENT_CHANNEL_SETTINGS_INHERITED_CHIP_MARGIN_TOP: f32 = 6.0;
+pub const COMPONENT_CHANNEL_SETTINGS_INHERITED_CHIP_PADDING_BLOCK: f32 = 2.0;
+pub const COMPONENT_CHANNEL_SETTINGS_INHERITED_CHIP_PADDING_INLINE: f32 = 10.0;
+pub const COMPONENT_CHANNEL_SETTINGS_LIST_TITLE_GAP: f32 = 8.0;
 pub const COMPONENT_CHANNEL_SETTINGS_TARGET_AVATAR_SIZE: f32 = 20.0;
+pub const COMPONENT_CHANNEL_SETTINGS_TARGET_DISC_SIZE: f32 = 30.0;
+pub const COMPONENT_CHANNEL_SETTINGS_TARGET_DISC_SIZE_LARGE: f32 = 42.0;
+pub const COMPONENT_CHANNEL_SETTINGS_TARGET_DOT_SIZE: f32 = 12.0;
+pub const COMPONENT_CHANNEL_SETTINGS_TARGET_DOT_SIZE_LARGE: f32 = 16.0;
+pub const COMPONENT_CHANNEL_SETTINGS_TARGET_TEXT_GAP: f32 = 2.0;
 pub const COMPONENT_CHANNEL_SWITCH_DURATION: AnimationDuration = AnimationDuration(200);
 pub const COMPONENT_CHANNEL_SWITCH_OFFSET: f32 = 8.0;
 pub const COMPONENT_CHAT_HEADER_BUTTON_SIZE: f32 = 32.0;
@@ -4565,6 +4612,14 @@ pub const COMPONENT_PERMISSION_BADGE_ICON_SIZE: f32 = 10.0;
 pub const COMPONENT_PERMISSION_BADGE_PADDING_INLINE: f32 = 8.0;
 pub const COMPONENT_PERMISSION_BADGE_PADDING_START: f32 = 2.0;
 pub const COMPONENT_PERMISSION_BADGE_RADIUS: f32 = 9999.0;
+pub const COMPONENT_PERMISSION_TOGGLE_GAP: f32 = 4.0;
+pub const COMPONENT_PERMISSION_TOGGLE_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_PERMISSION_TOGGLE_OPTION_ICON_GAP: f32 = 6.0;
+pub const COMPONENT_PERMISSION_TOGGLE_OPTION_ICON_SIZE: f32 = 16.0;
+pub const COMPONENT_PERMISSION_TOGGLE_OPTION_PADDING_BLOCK: f32 = 8.0;
+pub const COMPONENT_PERMISSION_TOGGLE_OPTION_PADDING_INLINE: f32 = 14.0;
+pub const COMPONENT_PERMISSION_TOGGLE_WELL_INSET_HEIGHT: f32 = 3.0;
+pub const COMPONENT_PERMISSION_TOGGLE_WELL_PADDING: f32 = 5.0;
 pub const COMPONENT_PICTURE_VIEWER_BAND_GAP: f32 = 16.0;
 pub const COMPONENT_PICTURE_VIEWER_BAND_MIN_HEIGHT: f32 = 64.0;
 pub const COMPONENT_PICTURE_VIEWER_BAND_PADDING_BLOCK: f32 = 8.0;
