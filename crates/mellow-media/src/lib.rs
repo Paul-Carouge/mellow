@@ -133,6 +133,9 @@ mod video_file_macos;
 #[allow(unsafe_code)]
 mod video_file_windows;
 mod video_frame;
+#[cfg(feature = "video-lab")]
+#[doc(hidden)]
+pub mod video_lab;
 mod video_receiver;
 mod video_sender;
 mod vp8;
