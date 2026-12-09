@@ -125,6 +125,20 @@ pub fn with_type<E: Styled>(element: E, token: TypeToken) -> E {
         .font_weight(FontWeight(f32::from(token.font_weight)))
 }
 
+/// The cursor over something the pointer drags: the system's open hand, closed while dragging.
+/// Windows has no grabbing hands (GPUI shows the arrow for them), so the pointing hand says it
+/// there.
+#[must_use]
+pub fn grab_cursor(is_grabbing: bool) -> gpui::CursorStyle {
+    if cfg!(target_os = "windows") {
+        gpui::CursorStyle::PointingHand
+    } else if is_grabbing {
+        gpui::CursorStyle::ClosedHand
+    } else {
+        gpui::CursorStyle::OpenHand
+    }
+}
+
 /// A shadow token as GPUI box shadows.
 #[must_use]
 pub fn shadow(layers: &[ShadowLayer]) -> Vec<BoxShadow> {

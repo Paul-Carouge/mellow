@@ -28,7 +28,7 @@ use super::picture_crop::{
 use super::picture_upload::PictureReadProblem;
 use crate::components::{
     Avatar, AvatarPerson, Button, ButtonVariant, ModalDialog, RangeBounds, RangeField,
-    bounds_recorder, focus_ring, is_focus_visible, with_type,
+    bounds_recorder, focus_ring, grab_cursor, is_focus_visible, with_type,
 };
 use crate::i18n::strings;
 use crate::pictures::{Animation, DisplaySize, PictureDecodeError, decode_frames};
@@ -699,7 +699,7 @@ impl Render for CropStage {
             .rounded(stage_radius)
             .bg(color(tokens.component_icon_picker_stage_background))
             .p(inset)
-            .cursor_grab()
+            .cursor(grab_cursor(false))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(

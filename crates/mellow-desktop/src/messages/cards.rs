@@ -35,7 +35,7 @@ use super::reactions::reaction_emoji;
 use super::time::{full_timestamp_label, local_date_time};
 use crate::components::{
     ActivationHandler, Button, ButtonSize, ButtonVariant, LOOPING_ANIMATION_FRAMES_PER_SECOND,
-    Tooltip, child_id, colour_transition, easing, focus_ring, icon, inset_focus_ring,
+    Tooltip, child_id, colour_transition, easing, focus_ring, grab_cursor, icon, inset_focus_ring,
     is_focus_visible, lip_shadow, polite_live_region, remembered_focus_handle, remembered_hover,
     with_type,
 };
@@ -1575,8 +1575,7 @@ impl KnobSlider {
                     .aria_min_numeric_value(0.0)
                     .aria_max_numeric_value(f64::from(maximum))
                     .track_focus(&focus)
-                    .cursor_grab()
-                    .when(self.is_dragging, gpui::Styled::cursor_grabbing)
+                    .cursor(grab_cursor(self.is_dragging))
                     .on_mouse_down(
                         MouseButton::Left,
                         move |event: &MouseDownEvent, window, cx| {
