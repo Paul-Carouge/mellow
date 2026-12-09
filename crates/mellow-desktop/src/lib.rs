@@ -54,6 +54,8 @@ pub mod window_chrome;
 pub mod youtube_video;
 #[cfg(any(target_os = "linux", windows))]
 mod youtube_yt_dlp;
+#[cfg(any(target_os = "linux", windows))]
+mod youtube_yt_dlp_copy;
 
 use anyhow::{Context as _, Result};
 use gpui::{App, AppContext as _, KeyBinding, Menu, MenuItem, actions};
