@@ -147,8 +147,8 @@ impl UserClient {
     }
 
     /// One request; `accept_encoding` as a browser or the desktop client would send it (the
-    /// desktop's reqwest has no compression feature, so it sends none). The body is read whole
-    /// and never decompressed: its length is what crossed the wire.
+    /// desktop asks for gzip since 2026-12-10; `None` measures older clients). The body is read
+    /// whole and never decompressed: its length is what crossed the wire.
     pub async fn exchange(
         &self,
         method: Method,
