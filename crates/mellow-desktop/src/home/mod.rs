@@ -104,6 +104,9 @@ pub enum HomeEvent {
     /// The user deleted this conversation or left it from its row (ADR-0070): Friends shows if
     /// it was open.
     ConversationGone(Snowflake),
+    /// The row's pebble archived, brought back or removed this conversation: focus moves off
+    /// the row that went.
+    PebbleDone(Snowflake),
 }
 
 /// A group dialog: rename, leave, the owner removing someone, or deleting any conversation for
@@ -186,6 +189,12 @@ impl Home {
     #[cfg(test)]
     pub(crate) fn is_menu_open(&self) -> bool {
         self.menu.is_some()
+    }
+
+    /// Reads `sentence` out in Home's status region (a change the shell saw happen).
+    pub fn announce(&mut self, sentence: String, cx: &mut Context<Self>) {
+        self.announcement = sentence;
+        cx.notify();
     }
 
     /// Whether a picker or group dialog is open over the window.

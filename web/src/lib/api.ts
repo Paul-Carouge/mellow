@@ -144,7 +144,8 @@ export class RestClient {
         .catch(() => "INTERNAL" as const);
       throw new ApiError(response.status, code);
     }
-    if (response.status === 204) {
+    // 202: accepted, going on in the background, with nothing to say yet (deleting a conversation).
+    if (response.status === 204 || response.status === 202) {
       return undefined as T;
     }
     return (await response.json()) as T;

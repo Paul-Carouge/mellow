@@ -1,5 +1,5 @@
 //! Archiving a conversation for oneself, and deleting it for everyone (ADR-0070). The files of a
-//! deleted conversation are freed by `Attachments::delete_conversation`, which owns the store.
+//! deleted conversation are freed by `Attachments::start_conversation_deletion`, which owns the store.
 
 use mellow_protocol::{GatewayEvent, Snowflake};
 
@@ -35,22 +35,31 @@ impl Messages {
         Ok(())
     }
 
-    /// Deletes the conversation for everyone with everything in it (`conversation_removal`
-    /// decides who may), tells each participant and ends its call. Answers the files no row holds
-    /// any more, for the caller to delete. `NotFound` unless the user takes part in it, and
-    /// `MissingPermissions` for a group they do not own (they leave it instead). Run it from a
-    /// detached task: its messages go in batches.
-    pub(crate) async fn delete_conversation(
+    /// Whether the user may delete the conversation for everyone (`conversation_removal`):
+    /// `NotFound` unless they take part in it, `MissingPermissions` for a group they do not own
+    /// (they leave it instead). Asked before the deletion starts, so the request answers it.
+    pub(crate) async fn check_conversation_deletion(
         &self,
         user_id: Snowflake,
         channel_id: Snowflake,
-    ) -> Result<Vec<Snowflake>, MessageError> {
+    ) -> Result<(), MessageError> {
         let conversation = conversation_seen_by(&self.database, user_id, channel_id)
             .await?
             .ok_or(GuildError::NotFound)?;
         if conversation_removal(user_id, conversation.owner_id) == ConversationRemoval::LeaveGroup {
             return Err(GuildError::MissingPermissions.into());
         }
+        Ok(())
+    }
+
+    /// Deletes the conversation for everyone with everything in it, once
+    /// `check_conversation_deletion` agreed, tells each participant and ends its call. Answers
+    /// the files no row holds any more, for the caller to delete. Run it from a detached task:
+    /// its messages go in batches.
+    pub(crate) async fn delete_conversation(
+        &self,
+        channel_id: Snowflake,
+    ) -> Result<Vec<Snowflake>, MessageError> {
         let deleted = storage::delete_conversation(&self.database, channel_id)
             .await
             .map_err(GuildError::from)?

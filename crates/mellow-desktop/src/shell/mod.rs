@@ -35,7 +35,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, FocusHandle, ImageSource,
+    App, AppContext as _, Bounds, Context, ElementId, Entity, FocusHandle, ImageSource,
     InteractiveElement as _, IntoElement, KeyBinding, KeyDownEvent, KeyUpEvent,
     ModifiersChangedEvent, MouseMoveEvent, ParentElement as _, Pixels, Render, Styled as _,
     Subscription, Task, WeakEntity, Window, actions, div, prelude::FluentBuilder as _,
@@ -50,10 +50,12 @@ use crate::column_widths::{
     WIDTH_BESIDE_COLUMNS, clamp_column_width, fit_column_widths, largest_column_width,
     stored_column_width,
 };
-use crate::components::{ContextMenu, LiveRegion as _, ModalDialog, with_tab_navigation};
+use crate::components::{
+    ContextMenu, LiveRegion as _, ModalDialog, remembered_focus_handle, with_tab_navigation,
+};
 use crate::connection_banner::ConnectionBanner;
 use crate::conversation::{ConversationView, OpenForwardOrigin};
-use crate::home::{Home, HomeEvent, OpenPersonMenu};
+use crate::home::{Home, HomeEvent, OpenPersonMenu, conversation_display_name};
 use crate::interface_sounds::play_interface_sound;
 use crate::local_widgets::error_line;
 use crate::message_search::MessageSearchView;
@@ -253,6 +255,13 @@ pub struct DuskShell {
     collapsed_category_ids: HashSet<Snowflake>,
     /// Home's Archived list is unfolded (ADR-0070); folded at each start.
     is_archived_conversation_list_open: bool,
+    /// A pebble's change on its way: the row it acts on, and where focus goes once it worked.
+    pending_pebble_focus: Option<(Snowflake, Option<ElementId>)>,
+    /// The row or header that takes focus at the next frame, once a pebble's change worked.
+    focus_after_pebble: Option<ElementId>,
+    /// What `focus_after_pebble` focused last, for tests.
+    #[cfg(test)]
+    pebble_focus_target: Option<FocusHandle>,
     is_navigation_drawer_open: bool,
     /// The member sheet over the conversation, below the side sheet breakpoint.
     is_member_overlay_open: bool,
@@ -391,6 +400,10 @@ impl DuskShell {
             navigation: Navigation::default(),
             collapsed_category_ids: HashSet::new(),
             is_archived_conversation_list_open: false,
+            pending_pebble_focus: None,
+            focus_after_pebble: None,
+            #[cfg(test)]
+            pebble_focus_target: None,
             is_navigation_drawer_open: false,
             is_member_overlay_open: false,
             column_drag: None,
@@ -475,6 +488,7 @@ impl DuskShell {
     /// The state changed: the place gives way to what remains, and the open server's members are
     /// asked for again after a `Ready`.
     fn follow_state(&mut self, changes: &[StateChange], cx: &mut Context<Self>) {
+        self.announce_open_conversation_deleted(changes, cx);
         let Some(remembered) = preferences(cx) else {
             return;
         };
@@ -494,6 +508,39 @@ impl DuskShell {
         {
             cx.notify();
         }
+    }
+
+    /// Someone deleted the open conversation for everyone (ADR-0070): Friends shows, and the
+    /// status region says so, as the web's shell does.
+    fn announce_open_conversation_deleted(
+        &mut self,
+        changes: &[StateChange],
+        cx: &mut Context<Self>,
+    ) {
+        let open_id = self.navigation.selected_channel_id();
+        let Some(channel_id) = changes.iter().find_map(|change| match change {
+            StateChange::ConversationRemoved {
+                channel_id,
+                is_deleted_for_everyone: true,
+            } if Some(*channel_id) == open_id => Some(*channel_id),
+            _ => None,
+        }) else {
+            return;
+        };
+        let state = self.session.read(cx).state();
+        let current_user_id = state.current_user().map(|user| user.id);
+        let Some(conversation) = state.removed_conversation(channel_id) else {
+            return;
+        };
+        let catalogue = crate::i18n::strings(cx);
+        let sentence = catalogue
+            .conversations()
+            .deleted(&conversation_display_name(
+                conversation,
+                current_user_id,
+                catalogue,
+            ));
+        self.home.update(cx, |home, cx| home.announce(sentence, cx));
     }
 
     /// The place changed: remembered for the next launch, and the members asked for.
@@ -609,6 +656,36 @@ impl DuskShell {
         if let Some(guild_id) = self.navigation.adjacent_server(state, direction) {
             self.open_place(guild_id, None, window, cx);
         }
+    }
+
+    /// The pebble's change on its way, and where focus goes once it worked.
+    #[cfg(test)]
+    pub(crate) fn pending_pebble_focus_for_tests(&self) -> Option<(Snowflake, Option<ElementId>)> {
+        self.pending_pebble_focus.clone()
+    }
+
+    /// The row or header focus went to after a pebble's change.
+    #[cfg(test)]
+    pub(crate) fn pebble_focus_target(&self) -> Option<FocusHandle> {
+        self.pebble_focus_target.clone()
+    }
+
+    /// Called while drawing the list: focus goes to the row or header a pebble's change left it
+    /// to, at the end of this frame.
+    pub(super) fn focus_after_pebble_change(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = self.focus_after_pebble.take() else {
+            return;
+        };
+        let handle = remembered_focus_handle(&target, window, cx);
+        #[cfg(test)]
+        {
+            self.pebble_focus_target = Some(handle.clone());
+        }
+        window.defer(cx, move |window, cx| handle.focus(window, cx));
     }
 
     /// Why the last change asked from Home failed, as the notice bar says it.
@@ -889,9 +966,21 @@ impl DuskShell {
             HomeEvent::AddServer => self.open_add_server(false, window, cx),
             HomeEvent::ConversationGone(conversation_id) => {
                 if self.navigation.selected_channel_id() == Some(*conversation_id) {
+                    // Friends takes focus, not the row beside the one that went.
+                    self.pending_pebble_focus = None;
                     self.open_place(None, None, window, cx);
                     let pane = self.home.read(cx).friends_pane().clone();
                     pane.update(cx, |pane, cx| pane.focus_start(window, cx));
+                }
+            }
+            HomeEvent::PebbleDone(conversation_id) => {
+                if let Some((pending_id, neighbour)) = self.pending_pebble_focus.take()
+                    && pending_id == *conversation_id
+                    && let Some(neighbour) = neighbour
+                {
+                    // Its handle lives in the list's element state, read while drawing.
+                    self.focus_after_pebble = Some(neighbour);
+                    cx.notify();
                 }
             }
         }

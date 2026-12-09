@@ -111,6 +111,28 @@ pub fn recent_and_archived(
         .partition(|conversation| !conversation.is_archived)
 }
 
+/// What a click on a conversation row's pebble does (`pebbleClickAction`, ADR-0070).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PebbleClick {
+    /// A double click's later clicks: they would land on the row that moved up.
+    Ignore,
+    ToggleArchive,
+    /// Delete for everyone, or leave a group someone else owns (`conversation_removal`).
+    Remove,
+}
+
+/// Only a pointer's single Shift+click removes; a key (Enter or Space) archives or brings back.
+#[must_use]
+pub fn pebble_click(click_count: usize, is_pointer: bool, is_shift_held: bool) -> PebbleClick {
+    if click_count > 1 {
+        PebbleClick::Ignore
+    } else if is_pointer && is_shift_held {
+        PebbleClick::Remove
+    } else {
+        PebbleClick::ToggleArchive
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,5 +295,14 @@ mod tests {
         };
         assert_eq!(ids(recent), [4, 2]);
         assert_eq!(ids(archived), [3, 1]);
+    }
+
+    #[test]
+    fn only_a_pointer_s_single_shift_click_removes() {
+        assert_eq!(pebble_click(1, true, false), PebbleClick::ToggleArchive);
+        assert_eq!(pebble_click(1, true, true), PebbleClick::Remove);
+        assert_eq!(pebble_click(1, false, true), PebbleClick::ToggleArchive);
+        assert_eq!(pebble_click(2, true, true), PebbleClick::Ignore);
+        assert_eq!(pebble_click(2, true, false), PebbleClick::Ignore);
     }
 }

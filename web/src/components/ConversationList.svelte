@@ -4,12 +4,13 @@
 </script>
 
 <script lang="ts">
+  import { tick } from "svelte";
   import { strings } from "../i18n";
   import type { MellowClient } from "../lib/client.svelte";
   import type { DirectMessageChannel, PublicUser, Snowflake } from "../lib/protocol";
   import Avatar from "./Avatar.svelte";
   import Button from "./Button.svelte";
-  import { conversationRemoval, recentAndArchived } from "../lib/conversations";
+  import { conversationRemoval, neighbourOf, pebbleClickAction, recentAndArchived } from "../lib/conversations";
   import { contextMenuTrigger } from "./context-menu-trigger";
   import { removeAtOnce, toggleArchived } from "./conversation-actions";
   import { playInterfaceSound } from "./interface-sounds.svelte";
@@ -55,14 +56,40 @@
     playInterfaceSound(archivedList.isOpen ? "open" : "close");
   }
 
-  /** The row's pebble: archive or bring back; with Shift, delete for everyone (or leave a group). */
-  async function archiveOrRemove(conversation: DirectMessageChannel, isShiftHeld: boolean) {
-    if (isShiftHeld) {
-      announcement = (await removeAtOnce(client, conversation)) ?? "";
+  let archivedHeader = $state<HTMLButtonElement | null>(null);
+
+  /**
+   * The row's pebble: archive or bring back; a pointer's Shift+click deletes for everyone (or
+   * leaves a group). The later clicks of a double click do nothing: they would land on the row
+   * that moved up. Focus that fell with the row goes to its neighbour.
+   */
+  async function archiveOrRemove(conversation: DirectMessageChannel, event: MouseEvent) {
+    const action = pebbleClickAction(event.detail, event.shiftKey);
+    if (action === "ignore") {
       return;
     }
-    const outcome = await toggleArchived(client, conversation);
-    announcement = "announcement" in outcome ? outcome.announcement : outcome.error;
+    const shownIds = [...lists.recent, ...(archivedList.isOpen ? lists.archived : [])].map((row) => row.id);
+    const neighbourId = neighbourOf(shownIds, conversation.id);
+    if (action === "remove") {
+      announcement = (await removeAtOnce(client, conversation)) ?? "";
+    } else {
+      const outcome = await toggleArchived(client, conversation);
+      announcement = "announcement" in outcome ? outcome.announcement : outcome.error;
+    }
+    await tick();
+    focusAfterRowLeft(neighbourId);
+  }
+
+  /** Only when focus fell to the page: a refused change leaves the row, and focus, where they were. */
+  function focusAfterRowLeft(neighbourId: Snowflake | null) {
+    if (document.activeElement !== null && document.activeElement !== document.body) {
+      return;
+    }
+    const neighbour =
+      neighbourId === null
+        ? null
+        : document.querySelector<HTMLElement>(`[data-conversation-row="${CSS.escape(neighbourId)}"]`);
+    (neighbour ?? archivedHeader)?.focus();
   }
 
   /** `null` opens the Friends space. */
@@ -124,6 +151,7 @@
          like a muted conversation's. A new message brings one back up. -->
     <h3 class="mt-(--mw-component-category-margin-top) me-(--mw-component-channel-row-margin-inline) flex ps-2xs">
       <button
+        bind:this={archivedHeader}
         type="button"
         aria-expanded={archivedList.isOpen}
         aria-label={strings.conversations.archivedCount(lists.archived.length)}
@@ -173,6 +201,7 @@
          pebble is a sibling over the pill's end, so the row keeps hovering while it is pointed at. -->
     <button
       type="button"
+      data-conversation-row={conversation.id}
       aria-current={isSelected ? "page" : undefined}
       aria-label={nameWithUnreadState(
         isConversationMuted ? strings.notifications.withMuted(rowName) : rowName,
@@ -216,14 +245,16 @@
       <!-- The end keeps the pebble's room, so a name never runs under it; the marks there step
            aside while the pebble shows. -->
       <span
-        class="flex min-w-(--mw-component-conversation-row-close-size) shrink-0 items-center justify-end gap-(--mw-component-channel-row-icon-gap) group-hover/row:invisible group-has-[:focus-visible]/row:invisible"
+        class="flex min-w-(--mw-component-conversation-row-close-size) shrink-0 items-center justify-end gap-(--mw-component-channel-row-icon-gap) pointer-fine:group-hover/row:invisible pointer-fine:group-focus-within/row:invisible"
       >
         {#if isConversationMuted}{@render mutedMark()}{/if}
         {#if mentionCount > 0}{@render mentionPip(mentionCount)}{/if}
       </span>
     </button>
     <!-- Archive, or bring back; Shift+click deletes for everyone without asking (as Shift deletes a
-         message), or leaves a group someone else owns. Shown under the pointer and on focus. -->
+         message), or leaves a group someone else owns. Shown under the pointer and on focus, as a
+         channel's gear: invisible, it takes no click. On a touch screen it never shows (a touch on
+         the row's end would archive it); the long press menu archives and deletes there. -->
     <button
       type="button"
       aria-label={isArchived ? strings.conversations.unarchive(name) : strings.conversations.archive(name)}
@@ -235,12 +266,12 @@
           ? strings.conversations.unarchiveHint
           : strings.conversations.archiveHint}
       class={[
-        "absolute end-(--mw-component-conversation-row-close-inset-end) top-1/2 grid size-(--mw-component-conversation-row-close-size) -translate-y-1/2 place-items-center rounded-full opacity-0 transition-[opacity,color] duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 focus-visible:focus-ring",
+        "absolute end-(--mw-component-conversation-row-close-inset-end) top-1/2 grid size-(--mw-component-conversation-row-close-size) -translate-y-1/2 place-items-center rounded-full transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) invisible group-hover/row:visible group-focus-within/row:visible pointer-coarse:hidden focus-visible:focus-ring",
         isSelected
           ? "bg-(--mw-component-conversation-row-close-background-selected) text-(--mw-component-conversation-row-close-icon-selected)"
           : "bg-(--mw-component-conversation-row-close-background) text-(--mw-component-conversation-row-close-icon) hover:text-(--mw-component-conversation-row-close-icon-hover)",
       ]}
-      onclick={(event) => void archiveOrRemove(conversation, event.shiftKey)}
+      onclick={(event) => void archiveOrRemove(conversation, event)}
     >
       <Icon name={isArchived ? "arrow-bend-up-left" : "x"} class="size-(--mw-component-conversation-row-close-icon-size)" />
     </button>

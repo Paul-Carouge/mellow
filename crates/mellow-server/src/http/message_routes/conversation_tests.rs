@@ -321,6 +321,8 @@ async fn deleting_a_conversation_leaves_no_row_and_no_file_but_what_a_forward_el
         ),
     )
     .await;
+    // Accepted at once; the work goes on in the background (ADR-0070).
+    state.attachments.wait_for_conversation_deletions().await;
     let rows_after = rows_left_about(&database, conversation, &message_ids).await;
     let files_after = state.attachments.stored_file_ids().await;
     let forward_files: Vec<Snowflake> = sqlx::query_as::<_, (i64, Option<i64>)>(
@@ -363,7 +365,7 @@ async fn deleting_a_conversation_leaves_no_row_and_no_file_but_what_a_forward_el
     let owner_lists = conversations_of(&state, owner_id).await;
     database.close().await;
 
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::ACCEPTED);
     // Every table the scenario wrote to held something before.
     for table in [
         "messages",
@@ -576,6 +578,7 @@ async fn only_a_groups_owner_deletes_it_and_a_guild_channel_is_no_conversation()
         delete(format!("/api/v1/conversations/{}", group.id), &owner),
     )
     .await;
+    state.attachments.wait_for_conversation_deletions().await;
     let cleo_lists = conversations_of(&state, cleo_id).await;
     let general_still_there = state
         .messages
@@ -592,7 +595,74 @@ async fn only_a_groups_owner_deletes_it_and_a_guild_channel_is_no_conversation()
     assert_eq!(participant_error.code, ApiErrorCode::MissingPermissions);
     assert_eq!(guild_channel, StatusCode::NOT_FOUND);
     assert_eq!(archives_left, 0, "the archive left with its person");
-    assert_eq!(by_owner, StatusCode::NO_CONTENT);
+    assert_eq!(by_owner, StatusCode::ACCEPTED);
     assert_eq!(cleo_lists, Vec::new(), "gone for everyone");
     assert!(general_still_there);
+}
+
+#[tokio::test]
+async fn a_stranger_cannot_delete_two_others_conversation_nor_learn_it_exists() {
+    let (_directory, database) = migrated_database().await;
+    let state = test_state(database.clone(), RegistrationMode::Open);
+    let (owner, _, conversation, owner_id, _) = conversation_of_owner_and_guest(&state).await;
+    post_message(
+        &state,
+        conversation,
+        &owner,
+        serde_json::json!({"content": "ours"}),
+    )
+    .await;
+    let stranger = registered_token(&state, "stranger").await;
+
+    let (status, body) = send(
+        &state,
+        authorized(
+            "DELETE",
+            &format!("/api/v1/conversations/{conversation}"),
+            &stranger,
+            None,
+        ),
+    )
+    .await;
+    state.attachments.wait_for_conversation_deletions().await;
+    let error: ApiErrorBody = json(&body);
+    let still_there = conversations_of(&state, owner_id).await;
+    database.close().await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(error.code, ApiErrorCode::NotFound);
+    assert_eq!(still_there.len(), 1, "the conversation is untouched");
+}
+
+#[tokio::test]
+async fn a_second_request_during_a_deletion_is_accepted_without_starting_another() {
+    let (_directory, database) = migrated_database().await;
+    let state = test_state(database.clone(), RegistrationMode::Open);
+    let (owner, guest, conversation, owner_id, _) = conversation_of_owner_and_guest(&state).await;
+    post_message(
+        &state,
+        conversation,
+        &owner,
+        serde_json::json!({"content": "ours"}),
+    )
+    .await;
+    // As if a first request's deletion were still running.
+    let in_progress = state.attachments.hold_conversation_deletion(conversation);
+
+    let (status, _) = send(
+        &state,
+        authorized(
+            "DELETE",
+            &format!("/api/v1/conversations/{conversation}"),
+            &guest,
+            None,
+        ),
+    )
+    .await;
+    let still_there = conversations_of(&state, owner_id).await;
+    drop(in_progress);
+    database.close().await;
+
+    assert_eq!(status, StatusCode::ACCEPTED, "the same answer as the first");
+    assert_eq!(still_there.len(), 1, "no second deletion started");
 }

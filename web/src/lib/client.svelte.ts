@@ -2763,9 +2763,15 @@ export class MellowClient {
    * other devices follow through the gateway.
    */
   async setConversationArchived(channelId: Snowflake, isArchived: boolean): Promise<void> {
+    const seenLastMessageId = this.conversations.find((channel) => channel.id === channelId)?.last_message_id ?? null;
     await this.rest.setConversationArchived(channelId, isArchived);
     const conversation = this.conversations.find((channel) => channel.id === channelId);
-    if (conversation && (conversation.is_archived ?? false) !== isArchived) {
+    // A message that came meanwhile unarchived it on the instance too: the answer is stale then.
+    if (
+      conversation &&
+      (conversation.last_message_id ?? null) === seenLastMessageId &&
+      (conversation.is_archived ?? false) !== isArchived
+    ) {
       this.upsertConversation({ ...conversation, is_archived: isArchived });
     }
   }

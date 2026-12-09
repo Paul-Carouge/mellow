@@ -406,7 +406,7 @@ impl Home {
             Action::ArchiveConversation | Action::UnarchiveConversation => {
                 if let Some(conversation_id) = request.conversation_id {
                     let is_archived = action == Action::ArchiveConversation;
-                    self.set_conversation_archived(conversation_id, is_archived, cx);
+                    self.set_conversation_archived(conversation_id, is_archived, false, cx);
                 }
             }
             Action::DeleteConversation => {
@@ -509,7 +509,7 @@ impl Home {
             }
             Action::ArchiveConversation | Action::UnarchiveConversation => {
                 let is_archived = action == Action::ArchiveConversation;
-                self.set_conversation_archived(group_id, is_archived, cx);
+                self.set_conversation_archived(group_id, is_archived, false, cx);
             }
             Action::DeleteConversation => self.ask_to_delete_conversation(group_id, window, cx),
         }

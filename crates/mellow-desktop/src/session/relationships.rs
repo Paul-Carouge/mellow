@@ -203,7 +203,7 @@ impl Session {
             cx,
             "leave group",
             move |rest| async move { rest.remove_group_participant(channel_id, user_id).await },
-            move |state, ()| (state.remove_direct_message_channel(channel_id), ()),
+            move |state, ()| (state.remove_direct_message_channel(channel_id, false), ()),
             on_done,
         );
     }
@@ -217,6 +217,11 @@ impl Session {
         cx: &mut Context<Self>,
         on_done: impl FnOnce(Result<(), ClientError>, &mut App) + 'static,
     ) {
+        // A message arriving before the answer unarchives it on the instance too.
+        let seen_last_message_id = self
+            .state
+            .direct_message_channel(channel_id)
+            .and_then(|conversation| conversation.last_message_id);
         self.run_change(
             cx,
             "archive conversation",
@@ -224,7 +229,12 @@ impl Session {
                 rest.set_conversation_archived(channel_id, is_archived)
                     .await
             },
-            move |state, ()| (state.set_conversation_archived(channel_id, is_archived), ()),
+            move |state, ()| {
+                (
+                    state.set_conversation_archived(channel_id, is_archived, seen_last_message_id),
+                    (),
+                )
+            },
             on_done,
         );
     }
@@ -241,7 +251,8 @@ impl Session {
             cx,
             "delete conversation",
             move |rest| async move { rest.delete_conversation(channel_id).await },
-            move |state, ()| (state.remove_direct_message_channel(channel_id), ()),
+            // Home reads its own change out; the gateway's event says it for someone else's.
+            move |state, ()| (state.remove_direct_message_channel(channel_id, false), ()),
             on_done,
         );
     }

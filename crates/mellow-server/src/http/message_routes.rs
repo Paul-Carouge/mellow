@@ -518,6 +518,8 @@ pub(crate) async fn remove_group_participant(
 
 /// `DELETE /api/v1/conversations/{channel_id}`: deletes the conversation for everyone, with its
 /// messages and files (ADR-0070). In a group, only its owner may; anyone else leaves it instead.
+/// `202 Accepted` once allowed: the deletion goes on in the background, and a repeated request
+/// while it runs gets the same answer.
 pub(crate) async fn delete_conversation(
     State(state): State<AppState>,
     AuthenticatedUser(user): AuthenticatedUser,
@@ -526,9 +528,9 @@ pub(crate) async fn delete_conversation(
     limit_group_writes(&state, user.id)?;
     state
         .attachments
-        .delete_conversation(user.id, channel_id)
+        .start_conversation_deletion(user.id, channel_id)
         .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(StatusCode::ACCEPTED)
 }
 
 /// `PUT /api/v1/conversations/{channel_id}/archive`: archives it for the caller alone (ADR-0070).

@@ -2776,6 +2776,22 @@ describe("Group conversations", () => {
     expect(client.conversations).toEqual([]);
   });
 
+  it("never let a late archive answer hide a conversation a new message brought back", async () => {
+    let answer: () => void = () => undefined;
+    const client = new MellowClient(
+      fakeRest({
+        ...QUIET_REST,
+        setConversationArchived: () => new Promise<void>((resolve) => (answer = resolve)),
+      }),
+    );
+    client.applyReady(ready({ direct_message_channels: [group("980", ["20"])] }));
+    const archiving = client.setConversationArchived("980", true);
+    client.applyEvent({ t: "MESSAGE_CREATE", data: message("981", "980") }, 0);
+    answer();
+    await archiving;
+    expect(client.conversations.find((row) => row.id === "980")?.is_archived).toBe(false);
+  });
+
   it("say a conversation someone else deleted was deleted", () => {
     const client = new MellowClient(fakeRest(QUIET_REST));
     client.applyReady(ready({ direct_message_channels: [group("970", ["20"])] }));

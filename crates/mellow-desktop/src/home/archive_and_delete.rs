@@ -5,7 +5,7 @@
 use gpui::{App, Context, Window};
 use mellow_client_core::ClientError;
 use mellow_client_core::shared_logic::group_conversations::{
-    ConversationRemoval, conversation_removal,
+    ConversationRemoval, PebbleClick, conversation_removal,
 };
 use mellow_client_core::shared_logic::notification_settings::{
     PlaceNotificationSettings, with_place_settings,
@@ -17,26 +17,29 @@ use crate::i18n::strings;
 use crate::preferences::change_preferences;
 
 impl Home {
-    /// The row's pebble: archive or bring back; with Shift, delete for everyone or leave a group
-    /// someone else owns, as the instance decides.
+    /// The row's pebble (`pebble_click`): archive or bring back, or remove: delete for everyone
+    /// or leave a group someone else owns, as the instance decides. `HomeEvent::PebbleDone` once
+    /// it worked, so the shell moves focus off the row that went.
     pub fn press_conversation_pebble(
         &mut self,
         conversation_id: Snowflake,
-        is_shift_held: bool,
+        click: PebbleClick,
         cx: &mut Context<Self>,
     ) {
         let Some((is_archived, removal)) = self.conversation_facts(conversation_id, cx) else {
             return;
         };
-        if !is_shift_held {
-            self.set_conversation_archived(conversation_id, !is_archived, cx);
-            return;
-        }
-        match removal {
-            ConversationRemoval::DeleteForEveryone => {
+        match (click, removal) {
+            (PebbleClick::Ignore, _) => {}
+            (PebbleClick::ToggleArchive, _) => {
+                self.set_conversation_archived(conversation_id, !is_archived, true, cx);
+            }
+            (PebbleClick::Remove, ConversationRemoval::DeleteForEveryone) => {
                 self.delete_conversation_now(conversation_id, cx);
             }
-            ConversationRemoval::LeaveGroup => self.leave_group_now(conversation_id, cx),
+            (PebbleClick::Remove, ConversationRemoval::LeaveGroup) => {
+                self.leave_group_now(conversation_id, cx);
+            }
         }
     }
 
@@ -55,6 +58,7 @@ impl Home {
         &mut self,
         conversation_id: Snowflake,
         is_archived: bool,
+        is_from_pebble: bool,
         cx: &mut Context<Self>,
     ) {
         let name = self.conversation_name(conversation_id, cx);
@@ -72,6 +76,9 @@ impl Home {
                 cx,
                 move |answer, cx| {
                     let _ = home.update(cx, |home, cx| {
+                        if answer.is_ok() && is_from_pebble {
+                            cx.emit(HomeEvent::PebbleDone(conversation_id));
+                        }
                         home.finish_change(answer.map(|()| done), failure, cx);
                     });
                 },
@@ -88,6 +95,9 @@ impl Home {
             session.delete_conversation(conversation_id, cx, move |answer, cx| {
                 let _ = home.update(cx, |home, cx| {
                     home.after_conversation_gone(conversation_id, true, &answer, cx);
+                    if answer.is_ok() {
+                        cx.emit(HomeEvent::PebbleDone(conversation_id));
+                    }
                     home.finish_change(answer.map(|()| done), failure, cx);
                 });
             });
@@ -103,6 +113,9 @@ impl Home {
             session.leave_group_conversation(conversation_id, cx, move |answer, cx| {
                 let _ = home.update(cx, |home, cx| {
                     home.after_conversation_gone(conversation_id, false, &answer, cx);
+                    if answer.is_ok() {
+                        cx.emit(HomeEvent::PebbleDone(conversation_id));
+                    }
                     home.finish_change(answer.map(|()| done), failure, cx);
                 });
             });

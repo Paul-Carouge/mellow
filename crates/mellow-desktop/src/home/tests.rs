@@ -440,7 +440,9 @@ fn archived_conversations_fold_under_their_own_header(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("archived-conversations-header").is_none());
     let session = shell.read_with(cx, |shell, cx| shell.home().read(cx).session.clone());
     session.update(cx, |session, cx| {
-        session.state_mut().set_conversation_archived(GROUP, true);
+        session
+            .state_mut()
+            .set_conversation_archived(GROUP, true, None);
         cx.notify();
     });
     cx.run_until_parked();
@@ -479,4 +481,76 @@ fn deleting_from_a_groups_menu_asks_first_in_the_danger_dialog(cx: &mut TestAppC
         is_group_dialog_open(&shell, cx),
         "the danger dialog asks first"
     );
+}
+
+#[gpui::test]
+fn a_double_click_on_the_pebble_does_nothing_more_than_its_first_click(cx: &mut TestAppContext) {
+    let (shell, cx) = open_home(cx, 1280.0);
+    let centre = cx
+        .debug_bounds("conversation-pebble")
+        .expect("drawn")
+        .center();
+    cx.simulate_mouse_move(centre, None, gpui::Modifiers::none());
+    cx.run_until_parked();
+    // Only the second click of a Shift+double click: it would land on the row moved up.
+    cx.simulate_event(gpui::MouseDownEvent {
+        button: gpui::MouseButton::Left,
+        position: centre,
+        modifiers: gpui::Modifiers::shift(),
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui::MouseUpEvent {
+        button: gpui::MouseButton::Left,
+        position: centre,
+        modifiers: gpui::Modifiers::shift(),
+        click_count: 2,
+    });
+    cx.run_until_parked();
+    assert_eq!(conversation_error(&shell, cx), "", "nothing was asked");
+}
+
+#[gpui::test]
+fn focus_leaves_a_row_the_pebble_took_away_for_its_neighbour(cx: &mut TestAppContext) {
+    let (shell, cx) = open_home(cx, 1280.0);
+    // The first row's pebble: its change is asked (refused here, signed out)...
+    click_pebble(cx, "conversation-pebble", gpui::Modifiers::none());
+    let pending = shell.read_with(cx, |shell, _| shell.pending_pebble_focus_for_tests());
+    let (acted_id, neighbour) = pending.expect("the pebble remembers where focus goes");
+    let neighbour = neighbour.expect("another row is there");
+    // ...and once the instance agrees, focus goes to the row beside it.
+    let home = shell.read_with(cx, |shell, _| shell.home().clone());
+    home.update(cx, |_, cx| cx.emit(super::HomeEvent::PebbleDone(acted_id)));
+    cx.run_until_parked();
+    let target = shell
+        .read_with(cx, |shell, _| shell.pebble_focus_target())
+        .unwrap_or_else(|| panic!("focus was not moved to {neighbour:?}"));
+    let is_focused = cx.update(|window, _| target.is_focused(window));
+    assert!(is_focused, "focus is on {neighbour:?}");
+    // The row's own handle: its menu key opens the conversation's menu.
+    press(cx, "shift-f10");
+    assert!(is_menu_open(&shell, cx), "the neighbour row has focus");
+}
+
+#[gpui::test]
+fn the_open_conversation_deleted_by_someone_else_is_said_deleted(cx: &mut TestAppContext) {
+    let (shell, cx) = open_home(cx, 1280.0);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.open_place(None, Some(GROUP), window, cx);
+    });
+    cx.run_until_parked();
+    let session = shell.read_with(cx, |shell, cx| shell.home().read(cx).session.clone());
+    session.update(cx, |session, cx| {
+        let change = session.state_mut().apply_event(
+            mellow_protocol::GatewayEvent::DirectMessageChannelDelete {
+                id: GROUP,
+                is_deleted_for_everyone: true,
+            },
+            0,
+        );
+        cx.emit(crate::session::StateChanged(vec![change]));
+    });
+    cx.run_until_parked();
+    let announcement = shell.read_with(cx, |shell, cx| shell.home().read(cx).announcement.clone());
+    assert_eq!(announcement, "The conversation “Book club” was deleted.");
 }

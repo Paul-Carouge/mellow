@@ -372,7 +372,7 @@ mod tests {
         assert!(!navigation.follow_state(&state, &Preferences::default()));
 
         navigation.select_guild(&state, None, Some(CONVERSATION_ANA));
-        state.remove_direct_message_channel(CONVERSATION_ANA);
+        state.remove_direct_message_channel(CONVERSATION_ANA, false);
         assert!(navigation.follow_state(&state, &Preferences::default()));
         assert_eq!(
             navigation.place(),

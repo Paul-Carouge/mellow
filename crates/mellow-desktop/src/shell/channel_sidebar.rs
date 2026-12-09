@@ -15,7 +15,7 @@ use mellow_client_core::shared_logic::context_menus_places::{
 };
 use mellow_client_core::shared_logic::format::display_name;
 use mellow_client_core::shared_logic::group_conversations::{
-    ConversationRemoval, conversation_removal, participant_count,
+    ConversationRemoval, PebbleClick, conversation_removal, participant_count, pebble_click,
 };
 use mellow_client_core::state::ClientState;
 use mellow_protocol::{Channel, ChannelKind, DirectMessageChannel, Permissions, Snowflake};
@@ -134,12 +134,18 @@ struct SidebarRow {
     unread_mark: UnreadMark,
 }
 
+/// The Archived list's header, also where focus goes when no row is left beside it.
+const ARCHIVED_CONVERSATIONS_HEADER: &str = "archived-conversations-header";
+
 /// A conversation row's pebble (`ConversationList.svelte`).
 #[derive(Debug, Clone)]
 struct ConversationPebble {
-    /// Archives and deletes, and reads out what it did.
-    home: gpui::WeakEntity<crate::home::Home>,
+    /// Asks Home to archive or delete, and moves focus once it worked.
+    shell: gpui::WeakEntity<DuskShell>,
     conversation_id: Snowflake,
+    /// Where focus goes once the row went: the next row, else the previous one, else the
+    /// Archived header.
+    neighbour: Option<ElementId>,
     is_archived: bool,
     /// A group someone else owns: Shift+click leaves it instead of deleting it.
     leaves_instead: bool,
@@ -1299,6 +1305,7 @@ impl DuskShell {
             window,
             cx,
         );
+        self.focus_after_pebble_change(window, cx);
         let mut rows = vec![Self::sidebar_row(
             SidebarRow {
                 id: ElementId::from("friends-row"),
@@ -1409,6 +1416,32 @@ impl DuskShell {
             .into_iter()
             .partition(|conversation| !conversation.is_archived);
         let archived_count = archived.len();
+        let shown_ids: Vec<Snowflake> = recent
+            .iter()
+            .chain(
+                archived
+                    .iter()
+                    .filter(|_| self.is_archived_conversation_list_open),
+            )
+            .map(|conversation| conversation.id)
+            .collect();
+        // The header is there afterwards when something stays archived, or this row goes there.
+        let neighbour_of = |conversation: &DirectMessageChannel| -> Option<ElementId> {
+            let index = shown_ids.iter().position(|id| *id == conversation.id)?;
+            shown_ids
+                .get(index + 1)
+                .or_else(|| {
+                    index
+                        .checked_sub(1)
+                        .and_then(|before| shown_ids.get(before))
+                })
+                .map(|id| ElementId::from(("conversation-row", id.raw())))
+                .or_else(|| {
+                    (archived_count > usize::from(conversation.is_archived)
+                        || !conversation.is_archived)
+                        .then(|| ElementId::from(ARCHIVED_CONVERSATIONS_HEADER))
+                })
+        };
         let entries = recent
             .into_iter()
             .map(Some)
@@ -1528,8 +1561,9 @@ impl DuskShell {
                     icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                     gear: None,
                     pebble: Some(ConversationPebble {
-                        home: self.home.downgrade(),
+                        shell: cx.entity().downgrade(),
                         conversation_id: conversation.id,
+                        neighbour: neighbour_of(&conversation),
                         is_archived: conversation.is_archived,
                         leaves_instead: conversation_removal(&conversation, current_user_id)
                             == ConversationRemoval::LeaveGroup,
@@ -1563,7 +1597,7 @@ impl DuskShell {
         let tokens = theme(cx);
         let words = strings(cx).conversations();
         let is_open = self.is_archived_conversation_list_open;
-        let id = ElementId::from("archived-conversations-header");
+        let id = ElementId::from(ARCHIVED_CONVERSATIONS_HEADER);
         let focus_handle = tab_stop.row(
             &id,
             remembered_focus_handle(&id, window, cx),
@@ -1931,8 +1965,9 @@ impl DuskShell {
             }
         };
         let ConversationPebble {
-            home,
+            shell,
             conversation_id,
+            neighbour,
             ..
         } = pebble;
         // The slot stays drawn so tests find where the pebble shows; the pebble itself hides.
@@ -1968,10 +2003,23 @@ impl DuskShell {
                     )
                     .colours(colours)
                     .tooltip(tooltip)
-                    .on_click(move |window, cx| {
-                        let is_shift_held = window.modifiers().shift;
-                        let _ = home.update(cx, |home, cx| {
-                            home.press_conversation_pebble(conversation_id, is_shift_held, cx);
+                    .on_click_event(move |event, _, cx| {
+                        // Shift only counts on a pointer's single click: a key never removes,
+                        // and a double click's second lands on the row that moved up.
+                        let click = pebble_click(
+                            event.click_count(),
+                            !event.is_keyboard(),
+                            event.modifiers().shift,
+                        );
+                        if click == PebbleClick::Ignore {
+                            return;
+                        }
+                        let neighbour = neighbour.clone();
+                        let _ = shell.update(cx, |shell, cx| {
+                            shell.pending_pebble_focus = Some((conversation_id, neighbour));
+                            shell.home.update(cx, |home, cx| {
+                                home.press_conversation_pebble(conversation_id, click, cx);
+                            });
                         });
                     }),
                 ),

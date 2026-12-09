@@ -62,17 +62,23 @@ impl ClientState {
 
     /// The instance agreed to archive the conversation for the user, or to bring it back
     /// (ADR-0070); their other devices hear of it through `DIRECT_MESSAGE_CHANNEL_UPDATE`.
+    /// `seen_last_message_id` is its last message when the change was asked: a message since
+    /// unarchived it on the instance too, so the answer is stale and changes nothing.
     pub fn set_conversation_archived(
         &mut self,
         channel_id: Snowflake,
         is_archived: bool,
+        seen_last_message_id: Option<Snowflake>,
     ) -> StateChange {
         match self
             .direct_message_channels
             .iter_mut()
             .find(|channel| channel.id == channel_id)
         {
-            Some(channel) if channel.is_archived != is_archived => {
+            Some(channel)
+                if channel.is_archived != is_archived
+                    && channel.last_message_id == seen_last_message_id =>
+            {
                 channel.is_archived = is_archived;
                 StateChange::DirectMessages
             }
@@ -80,17 +86,36 @@ impl ClientState {
         }
     }
 
-    /// `DIRECT_MESSAGE_CHANNEL_DELETE`, or the answer to leaving a group: a conversation the user
-    /// can no longer read goes, with everything kept about it.
-    pub fn remove_direct_message_channel(&mut self, channel_id: Snowflake) -> StateChange {
-        let before = self.direct_message_channels.len();
-        self.direct_message_channels
-            .retain(|channel| channel.id != channel_id);
-        if self.direct_message_channels.len() == before {
+    /// `DIRECT_MESSAGE_CHANNEL_DELETE`, or the answer to leaving or deleting it: a conversation
+    /// the user can no longer read goes, with everything kept about it. `is_deleted_for_everyone`:
+    /// someone deleted it (ADR-0070), rather than the user leaving or being removed. It stays
+    /// readable through `removed_conversation` until the next removal, so a UI can name it.
+    pub fn remove_direct_message_channel(
+        &mut self,
+        channel_id: Snowflake,
+        is_deleted_for_everyone: bool,
+    ) -> StateChange {
+        let Some(index) = self
+            .direct_message_channels
+            .iter()
+            .position(|channel| channel.id == channel_id)
+        else {
             return StateChange::Nothing;
-        }
+        };
+        self.removed_conversation = Some(self.direct_message_channels.remove(index));
         self.forget_channel(channel_id);
-        StateChange::ConversationRemoved { channel_id }
+        StateChange::ConversationRemoved {
+            channel_id,
+            is_deleted_for_everyone,
+        }
+    }
+
+    /// The conversation removed last, if it is `channel_id`: its name, to read out that it went.
+    #[must_use]
+    pub fn removed_conversation(&self, channel_id: Snowflake) -> Option<&DirectMessageChannel> {
+        self.removed_conversation
+            .as_ref()
+            .filter(|conversation| conversation.id == channel_id)
     }
 
     pub(super) fn note_direct_message_activity(
@@ -168,7 +193,10 @@ mod tests {
                 },
                 NOW
             ),
-            StateChange::ConversationRemoved { channel_id: GROUP }
+            StateChange::ConversationRemoved {
+                channel_id: GROUP,
+                is_deleted_for_everyone: false,
+            }
         );
         assert_eq!(state.messages(GROUP), []);
         assert!(!state.has_unread(GROUP));
@@ -184,11 +212,11 @@ mod tests {
         let mut state = ready_state();
         state.upsert_direct_message_channel(group("Band"));
         assert_eq!(
-            state.set_conversation_archived(GROUP, true),
+            state.set_conversation_archived(GROUP, true, None),
             StateChange::DirectMessages
         );
         assert_eq!(
-            state.set_conversation_archived(GROUP, true),
+            state.set_conversation_archived(GROUP, true, None),
             StateChange::Nothing,
             "already archived"
         );
@@ -205,5 +233,45 @@ mod tests {
             NOW,
         );
         assert!(state.direct_message_channel(GROUP).unwrap().is_archived);
+    }
+
+    #[test]
+    fn a_late_archive_answer_does_not_hide_a_conversation_a_new_message_brought_back() {
+        let mut state = ready_state();
+        state.upsert_direct_message_channel(group("Band"));
+        let seen = state.direct_message_channel(GROUP).unwrap().last_message_id;
+        let mut posted = message(330, OTHER);
+        posted.channel_id = GROUP;
+        state.apply_event(GatewayEvent::MessageCreate(posted), NOW);
+        assert_eq!(
+            state.set_conversation_archived(GROUP, true, seen),
+            StateChange::Nothing
+        );
+        assert!(!state.direct_message_channel(GROUP).unwrap().is_archived);
+    }
+
+    #[test]
+    fn a_conversation_deleted_for_everyone_says_so_and_keeps_its_name_to_read_out() {
+        let mut state = ready_state();
+        state.upsert_direct_message_channel(group("Band"));
+        assert_eq!(
+            state.apply_event(
+                GatewayEvent::DirectMessageChannelDelete {
+                    id: GROUP,
+                    is_deleted_for_everyone: true,
+                },
+                NOW
+            ),
+            StateChange::ConversationRemoved {
+                channel_id: GROUP,
+                is_deleted_for_everyone: true,
+            }
+        );
+        assert_eq!(
+            state
+                .removed_conversation(GROUP)
+                .map(|group| group.name.as_str()),
+            Some("Band")
+        );
     }
 }

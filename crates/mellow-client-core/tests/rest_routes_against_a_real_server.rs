@@ -494,11 +494,8 @@ async fn friends_and_group_conversations_round_trip() {
         cleo.delete_conversation(group.id).await,
         ApiErrorCode::MissingPermissions,
     );
+    // Accepted at once; the deletion goes on in the background.
     ada.delete_conversation(group.id).await.unwrap();
-    assert_refused(
-        ada.delete_conversation(group.id).await,
-        ApiErrorCode::NotFound,
-    );
     instance.stop().await;
 }
 
