@@ -50,7 +50,8 @@ use crate::attachment_download::{
 };
 use crate::components::{
     Button, FocusNextControl, FocusPreviousControl, IconButton, Tooltip, easing, focus_next_inside,
-    focus_previous_inside, focus_ring_in, icon, is_focus_visible, polite_live_region, with_type,
+    focus_previous_inside, focus_ring_in, grab_cursor, icon, is_focus_visible, polite_live_region,
+    with_type,
 };
 use crate::i18n;
 use crate::messages::video_player::{VideoScreen, pause_video, run_video_key, video_key};
@@ -899,8 +900,7 @@ impl Render for MediaViewer {
             let cursor = match (layout.is_zoomable, is_actual_size, self.drag.is_some()) {
                 (false, _, _) => CursorStyle::Arrow,
                 (true, false, _) => CursorStyle::PointingHand,
-                (true, true, false) => CursorStyle::OpenHand,
-                (true, true, true) => CursorStyle::ClosedHand,
+                (true, true, is_dragging) => grab_cursor(is_dragging),
             };
             let (width, height) = (shown_size.width, shown_size.height);
             let element = div()
