@@ -8,7 +8,7 @@
 
 @font-face {
   font-family: "M PLUS Rounded 1c";
-  src: url("../../design/fonts/MPLUSRounded1c-Regular.ttf") format("truetype");
+  src: url("../../design/fonts/MPLUSRounded1c-Regular.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -16,7 +16,7 @@
 
 @font-face {
   font-family: "M PLUS Rounded 1c";
-  src: url("../../design/fonts/MPLUSRounded1c-Medium.ttf") format("truetype");
+  src: url("../../design/fonts/MPLUSRounded1c-Medium.woff2") format("woff2");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -24,7 +24,7 @@
 
 @font-face {
   font-family: "M PLUS Rounded 1c";
-  src: url("../../design/fonts/MPLUSRounded1c-Bold.ttf") format("truetype");
+  src: url("../../design/fonts/MPLUSRounded1c-Bold.woff2") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -32,7 +32,7 @@
 
 @font-face {
   font-family: "M PLUS Rounded 1c";
-  src: url("../../design/fonts/MPLUSRounded1c-ExtraBold.ttf") format("truetype");
+  src: url("../../design/fonts/MPLUSRounded1c-ExtraBold.woff2") format("woff2");
   font-weight: 800;
   font-style: normal;
   font-display: swap;
@@ -40,7 +40,7 @@
 
 @font-face {
   font-family: "M PLUS Rounded 1c";
-  src: url("../../design/fonts/MPLUSRounded1c-Italic.ttf") format("truetype");
+  src: url("../../design/fonts/MPLUSRounded1c-Italic.woff2") format("woff2");
   font-weight: 400;
   font-style: italic;
   font-display: swap;
@@ -48,7 +48,7 @@
 
 @font-face {
   font-family: "M PLUS Rounded 1c";
-  src: url("../../design/fonts/MPLUSRounded1c-BoldItalic.ttf") format("truetype");
+  src: url("../../design/fonts/MPLUSRounded1c-BoldItalic.woff2") format("woff2");
   font-weight: 700;
   font-style: italic;
   font-display: swap;
@@ -57,7 +57,7 @@
 /* Titles and buttons (font.family.heading). */
 @font-face {
   font-family: "Baloo 2";
-  src: url("../../design/fonts/Baloo2[wght].ttf") format("truetype");
+  src: url("../../design/fonts/Baloo2[wght].woff2") format("woff2");
   font-weight: 400 800;
   font-style: normal;
   font-display: swap;
@@ -66,7 +66,7 @@
 /* Code only (`type.code`): not preloaded, so it costs nothing until a code element renders. */
 @font-face {
   font-family: "Source Code Pro";
-  src: url("../../design/fonts/SourceCodePro[wght].ttf") format("truetype");
+  src: url("../../design/fonts/SourceCodePro[wght].woff2") format("woff2");
   font-weight: 200 900;
   font-style: normal;
   font-display: swap;
