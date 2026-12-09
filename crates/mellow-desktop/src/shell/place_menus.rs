@@ -363,7 +363,7 @@ impl DuskShell {
         Some((label, items))
     }
 
-    /// A text channel's row.
+    /// A text or voice channel's row.
     #[allow(clippy::too_many_lines)] // One menu's items, in the order they show.
     fn channel_menu_entries(
         &self,
