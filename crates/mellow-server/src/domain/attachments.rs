@@ -1039,6 +1039,38 @@ impl Attachments {
         Ok(slot)
     }
 
+    /// Deletes the conversation for everyone (`Messages::delete_conversation`), then the sealed
+    /// files no row holds any more, outside any transaction (ADR-0070). Detached: a client hanging
+    /// up must not stop the deletion half way. A file that cannot be deleted is left to the orphan
+    /// sweep.
+    pub(crate) async fn delete_conversation(
+        &self,
+        user_id: Snowflake,
+        channel_id: Snowflake,
+    ) -> Result<(), MessageError> {
+        let messages = self.messages.clone();
+        let files = self.files.clone();
+        tokio::spawn(async move {
+            let mut undeletable_files = 0_usize;
+            for id in messages.delete_conversation(user_id, channel_id).await? {
+                if let Err(error) = files.delete(id).await {
+                    // No id: it would tie the log to a user's upload.
+                    tracing::warn!(%error, "cannot delete a file of a deleted conversation");
+                    undeletable_files += 1;
+                }
+            }
+            if undeletable_files > 0 {
+                tracing::warn!(
+                    undeletable_files,
+                    "files of a deleted conversation left to the orphan sweep"
+                );
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|error| MessageError::Internal(Box::new(error)))?
+    }
+
     /// Deletes uploads never sent, files whose row is gone (their message, channel or guild was
     /// deleted) and temporary files left by a crash. Only files older than an unsent upload's
     /// lifetime are swept: a file written moments ago may not have its row yet.

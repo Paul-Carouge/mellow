@@ -724,6 +724,16 @@ export class RestClient {
     return this.request("DELETE", `group-conversations/${channelId}/recipients/${userId}`);
   }
 
+  /** Archives a conversation for the caller alone, or brings it back (ADR-0070). */
+  setConversationArchived(channelId: Snowflake, isArchived: boolean): Promise<void> {
+    return this.request(isArchived ? "PUT" : "DELETE", `conversations/${channelId}/archive`);
+  }
+
+  /** Deletes a conversation for everyone, with its messages and files (ADR-0070). */
+  deleteConversation(channelId: Snowflake): Promise<void> {
+    return this.request("DELETE", `conversations/${channelId}`);
+  }
+
   listRelationships(): Promise<Relationship[]> {
     return this.request("GET", "users/@me/relationships");
   }

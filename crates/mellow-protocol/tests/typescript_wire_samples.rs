@@ -677,6 +677,7 @@ fn direct_message_channel() -> DirectMessageChannel {
         last_message_id: Some(id(800)),
         owner_id: Some(id(10)),
         name: "Friends".into(),
+        is_archived: true,
     }
 }
 
@@ -686,6 +687,7 @@ fn sparse_direct_message_channel() -> DirectMessageChannel {
         last_message_id: None,
         owner_id: None,
         name: String::new(),
+        is_archived: false,
         ..direct_message_channel()
     }
 }
@@ -977,7 +979,10 @@ fn gateway_events() -> Vec<GatewayEvent> {
         GatewayEvent::DirectMessageChannelUpdate(_) =>
             GatewayEvent::DirectMessageChannelUpdate(sparse_direct_message_channel()),
         GatewayEvent::DirectMessageChannelDelete { .. } =>
-            GatewayEvent::DirectMessageChannelDelete { id: id(40) },
+            GatewayEvent::DirectMessageChannelDelete {
+                id: id(40),
+                is_deleted_for_everyone: true,
+            },
         GatewayEvent::RelationshipAdd(_) => GatewayEvent::RelationshipAdd(relationship()),
         GatewayEvent::RelationshipRemove { .. } =>
             GatewayEvent::RelationshipRemove { user_id: id(10) },

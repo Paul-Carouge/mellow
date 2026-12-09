@@ -14,7 +14,9 @@ use mellow_client_core::shared_logic::context_menus_places::{
     ServerMenuPlace, server_menu_actions, server_menu_facts_of,
 };
 use mellow_client_core::shared_logic::format::display_name;
-use mellow_client_core::shared_logic::group_conversations::participant_count;
+use mellow_client_core::shared_logic::group_conversations::{
+    ConversationRemoval, conversation_removal, participant_count,
+};
 use mellow_client_core::state::ClientState;
 use mellow_protocol::{Channel, ChannelKind, DirectMessageChannel, Permissions, Snowflake};
 
@@ -26,10 +28,10 @@ use super::server_rail::name_with_unread_state;
 use super::{DuskShell, profile_picture};
 use crate::components::lip_shadow;
 use crate::components::{
-    Avatar, AvatarPerson, Button, ButtonVariant, GroupAvatar, IconButton, bounds_recorder,
-    bullet_heading, child_id, colour_transition, focus_ring, icon, inset_focus_ring,
-    is_focus_visible, is_row_hovered_or_focused, remembered_bounds, remembered_focus_handle,
-    remembered_hover, with_type,
+    Avatar, AvatarPerson, Button, ButtonVariant, GroupAvatar, IconButton, IconButtonColours,
+    bounds_recorder, bullet_heading, child_id, colour_transition, focus_ring, icon,
+    inset_focus_ring, is_focus_visible, is_row_hovered_or_focused, remembered_bounds,
+    remembered_focus_handle, remembered_hover, with_type,
 };
 use crate::home::{conversation_display_name, shown_presence};
 use crate::i18n::strings;
@@ -76,9 +78,10 @@ use crate::theme::tokens::{
     TYPE_BADGE, TYPE_BUTTON,
 };
 use crate::theme::tokens::{
-    COMPONENT_CONVERSATION_ROW_EMPTY_GAP, COMPONENT_CONVERSATION_ROW_EMPTY_PADDING,
-    COMPONENT_CONVERSATION_ROW_EMPTY_RADIUS, COMPONENT_CONVERSATION_ROW_EMPTY_STAR_OPACITY,
-    COMPONENT_CONVERSATION_ROW_EMPTY_STAR_SIZE,
+    COMPONENT_CONVERSATION_ROW_CLOSE_ICON_SIZE, COMPONENT_CONVERSATION_ROW_CLOSE_INSET_END,
+    COMPONENT_CONVERSATION_ROW_CLOSE_SIZE, COMPONENT_CONVERSATION_ROW_EMPTY_GAP,
+    COMPONENT_CONVERSATION_ROW_EMPTY_PADDING, COMPONENT_CONVERSATION_ROW_EMPTY_RADIUS,
+    COMPONENT_CONVERSATION_ROW_EMPTY_STAR_OPACITY, COMPONENT_CONVERSATION_ROW_EMPTY_STAR_SIZE,
 };
 use crate::theme::{color, length, theme};
 use mellow_client_core::shared_logic::format::{mention_badge_text, server_initials};
@@ -122,8 +125,24 @@ struct SidebarRow {
     /// The channel whose settings the trailing gear opens ("Edit channel"): shown on the
     /// selected row and on hover or focus.
     gear: Option<Snowflake>,
+    /// A conversation's round pebble at the pill's end (ADR-0070): archive, or bring back; Shift
+    /// deletes. Shown on hover or focus.
+    pebble: Option<ConversationPebble>,
+    /// Under Archived: quiet like a muted row, without its bell.
+    is_archived: bool,
     /// What the pill's end says while unread.
     unread_mark: UnreadMark,
+}
+
+/// A conversation row's pebble (`ConversationList.svelte`).
+#[derive(Debug, Clone)]
+struct ConversationPebble {
+    /// Archives and deletes, and reads out what it did.
+    home: gpui::WeakEntity<crate::home::Home>,
+    conversation_id: Snowflake,
+    is_archived: bool,
+    /// A group someone else owns: Shift+click leaves it instead of deleting it.
+    leaves_instead: bool,
 }
 
 /// Every row is a full pill (owner's validated mockups A, 2026-12-08, and 1A for
@@ -608,6 +627,8 @@ impl DuskShell {
                         top_margin: COMPONENT_CHANNEL_ROW_PILL_GAP,
                         icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                         gear,
+                        pebble: None,
+                        is_archived: false,
                         unread_mark: UnreadMark::ChannelPip,
                     },
                     (tab_stop, rows.len()),
@@ -840,6 +861,8 @@ impl DuskShell {
                 top_margin: COMPONENT_CHANNEL_ROW_PILL_GAP,
                 icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                 gear: has_channel_settings_page_for_reader(state, channel.id).then_some(channel.id),
+                pebble: None,
+                is_archived: false,
                 unread_mark: UnreadMark::ChannelPip,
             },
             tab_stop,
@@ -1314,6 +1337,8 @@ impl DuskShell {
                 top_margin: SPACE_XS,
                 icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                 gear: None,
+                pebble: None,
+                is_archived: false,
                 unread_mark: UnreadMark::ConversationPip,
             },
             (tab_stop, 0),
@@ -1379,7 +1404,32 @@ impl DuskShell {
             );
             return rows;
         }
-        for conversation in conversations {
+        // Recent ones, then the folding Archived list (ADR-0070), each in its order.
+        let (recent, archived): (Vec<_>, Vec<_>) = conversations
+            .into_iter()
+            .partition(|conversation| !conversation.is_archived);
+        let archived_count = archived.len();
+        let entries = recent
+            .into_iter()
+            .map(Some)
+            .chain((archived_count > 0).then_some(None))
+            .chain(
+                archived
+                    .into_iter()
+                    .filter(|_| self.is_archived_conversation_list_open)
+                    .map(Some),
+            );
+        for entry in entries {
+            let Some(conversation) = entry else {
+                let child_index = rows.len();
+                rows.push(self.archived_conversations_header(
+                    archived_count,
+                    (tab_stop, child_index),
+                    window,
+                    cx,
+                ));
+                continue;
+            };
             let row_id = ElementId::from(("conversation-row", conversation.id.raw()));
             let is_row_active = is_row_hovered_or_focused(&row_id, window, cx);
             let state = self.session.read(cx).state();
@@ -1477,6 +1527,14 @@ impl DuskShell {
                     },
                     icon_gap: COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
                     gear: None,
+                    pebble: Some(ConversationPebble {
+                        home: self.home.downgrade(),
+                        conversation_id: conversation.id,
+                        is_archived: conversation.is_archived,
+                        leaves_instead: conversation_removal(&conversation, current_user_id)
+                            == ConversationRemoval::LeaveGroup,
+                    }),
+                    is_archived: conversation.is_archived,
                     unread_mark: UnreadMark::ConversationPip,
                 },
                 (tab_stop, child_index),
@@ -1491,6 +1549,93 @@ impl DuskShell {
             ));
         }
         rows
+    }
+
+    /// The Archived list's header (`ConversationList.svelte`): its button folds it, as a
+    /// category's does, and says how many it holds.
+    fn archived_conversations_header(
+        &self,
+        count: usize,
+        (tab_stop, child_index): (&mut RovingTabStop, usize),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tokens = theme(cx);
+        let words = strings(cx).conversations();
+        let is_open = self.is_archived_conversation_list_open;
+        let id = ElementId::from("archived-conversations-header");
+        let focus_handle = tab_stop.row(
+            &id,
+            remembered_focus_handle(&id, window, cx),
+            false,
+            child_index,
+        );
+        let hover = remembered_hover(&id, window, cx);
+        let ink = color(if *hover.read(cx) {
+            tokens.component_category_text_hover
+        } else {
+            tokens.component_category_text
+        });
+        let is_ring_shown = is_focus_visible(&focus_handle, window);
+        div()
+            .mt(length(COMPONENT_CATEGORY_MARGIN_TOP))
+            .mr(length(COMPONENT_CHANNEL_ROW_MARGIN_INLINE))
+            .pl(length(SPACE_2XS))
+            .child(
+                with_type(div(), TYPE_BUTTON)
+                    .id(id)
+                    .debug_selector(|| "archived-conversations-header".to_owned())
+                    .role(Role::Button)
+                    .aria_label(SharedString::from(
+                        words.archived_count(i64::try_from(count).unwrap_or(i64::MAX)),
+                    ))
+                    .aria_expanded(is_open)
+                    .track_focus(&focus_handle)
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .gap(length(COMPONENT_CATEGORY_TITLE_GAP))
+                    .min_h(length(COMPONENT_CATEGORY_ADD_ROUND_SIZE))
+                    .rounded(length(crate::theme::tokens::RADIUS_XS))
+                    .text_color(ink)
+                    .cursor_pointer()
+                    .on_hover(move |is_hovered, _, cx| {
+                        hover.update(cx, |remembered, cx| {
+                            *remembered = *is_hovered;
+                            cx.notify();
+                        });
+                    })
+                    .on_click(cx.listener(|shell, _, _, cx| {
+                        shell.toggle_archived_conversations(cx);
+                    }))
+                    .on_key_down(cx.listener(|shell, event: &KeyDownEvent, _, cx| {
+                        let key = event.keystroke.key.as_str();
+                        let is_open = shell.is_archived_conversation_list_open;
+                        if (key == "left" && is_open) || (key == "right" && !is_open) {
+                            cx.stop_propagation();
+                            shell.toggle_archived_conversations(cx);
+                        }
+                    }))
+                    .child(icon(
+                        if is_open {
+                            IconName::CaretDown
+                        } else {
+                            IconName::CaretRight
+                        },
+                        COMPONENT_CATEGORY_CHEVRON_SIZE,
+                        ink,
+                    ))
+                    .child(div().min_w_0().child(words.archived()))
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(SharedString::from(count.to_string())),
+                    )
+                    .when(is_ring_shown, |row| {
+                        row.child(inset_focus_ring(crate::theme::tokens::RADIUS_XS, cx))
+                    }),
+            )
+            .into_any_element()
     }
 
     /// A channel or conversation row (`sidebarRowClasses`): the unread pill at the strip's edge,
@@ -1516,7 +1661,7 @@ impl DuskShell {
         let look = RowLook {
             is_selected: row.is_selected,
             has_unread: row.has_unread || is_here,
-            is_muted: row.is_muted,
+            is_muted: row.is_muted || row.is_archived,
         };
         let ink = if row.is_selected {
             pill_ink(look, cx)
@@ -1559,6 +1704,21 @@ impl DuskShell {
                 || (row.is_selected && !joins_voice));
         let has_trailing_count =
             row.mention_count > 0 || count_and_limit.is_some() || row.has_unread;
+        // The conversation's pebble: under the pointer and on focus, never just for being open.
+        let pebble_id = child_id(&item_id, "pebble");
+        let pebble_focus = remembered_focus_handle(&pebble_id, window, cx);
+        let is_pebble_shown = row.pebble.is_some()
+            && (is_hovered || focus_handle.is_focused(window) || pebble_focus.is_focused(window));
+        let pebble = row.pebble.clone().map(|pebble| {
+            Self::conversation_pebble(
+                pebble,
+                (pebble_id, &pebble_focus),
+                &row.name,
+                row.is_selected,
+                is_pebble_shown,
+                cx,
+            )
+        });
         let is_gear_on_accent = row.is_selected;
         let gear = row.gear.map(|gear_channel_id| {
             let entity = cx.entity().downgrade();
@@ -1599,7 +1759,10 @@ impl DuskShell {
             COMPONENT_CHANNEL_ROW_PILL_PADDING_END,
         );
         let gear_room = (row.gear.is_some() && !has_trailing_count)
-            .then_some(COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE + padding_end);
+            .then_some(COMPONENT_CHANNEL_ROW_SETTINGS_BUTTON_SIZE + padding_end)
+            // The pebble's room, so a name never runs under it; a badge already keeps it.
+            .or((row.pebble.is_some() && !has_trailing_count)
+                .then_some(COMPONENT_CONVERSATION_ROW_CLOSE_SIZE + padding_end));
         // The open pill stands on its apricot lip.
         let lip = row.is_selected.then(|| {
             lip_shadow(
@@ -1711,7 +1874,7 @@ impl DuskShell {
                         .map(|mark| {
                             div()
                                 .flex_none()
-                                .when(is_gear_shown, gpui::Styled::invisible)
+                                .when(is_gear_shown || is_pebble_shown, gpui::Styled::invisible)
                                 .child(mark)
                         }),
                     )
@@ -1729,7 +1892,90 @@ impl DuskShell {
                     }),
             )
             .children(gear)
+            .children(pebble)
             .into_any_element()
+    }
+
+    /// The round pebble at a conversation's end (owner's mockup soft-anime-pass-2, section 1):
+    /// archive or bring back; Shift+click deletes for everyone, or leaves a group someone else
+    /// owns, without asking.
+    fn conversation_pebble(
+        pebble: ConversationPebble,
+        (id, focus): (ElementId, &gpui::FocusHandle),
+        name: &str,
+        is_on_accent: bool,
+        is_shown: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let tokens = theme(cx);
+        let words = strings(cx).conversations();
+        let (label, tooltip) = match (pebble.is_archived, pebble.leaves_instead) {
+            (false, false) => (words.archive(name), words.archive_hint()),
+            (false, true) => (words.archive(name), words.archive_hint_in_group()),
+            (true, false) => (words.unarchive(name), words.unarchive_hint()),
+            (true, true) => (words.unarchive(name), words.unarchive_hint_in_group()),
+        };
+        let colours = if is_on_accent {
+            IconButtonColours {
+                fill: color(tokens.component_conversation_row_close_background_selected),
+                fill_hover: color(tokens.component_conversation_row_close_background_selected),
+                icon: color(tokens.component_conversation_row_close_icon_selected),
+                icon_hover: color(tokens.component_conversation_row_close_icon_selected),
+            }
+        } else {
+            IconButtonColours {
+                fill: color(tokens.component_conversation_row_close_background),
+                fill_hover: color(tokens.component_conversation_row_close_background),
+                icon: color(tokens.component_conversation_row_close_icon),
+                icon_hover: color(tokens.component_conversation_row_close_icon_hover),
+            }
+        };
+        let ConversationPebble {
+            home,
+            conversation_id,
+            ..
+        } = pebble;
+        // The slot stays drawn so tests find where the pebble shows; the pebble itself hides.
+        let slot = if pebble.is_archived {
+            "archived-conversation-pebble"
+        } else {
+            "conversation-pebble"
+        };
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right(length(COMPONENT_CONVERSATION_ROW_CLOSE_INSET_END))
+            .flex()
+            .items_center()
+            .debug_selector(move || slot.to_owned())
+            .child(
+                div().when(!is_shown, gpui::Styled::invisible).child(
+                    IconButton::new(
+                        id,
+                        if pebble.is_archived {
+                            IconName::ArrowBendUpLeft
+                        } else {
+                            IconName::X
+                        },
+                        label,
+                    )
+                    .circle()
+                    .track_focus(focus)
+                    .sizes(
+                        COMPONENT_CONVERSATION_ROW_CLOSE_SIZE,
+                        COMPONENT_CONVERSATION_ROW_CLOSE_ICON_SIZE,
+                    )
+                    .colours(colours)
+                    .tooltip(tooltip)
+                    .on_click(move |window, cx| {
+                        let is_shift_held = window.modifiers().shift;
+                        let _ = home.update(cx, |home, cx| {
+                            home.press_conversation_pebble(conversation_id, is_shift_held, cx);
+                        });
+                    }),
+                ),
+            )
     }
 }
 

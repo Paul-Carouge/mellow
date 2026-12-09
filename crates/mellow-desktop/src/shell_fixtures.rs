@@ -135,6 +135,7 @@ fn conversation(id: Snowflake, with: PublicUser, last_message: u64) -> DirectMes
         last_message_id: Some(Snowflake::from_raw(last_message)),
         owner_id: None,
         name: String::new(),
+        is_archived: false,
     }
 }
 

@@ -232,6 +232,7 @@ struct ColumnLayout {
     side_bounds: ColumnBounds,
 }
 
+#[allow(clippy::struct_excessive_bools)] // Independent facts of the shell, not a state machine.
 pub struct DuskShell {
     session: Entity<Session>,
     banner: Entity<ConnectionBanner>,
@@ -250,6 +251,8 @@ pub struct DuskShell {
     navigation: Navigation,
     /// Kept while the shell lives, so collapsing survives the drawer closing (as on the web).
     collapsed_category_ids: HashSet<Snowflake>,
+    /// Home's Archived list is unfolded (ADR-0070); folded at each start.
+    is_archived_conversation_list_open: bool,
     is_navigation_drawer_open: bool,
     /// The member sheet over the conversation, below the side sheet breakpoint.
     is_member_overlay_open: bool,
@@ -387,6 +390,7 @@ impl DuskShell {
             conversation_error: None,
             navigation: Navigation::default(),
             collapsed_category_ids: HashSet::new(),
+            is_archived_conversation_list_open: false,
             is_navigation_drawer_open: false,
             is_member_overlay_open: false,
             column_drag: None,
@@ -605,6 +609,25 @@ impl DuskShell {
         if let Some(guild_id) = self.navigation.adjacent_server(state, direction) {
             self.open_place(guild_id, None, window, cx);
         }
+    }
+
+    /// Why the last change asked from Home failed, as the notice bar says it.
+    #[cfg(test)]
+    pub(crate) fn conversation_error(&self) -> Option<&str> {
+        self.conversation_error.as_deref()
+    }
+
+    fn toggle_archived_conversations(&mut self, cx: &mut Context<Self>) {
+        self.is_archived_conversation_list_open = !self.is_archived_conversation_list_open;
+        play_interface_sound(
+            if self.is_archived_conversation_list_open {
+                InterfaceSound::Open
+            } else {
+                InterfaceSound::Close
+            },
+            cx,
+        );
+        cx.notify();
     }
 
     fn toggle_category(&mut self, category_id: Snowflake, cx: &mut Context<Self>) {
@@ -864,6 +887,13 @@ impl DuskShell {
                 cx.notify();
             }
             HomeEvent::AddServer => self.open_add_server(false, window, cx),
+            HomeEvent::ConversationGone(conversation_id) => {
+                if self.navigation.selected_channel_id() == Some(*conversation_id) {
+                    self.open_place(None, None, window, cx);
+                    let pane = self.home.read(cx).friends_pane().clone();
+                    pane.update(cx, |pane, cx| pane.focus_start(window, cx));
+                }
+            }
         }
     }
 

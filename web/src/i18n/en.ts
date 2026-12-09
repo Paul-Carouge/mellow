@@ -1513,6 +1513,37 @@ export const en = {
     removedYou: (group: string) => `You're no longer in the group “${group}”.`,
   },
 
+  /** Archiving and deleting conversations (ADR-0070). */
+  conversations: {
+    /** The round pebble at a row's end: its accessible name, then its tooltip. */
+    archive: (conversation: string) => `Archive ${conversation}`,
+    unarchive: (conversation: string) => `Unarchive ${conversation}`,
+    archiveHint: "Archive (Shift+click: delete)",
+    unarchiveHint: "Unarchive (Shift+click: delete)",
+    /** In a group someone else owns, Shift+click leaves it. */
+    archiveHintInGroup: "Archive (Shift+click: leave)",
+    unarchiveHintInGroup: "Unarchive (Shift+click: leave)",
+    archiveMenu: "Archive",
+    unarchiveMenu: "Unarchive",
+    deleteMenu: "Delete conversation",
+    /** The collapsible list under the recent conversations. */
+    archived: "Archived",
+    archivedCount: (conversations: number) =>
+      `Archived, ${count(conversations)} ${plural(conversations, { one: "conversation", other: "conversations" })}`,
+    archivedDone: (conversation: string) => `${conversation} is archived.`,
+    unarchivedDone: (conversation: string) => `${conversation} is back with your conversations.`,
+    archiveFailed: "Couldn't archive the conversation",
+    unarchiveFailed: "Couldn't unarchive the conversation",
+    deleteTitle: (conversation: string) => `Delete ${conversation}?`,
+    deleteBody:
+      "Its messages, files, reactions and pins will be deleted for everyone in it, for good. This can't be undone.",
+    deleteSubmit: "Delete for everyone",
+    deleting: "Deleting…",
+    deleteFailed: "Couldn't delete the conversation",
+    /** After it went, by the user or by someone else in it. */
+    deleted: (conversation: string) => `The conversation “${conversation}” was deleted.`,
+  },
+
   quickSwitcher: {
     label: "Go to",
     placeholder: "Where would you like to go?",

@@ -207,4 +207,42 @@ impl Session {
             on_done,
         );
     }
+
+    /// Archives a conversation for the user, or brings it back (ADR-0070); their other devices
+    /// follow through the gateway.
+    pub fn set_conversation_archived(
+        &mut self,
+        channel_id: Snowflake,
+        is_archived: bool,
+        cx: &mut Context<Self>,
+        on_done: impl FnOnce(Result<(), ClientError>, &mut App) + 'static,
+    ) {
+        self.run_change(
+            cx,
+            "archive conversation",
+            move |rest| async move {
+                rest.set_conversation_archived(channel_id, is_archived)
+                    .await
+            },
+            move |state, ()| (state.set_conversation_archived(channel_id, is_archived), ()),
+            on_done,
+        );
+    }
+
+    /// Deletes a conversation for everyone (ADR-0070): it goes from the list at once, with
+    /// everything kept about it.
+    pub fn delete_conversation(
+        &mut self,
+        channel_id: Snowflake,
+        cx: &mut Context<Self>,
+        on_done: impl FnOnce(Result<(), ClientError>, &mut App) + 'static,
+    ) {
+        self.run_change(
+            cx,
+            "delete conversation",
+            move |rest| async move { rest.delete_conversation(channel_id).await },
+            move |state, ()| (state.remove_direct_message_channel(channel_id), ()),
+            on_done,
+        );
+    }
 }

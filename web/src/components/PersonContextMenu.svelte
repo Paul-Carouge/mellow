@@ -1,7 +1,9 @@
 <script lang="ts">
   import { strings } from "../i18n";
   import { type MellowClient, describeError } from "../lib/client.svelte";
-  import type { PublicUser, Snowflake } from "../lib/protocol";
+  import type { DirectMessageChannel, PublicUser, Snowflake } from "../lib/protocol";
+  import { archiveMenuHandler } from "./conversation-actions";
+  import LazyComponent from "./LazyComponent.svelte";
   import ContextMenu, { type ContextMenuOutcome } from "./ContextMenu.svelte";
   import {
     type MenuItemHandler,
@@ -43,6 +45,11 @@
     isInVoice: boolean;
   } | null>(null);
   let confirming = $state<{ action: "remove" | "block"; user: PublicUser; invoker: HTMLElement } | null>(null);
+  let deleting = $state<{ conversation: DirectMessageChannel; invoker: HTMLElement } | null>(null);
+
+  function conversationOf(channelId: Snowflake | null): DirectMessageChannel | undefined {
+    return channelId === null ? undefined : client.conversations.find((conversation) => conversation.id === channelId);
+  }
   let announcement = $state("");
 
   const entries = $derived.by(() => {
@@ -59,6 +66,7 @@
       conversationChannel: conversationChannelId !== null,
       isConversationMuted:
         conversationChannelId !== null && isTargetMuted({ kind: "conversation", channelId: conversationChannelId }),
+      isConversationArchived: conversationOf(conversationChannelId)?.is_archived === true,
     });
     return menuEntries(lines, (action) => handlerOf(action, user, invoker, conversationChannelId));
   });
@@ -152,6 +160,18 @@
         return {
           onselectAndWait: () => copyIdentifier(conversationChannelId ?? "", strings.contextMenu.channelIdCopied),
         };
+      case "archive-conversation":
+      case "unarchive-conversation":
+      case "delete-conversation": {
+        // Only on a conversation's row, where `conversationChannelId` is set.
+        const conversation = conversationOf(conversationChannelId);
+        if (!conversation) {
+          return { onselect: () => {} };
+        }
+        return action === "delete-conversation"
+          ? { onselect: () => (deleting = { conversation, invoker }) }
+          : archiveMenuHandler(client, conversation);
+      }
       case "remove-friend":
         return { onselect: () => (confirming = { action: "remove", user, invoker }) };
       case "block":
@@ -216,6 +236,22 @@
     ondone={(sentence) => (announcement = sentence)}
     fallbackFocus={() => (pending.invoker.isConnected ? pending.invoker.focus() : fallbackFocus?.())}
   />
+{/if}
+
+{#if deleting}
+  {@const pending = deleting}
+  <!-- Rare: loads on first use. -->
+  <LazyComponent load={() => import("./DeleteConversationDialog.svelte")} onclose={() => (deleting = null)}>
+    {#snippet children({ default: DeleteConversationDialog })}
+      <DeleteConversationDialog
+        {client}
+        conversation={pending.conversation}
+        onclose={() => (deleting = null)}
+        ondone={(sentence) => (announcement = sentence)}
+        fallbackFocus={() => (pending.invoker.isConnected ? pending.invoker.focus() : fallbackFocus?.())}
+      />
+    {/snippet}
+  </LazyComponent>
 {/if}
 
 <p class="sr-only" aria-live="polite">{announcement}</p>

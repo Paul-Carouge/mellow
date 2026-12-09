@@ -516,6 +516,53 @@ pub(crate) async fn remove_group_participant(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `DELETE /api/v1/conversations/{channel_id}`: deletes the conversation for everyone, with its
+/// messages and files (ADR-0070). In a group, only its owner may; anyone else leaves it instead.
+pub(crate) async fn delete_conversation(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath(channel_id): ApiPath<Snowflake>,
+) -> Result<StatusCode, ApiError> {
+    limit_group_writes(&state, user.id)?;
+    state
+        .attachments
+        .delete_conversation(user.id, channel_id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /api/v1/conversations/{channel_id}/archive`: archives it for the caller alone (ADR-0070).
+pub(crate) async fn archive_conversation(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath(channel_id): ApiPath<Snowflake>,
+) -> Result<StatusCode, ApiError> {
+    set_conversation_archived(&state, user.id, channel_id, true).await
+}
+
+/// `DELETE /api/v1/conversations/{channel_id}/archive`: brings it back among the recent ones.
+pub(crate) async fn unarchive_conversation(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath(channel_id): ApiPath<Snowflake>,
+) -> Result<StatusCode, ApiError> {
+    set_conversation_archived(&state, user.id, channel_id, false).await
+}
+
+async fn set_conversation_archived(
+    state: &AppState,
+    user_id: Snowflake,
+    channel_id: Snowflake,
+    is_archived: bool,
+) -> Result<StatusCode, ApiError> {
+    limit_group_writes(state, user_id)?;
+    state
+        .messages
+        .set_conversation_archived(user_id, channel_id, is_archived)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(crate) async fn send_message(
     State(state): State<AppState>,
     AuthenticatedUser(user): AuthenticatedUser,
@@ -673,5 +720,7 @@ pub(crate) async fn start_typing(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[cfg(test)]
+mod conversation_tests;
 #[cfg(test)]
 mod tests;

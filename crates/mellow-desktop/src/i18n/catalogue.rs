@@ -221,6 +221,10 @@ impl Strings {
         GroupsStrings { language: self.language }
     }
 
+    pub fn conversations(self) -> ConversationsStrings {
+        ConversationsStrings { language: self.language }
+    }
+
     pub fn quick_switcher(self) -> QuickSwitcherStrings {
         QuickSwitcherStrings { language: self.language }
     }
@@ -8847,6 +8851,161 @@ impl GroupsStrings {
         match self.language {
             Language::English => format!("You're no longer in the group “{group}”."),
             Language::French => format!("Tu ne fais plus partie du groupe «\u{a0}{group}\u{a0}»."),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConversationsStrings {
+    language: Language,
+}
+
+impl ConversationsStrings {
+    pub fn archive(self, conversation: &str) -> String {
+        match self.language {
+            Language::English => format!("Archive {conversation}"),
+            Language::French => format!("Archiver {conversation}"),
+        }
+    }
+
+    pub fn unarchive(self, conversation: &str) -> String {
+        match self.language {
+            Language::English => format!("Unarchive {conversation}"),
+            Language::French => format!("Désarchiver {conversation}"),
+        }
+    }
+
+    pub fn archive_hint(self) -> &'static str {
+        match self.language {
+            Language::English => "Archive (Shift+click: delete)",
+            Language::French => "Archiver (Maj+clic\u{a0}: supprimer)",
+        }
+    }
+
+    pub fn unarchive_hint(self) -> &'static str {
+        match self.language {
+            Language::English => "Unarchive (Shift+click: delete)",
+            Language::French => "Désarchiver (Maj+clic\u{a0}: supprimer)",
+        }
+    }
+
+    pub fn archive_hint_in_group(self) -> &'static str {
+        match self.language {
+            Language::English => "Archive (Shift+click: leave)",
+            Language::French => "Archiver (Maj+clic\u{a0}: quitter)",
+        }
+    }
+
+    pub fn unarchive_hint_in_group(self) -> &'static str {
+        match self.language {
+            Language::English => "Unarchive (Shift+click: leave)",
+            Language::French => "Désarchiver (Maj+clic\u{a0}: quitter)",
+        }
+    }
+
+    pub fn archive_menu(self) -> &'static str {
+        match self.language {
+            Language::English => "Archive",
+            Language::French => "Archiver",
+        }
+    }
+
+    pub fn unarchive_menu(self) -> &'static str {
+        match self.language {
+            Language::English => "Unarchive",
+            Language::French => "Désarchiver",
+        }
+    }
+
+    pub fn delete_menu(self) -> &'static str {
+        match self.language {
+            Language::English => "Delete conversation",
+            Language::French => "Supprimer la conversation",
+        }
+    }
+
+    pub fn archived(self) -> &'static str {
+        match self.language {
+            Language::English => "Archived",
+            Language::French => "Archivées",
+        }
+    }
+
+    pub fn archived_count(self, conversations: i64) -> String {
+        let conversations = conversations as f64;
+        match self.language {
+            Language::English => format!("Archived, {} {}", super::format_count(Language::English, conversations), if super::is_plural_one(Language::English, conversations) { "conversation" } else { "conversations" }),
+            Language::French => format!("Archivées, {} {}", super::format_count(Language::French, conversations), if super::is_plural_one(Language::French, conversations) { "conversation" } else { "conversations" }),
+        }
+    }
+
+    pub fn archived_done(self, conversation: &str) -> String {
+        match self.language {
+            Language::English => format!("{conversation} is archived."),
+            Language::French => format!("{conversation} est archivée."),
+        }
+    }
+
+    pub fn unarchived_done(self, conversation: &str) -> String {
+        match self.language {
+            Language::English => format!("{conversation} is back with your conversations."),
+            Language::French => format!("{conversation} est de retour dans tes conversations."),
+        }
+    }
+
+    pub fn archive_failed(self) -> &'static str {
+        match self.language {
+            Language::English => "Couldn't archive the conversation",
+            Language::French => "Impossible d’archiver la conversation",
+        }
+    }
+
+    pub fn unarchive_failed(self) -> &'static str {
+        match self.language {
+            Language::English => "Couldn't unarchive the conversation",
+            Language::French => "Impossible de désarchiver la conversation",
+        }
+    }
+
+    pub fn delete_title(self, conversation: &str) -> String {
+        match self.language {
+            Language::English => format!("Delete {conversation}?"),
+            Language::French => format!("Supprimer {conversation}\u{202f}?"),
+        }
+    }
+
+    pub fn delete_body(self) -> &'static str {
+        match self.language {
+            Language::English => "Its messages, files, reactions and pins will be deleted for everyone in it, for good. This can't be undone.",
+            Language::French => "Ses messages, fichiers, réactions et épingles seront supprimés pour de bon, pour tout le monde. C’est irréversible.",
+        }
+    }
+
+    pub fn delete_submit(self) -> &'static str {
+        match self.language {
+            Language::English => "Delete for everyone",
+            Language::French => "Supprimer pour tout le monde",
+        }
+    }
+
+    pub fn deleting(self) -> &'static str {
+        match self.language {
+            Language::English => "Deleting…",
+            Language::French => "Suppression…",
+        }
+    }
+
+    pub fn delete_failed(self) -> &'static str {
+        match self.language {
+            Language::English => "Couldn't delete the conversation",
+            Language::French => "Impossible de supprimer la conversation",
+        }
+    }
+
+    pub fn deleted(self, conversation: &str) -> String {
+        match self.language {
+            Language::English => format!("The conversation “{conversation}” was deleted."),
+            Language::French => format!("La conversation «\u{a0}{conversation}\u{a0}» a été supprimée."),
         }
     }
 }

@@ -2730,6 +2730,59 @@ describe("Group conversations", () => {
     await leaving;
     expect(client.closedConversation?.reason).toBe("left");
   });
+  it("archive a conversation, bring it back with a new message, and delete or leave as the instance decides", async () => {
+    const calls: string[] = [];
+    const client = new MellowClient(
+      fakeRest({
+        ...QUIET_REST,
+        setConversationArchived: (channelId: string, isArchived: boolean) => {
+          calls.push(`${isArchived ? "archive" : "unarchive"} ${channelId}`);
+          return Promise.resolve();
+        },
+        deleteConversation: (channelId: string) => {
+          calls.push(`delete ${channelId}`);
+          return Promise.resolve();
+        },
+        removeGroupParticipant: (channelId: string, userId: string) => {
+          calls.push(`leave ${channelId} ${userId}`);
+          return Promise.resolve();
+        },
+      }),
+    );
+    client.applyReady(
+      ready({
+        direct_message_channels: [
+          group("950", ["20", "21"]),
+          { ...group("951", ["20", "21"]), owner_id: OTHER },
+          { ...group("952", ["20"]), owner_id: undefined },
+        ],
+      }),
+    );
+
+    await client.setConversationArchived("950", true);
+    expect(client.conversations.find((row) => row.id === "950")?.is_archived).toBe(true);
+    client.applyEvent({ t: "MESSAGE_CREATE", data: message("960", "950") }, 0);
+    expect(client.conversations.find((row) => row.id === "950")?.is_archived).toBe(false);
+    // Another device archived it: the gateway's update says so.
+    client.applyEvent({ t: "DIRECT_MESSAGE_CHANNEL_UPDATE", data: { ...group("952", ["20"]), owner_id: undefined, is_archived: true } }, 0);
+    expect(client.conversations.find((row) => row.id === "952")?.is_archived).toBe(true);
+
+    client.selectGuild(null, "952");
+    expect(await client.removeConversation("952")).toBe("delete-for-everyone");
+    expect(client.closedConversation?.reason).toBe("deleted");
+    expect(await client.removeConversation("951")).toBe("leave-group");
+    expect(await client.removeConversation("950")).toBe("delete-for-everyone");
+    expect(calls).toEqual(["archive 950", "delete 952", `leave 951 ${ME}`, "delete 950"]);
+    expect(client.conversations).toEqual([]);
+  });
+
+  it("say a conversation someone else deleted was deleted", () => {
+    const client = new MellowClient(fakeRest(QUIET_REST));
+    client.applyReady(ready({ direct_message_channels: [group("970", ["20"])] }));
+    client.selectGuild(null, "970");
+    client.applyEvent({ t: "DIRECT_MESSAGE_CHANNEL_DELETE", data: { id: "970", is_deleted_for_everyone: true } }, 0);
+    expect(client.closedConversation?.reason).toBe("deleted");
+  });
   it("create an invite and leave a server for the server given, not the open one", async () => {
     const invited: string[] = [];
     const left: string[] = [];

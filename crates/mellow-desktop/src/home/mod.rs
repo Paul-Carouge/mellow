@@ -3,6 +3,7 @@
 //! the group conversations' dialogs. The shell draws them; [`Home`] keeps their state and asks the
 //! shell to show a conversation or the Friends space through [`HomeEvent`].
 
+mod archive_and_delete;
 mod friends_pane;
 pub mod group_sheet;
 mod menus;
@@ -100,14 +101,19 @@ pub enum HomeEvent {
     MenuActionFailed(String),
     /// "Add a server" in the empty Friends list: the rail's dialog.
     AddServer,
+    /// The user deleted this conversation or left it from its row (ADR-0070): Friends shows if
+    /// it was open.
+    ConversationGone(Snowflake),
 }
 
-/// A group dialog: rename, leave, or the owner removing someone.
+/// A group dialog: rename, leave, the owner removing someone, or deleting any conversation for
+/// everyone (ADR-0070).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum GroupQuestion {
     Rename,
     Leave,
     Remove(PublicUser),
+    Delete,
 }
 
 pub struct Home {
@@ -332,6 +338,12 @@ impl Home {
                     .subtitle(words.remove_body(person))
                     .submit(words.remove_submit(person), words.removing(), true)
             }
+            GroupQuestion::Delete => {
+                let words = catalogue.conversations();
+                ModalDialog::new(words.delete_title(&group_name), cancel, window, cx)
+                    .subtitle(words.delete_body())
+                    .submit(words.delete_submit(), words.deleting(), true)
+            }
         });
         let mut subscriptions = Vec::new();
         if let Some(input) = &rename_input {
@@ -412,8 +424,15 @@ impl Home {
                 words.removed(display_name(person)),
                 words.remove_failed(display_name(person)),
             ),
+            (GroupQuestion::Delete, _) => (
+                strings(cx)
+                    .conversations()
+                    .deleted(&self.conversation_name(group_id, cx)),
+                strings(cx).conversations().delete_failed().to_owned(),
+            ),
         };
         let is_leaving = *question == GroupQuestion::Leave;
+        let is_deleting = *question == GroupQuestion::Delete;
         let home = cx.entity().downgrade();
         let dialog = dialog.downgrade();
         let window_handle = window.window_handle();
@@ -439,6 +458,8 @@ impl Home {
                         if is_leaving {
                             // The conversation is gone: Friends shows, and focus goes there.
                             cx.emit(HomeEvent::ShowFriends);
+                        } else if is_deleting {
+                            home.after_conversation_gone(group_id, true, &answer, cx);
                         }
                         cx.notify();
                     });
@@ -456,6 +477,7 @@ impl Home {
             GroupQuestion::Remove(person) => {
                 session.remove_group_participant(group_id, person.id, cx, on_done);
             }
+            GroupQuestion::Delete => session.delete_conversation(group_id, cx, on_done),
         });
     }
 }
@@ -472,7 +494,7 @@ fn close_when_subject_gone(
 ) -> Subscription {
     let removed_id = match question {
         GroupQuestion::Remove(person) => Some(person.id),
-        GroupQuestion::Rename | GroupQuestion::Leave => None,
+        GroupQuestion::Rename | GroupQuestion::Leave | GroupQuestion::Delete => None,
     };
     let dialog = dialog.downgrade();
     cx.observe_in(session, window, move |_, session, window, cx| {

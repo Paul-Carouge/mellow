@@ -81,6 +81,36 @@ pub fn next_owner_after_leaving(
         .min_by_key(|candidate| candidate.id.raw())
 }
 
+/// What "delete" does to a conversation (ADR-0070): for everyone, or, in a group the reader does
+/// not own, leaving it (ADR-0026). The instance applies the same rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationRemoval {
+    DeleteForEveryone,
+    LeaveGroup,
+}
+
+/// Either person deletes a one-to-one conversation; only a group's owner deletes the group.
+#[must_use]
+pub fn conversation_removal(
+    conversation: &DirectMessageChannel,
+    current_user_id: Option<Snowflake>,
+) -> ConversationRemoval {
+    match conversation.owner_id {
+        Some(owner_id) if Some(owner_id) != current_user_id => ConversationRemoval::LeaveGroup,
+        _ => ConversationRemoval::DeleteForEveryone,
+    }
+}
+
+/// The list in its two parts, each in its order: recent conversations, then archived ones.
+#[must_use]
+pub fn recent_and_archived(
+    conversations: &[DirectMessageChannel],
+) -> (Vec<&DirectMessageChannel>, Vec<&DirectMessageChannel>) {
+    conversations
+        .iter()
+        .partition(|conversation| !conversation.is_archived)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,6 +147,7 @@ mod tests {
             last_message_id: None,
             owner_id: Some(owner_id),
             name: String::new(),
+            is_archived: false,
         }
     }
 
@@ -199,5 +230,48 @@ mod tests {
         let not_mine = group(vec![ana(), bob()], ana().id);
         assert_eq!(next_owner_after_leaving(&not_mine, Some(ME)), None);
         assert_eq!(next_owner_after_leaving(&group(vec![], ME), Some(ME)), None);
+    }
+
+    #[test]
+    fn either_person_deletes_a_one_to_one_conversation_and_only_its_owner_a_group() {
+        let mine = group(vec![ana(), bob()], ME);
+        let theirs = group(vec![ana(), bob()], ana().id);
+        let one_to_one = DirectMessageChannel {
+            owner_id: None,
+            ..group(vec![ana()], ME)
+        };
+        assert_eq!(
+            conversation_removal(&mine, Some(ME)),
+            ConversationRemoval::DeleteForEveryone
+        );
+        assert_eq!(
+            conversation_removal(&theirs, Some(ME)),
+            ConversationRemoval::LeaveGroup
+        );
+        assert_eq!(
+            conversation_removal(&one_to_one, Some(ME)),
+            ConversationRemoval::DeleteForEveryone
+        );
+    }
+
+    #[test]
+    fn archived_conversations_come_after_the_recent_ones_each_in_order() {
+        let conversation = |id: u64, is_archived: bool| DirectMessageChannel {
+            id: Snowflake::from_raw(id),
+            is_archived,
+            ..group(vec![ana()], ME)
+        };
+        let list = [
+            conversation(4, false),
+            conversation(3, true),
+            conversation(2, false),
+            conversation(1, true),
+        ];
+        let (recent, archived) = recent_and_archived(&list);
+        let ids = |rows: Vec<&DirectMessageChannel>| -> Vec<u64> {
+            rows.iter().map(|row| row.id.raw()).collect()
+        };
+        assert_eq!(ids(recent), [4, 2]);
+        assert_eq!(ids(archived), [3, 1]);
     }
 }

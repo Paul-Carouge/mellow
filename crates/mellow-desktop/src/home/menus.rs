@@ -13,8 +13,8 @@
 use gpui::{App, AppContext as _, ClipboardItem, Context, FocusHandle, Window};
 use mellow_client_core::ClientError;
 use mellow_client_core::shared_logic::context_menus_people::{
-    GroupMenuAction, MenuLine, PersonMenuAction, PersonMenuFacts, group_menu_actions,
-    person_menu_actions,
+    GroupMenuAction, GroupMenuFacts, MenuLine, PersonMenuAction, PersonMenuFacts,
+    group_menu_actions, person_menu_actions,
 };
 use mellow_client_core::shared_logic::format::display_name;
 use mellow_client_core::shared_logic::notification_settings::{
@@ -129,6 +129,21 @@ fn person_item_look(
             Danger,
         ),
         Action::Block => (catalogue.friends().block(), IconName::Prohibit, Danger),
+        Action::ArchiveConversation => (
+            catalogue.conversations().archive_menu(),
+            IconName::X,
+            Normal,
+        ),
+        Action::UnarchiveConversation => (
+            catalogue.conversations().unarchive_menu(),
+            IconName::ArrowBendUpLeft,
+            Normal,
+        ),
+        Action::DeleteConversation => (
+            catalogue.conversations().delete_menu(),
+            IconName::Trash,
+            Danger,
+        ),
     }
 }
 
@@ -157,6 +172,21 @@ fn group_item_look(
             Normal,
         ),
         Action::LeaveGroup => (catalogue.groups().leave(), IconName::SignOut, Danger),
+        Action::ArchiveConversation => (
+            catalogue.conversations().archive_menu(),
+            IconName::X,
+            Normal,
+        ),
+        Action::UnarchiveConversation => (
+            catalogue.conversations().unarchive_menu(),
+            IconName::ArrowBendUpLeft,
+            Normal,
+        ),
+        Action::DeleteConversation => (
+            catalogue.conversations().delete_menu(),
+            IconName::Trash,
+            Danger,
+        ),
     }
 }
 
@@ -197,7 +227,7 @@ fn is_conversation_muted(user_id: Option<Snowflake>, conversation_id: Snowflake,
 }
 
 impl Home {
-    fn current_user_id(&self, cx: &App) -> Option<Snowflake> {
+    pub(super) fn current_user_id(&self, cx: &App) -> Option<Snowflake> {
         self.session
             .read(cx)
             .state()
@@ -270,6 +300,10 @@ impl Home {
             is_conversation_muted: request.conversation_id.is_some_and(|conversation_id| {
                 is_conversation_muted(current_user_id, conversation_id, cx)
             }),
+            is_conversation_archived: request
+                .conversation_id
+                .and_then(|conversation_id| state.direct_message_channel(conversation_id))
+                .is_some_and(|conversation| conversation.is_archived),
         })
         .into_iter()
         // shortcut: the per-place notification dialog comes with step 6.
@@ -369,6 +403,17 @@ impl Home {
             Action::Block => {
                 self.ask_to_change_friendship(user, Confirmed::Block, row_index, window, cx);
             }
+            Action::ArchiveConversation | Action::UnarchiveConversation => {
+                if let Some(conversation_id) = request.conversation_id {
+                    let is_archived = action == Action::ArchiveConversation;
+                    self.set_conversation_archived(conversation_id, is_archived, cx);
+                }
+            }
+            Action::DeleteConversation => {
+                if let Some(conversation_id) = request.conversation_id {
+                    self.ask_to_delete_conversation(conversation_id, window, cx);
+                }
+            }
         }
     }
 
@@ -410,7 +455,12 @@ impl Home {
             return;
         };
         let name = conversation_display_name(group, current_user_id, catalogue);
-        let lines = group_menu_actions(is_conversation_muted(current_user_id, group_id, cx))
+        let facts = GroupMenuFacts {
+            is_muted: is_conversation_muted(current_user_id, group_id, cx),
+            is_archived: group.is_archived,
+            is_owner: group.owner_id.is_some() && group.owner_id == current_user_id,
+        };
+        let lines = group_menu_actions(facts)
             .into_iter()
             // shortcut: the per-place notification dialog comes with step 6.
             .filter(|line| *line != MenuLine::Action(GroupMenuAction::NotificationSettings))
@@ -457,6 +507,11 @@ impl Home {
                 let copied = strings(cx).context_menu().channel_id_copied();
                 self.copy_identifier(group_id, copied, cx);
             }
+            Action::ArchiveConversation | Action::UnarchiveConversation => {
+                let is_archived = action == Action::ArchiveConversation;
+                self.set_conversation_archived(group_id, is_archived, cx);
+            }
+            Action::DeleteConversation => self.ask_to_delete_conversation(group_id, window, cx),
         }
     }
 
@@ -565,7 +620,7 @@ impl Home {
     }
 
     /// Reads out what a change did, or says in the notice bar why it did not happen.
-    fn finish_change(
+    pub(super) fn finish_change(
         &mut self,
         outcome: Result<String, ClientError>,
         failure: &str,

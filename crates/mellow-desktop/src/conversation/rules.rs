@@ -221,6 +221,7 @@ mod tests {
             last_message_id: None,
             owner_id: owner_id.map(Snowflake::from_raw),
             name: String::new(),
+            is_archived: false,
         }
     }
 

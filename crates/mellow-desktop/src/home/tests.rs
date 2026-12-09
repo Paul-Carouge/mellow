@@ -42,6 +42,7 @@ fn home_state() -> ClientState {
         last_message_id: None,
         owner_id: Some(ME),
         name: "Book club".to_owned(),
+        is_archived: false,
     });
     state
 }
@@ -230,6 +231,7 @@ fn a_remove_dialog_closes_when_its_person_left_the_group_meanwhile(cx: &mut Test
                     last_message_id: None,
                     owner_id: Some(ME),
                     name: "Book club".to_owned(),
+                    is_archived: false,
                 });
             cx.notify();
         });
@@ -387,4 +389,94 @@ fn an_item_the_menu_no_longer_offers_does_nothing(cx: &mut TestAppContext) {
     cx.run_until_parked();
     // Signed out, a change that ran would fail into the notice bar.
     assert!(cx.debug_bounds("shell-notice-bar").is_none());
+}
+
+// ---- Archiving and deleting conversations (ADR-0070) ----
+
+/// The pointer over the pebble at the conversation row's end (shown on hover), then a click.
+fn click_pebble(cx: &mut VisualTestContext, selector: &'static str, modifiers: gpui::Modifiers) {
+    let centre = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("`{selector}` was not drawn"))
+        .center();
+    cx.simulate_mouse_move(centre, None, gpui::Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_click(centre, modifiers);
+    cx.run_until_parked();
+}
+
+fn conversation_error(shell: &Entity<DuskShell>, cx: &mut VisualTestContext) -> String {
+    shell.read_with(cx, |shell, _| {
+        shell.conversation_error().unwrap_or_default().to_owned()
+    })
+}
+
+#[gpui::test]
+fn the_pebble_archives_and_shift_click_deletes_without_asking(cx: &mut TestAppContext) {
+    let (shell, cx) = open_home(cx, 1280.0);
+    // Signed out, the instance cannot answer: what was asked shows in the notice bar's reason.
+    click_pebble(cx, "conversation-pebble", gpui::Modifiers::none());
+    let after_click = conversation_error(&shell, cx);
+    click_pebble(cx, "conversation-pebble", gpui::Modifiers::shift());
+    let after_shift_click = conversation_error(&shell, cx);
+
+    assert!(
+        after_click.starts_with("Couldn't archive the conversation"),
+        "{after_click}"
+    );
+    assert!(
+        after_shift_click.starts_with("Couldn't delete the conversation"),
+        "{after_shift_click}"
+    );
+    assert!(
+        !is_group_dialog_open(&shell, cx),
+        "Shift+click deletes without the dialog"
+    );
+}
+
+#[gpui::test]
+fn archived_conversations_fold_under_their_own_header(cx: &mut TestAppContext) {
+    let (shell, cx) = open_home(cx, 1280.0);
+    assert!(cx.debug_bounds("archived-conversations-header").is_none());
+    let session = shell.read_with(cx, |shell, cx| shell.home().read(cx).session.clone());
+    session.update(cx, |session, cx| {
+        session.state_mut().set_conversation_archived(GROUP, true);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    // Folded at first: the header, not the row.
+    assert!(cx.debug_bounds("archived-conversations-header").is_some());
+    assert!(cx.debug_bounds("archived-conversation-pebble").is_none());
+
+    let header = cx
+        .debug_bounds("archived-conversations-header")
+        .expect("drawn")
+        .center();
+    cx.simulate_click(header, gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("archived-conversation-pebble").is_some());
+    // Its pebble brings it back; signed out, the instance's refusal says so.
+    click_pebble(cx, "archived-conversation-pebble", gpui::Modifiers::none());
+    let error = conversation_error(&shell, cx);
+    assert!(
+        error.starts_with("Couldn't unarchive the conversation"),
+        "{error}"
+    );
+}
+
+#[gpui::test]
+fn deleting_from_a_groups_menu_asks_first_in_the_danger_dialog(cx: &mut TestAppContext) {
+    let (shell, cx) = open_home(cx, 1280.0);
+    let home = shell.read_with(cx, |shell, _| shell.home().clone());
+    home.update_in(cx, |home, window, cx| {
+        home.open_group_menu(GROUP, SOMEWHERE, None, window, cx);
+    });
+    home.update_in(cx, |home, window, cx| {
+        home.run_group_action(GroupMenuAction::DeleteConversation, GROUP, window, cx);
+    });
+    cx.run_until_parked();
+    assert!(
+        is_group_dialog_open(&shell, cx),
+        "the danger dialog asks first"
+    );
 }

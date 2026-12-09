@@ -337,6 +337,7 @@ mod tests {
             last_message_id: None,
             owner_id: None,
             name: String::new(),
+            is_archived: false,
         }
     }
 

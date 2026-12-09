@@ -883,6 +883,14 @@
   --mw-component-context-menu-shadow: 0 0.5rem 1rem 0 #0000003D;
   --mw-component-context-menu-viewport-margin: 0.25rem;
   --mw-component-conversation-row-avatar-size: 2rem;
+  --mw-component-conversation-row-close-background: #312A32;
+  --mw-component-conversation-row-close-background-selected: #E8925A;
+  --mw-component-conversation-row-close-icon: #C5BEC6;
+  --mw-component-conversation-row-close-icon-hover: #F8F4F8;
+  --mw-component-conversation-row-close-icon-selected: #2B1608;
+  --mw-component-conversation-row-close-icon-size: 0.75rem;
+  --mw-component-conversation-row-close-inset-end: 0.75rem;
+  --mw-component-conversation-row-close-size: 1.5rem;
   --mw-component-conversation-row-empty-background: #2B242C;
   --mw-component-conversation-row-empty-gap: 0.5rem;
   --mw-component-conversation-row-empty-padding: 1rem;
@@ -3242,6 +3250,10 @@
     --mw-component-context-menu-item-text-focus: #221B23;
     --mw-component-context-menu-lip: #DFD8DF;
     --mw-component-context-menu-shadow: 0 0.5rem 1rem 0 #00000029;
+    --mw-component-conversation-row-close-background: #ECE6ED;
+    --mw-component-conversation-row-close-background-selected: #E07B39;
+    --mw-component-conversation-row-close-icon: #594E5B;
+    --mw-component-conversation-row-close-icon-hover: #221B23;
     --mw-component-conversation-row-empty-background: #F5F1F6;
     --mw-component-conversation-row-empty-star: #A84F1A;
     --mw-component-conversation-row-empty-text: #695F6B;
@@ -4244,6 +4256,10 @@
   --mw-component-context-menu-item-text-focus: #221B23;
   --mw-component-context-menu-lip: #DFD8DF;
   --mw-component-context-menu-shadow: 0 0.5rem 1rem 0 #00000029;
+  --mw-component-conversation-row-close-background: #ECE6ED;
+  --mw-component-conversation-row-close-background-selected: #E07B39;
+  --mw-component-conversation-row-close-icon: #594E5B;
+  --mw-component-conversation-row-close-icon-hover: #221B23;
   --mw-component-conversation-row-empty-background: #F5F1F6;
   --mw-component-conversation-row-empty-star: #A84F1A;
   --mw-component-conversation-row-empty-text: #695F6B;

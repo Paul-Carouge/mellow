@@ -582,7 +582,7 @@ impl ClientState {
             | GatewayEvent::DirectMessageChannelUpdate(channel) => {
                 self.upsert_direct_message_channel(channel)
             }
-            GatewayEvent::DirectMessageChannelDelete { id } => {
+            GatewayEvent::DirectMessageChannelDelete { id, .. } => {
                 self.remove_direct_message_channel(id)
             }
             GatewayEvent::RelationshipAdd(relationship) => self.apply_relationship(relationship),

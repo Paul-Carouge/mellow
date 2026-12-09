@@ -60,6 +60,26 @@ impl ClientState {
         StateChange::DirectMessages
     }
 
+    /// The instance agreed to archive the conversation for the user, or to bring it back
+    /// (ADR-0070); their other devices hear of it through `DIRECT_MESSAGE_CHANNEL_UPDATE`.
+    pub fn set_conversation_archived(
+        &mut self,
+        channel_id: Snowflake,
+        is_archived: bool,
+    ) -> StateChange {
+        match self
+            .direct_message_channels
+            .iter_mut()
+            .find(|channel| channel.id == channel_id)
+        {
+            Some(channel) if channel.is_archived != is_archived => {
+                channel.is_archived = is_archived;
+                StateChange::DirectMessages
+            }
+            _ => StateChange::Nothing,
+        }
+    }
+
     /// `DIRECT_MESSAGE_CHANNEL_DELETE`, or the answer to leaving a group: a conversation the user
     /// can no longer read goes, with everything kept about it.
     pub fn remove_direct_message_channel(&mut self, channel_id: Snowflake) -> StateChange {
@@ -84,6 +104,8 @@ impl ClientState {
             .find(|channel| channel.id == channel_id)
         {
             channel.last_message_id = channel.last_message_id.max(Some(message_id));
+            // A new message brings an archived conversation back, as the instance does (ADR-0070).
+            channel.is_archived = false;
             sort_by_last_activity(&mut self.direct_message_channels);
         }
     }
@@ -106,6 +128,7 @@ mod tests {
             last_message_id: None,
             owner_id: Some(ME),
             name: name.into(),
+            is_archived: false,
         }
     }
 
@@ -138,7 +161,13 @@ mod tests {
         posted.channel_id = GROUP;
         state.apply_event(GatewayEvent::MessageCreate(posted), NOW);
         assert_eq!(
-            state.apply_event(GatewayEvent::DirectMessageChannelDelete { id: GROUP }, NOW),
+            state.apply_event(
+                GatewayEvent::DirectMessageChannelDelete {
+                    id: GROUP,
+                    is_deleted_for_everyone: false,
+                },
+                NOW
+            ),
             StateChange::ConversationRemoved { channel_id: GROUP }
         );
         assert_eq!(state.messages(GROUP), []);
@@ -148,5 +177,33 @@ mod tests {
             StateChange::Nothing
         );
         assert!(state.direct_message_channel(GROUP).is_none());
+    }
+
+    #[test]
+    fn an_archived_conversation_comes_back_with_a_new_message_and_follows_other_devices() {
+        let mut state = ready_state();
+        state.upsert_direct_message_channel(group("Band"));
+        assert_eq!(
+            state.set_conversation_archived(GROUP, true),
+            StateChange::DirectMessages
+        );
+        assert_eq!(
+            state.set_conversation_archived(GROUP, true),
+            StateChange::Nothing,
+            "already archived"
+        );
+        let mut posted = message(320, OTHER);
+        posted.channel_id = GROUP;
+        state.apply_event(GatewayEvent::MessageCreate(posted), NOW);
+        assert!(!state.direct_message_channel(GROUP).unwrap().is_archived);
+        // Another device archived it.
+        state.apply_event(
+            GatewayEvent::DirectMessageChannelUpdate(DirectMessageChannel {
+                is_archived: true,
+                ..group("Band")
+            }),
+            NOW,
+        );
+        assert!(state.direct_message_channel(GROUP).unwrap().is_archived);
     }
 }
