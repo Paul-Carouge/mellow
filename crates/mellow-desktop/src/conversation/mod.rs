@@ -21,6 +21,7 @@ mod forwarding;
 mod gif_picker_host;
 mod pins_panel;
 mod poll_voters_dialog;
+mod purge_dialog;
 mod reactions_dialog;
 mod rows;
 pub mod rules;
@@ -488,8 +489,12 @@ impl ConversationView {
         let can_attach = permissions.is_none_or(|permissions| permissions.can_attach);
         let card_rights = channel_id
             .map(|channel_id| self.card_rights(channel_id, cx))
-            .map_or((false, false), |rights| {
-                (rights.can_create_polls, rights.can_create_checklists)
+            .map_or((false, false, false), |rights| {
+                (
+                    rights.can_create_polls,
+                    rights.can_create_checklists,
+                    rights.can_purge_messages,
+                )
             });
         let people = match &self.open_conversation {
             Some(OpenConversation {
@@ -526,7 +531,7 @@ impl ConversationView {
         self.composer.update(cx, |composer, cx| {
             composer.set_blocked_recipient(blocked_recipient, cx);
             composer.set_permissions(can_send, can_attach, cx);
-            composer.set_card_permissions(card_rights.0, card_rights.1, cx);
+            composer.set_card_permissions(card_rights.0, card_rights.1, card_rights.2, cx);
             composer.set_mention_candidates(people, current_user_id, cx);
             composer.set_role_mentions(mentionable_roles, can_mention_everyone, cx);
             composer.set_server_emojis(server_emojis);
@@ -884,6 +889,10 @@ impl ConversationView {
                     SlashCommandId::Poll => Some(CardDialogKind::Poll),
                     SlashCommandId::Checklist => Some(CardDialogKind::Checklist),
                     SlashCommandId::ProgressBar => Some(CardDialogKind::ProgressBar(None)),
+                    SlashCommandId::Clear => {
+                        self.open_clear_dialog(window, cx);
+                        None
+                    }
                     _ => None,
                 };
                 if let Some(kind) = kind {

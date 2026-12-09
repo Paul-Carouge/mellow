@@ -32,12 +32,13 @@ use mellow_protocol::{
     MessageReaction, MessageSearchHit, MessageSearchQuery, MessageSearchResults, MessageSearchSort,
     MusicEmbed, MusicItem, MusicProvider, NameAvailability, OverwriteKind, PermissionOverwrite,
     Permissions, Poll, PollAnswer, PollVote, Presence, PresenceStatus, ProfileImage, ProfileLink,
-    ProgressBar, PublicUser, ReactionSummary, ReadState, Ready, Relationship, RelationshipKind,
-    Role, SOUND_SAMPLE_RATE_HERTZ, ServerFrame, SessionCreated, SimulcastLayer, Snowflake,
-    SoundboardSound, TwitchEmbed, TwitchItem, TwoFactorChallenge, TwoFactorEnrolment,
-    TwoFactorRecoveryCodes, TwoFactorStatus, UserProfile, VideoCodec, VideoTileSize,
-    VimeoVideoEmbed, VoiceDisconnectReason, VoiceJoinRefusal, VoiceState, VoiceVideoRefusal,
-    WatchedCamera, WikipediaArticleEmbed, YouTubeMusicTrackEmbed, YouTubeVideoEmbed,
+    ProgressBar, PublicUser, PurgeMessagesRequest, PurgeMessagesResult, ReactionSummary, ReadState,
+    Ready, Relationship, RelationshipKind, Role, SOUND_SAMPLE_RATE_HERTZ, ServerFrame,
+    SessionCreated, SimulcastLayer, Snowflake, SoundboardSound, TwitchEmbed, TwitchItem,
+    TwoFactorChallenge, TwoFactorEnrolment, TwoFactorRecoveryCodes, TwoFactorStatus, UserProfile,
+    VideoCodec, VideoTileSize, VimeoVideoEmbed, VoiceDisconnectReason, VoiceJoinRefusal,
+    VoiceState, VoiceVideoRefusal, WatchedCamera, WikipediaArticleEmbed, YouTubeMusicTrackEmbed,
+    YouTubeVideoEmbed,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -870,6 +871,11 @@ fn gateway_events() -> Vec<GatewayEvent> {
             answer_id: 1,
             user_id: id(10),
         }),
+        GatewayEvent::MessageDeleteBulk { .. } => GatewayEvent::MessageDeleteBulk {
+            guild_id: Some(id(1)),
+            channel_id: id(30),
+            ids: vec![id(801), id(800)],
+        },
         GatewayEvent::MessageLinkPreviewsUpdate { .. } => GatewayEvent::MessageLinkPreviewsUpdate {
             guild_id: Some(id(1)),
             channel_id: id(30),
@@ -1303,6 +1309,30 @@ fn sampled_types() -> serde_json::Result<Vec<SampledType>> {
             }],
         )?,
         sampled(
+            "PurgeMessagesRequest",
+            Interface,
+            &[
+                PurgeMessagesRequest {
+                    limit: 50,
+                    author_id: Some(id(5)),
+                    contains: Some("spam".into()),
+                    has_link: true,
+                    has_file: false,
+                    newer_than_unix_milliseconds: Some(1_767_225_600_000),
+                    dry_run: true,
+                },
+                PurgeMessagesRequest {
+                    limit: 1,
+                    ..PurgeMessagesRequest::default()
+                },
+            ],
+        )?,
+        sampled(
+            "PurgeMessagesResult",
+            Interface,
+            &[PurgeMessagesResult { count: 3 }],
+        )?,
+        sampled(
             "MessageSearchResults",
             Interface,
             &[message_search_results()],
@@ -1367,7 +1397,7 @@ fn sampled_types() -> serde_json::Result<Vec<SampledType>> {
                 ChannelCreate, ChannelUpdate, ChannelDelete, OverwriteSet, OverwriteDelete,
                 RoleCreate, RoleUpdate, RoleDelete, RolesReorder, ChannelsReorder, MemberRoleAdd,
                 MemberRoleRemove, MemberKick, MemberBanAdd, MemberBanRemove, MessageDelete,
-                MessagePin, MessageUnpin, MessageReactionRemove, GuildUpdate, InviteCreate,
+                MessageBulkDelete, MessagePin, MessageUnpin, MessageReactionRemove, GuildUpdate, InviteCreate,
                 InviteDelete, EmojiCreate, EmojiUpdate, EmojiDelete, SoundCreate, SoundUpdate,
                 SoundDelete, Unknown,
             ),
@@ -1377,7 +1407,7 @@ fn sampled_types() -> serde_json::Result<Vec<SampledType>> {
             Interface,
             &every_variant!(AuditChangeKey:
                 Name, Topic, Color, Permissions, Allow, Deny, Code, Icon, Parent, UserLimit,
-                Emoji, DisplayedSeparately, Mentionable, Bitrate, Unknown,
+                Emoji, DisplayedSeparately, Mentionable, Bitrate, Count, Unknown,
             )
             .into_iter()
             .map(|key| AuditChange {

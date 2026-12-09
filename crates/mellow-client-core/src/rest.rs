@@ -13,9 +13,10 @@ use mellow_protocol::{
     Channel, CreateBanRequest, CreateChannelRequest, CreateGuildRequest, CreateInviteRequest,
     CreateRoleRequest, CurrentUser, DirectMessageChannel, EditMessageRequest, Guild,
     InitialCategory, Invite, InvitePreview, LoginRequest, Member, Message, MessageHistoryQuery,
-    OpenDirectMessageRequest, RegisterRequest, ReorderRolesRequest, Role, SendMessageRequest,
-    SessionCreated, SetPermissionOverwriteRequest, Snowflake, TwoFactorChallenge,
-    UpdateChannelRequest, UpdateCurrentUserRequest, UpdateRoleRequest,
+    OpenDirectMessageRequest, PurgeMessagesRequest, PurgeMessagesResult, RegisterRequest,
+    ReorderRolesRequest, Role, SendMessageRequest, SessionCreated, SetPermissionOverwriteRequest,
+    Snowflake, TwoFactorChallenge, UpdateChannelRequest, UpdateCurrentUserRequest,
+    UpdateRoleRequest,
 };
 use reqwest::{Method, RequestBuilder, StatusCode};
 use serde::Serialize;
@@ -746,6 +747,26 @@ impl RestClient {
             .request(
                 Method::PATCH,
                 &format!("api/v1/channels/{channel_id}/messages/{message_id}"),
+                true,
+            )?
+            .json(request);
+        Self::send_and_decode_json(builder).await
+    }
+
+    /// Deletes the channel's newest messages passing `request`'s filters, or with `dry_run` counts
+    /// them (ADR-0068, `/clear`).
+    ///
+    /// # Errors
+    /// Network or API errors; `MissingPermissions` without `MANAGE_MESSAGES` there.
+    pub async fn purge_messages(
+        &self,
+        channel_id: Snowflake,
+        request: &PurgeMessagesRequest,
+    ) -> Result<PurgeMessagesResult, ClientError> {
+        let builder = self
+            .request(
+                Method::POST,
+                &format!("api/v1/channels/{channel_id}/messages/purge"),
                 true,
             )?
             .json(request);

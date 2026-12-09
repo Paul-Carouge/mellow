@@ -224,6 +224,15 @@ pub(crate) fn sentence_words(sentence: &AuditSentence, catalogue: Strings) -> St
             author,
             channel,
         } => log.message_delete(actor, author, channel),
+        AuditSentence::MessageBulkDelete {
+            actor,
+            count,
+            author,
+            channel,
+        } => match author {
+            Some(author) => log.message_bulk_delete_by(actor, i64::from(*count), author, channel),
+            None => log.message_bulk_delete(actor, i64::from(*count), channel),
+        },
         AuditSentence::MessagePin { actor, channel } => log.message_pin(actor, channel),
         AuditSentence::MessageUnpin { actor, channel } => log.message_unpin(actor, channel),
         AuditSentence::MessageReactionRemove { actor, channel } => {

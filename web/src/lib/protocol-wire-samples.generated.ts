@@ -3,7 +3,7 @@
 // `npm run check` type-checks every sample against protocol.ts; protocol.test.ts compares
 // the constants and permission bits.
 
-import type { ApiErrorCode, Attachment, AuditAction, AuditChange, AuditLogEntry, Ban, Call, Channel, ChannelKind, ChannelPlacement, ChannelUnread, ChosenStatus, ClientFrame, CurrentUser, CustomEmoji, DirectMessageChannel, GatewayEvent, GifSettings, GitHubIssueState, Guild, GuildInvite, InitialCategory, Invite, InvitePreview, LinkEmbed, Member, Message, MessageCall, MessageReaction, MessageSearchQuery, MessageSearchResults, MessageSearchSort, MusicItem, MusicProvider, NameAvailability, PermissionOverwrite, Presence, PresenceStatus, ProfileImage, PublicUser, ReactionSummary, ReadState, Ready, Relationship, RelationshipKind, Role, ServerFrame, SessionCreated, SimulcastLayer, SoundboardSound, TwitchItem, TwoFactorChallenge, TwoFactorEnrolment, TwoFactorRecoveryCodes, TwoFactorStatus, UserProfile, VideoTileSize, VoiceDisconnectReason, VoiceJoinRefusal, VoiceState, VoiceVideoRefusal } from "./protocol";
+import type { ApiErrorCode, Attachment, AuditAction, AuditChange, AuditLogEntry, Ban, Call, Channel, ChannelKind, ChannelPlacement, ChannelUnread, ChosenStatus, ClientFrame, CurrentUser, CustomEmoji, DirectMessageChannel, GatewayEvent, GifSettings, GitHubIssueState, Guild, GuildInvite, InitialCategory, Invite, InvitePreview, LinkEmbed, Member, Message, MessageCall, MessageReaction, MessageSearchQuery, MessageSearchResults, MessageSearchSort, MusicItem, MusicProvider, NameAvailability, PermissionOverwrite, Presence, PresenceStatus, ProfileImage, PublicUser, PurgeMessagesRequest, PurgeMessagesResult, ReactionSummary, ReadState, Ready, Relationship, RelationshipKind, Role, ServerFrame, SessionCreated, SimulcastLayer, SoundboardSound, TwitchItem, TwoFactorChallenge, TwoFactorEnrolment, TwoFactorRecoveryCodes, TwoFactorStatus, UserProfile, VideoTileSize, VoiceDisconnectReason, VoiceJoinRefusal, VoiceState, VoiceVideoRefusal } from "./protocol";
 
 /** `true` only when every member of `Union` has a sample. */
 type HasEveryMember<Union, Sampled> = [Exclude<Union, Sampled>] extends [never] ? true : false;
@@ -797,6 +797,30 @@ export const messageSearchQuerySamples = [
   }
 ] satisfies MessageSearchQuery[];
 
+export const purgeMessagesRequestSamples = [
+  {
+    "author_id": "5",
+    "contains": "spam",
+    "dry_run": true,
+    "has_file": false,
+    "has_link": true,
+    "limit": 50,
+    "newer_than_unix_milliseconds": 1767225600000
+  },
+  {
+    "dry_run": false,
+    "has_file": false,
+    "has_link": false,
+    "limit": 1
+  }
+] satisfies PurgeMessagesRequest[];
+
+export const purgeMessagesResultSamples = [
+  {
+    "count": 3
+  }
+] satisfies PurgeMessagesResult[];
+
 export const messageSearchResultsSamples = [
   {
     "author_facets": [
@@ -1123,6 +1147,7 @@ export const auditActionSamples = [
   "member_ban_add",
   "member_ban_remove",
   "message_delete",
+  "message_bulk_delete",
   "message_pin",
   "message_unpin",
   "message_reaction_remove",
@@ -1207,6 +1232,11 @@ export const auditChangeSamples = [
   },
   {
     "key": "bitrate",
+    "new_value": "new",
+    "old_value": "old"
+  },
+  {
+    "key": "count",
     "new_value": "new",
     "old_value": "old"
   },
@@ -2039,6 +2069,17 @@ export const gatewayEventSamples = [
       "user_id": "10"
     },
     "t": "MESSAGE_POLL_VOTE_REMOVE"
+  },
+  {
+    "data": {
+      "channel_id": "30",
+      "guild_id": "1",
+      "ids": [
+        "801",
+        "800"
+      ]
+    },
+    "t": "MESSAGE_DELETE_BULK"
   },
   {
     "data": {

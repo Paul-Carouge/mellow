@@ -430,6 +430,47 @@ pub struct EditMessageRequest {
     pub content: String,
 }
 
+/// Most messages one purge deletes (ADR-0068).
+pub const MAXIMUM_PURGED_MESSAGES: u32 = 500;
+/// Longest text a purge's `contains` filter takes, in characters.
+pub const MAXIMUM_PURGE_CONTAINS_LENGTH: usize = 100;
+
+/// Body of `POST /api/v1/channels/{channel_id}/messages/purge` (ADR-0068, `/clear`): the newest
+/// `limit` messages of the channel that pass every filter given, among its most recent messages.
+/// Needs `MANAGE_MESSAGES` there, so never in a conversation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PurgeMessagesRequest {
+    /// 1 to `MAXIMUM_PURGED_MESSAGES`.
+    pub limit: u32,
+    /// Only this person's messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_id: Option<Snowflake>,
+    /// Only messages whose text holds this, whatever the case; 1 to
+    /// `MAXIMUM_PURGE_CONTAINS_LENGTH` characters, not only spaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contains: Option<String>,
+    /// Only messages with a link (`http://` or `https://`, as search's `has:link`).
+    #[serde(default)]
+    pub has_link: bool,
+    /// Only messages with at least one file.
+    #[serde(default)]
+    pub has_file: bool,
+    /// Only messages sent at or after this time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newer_than_unix_milliseconds: Option<u64>,
+    /// Counts what would go without deleting anything: the dialog's preview.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// Answer of `POST /api/v1/channels/{channel_id}/messages/purge`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PurgeMessagesResult {
+    /// The messages deleted, or for a dry run those that would be.
+    pub count: u32,
+}
+
 /// Query of `GET /api/v1/channels/{channel_id}/messages`. With neither cursor, the newest
 /// messages are returned. Results are always in chronological order (oldest first).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

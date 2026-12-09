@@ -780,6 +780,31 @@ export interface MessageSearchQuery {
   utc_offset_minutes?: number;
 }
 
+export const MAXIMUM_PURGED_MESSAGES = 500;
+export const MAXIMUM_PURGE_CONTAINS_LENGTH = 100;
+
+/**
+ * Body of `POST /channels/{id}/messages/purge` (ADR-0068, `/clear`): the newest `limit` messages
+ * passing every filter given, among the channel's most recent. Needs `MANAGE_MESSAGES`.
+ */
+export interface PurgeMessagesRequest {
+  /** 1 to `MAXIMUM_PURGED_MESSAGES`. */
+  limit: number;
+  author_id?: Snowflake;
+  /** Case ignored; 1 to `MAXIMUM_PURGE_CONTAINS_LENGTH` characters. */
+  contains?: string;
+  has_link: boolean;
+  has_file: boolean;
+  newer_than_unix_milliseconds?: number;
+  /** Counts without deleting: the dialog's preview. */
+  dry_run: boolean;
+}
+
+export interface PurgeMessagesResult {
+  /** Deleted, or for a dry run that would be. */
+  count: number;
+}
+
 /** A span of `Message.content` in UTF-16 code units: `content.slice(start, end)`. */
 export interface HighlightRange {
   start: number;
@@ -875,6 +900,8 @@ export type AuditAction =
   | "member_ban_add"
   | "member_ban_remove"
   | "message_delete"
+  /** A purge (ADR-0068): `context_id` the channel, `target_id` the author it was limited to, the `count` change how many went. */
+  | "message_bulk_delete"
   | "message_pin"
   | "message_unpin"
   | "message_reaction_remove"
@@ -915,6 +942,8 @@ export interface AuditChange {
     | "mentionable"
     /** A voice channel's bitrate in bits per second, empty for the default. */
     | "bitrate"
+    /** A purge's number of messages deleted, the old value empty. */
+    | "count"
     | "unknown";
   /** Permissions and colours in decimal. */
   old_value: string;
@@ -1088,6 +1117,8 @@ export type GatewayEvent =
   | { t: "MESSAGE_CREATE"; data: Message }
   | { t: "MESSAGE_UPDATE"; data: Message }
   | { t: "MESSAGE_DELETE"; data: { guild_id?: Snowflake; channel_id: Snowflake; id: Snowflake } }
+  /** A moderator's purge (ADR-0068): every message deleted at once, newest first. */
+  | { t: "MESSAGE_DELETE_BULK"; data: { guild_id?: Snowflake; channel_id: Snowflake; ids: Snowflake[] } }
   | {
       t: "MESSAGE_LINK_PREVIEWS_UPDATE";
       data: {

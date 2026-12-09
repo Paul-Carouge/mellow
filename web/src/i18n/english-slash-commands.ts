@@ -21,4 +21,5 @@ export const ENGLISH_SLASH_COMMANDS = {
   poll: { name: "Poll", description: "Ask a question with answers to vote on" },
   checklist: { name: "Checklist", description: "A list the channel ticks together" },
   progressBar: { name: "Progress bar", description: "A bar showing how far something is" },
+  clear: { name: "Clear", description: "Delete the channel's recent messages" },
 };
