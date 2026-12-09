@@ -985,6 +985,42 @@ export const en = {
     updateFailed: "Couldn't update the progress bar",
   },
 
+  purge: {
+    title: "Delete messages",
+    subtitle: (channel: string) => `Deletes recent messages of #${channel} for everyone. This can't be undone.`,
+    count: "How many",
+    countHint: (maximum: number) => `Newest first, up to ${count(maximum)}.`,
+    wholeNumberUpTo: (maximum: number) => `Enter a whole number from 1 to ${count(maximum)}.`,
+    author: "From",
+    authorPlaceholder: "Anyone",
+    authorUnknown: (name: string) => `No one here is called ${name}.`,
+    contains: "Containing",
+    containsPlaceholder: "Any text",
+    withLinks: "Only messages with a link",
+    withFiles: "Only messages with a file",
+    period: "Sent",
+    periodOption: (hours: number) =>
+      hours === 0
+        ? "Any time"
+        : hours === 1
+          ? "In the last hour"
+          : hours === 24
+            ? "In the last 24 hours"
+            : `In the last ${count(hours / 24)} days`,
+    counting: "Counting…",
+    preview: (messages: number) =>
+      messages === 0
+        ? "No recent message matches."
+        : `${count(messages)} ${plural(messages, { one: "message", other: "messages" })} will be deleted.`,
+    submit: "Delete",
+    deleting: "Deleting…",
+    failed: "Couldn't delete the messages",
+    done: (messages: number) =>
+      messages === 0
+        ? "No message matched: nothing was deleted."
+        : `${count(messages)} ${plural(messages, { one: "message", other: "messages" })} deleted.`,
+  },
+
   emojiPicker: {
     label: "Emoji picker",
     search: "Search emoji",
@@ -1967,6 +2003,10 @@ export const en = {
       memberBanRemove: (actor: string, member: string) => `${actor} revoked the ban of ${member}`,
       messageDelete: (actor: string, author: string, channel: string) =>
         `${actor} deleted a message by ${author} in #${channel}`,
+      messageBulkDelete: (actor: string, messages: number, channel: string) =>
+        `${actor} deleted ${count(messages)} ${plural(messages, { one: "message", other: "messages" })} in #${channel}`,
+      messageBulkDeleteBy: (actor: string, messages: number, author: string, channel: string) =>
+        `${actor} deleted ${count(messages)} ${plural(messages, { one: "message", other: "messages" })} by ${author} in #${channel}`,
       messagePin: (actor: string, channel: string) => `${actor} pinned a message in #${channel}`,
       messageUnpin: (actor: string, channel: string) => `${actor} unpinned a message in #${channel}`,
       messageReactionRemove: (actor: string, channel: string) =>

@@ -92,6 +92,7 @@ fn words_of(id: SlashCommandId, catalogue: Strings) -> SlashCommandWords<'static
             commands.progress_bar().name(),
             commands.progress_bar().description(),
         ),
+        Id::Clear => (commands.clear().name(), commands.clear().description()),
     };
     SlashCommandWords { name, description }
 }
@@ -119,6 +120,7 @@ fn icon_of(id: SlashCommandId) -> IconName {
         Id::Poll => IconName::ChartBarHorizontal,
         Id::Checklist => IconName::ListChecks,
         Id::ProgressBar => IconName::Gauge,
+        Id::Clear => IconName::Trash,
     }
 }
 
@@ -127,7 +129,10 @@ fn icon_of(id: SlashCommandId) -> IconName {
 pub fn is_dialog_command(id: SlashCommandId) -> bool {
     matches!(
         id,
-        SlashCommandId::Poll | SlashCommandId::Checklist | SlashCommandId::ProgressBar
+        SlashCommandId::Poll
+            | SlashCommandId::Checklist
+            | SlashCommandId::ProgressBar
+            | SlashCommandId::Clear
     )
 }
 
@@ -146,12 +151,20 @@ pub struct SlashMenuState {
     /// "Send polls" and "Send checklists" in the open channel offer their commands.
     can_create_polls: bool,
     can_create_checklists: bool,
+    /// "Manage messages" there offers "/clear" (ADR-0068).
+    can_purge_messages: bool,
 }
 
 impl SlashMenuState {
-    pub fn set_card_permissions(&mut self, can_create_polls: bool, can_create_checklists: bool) {
+    pub fn set_card_permissions(
+        &mut self,
+        can_create_polls: bool,
+        can_create_checklists: bool,
+        can_purge_messages: bool,
+    ) {
         self.can_create_polls = can_create_polls;
         self.can_create_checklists = can_create_checklists;
+        self.can_purge_messages = can_purge_messages;
     }
 
     /// Reads the "/query" before the caret again; `caret` is `None` while text is selected or
@@ -194,6 +207,7 @@ impl SlashMenuState {
                         SlashCommandId::Checklist | SlashCommandId::ProgressBar => {
                             self.can_create_checklists
                         }
+                        SlashCommandId::Clear => self.can_purge_messages,
                         _ => true,
                     })
                     .cloned()
@@ -461,7 +475,7 @@ mod tests {
     #[test]
     fn lists_the_commands_in_the_reader_s_language_and_finds_english_names() {
         let mut state = SlashMenuState::default();
-        state.set_card_permissions(true, true);
+        state.set_card_permissions(true, true, false);
         state.refresh("/gr", Some(3), french());
         assert_eq!(ids(&state), [SlashCommandId::Bold]);
         assert_eq!(state.visible()[0].name, "Gras");
@@ -476,16 +490,22 @@ mod tests {
         let mut state = SlashMenuState::default();
         state.refresh("/", Some(1), french());
         assert!(!ids(&state).iter().any(|id| is_dialog_command(*id)));
-        state.set_card_permissions(true, false);
+        state.set_card_permissions(true, false, false);
         state.refresh("/", Some(1), french());
         assert_eq!(ids(&state).last(), Some(&SlashCommandId::Poll));
-        state.set_card_permissions(false, true);
+        state.set_card_permissions(false, true, false);
         state.refresh("/", Some(1), french());
         let all = ids(&state);
         assert_eq!(
             all[all.len() - 2..],
             [SlashCommandId::Checklist, SlashCommandId::ProgressBar]
         );
+        state.set_card_permissions(false, false, true);
+        state.refresh("/eff", Some(4), french());
+        assert_eq!(ids(&state), [SlashCommandId::Clear]);
+        state.set_card_permissions(true, true, false);
+        state.refresh("/clear", Some(6), french());
+        assert_eq!(ids(&state), [], "only moderators are offered /clear");
     }
 
     #[test]

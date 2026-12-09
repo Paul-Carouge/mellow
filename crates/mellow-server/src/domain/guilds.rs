@@ -322,6 +322,7 @@ impl Guilds {
             AuditAction::OverwriteSet
             | AuditAction::OverwriteDelete
             | AuditAction::MessageDelete
+            | AuditAction::MessageBulkDelete
             | AuditAction::MessagePin
             | AuditAction::MessageUnpin
             | AuditAction::MessageReactionRemove => context_id,

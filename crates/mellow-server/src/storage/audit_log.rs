@@ -51,6 +51,7 @@ fn action_to_text(action: AuditAction) -> &'static str {
         AuditAction::MemberBanAdd => "member_ban_add",
         AuditAction::MemberBanRemove => "member_ban_remove",
         AuditAction::MessageDelete => "message_delete",
+        AuditAction::MessageBulkDelete => "message_bulk_delete",
         AuditAction::MessagePin => "message_pin",
         AuditAction::MessageUnpin => "message_unpin",
         AuditAction::MessageReactionRemove => "message_reaction_remove",
@@ -86,6 +87,7 @@ fn action_from_text(text: &str) -> Result<AuditAction, GuildStorageError> {
         "member_ban_add" => Ok(AuditAction::MemberBanAdd),
         "member_ban_remove" => Ok(AuditAction::MemberBanRemove),
         "message_delete" => Ok(AuditAction::MessageDelete),
+        "message_bulk_delete" => Ok(AuditAction::MessageBulkDelete),
         "message_pin" => Ok(AuditAction::MessagePin),
         "message_unpin" => Ok(AuditAction::MessageUnpin),
         "message_reaction_remove" => Ok(AuditAction::MessageReactionRemove),
@@ -131,6 +133,26 @@ pub(crate) async fn insert_audit_entry(
     .bind(changes)
     .execute(connection)
     .await?;
+    Ok(())
+}
+
+/// Replaces the changes of the entry `id`, written earlier by the same action (a purge counting
+/// each batch it commits, ADR-0068), on `connection`, the transaction of what changed them.
+///
+/// # Errors
+/// Fails on database errors; the caller's transaction is then rolled back with the action.
+pub(crate) async fn update_audit_entry_changes(
+    connection: &mut SqliteConnection,
+    id: Snowflake,
+    changes: &[AuditChange],
+) -> Result<(), GuildStorageError> {
+    let changes =
+        serde_json::to_string(changes).map_err(|_| GuildStorageError::UnreadableAuditChanges)?;
+    sqlx::query("UPDATE audit_log SET changes = ? WHERE id = ?")
+        .bind(changes)
+        .bind(to_sqlite_integer(id.raw())?)
+        .execute(connection)
+        .await?;
     Ok(())
 }
 
@@ -226,6 +248,7 @@ mod tests {
             AuditAction::MemberBanAdd,
             AuditAction::MemberBanRemove,
             AuditAction::MessageDelete,
+            AuditAction::MessageBulkDelete,
         ];
         for action in recorded {
             assert_eq!(action_from_text(action_to_text(action)).unwrap(), action);

@@ -57,6 +57,8 @@ pub(super) struct CardRights {
     /// Whoever reads a server channel, or writes in a conversation (ADR-0043).
     pub(super) can_vote: bool,
     pub(super) can_tick: bool,
+    /// "/clear" (ADR-0068): a server channel's moderator who reads its history.
+    pub(super) can_purge_messages: bool,
     can_send: bool,
     can_read_history: bool,
     can_manage_messages: bool,
@@ -122,6 +124,7 @@ impl ConversationView {
                 can_read_history
             },
             can_tick: rights.can_send && can_read_history,
+            can_purge_messages: !is_conversation && rights.can_manage_messages && can_read_history,
             can_send: rights.can_send,
             can_read_history,
             can_manage_messages: rights.can_manage_messages,

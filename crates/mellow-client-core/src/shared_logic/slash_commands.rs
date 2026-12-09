@@ -27,6 +27,8 @@ pub enum SlashCommandId {
     Poll,
     Checklist,
     ProgressBar,
+    /// Deletes the channel's recent messages (ADR-0068): offered with `MANAGE_MESSAGES` only.
+    Clear,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,8 +76,8 @@ const fn command(
 }
 
 /// In the order the menu lists them before anything is typed: headings, inline marks, blocks,
-/// extras, then the poll, the checklist and the progress bar, which open a dialog.
-pub const SLASH_COMMANDS: [SlashCommand; 19] = {
+/// extras, then the poll, the checklist, the progress bar and "clear", which open a dialog.
+pub const SLASH_COMMANDS: [SlashCommand; 20] = {
     use SlashCommandEffect::{CodeBlock, Dialog, LinePrefix, Link, Text, Wrap};
     use SlashCommandId as Id;
     [
@@ -98,6 +100,7 @@ pub const SLASH_COMMANDS: [SlashCommand; 19] = {
         command(Id::Poll, Dialog, "", &["vote"]),
         command(Id::Checklist, Dialog, "", &["todo", "tasks"]),
         command(Id::ProgressBar, Dialog, "", &["progress"]),
+        command(Id::Clear, Dialog, "", &["purge", "delete"]),
     ]
 };
 
@@ -359,6 +362,7 @@ mod tests {
                 "Progression",
                 "Une barre qui montre où en est quelque chose",
             ),
+            Id::Clear => ("Effacer", "Supprime les messages récents du salon"),
         };
         SlashCommandWords { name, description }
     }
@@ -385,6 +389,7 @@ mod tests {
             Id::Poll => ("Poll", "Ask a question with answers to vote on"),
             Id::Checklist => ("Checklist", "A list the channel ticks together"),
             Id::ProgressBar => ("Progress bar", "A bar showing how far something is"),
+            Id::Clear => ("Clear", "Delete the channel's recent messages"),
         };
         SlashCommandWords { name, description }
     }
@@ -627,5 +632,8 @@ mod tests {
         );
         assert_eq!(french_ids_for("progress").first(), Some(&Id::ProgressBar));
         assert_eq!(french_ids_for("todo").first(), Some(&Id::Checklist));
+        assert_eq!(french_ids_for("clear").first(), Some(&Id::Clear));
+        assert_eq!(french_ids_for("eff").first(), Some(&Id::Clear));
+        assert_eq!(french_ids_for("purge").first(), Some(&Id::Clear));
     }
 }

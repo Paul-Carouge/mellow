@@ -322,6 +322,10 @@ fn message_router() -> Router<AppState> {
             patch(message_routes::edit_message).delete(message_routes::delete_message),
         )
         .route(
+            "/api/v1/channels/{channel_id}/messages/purge",
+            post(message_routes::purge_messages),
+        )
+        .route(
             "/api/v1/channels/{channel_id}/messages/{message_id}/reactions",
             delete(message_routes::remove_all_reactions),
         )

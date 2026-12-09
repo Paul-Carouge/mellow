@@ -3,8 +3,8 @@
 use mellow_protocol::{
     MAXIMUM_CHECKLIST_ITEM_LENGTH, MAXIMUM_CHECKLIST_ITEMS, MAXIMUM_CHECKLIST_TITLE_LENGTH,
     MAXIMUM_POLL_ANSWER_LENGTH, MAXIMUM_POLL_ANSWERS, MAXIMUM_POLL_QUESTION_LENGTH,
-    MAXIMUM_PROGRESS_BAR_LABEL_LENGTH, MAXIMUM_PROGRESS_BAR_MAXIMUM, MINIMUM_POLL_ANSWERS,
-    POLL_DURATIONS_IN_HOURS, Snowflake,
+    MAXIMUM_PROGRESS_BAR_LABEL_LENGTH, MAXIMUM_PROGRESS_BAR_MAXIMUM, MAXIMUM_PURGE_CONTAINS_LENGTH,
+    MAXIMUM_PURGED_MESSAGES, MINIMUM_POLL_ANSWERS, POLL_DURATIONS_IN_HOURS, Snowflake,
 };
 
 use crate::domain::account_rules::is_invisible_format_character;
@@ -88,6 +88,10 @@ pub enum MessageRuleViolation {
     TrackerChange,
     #[error("a call's message cannot be edited or forwarded")]
     CallChange,
+    #[error(
+        "a purge deletes 1 to {MAXIMUM_PURGED_MESSAGES} messages, and its `contains` holds 1 to {MAXIMUM_PURGE_CONTAINS_LENGTH} characters, not only spaces"
+    )]
+    Purge,
     #[error(transparent)]
     SearchQuery(#[from] crate::domain::search_query::SearchQueryViolation),
 }

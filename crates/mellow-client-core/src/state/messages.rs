@@ -160,16 +160,23 @@ impl ClientState {
         }
     }
 
-    /// `MESSAGE_DELETE`, once its channel is known (`apply_event` already noted the id).
-    pub(super) fn forget_deleted_message(
+    /// `MESSAGE_DELETE` and `MESSAGE_DELETE_BULK`, once their channel is known (`apply_event`
+    /// already noted the ids). The history is filtered once, so a purge of hundreds costs one pass.
+    pub(super) fn forget_deleted_messages(
         &mut self,
         channel_id: Snowflake,
-        message_id: Snowflake,
+        message_ids: &[Snowflake],
     ) -> StateChange {
-        let deleted = self.cached_history_message(channel_id, message_id).cloned();
-        self.adjust_mention_count(channel_id, deleted.as_ref(), None);
+        for message_id in message_ids {
+            let deleted = self
+                .cached_history_message(channel_id, *message_id)
+                .cloned();
+            self.adjust_mention_count(channel_id, deleted.as_ref(), None);
+        }
         if let Some(history) = self.history_by_channel.get_mut(&channel_id) {
-            history.messages.retain(|message| message.id != message_id);
+            history
+                .messages
+                .retain(|message| !message_ids.contains(&message.id));
         }
         StateChange::Messages { channel_id }
     }
@@ -505,6 +512,36 @@ mod tests {
             count: 1,
             me: false,
         }]
+    }
+
+    #[test]
+    fn a_purge_takes_every_row_at_once_keeps_the_others_and_a_late_page_brings_none_back() {
+        let mut state = ready_state();
+        for id in [11, 12, 13] {
+            state.apply_event(GatewayEvent::MessageCreate(message(id, OTHER)), NOW);
+        }
+        let kept = state.messages(GENERAL)[1].clone();
+        let change = state.apply_event(
+            GatewayEvent::MessageDeleteBulk {
+                guild_id: None,
+                channel_id: GENERAL,
+                ids: vec![Snowflake::from_raw(13), Snowflake::from_raw(11)],
+            },
+            NOW,
+        );
+        assert_eq!(
+            change,
+            StateChange::Messages {
+                channel_id: GENERAL
+            }
+        );
+        assert_eq!(
+            state.messages(GENERAL),
+            [kept],
+            "the untouched row is left as it was"
+        );
+        state.insert_history_page(GENERAL, vec![message(11, OTHER), message(13, OTHER)]);
+        assert_eq!(state.messages(GENERAL).len(), 1, "purged rows stay gone");
     }
 
     #[test]

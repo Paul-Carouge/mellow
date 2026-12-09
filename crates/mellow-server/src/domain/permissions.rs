@@ -249,6 +249,17 @@ pub fn may_manage_pins(channel_permissions: Permissions, is_direct_message: bool
     channel_permissions.contains(needed)
 }
 
+/// Purging a channel's messages (ADR-0068, `/clear`): `MANAGE_MESSAGES` with the history in
+/// view. No one holds it in a conversation (`direct_message_permissions`).
+#[must_use]
+pub fn may_purge_messages(channel_permissions: Permissions) -> bool {
+    channel_permissions.contains(
+        Permissions::VIEW_CHANNEL
+            | Permissions::READ_MESSAGE_HISTORY
+            | Permissions::MANAGE_MESSAGES,
+    )
+}
+
 /// Whether every member of the guild can view a channel, without looking at members: everyone's
 /// permissions are a superset of `@everyone`'s, and overwrites can only take `VIEW_CHANNEL` away
 /// through a deny (ADR-0015 fast path).
@@ -823,6 +834,25 @@ mod tests {
             direct_message_permissions(false, false, true),
             true
         ));
+    }
+
+    #[test]
+    fn purges_need_manage_messages_with_the_history_and_never_happen_in_conversations() {
+        assert!(!may_purge_messages(Permissions::DEFAULT_EVERYONE));
+        assert!(may_purge_messages(
+            Permissions::DEFAULT_EVERYONE | Permissions::MANAGE_MESSAGES
+        ));
+        assert!(
+            !may_purge_messages(Permissions::VIEW_CHANNEL | Permissions::MANAGE_MESSAGES),
+            "must read the history it deletes"
+        );
+        for (is_group, may_reach_each_other) in [(false, true), (true, false), (false, false)] {
+            assert!(!may_purge_messages(direct_message_permissions(
+                true,
+                is_group,
+                may_reach_each_other
+            )));
+        }
     }
 
     #[test]

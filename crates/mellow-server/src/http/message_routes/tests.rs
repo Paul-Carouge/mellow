@@ -566,3 +566,70 @@ async fn moderators_remove_reactions_over_http() {
         ]
     );
 }
+
+#[tokio::test]
+async fn purging_over_http_previews_deletes_validates_and_is_rate_limited() {
+    use mellow_protocol::PurgeMessagesResult;
+
+    let (_directory, database) = migrated_database().await;
+    let state = test_state(database.clone(), RegistrationMode::Open);
+    let (owner, general) = owner_and_general_channel(&state).await;
+    for content in ["one", "two"] {
+        send(
+            &state,
+            authorized(
+                "POST",
+                &format!("/api/v1/channels/{general}/messages"),
+                &owner,
+                Some(serde_json::json!({ "content": content })),
+            ),
+        )
+        .await;
+    }
+    let purge_path = format!("/api/v1/channels/{general}/messages/purge");
+    let purge = |body: serde_json::Value| authorized("POST", &purge_path, &owner, Some(body));
+
+    let (status, body) = send(
+        &state,
+        purge(serde_json::json!({"limit": 10, "dry_run": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json::<PurgeMessagesResult>(&body).count, 2);
+    let (status, body) = send(&state, purge(serde_json::json!({"limit": 501}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        json::<ApiErrorBody>(&body).code,
+        ApiErrorCode::ValidationFailed
+    );
+    let (status, body) = send(&state, purge(serde_json::json!({"limit": 1, "nope": 1}))).await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "unknown fields are refused"
+    );
+    assert_eq!(
+        json::<ApiErrorBody>(&body).code,
+        ApiErrorCode::ValidationFailed
+    );
+    let (status, body) = send(&state, purge(serde_json::json!({"limit": 1}))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json::<PurgeMessagesResult>(&body).count, 1);
+    // The refused one above counted too: a purge is charged before it is checked.
+    for _ in 2..rate_limit::MESSAGE_PURGES_PER_USER.maximum_events {
+        send(&state, purge(serde_json::json!({"limit": 1}))).await;
+    }
+    let (status, _) = send(&state, purge(serde_json::json!({"limit": 1}))).await;
+    let (preview_status, _) = send(
+        &state,
+        purge(serde_json::json!({"limit": 1, "dry_run": true})),
+    )
+    .await;
+    database.close().await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        preview_status,
+        StatusCode::OK,
+        "previews have their own budget"
+    );
+}

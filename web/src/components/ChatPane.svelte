@@ -175,6 +175,8 @@
     canSendMessages && (channelPermissions === null || hasPermission(channelPermissions, Permission.SEND_CHECKLISTS)),
   );
   const canTickChecklists = $derived(canSendMessages && canReadHistory);
+  // "/clear" (ADR-0068): moderators who read the history, in a server's channels only.
+  const canPurgeMessages = $derived(channel !== null && canManageMessages && canReadHistory);
   const composerLabel = $derived(
     channel
       ? strings.chat.composerInChannel(channel.name)
@@ -203,6 +205,7 @@
   let viewingReactionsOfId = $state<Snowflake | null>(null);
   let isCreatingPoll = $state(false);
   let isCreatingChecklist = $state(false);
+  let isClearingMessages = $state(false);
   /** The progress bar dialog: `message` null creates one, else updates that message's bar. */
   let progressBarDialog = $state<{ message: Message | null } | null>(null);
   let viewingVotersOf = $state<{ message: Message; answerId: number } | null>(null);
@@ -233,6 +236,12 @@
     guild && channel
       ? (client.membersByGuild.get(guild.id) ?? []).map((member) => member.user)
       : (conversation?.recipients ?? []),
+  );
+  // Who "/clear" can name (ADR-0068): the members, and the channel's authors who may have left.
+  const purgeCandidates = $derived(
+    isClearingMessages && channel
+      ? [...mentionCandidates, ...client.messages(channel.id).map((message) => message.author)]
+      : [],
   );
   // Roles and @everyone after the people, in a server's channels only (ADR-0040).
   const canMentionEveryone = $derived(
@@ -1016,6 +1025,7 @@
       canChooseGifs={client.gifSettings !== null}
       {canCreatePolls}
       {canCreateChecklists}
+      {canPurgeMessages}
       isGifPickerOpen={gifPickerAnchor !== null}
       hasUnreadBar={unreadBar !== null}
       maximumHeight={maximumComposerHeight}
@@ -1026,6 +1036,8 @@
           isCreatingPoll = true;
         } else if (command === "checklist") {
           isCreatingChecklist = true;
+        } else if (command === "clear") {
+          isClearingMessages = true;
         } else {
           progressBarDialog = { message: null };
         }
@@ -1215,6 +1227,22 @@
   <LazyComponent load={() => import("./CreateChecklistDialog.svelte")} onclose={() => (isCreatingChecklist = false)}>
     {#snippet children({ default: CreateChecklistDialog })}
       <CreateChecklistDialog onsend={sendChecklist} onclose={() => (isCreatingChecklist = false)} fallbackFocus={focusComposer} />
+    {/snippet}
+  </LazyComponent>
+{/if}
+
+{#if isClearingMessages && channel}
+  {@const purgedChannel = channel}
+  <LazyComponent load={() => import("./ClearMessagesDialog.svelte")} onclose={() => (isClearingMessages = false)}>
+    {#snippet children({ default: ClearMessagesDialog })}
+      <ClearMessagesDialog
+        channelName={purgedChannel.name}
+        people={purgeCandidates}
+        purge={(request) => client.purgeMessages(purgedChannel.id, request)}
+        ondone={(count) => (notice = strings.purge.done(count))}
+        onclose={() => (isClearingMessages = false)}
+        fallbackFocus={focusComposer}
+      />
     {/snippet}
   </LazyComponent>
 {/if}
