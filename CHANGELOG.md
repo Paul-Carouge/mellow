@@ -4,9 +4,27 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-09
+**House Keys.** What Discord leaves to bots, built in: `/clear` purges a channel, role menus hand out roles, servers give roles on join, and private conversations can be archived or deleted from their row. On the desktop, YouTube videos play without installing anything, and four crashes and annoyances are gone. Two migrations run at start (0049, 0050).
+
 ### Added
-- Role menus (ADR-0069): `/rolemenu` sends a card whose role buttons members click to take or give back a role, in three modes (several roles, one at a time, verification). Its managers edit, close and open it again. The instance offers only roles without moderation or administration powers, below the sender's rank, and checks that again at every click. Migration 0049.
-- Roles on join (ADR-0069): in Server settings, Roles, choose up to 10 roles every member joining through an invite gets, under the same rules.
+- `/clear` ("Effacer"): moderators with Manage messages delete the last 1 to 500 messages of a channel, filtered by author, text, links, files or age, after a preview of how many will go. One moderation log entry gives the count, never the content (ADR-0068).
+- Role menus: `/rolemenu` sends a card whose role buttons members press to take or give back a role, in three modes (several roles, one at a time, verification). Its managers edit, close and reopen it (ADR-0069).
+- Roles on join: in Server settings, Roles, up to 10 roles every member joining through an invite gets (ADR-0069).
+- A small cross on each private conversation archives it into a folded "Archived" section, greyed; it comes back with the next message, on every device. Shift+click (or "Delete conversation" in its menu, after a confirmation) deletes it for everyone with all its messages and files; in a group only its owner can, the others leave it (ADR-0070).
+- Desktop: right-click a voice channel for Join or Leave, Edit channel, moving it, Copy ID and Delete, as on the web.
+
+### Changed
+- Channel permissions in the Soft Anime style on the web and the desktop: roles and members as pills with their override count, one card per permission saying what Inherit gives in this channel, and a three-notch pill (Deny, Inherit, Allow).
+- Desktop: YouTube videos play in their card on Windows and Linux without installing yt-dlp: the app downloads yt-dlp's official build once, checks it against the release's SHA-256 sums and lets it update itself daily. Videos are streamed, never saved (ADR-0067).
+- Self-assignable roles never carry power: a role given by a menu or on join holds no moderating permission, in the server or in any channel, and always sits below every moderating role (`@everyone` counts when it can kick, ban or manage roles). Moving such a role up, or giving power to a role below it, is refused with a clear reason.
+
+### Fixed
+- Desktop: closing a poll, checklist or progress bar dialog (Escape, Cancel or a click outside) no longer crashes the app.
+- Desktop: the wheel scrolls the messages with the pointer on a message's action bar.
+- Desktop: moving the window by its title bar no longer leaves a text selection following the pointer.
+- Desktop: the composer's focus ring stays whole around the "Replying to" bar.
+- Desktop: YouTube videos no longer stop after a second.
 
 ## [0.58.0] - 2026-12-09
 **Steady Pocket.** The web client on phones holds up in a pocket: it catches up the moment it is unlocked, survives flaky networks and updates, and starts faster. No migration, no protocol change; the desktop app is unchanged.
