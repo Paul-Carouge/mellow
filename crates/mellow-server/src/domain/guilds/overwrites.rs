@@ -13,7 +13,7 @@ use super::{GuildError, Guilds, channel_from_stored, limit_reached, permissions_
 use crate::domain::guild_rules::{
     GuildRuleViolation, MAXIMUM_OVERWRITES_PER_CHANNEL, validate_known_permissions,
 };
-use crate::domain::permissions::RoleManager;
+use crate::domain::permissions::{RoleManager, may_allow_in_overwrite};
 use crate::storage::audit_log::NewAuditEntry;
 use crate::storage::guild_channels::{self as channel_storage, StoredChannel};
 use crate::storage::guild_members as member_storage;
@@ -49,6 +49,12 @@ impl Guilds {
         let (channel, held) = self.channel_managed_by(user_id, channel_id).await?;
         self.require_overwrite_target(user_id, &channel, &wanted)
             .await?;
+        if wanted.kind == OverwriteKind::Role {
+            let offered = role_storage::offered_role_ids(&self.database, channel.guild_id).await?;
+            if !may_allow_in_overwrite(offered.contains(&target_id), allow) {
+                return Err(GuildError::OfferedRoleAboveStaff);
+            }
+        }
         let (current_allow, current_deny) = channel
             .permission_overwrites
             .iter()

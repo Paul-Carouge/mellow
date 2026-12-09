@@ -1549,7 +1549,7 @@ fn sampled_types() -> serde_json::Result<Vec<SampledType>> {
                 ValidationFailed, UsernameTaken, EmailTaken, RegistrationClosed,
                 InvalidCredentials, Unauthorized, AccountDisabled, RateLimited, ServerBusy,
                 NotFound, MissingPermissions, InvalidInvite, OwnerCannotLeave, Banned,
-                LimitReached, Conflict, Internal, InvalidTwoFactorCode,
+                LimitReached, Conflict, Internal, InvalidTwoFactorCode, OfferedRoleAboveStaff,
             ),
         )?,
         sampled("GatewayEvent", TaggedUnion("t"), &gateway_events())?,
@@ -1609,6 +1609,7 @@ fn permission_bits() -> Value {
         "channelScoped": Permissions::CHANNEL_SCOPED.bits().to_string(),
         "selfAssignable": Permissions::SELF_ASSIGNABLE.bits().to_string(),
         "notSelfAssignable": Permissions::NOT_SELF_ASSIGNABLE.bits().to_string(),
+        "rankComparing": Permissions::RANK_COMPARING.bits().to_string(),
     })
 }
 

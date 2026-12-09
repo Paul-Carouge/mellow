@@ -1,6 +1,6 @@
 //! Guild roles and who holds them (migration 0002).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use mellow_protocol::{Permissions, ProfileImage, Role, Snowflake};
 
@@ -501,4 +501,29 @@ pub(crate) async fn role_overwrite_allows(
         *allows.entry(to_snowflake(role_id)?).or_default() |= permissions_from_integer(allow);
     }
     Ok(allows)
+}
+
+/// The roles a role menu of the guild (open or closed) or its roles on joining offer (ADR-0069).
+///
+/// # Errors
+/// Fails on database errors.
+pub(crate) async fn offered_role_ids(
+    database: &Database,
+    guild_id: Snowflake,
+) -> Result<HashSet<Snowflake>, GuildStorageError> {
+    let Some(guild_id) = lookup_integer(guild_id) else {
+        return Ok(HashSet::new());
+    };
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT role_id FROM guild_join_roles WHERE guild_id = ?1 \
+         UNION SELECT role_menu_options.role_id FROM role_menu_options \
+         JOIN roles ON roles.id = role_menu_options.role_id WHERE roles.guild_id = ?1",
+    )
+    .bind(guild_id)
+    .fetch_all(database.readers())
+    .await?;
+    Ok(ids
+        .into_iter()
+        .map(to_snowflake)
+        .collect::<Result<_, _>>()?)
 }

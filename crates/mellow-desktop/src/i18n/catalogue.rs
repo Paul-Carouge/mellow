@@ -596,6 +596,13 @@ impl ErrorsReasonsStrings {
             Language::French => "le code est faux, déjà utilisé ou trop ancien.",
         }
     }
+
+    pub fn offered_role_above_staff(self) -> &'static str {
+        match self.language {
+            Language::English => "this role is offered in a role menu or on joining: it must stay below the moderation roles.",
+            Language::French => "ce rôle est proposé dans un menu de rôles ou à l’arrivée\u{a0}: il doit rester sous les rôles de modération.",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

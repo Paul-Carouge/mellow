@@ -18,17 +18,22 @@ use crate::storage::sqlite_integers::{
 };
 
 /// The conditions every statement giving or taking back a role without a moderator repeats about
-/// the role it names as `roles` (ADR-0069), with the numbered parameters holding
-/// `Permissions::NOT_SELF_ASSIGNABLE` (`$staff`) and `Permissions::SELF_ASSIGNABLE` (`$allowed`):
-/// strictly below every staff role, since rank is power, and no channel overwrite allowing it
-/// anything beyond self-service. Its own bits are checked against the granter's beside it.
+/// the role it names as `roles` (ADR-0069, `is_self_service_role`), with the numbered parameters
+/// holding `Permissions::NOT_SELF_ASSIGNABLE` (`$staff`), `Permissions::RANK_COMPARING`
+/// (`$everyone_staff`) and `Permissions::SELF_ASSIGNABLE` (`$allowed`): strictly below every staff
+/// role (a named role holding a `$staff` bit, or `@everyone` holding a `$everyone_staff` bit),
+/// since rank is power, and no channel overwrite allowing it anything beyond self-service. Its own
+/// bits are checked against the granter's beside it.
 macro_rules! self_service_role_guard {
-    ($staff:literal, $allowed:literal) => {
+    ($staff:literal, $everyone_staff:literal, $allowed:literal) => {
         concat!(
             " AND NOT EXISTS (SELECT 1 FROM roles AS staff WHERE staff.guild_id = roles.guild_id \
-             AND staff.id != staff.guild_id AND (staff.permissions & ",
+             AND staff.position <= roles.position AND ((staff.id != staff.guild_id \
+             AND (staff.permissions & ",
             $staff,
-            ") != 0 AND staff.position <= roles.position) \
+            ") != 0) OR (staff.id = staff.guild_id AND (staff.permissions & ",
+            $everyone_staff,
+            ") != 0))) \
              AND NOT EXISTS (SELECT 1 FROM channel_permission_overwrites AS overwrite \
              WHERE overwrite.target_id = roles.id AND overwrite.target_kind = 'role' \
              AND (overwrite.allow & ~",
@@ -39,12 +44,37 @@ macro_rules! self_service_role_guard {
 }
 pub(crate) use self_service_role_guard;
 
-/// `Permissions::NOT_SELF_ASSIGNABLE` and `Permissions::SELF_ASSIGNABLE`, bound for the guard.
-pub(crate) fn self_service_guard_bits() -> (i64, i64) {
-    (
-        permissions_to_integer(Permissions::NOT_SELF_ASSIGNABLE),
-        permissions_to_integer(Permissions::SELF_ASSIGNABLE),
-    )
+/// The conditions a role menu's statements repeat about its granter, with the numbered
+/// parameters holding the guild (`$guild`) and the granter the domain checked (`$granter`): still
+/// the menu's (no manager saved it again meanwhile) and still a member.
+macro_rules! menu_granter_guard {
+    ($guild:literal, $granter:literal) => {
+        concat!(
+            " AND role_menus.granter_user_id = ",
+            $granter,
+            " AND EXISTS (SELECT 1 FROM guild_members AS granter WHERE granter.guild_id = ",
+            $guild,
+            " AND granter.user_id = ",
+            $granter,
+            ")"
+        )
+    };
+}
+
+/// The bits `self_service_role_guard!` binds, in its order.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SelfServiceGuardBits {
+    pub(crate) staff: i64,
+    pub(crate) everyone_staff: i64,
+    pub(crate) allowed: i64,
+}
+
+pub(crate) fn self_service_guard_bits() -> SelfServiceGuardBits {
+    SelfServiceGuardBits {
+        staff: permissions_to_integer(Permissions::NOT_SELF_ASSIGNABLE),
+        everyone_staff: permissions_to_integer(Permissions::RANK_COMPARING),
+        allowed: permissions_to_integer(Permissions::SELF_ASSIGNABLE),
+    }
 }
 
 /// A role menu to store with its message, validated and allowed by the domain.
@@ -320,7 +350,8 @@ pub(crate) async fn set_role_menu_closed(
 
 /// Gives `role_id` to a member from the menu of `message_id`, and in a single-choice menu takes
 /// back its other roles, in one write transaction. The statements check again that the menu is
-/// open and offers the role, and that each role given or taken back carries only
+/// open, still given on `granter_id`'s authority (a member), offers the role, and that each role
+/// given or taken back carries only
 /// `assignable_permissions` (the granter's, `RoleManager::self_assignable_permissions`), so a
 /// change committed meanwhile cannot slip through.
 ///
@@ -332,13 +363,15 @@ pub(crate) async fn take_menu_role(
     user_id: Snowflake,
     message_id: Snowflake,
     role_id: Snowflake,
+    granter_id: Snowflake,
     assignable_permissions: Permissions,
 ) -> Result<MenuRoleOutcome, MessageStorageError> {
-    let (Some(guild), Some(user), Some(message), Some(role)) = (
+    let (Some(guild), Some(user), Some(message), Some(role), Some(granter)) = (
         lookup_integer(guild_id),
         lookup_integer(user_id),
         lookup_integer(message_id),
         lookup_integer(role_id),
+        lookup_integer(granter_id),
     ) else {
         return Ok(MenuRoleOutcome::Refused);
     };
@@ -347,7 +380,7 @@ pub(crate) async fn take_menu_role(
         .writer()
         .begin_with(BEGIN_WRITE_TRANSACTION)
         .await?;
-    let (staff_bits, allowed_bits) = self_service_guard_bits();
+    let bits = self_service_guard_bits();
     let inserted = sqlx::query(concat!(
         "INSERT OR IGNORE INTO member_roles (guild_id, user_id, role_id) \
          SELECT guild_members.guild_id, guild_members.user_id, roles.id \
@@ -357,16 +390,20 @@ pub(crate) async fn take_menu_role(
          AND EXISTS (SELECT 1 FROM role_menu_options JOIN role_menus \
          ON role_menus.message_id = role_menu_options.message_id \
          WHERE role_menu_options.message_id = ?3 AND role_menu_options.role_id = ?4 \
-         AND role_menus.is_closed = 0)",
-        self_service_role_guard!("?6", "?7")
+         AND role_menus.is_closed = 0",
+        menu_granter_guard!("?1", "?9"),
+        ")",
+        self_service_role_guard!("?6", "?8", "?7")
     ))
     .bind(guild)
     .bind(user)
     .bind(message)
     .bind(role)
     .bind(assignable)
-    .bind(staff_bits)
-    .bind(allowed_bits)
+    .bind(bits.staff)
+    .bind(bits.allowed)
+    .bind(bits.everyone_staff)
+    .bind(granter)
     .execute(&mut *transaction)
     .await?
     .rows_affected();
@@ -390,7 +427,8 @@ pub(crate) async fn take_menu_role(
          JOIN roles ON roles.id = role_menu_options.role_id \
          WHERE role_menu_options.message_id = ?3 AND role_menus.mode = 1 \
          AND role_menus.is_closed = 0 AND (roles.permissions & ~?5) = 0",
-        self_service_role_guard!("?6", "?7"),
+        menu_granter_guard!("?1", "?9"),
+        self_service_role_guard!("?6", "?8", "?7"),
         ")"
     ))
     .bind(guild)
@@ -398,8 +436,10 @@ pub(crate) async fn take_menu_role(
     .bind(message)
     .bind(role)
     .bind(assignable)
-    .bind(staff_bits)
-    .bind(allowed_bits)
+    .bind(bits.staff)
+    .bind(bits.allowed)
+    .bind(bits.everyone_staff)
+    .bind(granter)
     .execute(&mut *transaction)
     .await?
     .rows_affected();
@@ -424,17 +464,19 @@ pub(crate) async fn give_back_menu_role(
     user_id: Snowflake,
     message_id: Snowflake,
     role_id: Snowflake,
+    granter_id: Snowflake,
     assignable_permissions: Permissions,
 ) -> Result<MenuRoleOutcome, MessageStorageError> {
-    let (Some(guild), Some(user), Some(message), Some(role)) = (
+    let (Some(guild), Some(user), Some(message), Some(role), Some(granter)) = (
         lookup_integer(guild_id),
         lookup_integer(user_id),
         lookup_integer(message_id),
         lookup_integer(role_id),
+        lookup_integer(granter_id),
     ) else {
         return Ok(MenuRoleOutcome::Refused);
     };
-    let (staff_bits, allowed_bits) = self_service_guard_bits();
+    let bits = self_service_guard_bits();
     let removed = sqlx::query(concat!(
         "DELETE FROM member_roles WHERE guild_id = ?1 AND user_id = ?2 AND role_id = ?4 \
          AND EXISTS (SELECT 1 FROM role_menu_options JOIN role_menus \
@@ -443,7 +485,8 @@ pub(crate) async fn give_back_menu_role(
          WHERE role_menu_options.message_id = ?3 AND role_menu_options.role_id = ?4 \
          AND role_menus.is_closed = 0 AND role_menus.mode != 2 \
          AND (roles.permissions & ~?5) = 0",
-        self_service_role_guard!("?6", "?7"),
+        menu_granter_guard!("?1", "?9"),
+        self_service_role_guard!("?6", "?8", "?7"),
         ")"
     ))
     .bind(guild)
@@ -451,8 +494,10 @@ pub(crate) async fn give_back_menu_role(
     .bind(message)
     .bind(role)
     .bind(permissions_to_integer(assignable_permissions))
-    .bind(staff_bits)
-    .bind(allowed_bits)
+    .bind(bits.staff)
+    .bind(bits.allowed)
+    .bind(bits.everyone_staff)
+    .bind(granter)
     .execute(database.writer())
     .await?
     .rows_affected();
@@ -470,10 +515,12 @@ mod tests {
 
     use super::*;
     use crate::domain::accounts::tests::migrated_database;
-    use crate::storage::guild_invites::{JoinOutcome, join_with_invite};
+    use crate::storage::guild_invites::{JoinOutcome, JoinRoleGrant, join_with_invite};
 
     const GUILD: Snowflake = Snowflake::from_raw(10);
     const MEMBER: Snowflake = Snowflake::from_raw(1);
+    /// The owner, who sent both menus and chose the join roles.
+    const GRANTER: Snowflake = Snowflake::from_raw(2);
     const NEWCOMER: Snowflake = Snowflake::from_raw(3);
     const MENU: Snowflake = Snowflake::from_raw(30);
     const SINGLE_MENU: Snowflake = Snowflake::from_raw(31);
@@ -516,12 +563,20 @@ mod tests {
              (31, 'One', '', 1, 0, 2, 0); \
              INSERT INTO role_menu_options (message_id, role_id, position, label) VALUES \
              (30, 12, 0, 'a'), (30, 13, 1, 'b'), (30, 15, 2, 'c'), (30, 14, 3, 'd'), \
-             (31, 12, 0, 'a'), (31, 15, 1, 'c');",
+             (31, 12, 0, 'a'), (31, 15, 1, 'c');              INSERT INTO guild_join_roles (guild_id, role_id, granter_user_id)              VALUES (10, 12, 2), (10, 13, 2), (10, 14, 2), (10, 15, 2);",
         )
         .execute(database.writer())
         .await
         .unwrap();
         (directory, database)
+    }
+
+    fn grant(role_id: Snowflake, assignable_permissions: Permissions) -> JoinRoleGrant {
+        JoinRoleGrant {
+            role_id,
+            granter_id: GRANTER,
+            assignable_permissions,
+        }
     }
 
     fn without_stream() -> Permissions {
@@ -532,7 +587,7 @@ mod tests {
     async fn every_statement_that_gives_a_role_checks_bits_overwrites_and_rank_again() {
         let (_directory, database) = guild().await;
         let take = |role_id, assignable| {
-            take_menu_role(&database, GUILD, MEMBER, MENU, role_id, assignable)
+            take_menu_role(&database, GUILD, MEMBER, MENU, role_id, GRANTER, assignable)
         };
         let lacking_the_bit = take(STREAMERS, without_stream()).await.unwrap();
         let moderating_overwrite = take(MODERATES_A_CHANNEL, Permissions::SELF_ASSIGNABLE)
@@ -548,16 +603,24 @@ mod tests {
             .execute(database.writer())
             .await
             .unwrap();
-        let give_back =
-            give_back_menu_role(&database, GUILD, MEMBER, MENU, STREAMERS, without_stream())
-                .await
-                .unwrap();
+        let give_back = give_back_menu_role(
+            &database,
+            GUILD,
+            MEMBER,
+            MENU,
+            STREAMERS,
+            GRANTER,
+            without_stream(),
+        )
+        .await
+        .unwrap();
         let single = take_menu_role(
             &database,
             GUILD,
             MEMBER,
             SINGLE_MENU,
             PLAIN,
+            GRANTER,
             without_stream(),
         )
         .await
@@ -567,10 +630,10 @@ mod tests {
             "join",
             NEWCOMER,
             &[
-                (STREAMERS, without_stream()),
-                (MODERATES_A_CHANNEL, Permissions::SELF_ASSIGNABLE),
-                (ABOVE_STAFF, Permissions::SELF_ASSIGNABLE),
-                (PLAIN, Permissions::SELF_ASSIGNABLE),
+                grant(STREAMERS, without_stream()),
+                grant(MODERATES_A_CHANNEL, Permissions::SELF_ASSIGNABLE),
+                grant(ABOVE_STAFF, Permissions::SELF_ASSIGNABLE),
+                grant(PLAIN, Permissions::SELF_ASSIGNABLE),
             ],
             0,
         )
@@ -596,6 +659,107 @@ mod tests {
             }
         ));
         assert_eq!(newcomer_roles, [PLAIN]);
+    }
+
+    #[tokio::test]
+    async fn when_everyone_may_kick_no_statement_gives_a_role_of_any_rank() {
+        let (_directory, database) = guild().await;
+        sqlx::query("UPDATE roles SET permissions = 2048 WHERE id = 10")
+            .execute(database.writer())
+            .await
+            .unwrap();
+        let take = take_menu_role(
+            &database,
+            GUILD,
+            MEMBER,
+            MENU,
+            PLAIN,
+            GRANTER,
+            Permissions::SELF_ASSIGNABLE,
+        )
+        .await
+        .unwrap();
+        join_with_invite(
+            &database,
+            "join",
+            NEWCOMER,
+            &[grant(PLAIN, Permissions::SELF_ASSIGNABLE)],
+            0,
+        )
+        .await
+        .unwrap();
+        let newcomer_roles = member_role_ids(&database, GUILD, NEWCOMER).await.unwrap();
+        // Mass mentions compare no rank: @everyone holding them leaves self-service alone.
+        sqlx::query("UPDATE roles SET permissions = 32 WHERE id = 10")
+            .execute(database.writer())
+            .await
+            .unwrap();
+        let with_mentions = take_menu_role(
+            &database,
+            GUILD,
+            MEMBER,
+            MENU,
+            PLAIN,
+            GRANTER,
+            Permissions::SELF_ASSIGNABLE,
+        )
+        .await
+        .unwrap();
+        database.close().await;
+
+        assert_eq!(
+            take,
+            MenuRoleOutcome::Refused,
+            "rank 3 would outrank rank 0"
+        );
+        assert_eq!(newcomer_roles, []);
+        assert_eq!(with_mentions, MenuRoleOutcome::Changed(vec![PLAIN]));
+    }
+
+    #[tokio::test]
+    async fn every_statement_checks_the_granter_is_still_the_menus_and_a_member() {
+        let (_directory, database) = guild().await;
+        let someone_else = take_menu_role(
+            &database,
+            GUILD,
+            MEMBER,
+            MENU,
+            PLAIN,
+            MEMBER,
+            Permissions::SELF_ASSIGNABLE,
+        )
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM guild_members WHERE guild_id = 10 AND user_id = 2")
+            .execute(database.writer())
+            .await
+            .unwrap();
+        let granter_left = take_menu_role(
+            &database,
+            GUILD,
+            MEMBER,
+            MENU,
+            PLAIN,
+            GRANTER,
+            Permissions::SELF_ASSIGNABLE,
+        )
+        .await
+        .unwrap();
+        join_with_invite(
+            &database,
+            "join",
+            NEWCOMER,
+            &[grant(PLAIN, Permissions::SELF_ASSIGNABLE)],
+            0,
+        )
+        .await
+        .unwrap();
+        let newcomer_roles = member_role_ids(&database, GUILD, NEWCOMER).await.unwrap();
+        database.close().await;
+
+        assert_eq!(someone_else, MenuRoleOutcome::Refused, "re-saved meanwhile");
+        assert_eq!(granter_left, MenuRoleOutcome::Refused);
+        assert_eq!(newcomer_roles, []);
     }
 
     #[tokio::test]

@@ -11,6 +11,7 @@ import {
   DEFAULT_VOICE_BITRATE,
   type Guild,
   NOT_SELF_ASSIGNABLE_PERMISSIONS,
+  RANK_COMPARING_PERMISSIONS,
   SELF_ASSIGNABLE_PERMISSIONS,
   type Member,
   Permission,
@@ -91,6 +92,15 @@ export function canManageRole(manager: RoleManager, role: Role, guildId: Snowfla
 }
 
 /**
+ * A staff role (`is_staff_role`): a named role holding anything of `NOT_SELF_ASSIGNABLE_PERMISSIONS`,
+ * or `@everyone` holding anything of `RANK_COMPARING_PERMISSIONS` (then every rank is a power).
+ */
+export function isStaffRole(role: Role, guildId: Snowflake): boolean {
+  const power = role.id === guildId ? RANK_COMPARING_PERMISSIONS : NOT_SELF_ASSIGNABLE_PERMISSIONS;
+  return (BigInt(role.permissions) & power) !== 0n;
+}
+
+/**
  * Whether `role` hands out no power (ADR-0069, `is_self_service_role`): a named role whose bits and
  * channel overwrites stay within `SELF_ASSIGNABLE_PERMISSIONS`, strictly below every staff role
  * (a named role holding anything else), since rank is power too.
@@ -105,9 +115,7 @@ export function isSelfServiceRole(role: Role, guild: Guild): boolean {
         (overwrite) => overwrite.kind !== "role" || overwrite.id !== role.id || isWithinAllowlist(BigInt(overwrite.allow)),
       ),
     ) &&
-    guild.roles
-      .filter((other) => other.id !== guild.id && (BigInt(other.permissions) & NOT_SELF_ASSIGNABLE_PERMISSIONS) !== 0n)
-      .every((staff) => role.position < staff.position)
+    guild.roles.filter((other) => isStaffRole(other, guild.id)).every((staff) => role.position < staff.position)
   );
 }
 

@@ -279,6 +279,7 @@ impl Messages {
                 user_id,
                 message.id,
                 role_id,
+                stored.granter_id,
                 assignable,
             )
             .await?
@@ -289,6 +290,7 @@ impl Messages {
                 user_id,
                 message.id,
                 role_id,
+                stored.granter_id,
                 assignable,
             )
             .await?

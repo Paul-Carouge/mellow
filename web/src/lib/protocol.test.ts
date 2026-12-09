@@ -6,6 +6,7 @@ import {
   CHANNEL_SCOPED_PERMISSIONS,
   DIRECT_MESSAGE_PERMISSIONS,
   NOT_SELF_ASSIGNABLE_PERMISSIONS,
+  RANK_COMPARING_PERMISSIONS,
   SELF_ASSIGNABLE_PERMISSIONS,
   MAXIMUM_PROFILE_IMAGE_BYTES,
   PREVIEWABLE_IMAGE_TYPES,
@@ -176,6 +177,7 @@ describe("wire constants shared with mellow-protocol", () => {
     expect(String(CHANNEL_SCOPED_PERMISSIONS)).toBe(permissionBits.channelScoped);
     expect(String(SELF_ASSIGNABLE_PERMISSIONS)).toBe(permissionBits.selfAssignable);
     expect(String(NOT_SELF_ASSIGNABLE_PERMISSIONS)).toBe(permissionBits.notSelfAssignable);
+    expect(String(RANK_COMPARING_PERMISSIONS)).toBe(permissionBits.rankComparing);
   });
 
   it("make every permission bit self-assignable or not, never both (ADR-0069)", () => {

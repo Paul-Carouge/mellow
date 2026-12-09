@@ -74,6 +74,12 @@ pub enum GuildError {
     /// What the request was checked against changed before it could be written.
     #[error("changed meanwhile, refresh and try again")]
     Conflict,
+    /// The change would rank a role a role menu or the roles on joining offer at or above a staff
+    /// role, or let it moderate a channel (ADR-0069, `offered_roles_stay_self_service`).
+    #[error(
+        "this role is offered in a role menu or on joining: it must stay below the moderation roles"
+    )]
+    OfferedRoleAboveStaff,
     #[error("internal error")]
     Internal(#[source] Box<dyn std::error::Error + Send + Sync>),
 }

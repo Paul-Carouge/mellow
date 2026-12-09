@@ -1,6 +1,7 @@
 //! The only place permissions are decided (ADR-0007, CLAUDE.md). The computation itself is shared
 //! with clients through `mellow-protocol` (ADR-0014).
 
+use mellow_protocol::ranks_below_every_staff_role;
 use mellow_protocol::{
     PermissionOverwrite, Permissions, Role, Snowflake, compute_channel_permissions,
     compute_guild_permissions, highest_role_position,
@@ -371,6 +372,30 @@ impl RoleManager {
     pub fn self_assignable_permissions(&self) -> Permissions {
         self.permissions.intersection(Permissions::SELF_ASSIGNABLE)
     }
+}
+
+/// Whether every role a role menu (open or closed) or the roles on joining offer
+/// (`offered_role_ids`) stays below every staff role in `roles_after`, the guild's roles as a
+/// change would leave them (ADR-0069): members already holding one must never gain a rank someone
+/// could be kicked, banned or managed from. A role no longer in `roles_after` is no concern.
+#[must_use]
+pub fn offered_roles_stay_below_staff(
+    offered_role_ids: &std::collections::HashSet<Snowflake>,
+    roles_after: &[Role],
+    everyone_role_id: Snowflake,
+) -> bool {
+    roles_after
+        .iter()
+        .filter(|role| offered_role_ids.contains(&role.id))
+        .all(|role| ranks_below_every_staff_role(role, everyone_role_id, roles_after))
+}
+
+/// Whether a channel overwrite may allow `allow` to a role: anything to a role no role menu or
+/// join role offers, only `Permissions::SELF_ASSIGNABLE` to one that is (ADR-0069), whose holders
+/// took it without a moderator.
+#[must_use]
+pub fn may_allow_in_overwrite(is_offered_role: bool, allow: Permissions) -> bool {
+    !is_offered_role || Permissions::SELF_ASSIGNABLE.contains(allow)
 }
 
 /// Editing, closing and opening a role menu again (ADR-0069): whoever manages roles in the guild
@@ -1061,6 +1086,32 @@ mod tests {
             Permissions::SELF_ASSIGNABLE.contains(moderator.self_assignable_permissions()),
             "the storage's check never lets more through"
         );
+        // When everyone may kick, every rank is a power: nothing is self-service any more.
+        let everyone_kicks = [
+            role(
+                GUILD.raw(),
+                0,
+                Permissions::DEFAULT_EVERYONE | Permissions::KICK_MEMBERS,
+            ),
+            role(50, 5, Permissions::MANAGE_ROLES),
+        ];
+        assert!(!owner.can_grant_without_moderation(&SelfServiceCandidate {
+            guild_roles: &everyone_kicks,
+            ..candidate(&cosmetic, &guild_roles)
+        }));
+        // Bits that compare no rank leave @everyone out of the staff: mass mentions stay allowed.
+        let everyone_mentions = [
+            role(
+                GUILD.raw(),
+                0,
+                Permissions::DEFAULT_EVERYONE | Permissions::MENTION_EVERYONE,
+            ),
+            role(50, 5, Permissions::MANAGE_ROLES),
+        ];
+        assert!(owner.can_grant_without_moderation(&SelfServiceCandidate {
+            guild_roles: &everyone_mentions,
+            ..candidate(&cosmetic, &guild_roles)
+        }));
         let no_staff = [role(GUILD.raw(), 0, Permissions::DEFAULT_EVERYONE)];
         assert!(owner.can_grant_without_moderation(&SelfServiceCandidate {
             guild_roles: &no_staff,

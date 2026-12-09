@@ -14,6 +14,7 @@ use super::{GuildError, Guilds};
 use crate::domain::guild_rules::GuildRuleViolation;
 use crate::domain::permissions::{RoleManager, SelfServiceCandidate};
 use crate::storage::audit_log::NewAuditEntry;
+use crate::storage::guild_invites::JoinRoleGrant;
 use crate::storage::guild_roles as role_storage;
 use crate::storage::guilds as guild_storage;
 
@@ -199,7 +200,7 @@ impl Guilds {
     pub(super) async fn join_roles_for_new_member(
         &self,
         guild_id: Snowflake,
-    ) -> Result<Vec<(Snowflake, Permissions)>, GuildError> {
+    ) -> Result<Vec<JoinRoleGrant>, GuildError> {
         let join_roles = role_storage::join_roles(&self.database, guild_id).await?;
         if join_roles.is_empty() {
             return Ok(Vec::new());
@@ -219,7 +220,11 @@ impl Guilds {
                 |(manager, candidate)| manager.can_grant_without_moderation(&candidate),
             );
             if let (true, Some(manager)) = (is_grantable, manager) {
-                granted.push((role_id, manager.self_assignable_permissions()));
+                granted.push(JoinRoleGrant {
+                    role_id,
+                    granter_id,
+                    assignable_permissions: manager.self_assignable_permissions(),
+                });
             }
         }
         Ok(granted)

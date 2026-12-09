@@ -276,6 +276,22 @@ describe("roles given without moderation (ADR-0069)", () => {
     };
     expect(canGrantWithoutModeration(owner, HELPER, opensGeneral)).toBe(true);
     expect(canGrantWithoutModeration(owner, role("209", 1, 1n << 40n), owned)).toBe(false);
+    // When everyone may kick, every rank is a power: nothing is self-service any more.
+    const everyoneKicks: Guild = {
+      ...owned,
+      roles: owned.roles.map((candidate) =>
+        candidate.id === GUILD ? { ...candidate, permissions: String(Permission.KICK_MEMBERS) } : candidate,
+      ),
+    };
+    expect(canGrantWithoutModeration(owner, COLOURS, everyoneKicks)).toBe(false);
+    // Mass mentions compare no rank: @everyone holding them leaves self-service alone.
+    const everyoneMentions: Guild = {
+      ...owned,
+      roles: owned.roles.map((candidate) =>
+        candidate.id === GUILD ? { ...candidate, permissions: String(Permission.MENTION_EVERYONE) } : candidate,
+      ),
+    };
+    expect(canGrantWithoutModeration(owner, COLOURS, everyoneMentions)).toBe(true);
   });
 
   it("offers nothing without Manage roles, or a role with a permission the manager lacks", () => {

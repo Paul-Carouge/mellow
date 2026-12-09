@@ -1770,7 +1770,8 @@ export const apiErrorCodeSamples = [
   "LIMIT_REACHED",
   "CONFLICT",
   "INTERNAL",
-  "INVALID_TWO_FACTOR_CODE"
+  "INVALID_TWO_FACTOR_CODE",
+  "OFFERED_ROLE_ABOVE_STAFF"
 ] satisfies ApiErrorCode[];
 export const apiErrorCodeSamplesHaveEveryMember: HasEveryMember<ApiErrorCode, (typeof apiErrorCodeSamples)[number]> = true;
 
@@ -3238,5 +3239,6 @@ export const permissionBits = {
     "VIEW_CHANNEL": "2"
   },
   "notSelfAssignable": "187361",
+  "rankComparing": "6401",
   "selfAssignable": "16589854"
 } as const;

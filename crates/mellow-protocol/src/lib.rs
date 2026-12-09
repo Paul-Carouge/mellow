@@ -67,7 +67,7 @@ pub use messages::{
 };
 pub use permissions::{
     Permissions, SelfServiceCandidate, compute_channel_permissions, compute_guild_permissions,
-    highest_role_position, is_self_service_role,
+    highest_role_position, is_self_service_role, is_staff_role, ranks_below_every_staff_role,
 };
 pub use profiles::{
     MAXIMUM_ABOUT_ME_LENGTH, MAXIMUM_PROFILE_LINK_LABEL_LENGTH, MAXIMUM_PROFILE_LINK_URL_LENGTH,

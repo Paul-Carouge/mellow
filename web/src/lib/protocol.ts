@@ -1177,7 +1177,9 @@ export type ApiErrorCode =
   | "LIMIT_REACHED"
   | "CONFLICT"
   | "INTERNAL"
-  | "INVALID_TWO_FACTOR_CODE";
+  | "INVALID_TWO_FACTOR_CODE"
+  /** A role a role menu or the roles on joining offer would rank at or above a staff role (ADR-0069). */
+  | "OFFERED_ROLE_ABOVE_STAFF";
 
 export type GatewayEvent =
   | { t: "MESSAGE_CREATE"; data: Message }
@@ -1400,6 +1402,13 @@ export const SELF_ASSIGNABLE_PERMISSIONS =
  * The rest (`Permissions::NOT_SELF_ASSIGNABLE`, ADR-0069): a named role holding any of these is
  * staff, and self-service roles stay strictly below every staff role.
  */
+/**
+ * The permissions whose use compares ranks (`Permissions::RANK_COMPARING`, ADR-0069): kicking,
+ * banning, managing roles and administration. `@everyone` holding one makes every rank a power.
+ */
+export const RANK_COMPARING_PERMISSIONS =
+  Permission.ADMINISTRATOR | Permission.KICK_MEMBERS | Permission.BAN_MEMBERS | Permission.MANAGE_ROLES;
+
 export const NOT_SELF_ASSIGNABLE_PERMISSIONS =
   Permission.ADMINISTRATOR |
   Permission.MENTION_EVERYONE |

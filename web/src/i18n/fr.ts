@@ -106,6 +106,7 @@ export const fr: Catalogue = {
       FILE_TOO_LARGE: "le fichier dépasse la taille acceptée par cette instance.",
       CONFLICT: "quelqu’un d’autre l’a modifié au même moment. Réessaie.",
       INVALID_TWO_FACTOR_CODE: "le code est faux, déjà utilisé ou trop ancien.",
+      OFFERED_ROLE_ABOVE_STAFF: `ce rôle est proposé dans un menu de rôles ou à l’arrivée${NO_BREAK_SPACE}: il doit rester sous les rôles de modération.`,
     },
   },
 

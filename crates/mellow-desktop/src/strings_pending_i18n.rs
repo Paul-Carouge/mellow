@@ -45,6 +45,7 @@ pub struct ErrorReasons {
     pub file_unreadable: &'static str,
     pub conflict: &'static str,
     pub invalid_two_factor_code: &'static str,
+    pub offered_role_above_staff: &'static str,
 }
 
 impl ErrorReasons {
@@ -66,6 +67,7 @@ impl ErrorReasons {
             ApiErrorCode::LimitReached => Some(self.limit_reached),
             ApiErrorCode::Conflict => Some(self.conflict),
             ApiErrorCode::InvalidTwoFactorCode => Some(self.invalid_two_factor_code),
+            ApiErrorCode::OfferedRoleAboveStaff => Some(self.offered_role_above_staff),
             ApiErrorCode::Unauthorized | ApiErrorCode::AccountDisabled | ApiErrorCode::Internal => {
                 None
             }
@@ -187,6 +189,7 @@ pub static ENGLISH: Strings = Strings {
         file_unreadable: "this file can't be read on this computer.",
         conflict: "someone else changed it at the same time. Try again.",
         invalid_two_factor_code: "the code is wrong, already used or too old.",
+        offered_role_above_staff: "this role is offered in a role menu or on joining: it must stay below the moderation roles.",
     },
     app_unreachable_title: "This instance can't be reached right now.",
     app_unreachable_body: "Check your connection, then try again.",
@@ -305,6 +308,7 @@ pub static FRENCH: Strings = Strings {
         file_unreadable: "ce fichier ne peut pas être lu sur cet ordinateur.",
         conflict: "quelqu’un d’autre l’a modifié au même moment. Réessaie.",
         invalid_two_factor_code: "le code est faux, déjà utilisé ou trop ancien.",
+        offered_role_above_staff: "ce rôle est proposé dans un menu de rôles ou à l’arrivée\u{a0}: il doit rester sous les rôles de modération.",
     },
     app_unreachable_title: "Impossible de joindre cette instance pour le moment.",
     app_unreachable_body: "Vérifie ta connexion, puis réessaie.",

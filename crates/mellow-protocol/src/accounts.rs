@@ -153,6 +153,9 @@ pub enum ApiErrorCode {
     Internal,
     /// The two-factor code (or recovery code) is wrong, already used, or from too long ago.
     InvalidTwoFactorCode,
+    /// The change would rank a role a role menu or the roles on joining offer at or above a staff
+    /// role (ADR-0069): it must stay below the moderation roles. Added after `v0.58.0`.
+    OfferedRoleAboveStaff,
 }
 
 const REDACTED: &str = "<redacted>";

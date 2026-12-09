@@ -256,6 +256,14 @@ pub(crate) enum JoinOutcome {
     },
 }
 
+/// A role a member joining gets (ADR-0069), on whose authority and with what it may carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct JoinRoleGrant {
+    pub(crate) role_id: Snowflake,
+    pub(crate) granter_id: Snowflake,
+    pub(crate) assignable_permissions: Permissions,
+}
+
 /// Joins the guild through `code`, atomically: a valid invite consumes one use and adds the
 /// member; an existing member consumes nothing; a banned user is refused in the same
 /// transaction, so a ban committed meanwhile cannot be slipped past. A new member also gets
@@ -268,7 +276,7 @@ pub(crate) async fn join_with_invite(
     database: &Database,
     code: &str,
     user_id: Snowflake,
-    join_roles: &[(Snowflake, Permissions)],
+    join_roles: &[JoinRoleGrant],
     now_unix_milliseconds: u64,
 ) -> Result<JoinOutcome, GuildStorageError> {
     let user_id = to_sqlite_integer(user_id.raw())?;
@@ -316,21 +324,28 @@ pub(crate) async fn join_with_invite(
         .bind(code)
         .execute(&mut *transaction)
         .await?;
-        for (role_id, assignable_permissions) in join_roles {
-            let (staff_bits, allowed_bits) = self_service_guard_bits();
+        let bits = self_service_guard_bits();
+        for grant in join_roles {
+            // Still a join role on this granter's authority, the granter still a member.
             sqlx::query(concat!(
                 "INSERT OR IGNORE INTO member_roles (guild_id, user_id, role_id) \
                  SELECT roles.guild_id, ?1, roles.id FROM roles WHERE roles.id = ?2 \
                  AND roles.guild_id = ?3 AND roles.id != roles.guild_id \
-                 AND (roles.permissions & ~?4) = 0",
-                self_service_role_guard!("?5", "?6")
+                 AND (roles.permissions & ~?4) = 0 \
+                 AND EXISTS (SELECT 1 FROM guild_join_roles WHERE guild_join_roles.guild_id = ?3 \
+                 AND guild_join_roles.role_id = ?2 AND guild_join_roles.granter_user_id = ?8) \
+                 AND EXISTS (SELECT 1 FROM guild_members AS granter \
+                 WHERE granter.guild_id = ?3 AND granter.user_id = ?8)",
+                self_service_role_guard!("?5", "?7", "?6")
             ))
             .bind(user_id)
-            .bind(to_sqlite_integer(role_id.raw())?)
+            .bind(to_sqlite_integer(grant.role_id.raw())?)
             .bind(guild_id)
-            .bind(permissions_to_integer(*assignable_permissions))
-            .bind(staff_bits)
-            .bind(allowed_bits)
+            .bind(permissions_to_integer(grant.assignable_permissions))
+            .bind(bits.staff)
+            .bind(bits.allowed)
+            .bind(bits.everyone_staff)
+            .bind(to_sqlite_integer(grant.granter_id.raw())?)
             .execute(&mut *transaction)
             .await?;
         }

@@ -105,6 +105,7 @@ export const en = {
       FILE_TOO_LARGE: "the file is larger than this instance accepts.",
       CONFLICT: "someone else changed it at the same time. Try again.",
       INVALID_TWO_FACTOR_CODE: "the code is wrong, already used or too old.",
+      OFFERED_ROLE_ABOVE_STAFF: "this role is offered in a role menu or on joining: it must stay below the moderation roles.",
     } satisfies Partial<Record<ApiError["code"], string>>,
   },
 

@@ -58,6 +58,16 @@ async fn roles(fixture: &Fixture) -> Roles {
     }
 }
 
+/// Sets a role's permissions behind the domain's back, as a write racing past its checks would.
+async fn force_role_permissions(fixture: &Fixture, role_id: Snowflake, permissions: Permissions) {
+    sqlx::query("UPDATE roles SET permissions = ? WHERE id = ?")
+        .bind(i64::try_from(permissions.bits()).unwrap())
+        .bind(i64::try_from(role_id.raw()).unwrap())
+        .execute(fixture.database.writer())
+        .await
+        .unwrap();
+}
+
 fn menu(mode: RoleMenuMode, role_ids: &[Snowflake]) -> NewRoleMenu {
     NewRoleMenu {
         title: "Colours".into(),
@@ -412,19 +422,9 @@ async fn every_take_checks_the_role_and_the_menu_granter_again() {
     let granter_demoted = messages
         .choose_menu_role(outsider, general, by_moderator.id, roles.red, true)
         .await;
-    fixture
-        .guilds
-        .update_role(
-            owner,
-            guild_id,
-            roles.blue,
-            UpdateRoleRequest {
-                permissions: Some(Permissions::MANAGE_MESSAGES),
-                ..UpdateRoleRequest::default()
-            },
-        )
-        .await
-        .unwrap();
+    // The domain now refuses this change (`no_role_change_lifts_an_offered_role_to_a_staff_rank`):
+    // write it as a race past that check would, so the take's own checks are what is tested.
+    force_role_permissions(&fixture, roles.blue, Permissions::MANAGE_MESSAGES).await;
     let role_gained_power = messages
         .choose_menu_role(outsider, general, by_owner.id, roles.blue, true)
         .await;
@@ -498,7 +498,7 @@ async fn new_members_get_the_join_roles_their_granter_may_still_hand_out() {
         .unwrap();
     let first_join = roles_of(&fixture, outsider).await;
     guilds.leave_guild(outsider, guild_id).await.unwrap();
-    guilds
+    let refused_update = guilds
         .update_role(
             owner,
             guild_id,
@@ -508,8 +508,9 @@ async fn new_members_get_the_join_roles_their_granter_may_still_hand_out() {
                 ..UpdateRoleRequest::default()
             },
         )
-        .await
-        .unwrap();
+        .await;
+    // As a race past that refusal would: the join's own checks are what is tested.
+    force_role_permissions(&fixture, roles.blue, Permissions::BAN_MEMBERS).await;
     guilds
         .join_with_invite(outsider, &invite.code, NOW)
         .await
@@ -534,6 +535,10 @@ async fn new_members_get_the_join_roles_their_granter_may_still_hand_out() {
     }
     assert_eq!(saved.role_ids, [roles.red, roles.blue], "by position");
     assert_eq!(first_join, [roles.red, roles.blue]);
+    assert!(matches!(
+        refused_update,
+        Err(GuildError::OfferedRoleAboveStaff)
+    ));
     assert_eq!(second_join, [roles.red], "Blue now bans");
     assert!(
         audit
@@ -632,7 +637,7 @@ async fn a_role_whose_channel_overwrite_grants_power_is_never_self_service() {
         )
         .await
         .unwrap();
-    fixture
+    let refused_overwrite = fixture
         .guilds
         .set_permission_overwrite(
             owner,
@@ -644,8 +649,17 @@ async fn a_role_whose_channel_overwrite_grants_power_is_never_self_service() {
                 deny: Permissions::empty(),
             },
         )
-        .await
-        .unwrap();
+        .await;
+    // As a race past that refusal would: the take's own checks are what is tested.
+    sqlx::query(
+        "INSERT INTO channel_permission_overwrites (channel_id, target_id, target_kind, allow, deny) \
+         VALUES (?, ?, 'role', 64, 0)",
+    )
+    .bind(i64::try_from(general.raw()).unwrap())
+    .bind(i64::try_from(roles.blue.raw()).unwrap())
+    .execute(fixture.database.writer())
+    .await
+    .unwrap();
     let take = messages
         .choose_menu_role(member, general, menu.id, roles.blue, true)
         .await;
@@ -659,6 +673,10 @@ async fn a_role_whose_channel_overwrite_grants_power_is_never_self_service() {
         .await;
     fixture.database.close().await;
 
+    assert!(matches!(
+        refused_overwrite,
+        Err(GuildError::OfferedRoleAboveStaff)
+    ));
     assert!(is_missing_permissions(&take), "moderates #general");
     assert!(is_missing_permissions(&new_menu));
 }
@@ -811,4 +829,165 @@ async fn role_menu_and_join_role_updates_record_the_roles_before_and_after() {
             Some((String::new(), roles.blue.to_string())),
         ]
     );
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // Every way a role change could lift an offered role, side by side.
+async fn no_role_change_lifts_an_offered_role_to_a_staff_rank() {
+    use mellow_protocol::{OverwriteKind, ReorderRolesRequest, SetPermissionOverwriteRequest};
+
+    let fixture = fixture().await;
+    let roles = roles(&fixture).await;
+    let (messages, guilds, owner, general) = (
+        &fixture.messages,
+        &fixture.guilds,
+        fixture.owner,
+        fixture.general,
+    );
+    let guild_id = fixture.guild.id;
+    // Blue (2) is offered by a menu, closed afterwards; Red (1) is given on joining.
+    let menu = messages
+        .send(
+            owner,
+            general,
+            menu_request(RoleMenuMode::Multiple, &[roles.blue]),
+            NOW,
+        )
+        .await
+        .unwrap();
+    messages
+        .set_role_menu_closed(owner, general, menu.id, true)
+        .await
+        .unwrap();
+    guilds
+        .set_join_roles(
+            owner,
+            guild_id,
+            JoinRoles {
+                role_ids: vec![roles.red],
+            },
+        )
+        .await
+        .unwrap();
+    let is_refused =
+        |result: Result<_, GuildError>| matches!(result, Err(GuildError::OfferedRoleAboveStaff));
+    let blue_above_kickers = guilds
+        .reorder_roles(
+            owner,
+            guild_id,
+            ReorderRolesRequest {
+                role_ids: vec![roles.red, roles.kickers, roles.blue, roles.mods],
+            },
+        )
+        .await;
+    let red_kicks = guilds
+        .update_role(
+            owner,
+            guild_id,
+            roles.red,
+            UpdateRoleRequest {
+                permissions: Some(Permissions::KICK_MEMBERS),
+                ..UpdateRoleRequest::default()
+            },
+        )
+        .await;
+    let everyone_bans = guilds
+        .update_role(
+            owner,
+            guild_id,
+            guild_id,
+            UpdateRoleRequest {
+                permissions: Some(Permissions::DEFAULT_EVERYONE | Permissions::BAN_MEMBERS),
+                ..UpdateRoleRequest::default()
+            },
+        )
+        .await;
+    // A new staff role starts just above @everyone, below Red and Blue.
+    let new_moderators = guilds
+        .create_role(
+            owner,
+            guild_id,
+            CreateRoleRequest {
+                name: "Helpers".into(),
+                color: 0,
+                permissions: Permissions::MANAGE_MESSAGES,
+                is_displayed_separately: false,
+                is_mentionable: false,
+            },
+            NOW,
+        )
+        .await;
+    let blue_moderates_general = guilds
+        .set_permission_overwrite(
+            owner,
+            general,
+            roles.blue,
+            SetPermissionOverwriteRequest {
+                kind: OverwriteKind::Role,
+                allow: Permissions::MANAGE_MESSAGES,
+                deny: Permissions::empty(),
+            },
+        )
+        .await;
+    // Changes that keep every offered role below the staff go through.
+    let harmless_reorder = guilds
+        .reorder_roles(
+            owner,
+            guild_id,
+            ReorderRolesRequest {
+                role_ids: vec![roles.blue, roles.red, roles.kickers, roles.mods],
+            },
+        )
+        .await;
+    let harmless_role = guilds
+        .create_role(
+            owner,
+            guild_id,
+            CreateRoleRequest {
+                name: "Green".into(),
+                color: 0,
+                permissions: Permissions::STREAM,
+                is_displayed_separately: false,
+                is_mentionable: false,
+            },
+            NOW,
+        )
+        .await;
+    let blue_opens_general = guilds
+        .set_permission_overwrite(
+            owner,
+            general,
+            roles.blue,
+            SetPermissionOverwriteRequest {
+                kind: OverwriteKind::Role,
+                allow: Permissions::VIEW_CHANNEL,
+                deny: Permissions::empty(),
+            },
+        )
+        .await;
+    fixture.database.close().await;
+
+    assert!(
+        is_refused(blue_above_kickers.map(|_| ())),
+        "a menu's role moved above staff"
+    );
+    assert!(
+        is_refused(red_kicks.map(|_| ())),
+        "a join role becomes staff"
+    );
+    assert!(
+        is_refused(everyone_bans.map(|_| ())),
+        "every rank would be a power"
+    );
+    assert!(
+        is_refused(new_moderators.map(|_| ())),
+        "staff created below offered roles"
+    );
+    assert!(
+        is_refused(blue_moderates_general.map(|_| ())),
+        "an offered role moderates a channel"
+    );
+    assert!(harmless_reorder.is_ok());
+    assert!(harmless_role.is_ok());
+    assert!(blue_opens_general.is_ok());
 }
