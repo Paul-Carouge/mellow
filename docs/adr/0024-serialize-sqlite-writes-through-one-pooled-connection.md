@@ -48,3 +48,18 @@ No Linux machine was available for the measurement (no Docker on the development
 ## Alternatives considered
 - **A dedicated writer task fed by a channel:** what ADR-0002 described. Same ordering, but every write function becomes a closure sent to the task, with boxed futures and an extra hop per write; it also makes group commit possible, which nothing measured needs yet.
 - **Keep one pool and use `BEGIN IMMEDIATE` everywhere:** most transactions already do; it still leaves several connections polling for the lock and nothing stops a read path from writing.
+
+## Amendment (2026-12-10): readers follow the cores
+
+The 4 readers were measured on one 8-core machine while SQLite's global memory-statistics lock
+still serialised every read; `SQLITE_DEFAULT_MEMSTATUS=0` removed that lock (2026-11 server audit).
+Measured again with `tools/mellow-bench` (`scripts/ab.sh`, interleaved, 16 hardware threads,
+`docs/performance/2026-12/server.md` §2.7): 8 readers served 1.7 times the history pages of 4
+(1 078 -> 1 836 /s), 1.8 times the guild reads, and 100 sends a second behind 16 history readers
+went from p50 14.5 ms to 8.5 ms; CPU per request did not change, the readers were the cap.
+
+- The reader pool now has **half the hardware threads, from 4 to 8** (`available_parallelism`):
+  8 cores keep the 4 measured here, the owner's 12-thread host gets 6, 16 threads get 8.
+- Each connection keeps its 32 MiB page cache for pages it reads: up to 128 MiB more at most on a
+  large host, none on a host of 8 threads or fewer.
+- The writer stays alone; nothing else changes.
