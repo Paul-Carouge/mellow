@@ -1966,7 +1966,7 @@ export const fr: Catalogue = {
 
     permissions: {
       intro: (channel) =>
-        `Choisis qui peut voir et utiliser #${channel}. «${NO_BREAK_SPACE}Héritée${NO_BREAK_SPACE}» reprend ce que leurs rôles permettent sur tout le serveur.`,
+        `Choisis qui peut voir et utiliser #${channel}. «${NO_BREAK_SPACE}Héritée${NO_BREAK_SPACE}» reprend ce que leurs rôles et les autres réglages de ce salon permettent.`,
       targets: "Rôles et membres",
       add: "Ajouter un rôle ou un membre",
       addTitle: (channel) => `Ajouter à #${channel}`,
@@ -1990,6 +1990,9 @@ export const fr: Catalogue = {
       everyoneNote:
         "@everyone s’applique à tout le monde sur le serveur. Les rôles et les membres de la liste passent avant.",
       states: { deny: "Refusée", inherit: "Héritée", allow: "Autorisée" },
+      targetKinds: { role: "Rôle", member: "Membre", everyone: "Tout le serveur" },
+      setCount: (permissions) => `${count(permissions)} ${plural(permissions, { one: "réglée", other: "réglées" })}`,
+      inherited: { before: `Héritée${NARROW_NO_BREAK_SPACE}: `, allowed: "autorisée", denied: "refusée", after: " par les rôles" },
       channelWords: {
         viewChannels: { label: "Voir le salon", description: "Voir ce salon et lire ce qui y est publié." },
         manageChannels: {

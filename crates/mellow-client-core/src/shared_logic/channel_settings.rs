@@ -6,7 +6,8 @@
 
 use mellow_protocol::{
     Channel, ChannelKind, Guild, MAXIMUM_VOICE_CHANNEL_PARTICIPANTS, Member, OverwriteKind,
-    Permissions, Role, Snowflake, UpdateChannelRequest, UserLimitChange,
+    PermissionOverwrite, Permissions, Role, Snowflake, UpdateChannelRequest, UserLimitChange,
+    compute_channel_permissions, compute_guild_permissions,
 };
 
 use super::server_settings::{
@@ -323,6 +324,51 @@ pub fn stored_overwrite_of(channel: &Channel, target_id: Snowflake) -> Overwrite
         .unwrap_or_default()
 }
 
+/// What Inherit leaves the target with in `channel` (`inheritedPermissionsOf`), as the server
+/// decides it (ADR-0007): `@everyone`'s permissions, with a role's own or a member's roles (the
+/// owner and administrators hold every permission), then the channel's other overwrites:
+/// `@everyone`'s, the roles', never the target's own, which is what Inherit leaves out. `None`
+/// for a member who is not loaded.
+#[must_use]
+pub fn inherited_permissions_of(
+    guild: &Guild,
+    channel: &Channel,
+    target: OverwriteTarget,
+    members: &[Member],
+) -> Option<Permissions> {
+    let (holder_id, role_ids) = match target.kind {
+        // A role's id is never a user's, so it is never the owner's.
+        OverwriteKind::Role => (target.id, vec![target.id]),
+        OverwriteKind::Member => {
+            let member = members.iter().find(|member| member.user.id == target.id)?;
+            (member.user.id, member.role_ids.clone())
+        }
+    };
+    let roles = guild
+        .roles
+        .iter()
+        .filter(|role| role.id == guild.id || role_ids.contains(&role.id));
+    let guild_permissions = compute_guild_permissions(holder_id, guild.owner_id, roles);
+    let others: Vec<PermissionOverwrite> = channel
+        .permission_overwrites
+        .iter()
+        .filter(|overwrite| !(overwrite.kind == target.kind && overwrite.id == target.id))
+        .cloned()
+        .collect();
+    // `@everyone`'s overwrite is applied apart from the roles'.
+    let channel_role_ids: Vec<Snowflake> = role_ids
+        .into_iter()
+        .filter(|role_id| *role_id != guild.id)
+        .collect();
+    Some(compute_channel_permissions(
+        guild_permissions,
+        guild.id,
+        holder_id,
+        &channel_role_ids,
+        &others,
+    ))
+}
+
 /// What the user changed for one target, on top of its overwrite as it was when they started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OverwriteEdit {
@@ -535,6 +581,115 @@ mod tests {
         is_owner: true,
         highest_role_position: 0,
     };
+
+    #[test]
+    fn inherits_a_targets_server_wide_permissions() {
+        let mut club = guild(Vec::new());
+        for role in &mut club.roles {
+            role.permissions = match role.name.as_str() {
+                "@everyone" => Permissions::VIEW_CHANNEL,
+                "Helpers" => Permissions::SEND_MESSAGES,
+                "Admins" => Permissions::ADMINISTRATOR,
+                _ => Permissions::empty(),
+            };
+        }
+        let role_target = |raw| OverwriteTarget {
+            kind: OverwriteKind::Role,
+            id: id(raw),
+        };
+        let member_target = |raw| OverwriteTarget {
+            kind: OverwriteKind::Member,
+            id: id(raw),
+        };
+        let members = [
+            member(7, "Zoé", &[201]),
+            member(8, "Ana", &[203]),
+            member(1, "Owner", &[]),
+        ];
+        let plain = text(Vec::new());
+        assert_eq!(
+            inherited_permissions_of(&club, &plain, role_target(GUILD), &[]),
+            Some(Permissions::VIEW_CHANNEL)
+        );
+        assert_eq!(
+            inherited_permissions_of(&club, &plain, role_target(201), &[]),
+            Some(Permissions::VIEW_CHANNEL | Permissions::SEND_MESSAGES)
+        );
+        assert_eq!(
+            inherited_permissions_of(&club, &plain, member_target(7), &members),
+            Some(Permissions::VIEW_CHANNEL | Permissions::SEND_MESSAGES)
+        );
+        assert_eq!(
+            inherited_permissions_of(&club, &plain, member_target(8), &members),
+            Some(Permissions::all())
+        );
+        assert_eq!(
+            inherited_permissions_of(&club, &plain, member_target(1), &members),
+            Some(Permissions::all())
+        );
+        assert_eq!(
+            inherited_permissions_of(&club, &plain, member_target(9), &members),
+            None
+        );
+    }
+
+    #[test]
+    fn inherits_the_channels_other_overwrites_as_the_server_decides() {
+        let mut club = guild(Vec::new());
+        for role in &mut club.roles {
+            if role.name == "@everyone" {
+                role.permissions = Permissions::VIEW_CHANNEL;
+            }
+        }
+        let helpers = OverwriteTarget {
+            kind: OverwriteKind::Role,
+            id: id(201),
+        };
+        let zoe = OverwriteTarget {
+            kind: OverwriteKind::Member,
+            id: id(7),
+        };
+        let members = [member(7, "Zoé", &[201])];
+        // A private channel: @everyone may not see it, Helpers may manage messages there.
+        let private = text(vec![
+            overwrite(
+                GUILD,
+                OverwriteKind::Role,
+                Permissions::empty(),
+                Permissions::VIEW_CHANNEL,
+            ),
+            overwrite(
+                201,
+                OverwriteKind::Role,
+                Permissions::MANAGE_MESSAGES,
+                Permissions::empty(),
+            ),
+            overwrite(
+                7,
+                OverwriteKind::Member,
+                Permissions::VIEW_CHANNEL,
+                Permissions::empty(),
+            ),
+        ]);
+        // Helpers' own overwrite is what Inherit leaves out: @everyone's denial stays.
+        let for_helpers = inherited_permissions_of(&club, &private, helpers, &members)
+            .expect("a role is always known");
+        assert!(!for_helpers.contains(Permissions::VIEW_CHANNEL));
+        // Zoé inherits Helpers' channel overwrite, without her own.
+        let for_zoe =
+            inherited_permissions_of(&club, &private, zoe, &members).expect("Zoé is loaded");
+        assert!(for_zoe.contains(Permissions::MANAGE_MESSAGES));
+        assert!(!for_zoe.contains(Permissions::VIEW_CHANNEL));
+        // @everyone itself, without its own overwrite, has its server permissions.
+        let everyone_target = OverwriteTarget {
+            kind: OverwriteKind::Role,
+            id: id(GUILD),
+        };
+        assert_eq!(
+            inherited_permissions_of(&club, &private, everyone_target, &members),
+            Some(Permissions::VIEW_CHANNEL)
+        );
+    }
 
     #[test]
     fn shows_overview_with_manage_channels_and_permissions_with_manage_roles_in_the_channel() {
