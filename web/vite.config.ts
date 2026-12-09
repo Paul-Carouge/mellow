@@ -1,10 +1,15 @@
 /// <reference types="vitest/config" />
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
+import { readdirSync, readFileSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { brotliCompress, constants as zlibConstants, gzip } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
+
+const brotliCompressInPool = promisify(brotliCompress);
+const gzipInPool = promisify(gzip);
 
 // `npm run dev` proxies the API and the gateway to a local instance, so the browser sees one
 // origin, as in production where the server binary serves this client itself (ADR-0019).
@@ -24,13 +29,17 @@ function presentDevelopmentPagesAsTheInstance(request: { getHeader(name: string)
 }
 
 // The server binary embeds `dist` and serves these siblings by content negotiation (ADR-0019), so
-// it never compresses at runtime. PNG is already compressed.
-const PRECOMPRESSED_EXTENSIONS = [".js", ".css", ".html", ".svg", ".json", ".webmanifest", ".ttf", ".wasm"];
+// it never compresses at runtime. PNG and WOFF2 are already compressed.
+const PRECOMPRESSED_EXTENSIONS = [".js", ".css", ".html", ".svg", ".json", ".webmanifest", ".wasm"];
 /** A sibling is kept only when it saves more than this share of the original's bytes. */
 const MAXIMUM_PRECOMPRESSED_SIZE_RATIO = 0.9;
 const GZIP_MAXIMUM_LEVEL = 9;
-/** The face most of the first screen renders; the other weights, the italics and Baloo 2 load when shown. */
-const PRELOADED_FONT_SOURCE_NAME = "MPLUSRounded1c-Regular.ttf";
+/**
+ * The faces every first screen draws (body text, names and titles, the sign-in card's heading and
+ * button): preloaded, they arrive with the stylesheet instead of after the first paint, where
+ * swapping them in shifted the layout. Medium, ExtraBold, the italics and code load when shown.
+ */
+const PRELOADED_FONT_SOURCE_NAMES = ["MPLUSRounded1c-Regular.woff2", "MPLUSRounded1c-Bold.woff2", "Baloo2[wght].woff2"];
 
 function listFilesRecursively(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -46,32 +55,32 @@ function precompressBuildOutput(): Plugin {
     name: "mellow-precompress-build-output",
     apply: "build",
     configResolved(config) {
-      outputDirectory = join(config.root, config.build.outDir);
+      outputDirectory = resolve(config.root, config.build.outDir);
     },
-    closeBundle() {
+    // On the thread pool, all files at once: compressing them one after another took most of the build.
+    async closeBundle() {
       const compressibleFiles = listFilesRecursively(outputDirectory).filter((path) =>
         PRECOMPRESSED_EXTENSIONS.some((extension) => path.endsWith(extension)),
       );
-      for (const path of compressibleFiles) {
-        const original = readFileSync(path);
-        const compressedSiblings: [string, Buffer][] = [
-          [
-            ".br",
-            brotliCompressSync(original, {
+      await Promise.all(
+        compressibleFiles.map(async (path) => {
+          const original = await readFile(path);
+          const compressedSiblings = await Promise.all([
+            brotliCompressInPool(original, {
               params: {
                 [zlibConstants.BROTLI_PARAM_QUALITY]: zlibConstants.BROTLI_MAX_QUALITY,
                 [zlibConstants.BROTLI_PARAM_SIZE_HINT]: original.length,
               },
-            }),
-          ],
-          [".gz", gzipSync(original, { level: GZIP_MAXIMUM_LEVEL })],
-        ];
-        for (const [suffix, compressed] of compressedSiblings) {
-          if (compressed.length < original.length * MAXIMUM_PRECOMPRESSED_SIZE_RATIO) {
-            writeFileSync(path + suffix, compressed);
+            }).then((compressed) => [".br", compressed] as const),
+            gzipInPool(original, { level: GZIP_MAXIMUM_LEVEL }).then((compressed) => [".gz", compressed] as const),
+          ]);
+          for (const [suffix, compressed] of compressedSiblings) {
+            if (compressed.length < original.length * MAXIMUM_PRECOMPRESSED_SIZE_RATIO) {
+              await writeFile(path + suffix, compressed);
+            }
           }
-        }
-      }
+        }),
+      );
     },
   };
 }
@@ -131,36 +140,34 @@ ${readFileSync(STARTUP_GUARD_SOURCE_NAME, "utf8")}`,
   };
 }
 
-/** The font is referenced only from the stylesheet; preloading it starts its download with the CSS. */
-function preloadUprightFont(): Plugin {
+/** The fonts are referenced only from the stylesheet; preloading them starts their download with the CSS. */
+function preloadFirstScreenFonts(): Plugin {
   return {
-    name: "mellow-preload-upright-font",
+    name: "mellow-preload-first-screen-fonts",
     apply: "build",
     transformIndexHtml: {
       order: "post",
       handler(_html, context) {
-        const font = Object.values(context.bundle ?? {}).find(
-          (output) =>
-            output.type === "asset" &&
-            output.originalFileNames.some((name) => name.endsWith(PRELOADED_FONT_SOURCE_NAME)),
-        );
-        if (font === undefined) {
-          throw new Error(`the build has no ${PRELOADED_FONT_SOURCE_NAME} to preload`);
-        }
-        return [
-          {
+        return PRELOADED_FONT_SOURCE_NAMES.map((sourceName) => {
+          const font = Object.values(context.bundle ?? {}).find(
+            (output) => output.type === "asset" && output.originalFileNames.some((name) => name.endsWith(sourceName)),
+          );
+          if (font === undefined) {
+            throw new Error(`the build has no ${sourceName} to preload`);
+          }
+          return {
             tag: "link",
-            attrs: { rel: "preload", as: "font", type: "font/ttf", href: `/${font.fileName}`, crossorigin: true },
+            attrs: { rel: "preload", as: "font", type: "font/woff2", href: `/${font.fileName}`, crossorigin: true },
             injectTo: "head",
-          },
-        ];
+          };
+        });
       },
     },
   };
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), svelte(), emitStartupGuard(), preloadUprightFont(), precompressBuildOutput()],
+  plugins: [tailwindcss(), svelte(), emitStartupGuard(), preloadFirstScreenFonts(), precompressBuildOutput()],
   server: {
     port: DEVELOPMENT_PORT,
     strictPort: true,
@@ -184,6 +191,21 @@ export default defineConfig({
     // design/sounds (ADR-0062).
     fs: { allow: [".", "../design/fonts", "../design/icons", "../design/brands", "../design/sounds"] },
   },
-  build: { target: "es2022", sourcemap: false },
+  build: {
+    target: "es2022",
+    sourcemap: false,
+    rolldownOptions: {
+      output: {
+        // The startup code that lazy chunks share runs at every start too: one file instead of the
+        // twenty small ones Rolldown splits it into (one per set of chunks sharing them), each a
+        // request at launch. The rest stays in the entry, so neither passes Vite's 500 kB warning.
+        codeSplitting: { groups: [{ name: "startup", tags: ["$initial"], minShareCount: 2 }] },
+      },
+      // Rolldown warns when plugins take most of a build over 3 s: here Svelte's compiler and
+      // Tailwind always do (precompression now runs on the thread pool), so on a busy machine
+      // every build warned about work it cannot skip.
+      checks: { bundlerTimings: false },
+    },
+  },
   test: { setupFiles: ["src/test-setup.ts"] },
 });

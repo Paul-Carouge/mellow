@@ -374,6 +374,65 @@ were building in bursts, the first four minutes at 60-82 %). Repeated runs agree
 given; the first pass, under heavier load, gave the same picture with slower desktop ×4 scrolling.
 Before/after comparisons should run both sides in one sitting with the same load.
 
+## After: lot A, startup (2026-12-10)
+
+Phase 3, first lot (branch `perf/web-startup`): candidates 2, 6, 7, 10, 11 and the build trap of
+cause 14. Same instance, seed and scripts; "before" is the 0.60.0 binary above, "after" the same
+server built with this branch's `web/dist`. Byte and request counts are identical over 5 runs on
+each side. Timing rows come from one sitting that ran before, then after, on the same quiet
+machine (Windows CPU load 4-43 %, sampled at each script's start and end); a first after pass
+under a lighter load than the first before pass (60-100 %) is not used for timings.
+
+| Metric | Before | After | Command |
+|---|---|---|---|
+| Cold start: requests / bytes on the wire | 60 / 741.1 KiB | **21 / 535.0 KiB** (−28 %) | `network.mjs --runs=5` |
+| — scripts | 27 requests, 247.9 KiB | 5 requests, 223.2 KiB | `network.mjs` |
+| — fonts (7 faces) | 288.2 KiB (TTF + brotli) | 247.4 KiB (WOFF2) | `network.mjs` |
+| — fetches (RNNoise, 17 interface sounds, API) | 24 requests, 147.3 KiB | 6 requests, 5.9 KiB | `network.mjs` |
+| — stylesheets | 1, 56.1 KiB | 2, 57.1 KiB | `network.mjs` |
+| Warm start: requests / bytes | 60 (53 cached) / 6.6 KiB | 21 (14 cached) / 6.4 KiB | `network.mjs` |
+| Sign-in page: requests / bytes | 49 / 441 KiB | **12 / 372 KiB** | `lighthouse.mjs` |
+| Lighthouse phone, signed-in shell | 57 (56–57) | **63 (63–66)** | `lighthouse.mjs --runs=3` |
+| — FCP / LCP / TBT / Speed Index | 4 441 / 6 696 / 323 / 5 628 ms | **3 435 / 5 113** / 372 / 4 470 ms | `lighthouse.mjs` |
+| Lighthouse phone, sign-in page | 68 | **84 (84–85)** | `lighthouse.mjs` |
+| — FCP = LCP / CLS / Speed Index | 4 469 ms / **0.155** / 3 468 ms | 3 432 ms / **0.000** / 3 048 ms | `lighthouse.mjs` |
+| Lighthouse desktop, signed-in shell | 98, CLS 0.089 | 98, CLS 0.089 (unchanged, see below) | `lighthouse.mjs` |
+| Lighthouse desktop, sign-in page | 100 | 100 | `lighthouse.mjs` |
+| Start → newest message, phone ×4 | 1 105 ms (1 093–1 114) | **1 002 ms (983–1 007)** | `bundle.mjs --runs=5` |
+| — script / style / layout, phone ×4 | 439 / 319 / 173 ms | 385 / 304 / 155 ms | `bundle.mjs` |
+| Start → newest message, desktop ×1 | 289 ms (281–295) | 280 ms (278–289) | `bundle.mjs` |
+| Files named by `index.html` (brotli) | 26 files, 280.9 KiB | 8 files, 335.6 KiB (two more preloaded fonts) | `bundle.mjs` |
+| `Intl.Segmenter` first construction, phone ×4 | 35 ms (34–64), at every start | only for a text that may be all emoji, or a preview over 120 characters | scratch CDP script |
+
+What changed:
+
+- **Fonts in WOFF2** (`design/fonts/make-web-fonts.py`, `web/src/app.css`): lossless, checked
+  table by table and glyph by glyph after decoding; the desktop keeps the TTFs. 14 % fewer font
+  bytes; screenshots of the shell and the sign-in page (desktop 1440, phone 390) are pixel
+  identical outside the animated mascot.
+- **Preloads** of M PLUS Bold and Baloo 2 next to the Regular (`vite.config.ts`): the sign-in
+  page's CLS is gone (0.155 → 0). The desktop shell's 0.089 is not a font: Lighthouse names the
+  whole row under the shell's top bars, which moves when a bar above it (connection or
+  notification permission) appears or leaves; left for a later lot.
+- **One startup chunk**: a Rolldown `codeSplitting` group (`$initial` modules shared with lazy
+  chunks, `minShareCount: 2`) replaces the 22 small startup chunks; the entry keeps the rest, so
+  neither passes Vite's 500 kB warning. A whole-`$initial` group made one 793 kB file (warning);
+  `maxSize` split it into 19 entry scripts and four stylesheets, so neither was kept. The
+  group's chunk carries `ModalDialog`'s scoped styles (0.8 KiB), hence the second stylesheet.
+- **RNNoise** loads when a voice channel row is pointed at or focused, when Voice settings open,
+  or a minute after the shell starts (`NOISE_SUPPRESSOR_PRELOAD_DELAY_MILLISECONDS`); a join
+  still waits for it up to 3 s as before. **Interface sounds** are fetched on the first press or
+  key instead of the first idle moment; the first click's sound still plays (checked on the page:
+  0 sound fetched before, 17 plus the played one after the first click).
+- **`Intl.Segmenter`** is created lazily: jumbo-emoji detection skips texts holding a Latin
+  letter (no emoji grapheme does) and previews skip texts of 120 UTF-16 units or fewer. The
+  collators were left alone: three cost 1.5 ms together at ×4.
+- **Build**: precompression runs on the thread pool (closeBundle 4.7 s → 1.5 s), `outDir` is
+  resolved (an absolute one works), and Rolldown's plugin-timings warning is off with its cause
+  written down (Svelte's compiler and Tailwind take most of every build).
+
+Not done in this lot: candidate 8 (lazy `Shell`), see the lot's report.
+
 ## Reproducing
 
 `tools/perf/web/README.md`: build, instance, seed and the command for each table. The instance
