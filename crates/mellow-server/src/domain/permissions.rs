@@ -5,6 +5,7 @@ use mellow_protocol::{
     PermissionOverwrite, Permissions, Role, Snowflake, compute_channel_permissions,
     compute_guild_permissions, highest_role_position,
 };
+pub use mellow_protocol::{SelfServiceCandidate, is_self_service_role};
 
 /// A member's permissions in a guild: the owner and administrators get everything; everyone else
 /// gets the union of their roles (`member_roles` includes `@everyone`).
@@ -345,25 +346,19 @@ impl RoleManager {
 
     /// Whether members may take `role` on this manager's authority, without a moderator: through
     /// a role menu or on joining (ADR-0069). The manager must manage it (`can_manage_role`: rank
-    /// and every permission of the role), it must be a named role, and it must carry nothing of
-    /// `Permissions::NOT_SELF_ASSIGNABLE`, whoever the manager is, the owner included. Checked
-    /// when the menu or the join roles are saved and again at every take, since the role or the
-    /// manager may have changed since.
+    /// and every permission of the role), and it must be self-service (`is_self_service_role`),
+    /// whoever the manager is, the owner included. Checked when the menu or the join roles are
+    /// saved and again at every take, since the role, the guild or the manager may have changed.
     #[must_use]
-    pub fn can_grant_without_moderation(&self, role: &Role, everyone_role_id: Snowflake) -> bool {
-        role.id != everyone_role_id
-            && !role
-                .permissions
-                .intersects(Permissions::NOT_SELF_ASSIGNABLE)
-            && self.can_manage_role(role, everyone_role_id)
+    pub fn can_grant_without_moderation(&self, role: &SelfServiceCandidate<'_>) -> bool {
+        is_self_service_role(role) && self.can_manage_role(role.role, role.everyone_role_id)
     }
 
     /// The permissions a role given on this manager's authority may carry, for the storage's
     /// check in the very write that gives it (`can_grant_without_moderation`).
     #[must_use]
     pub fn self_assignable_permissions(&self) -> Permissions {
-        self.permissions
-            .difference(Permissions::NOT_SELF_ASSIGNABLE)
+        self.permissions.intersection(Permissions::SELF_ASSIGNABLE)
     }
 }
 
@@ -945,7 +940,16 @@ mod tests {
     }
 
     #[test]
-    fn self_service_roles_carry_no_power_and_stay_below_their_granter() {
+    #[allow(clippy::too_many_lines)] // Every way a role can hand out power, side by side.
+    fn self_service_roles_carry_no_power_and_stay_below_their_granter_and_every_staff_role() {
+        fn candidate<'a>(role: &'a Role, guild_roles: &'a [Role]) -> SelfServiceCandidate<'a> {
+            SelfServiceCandidate {
+                role,
+                everyone_role_id: GUILD,
+                guild_roles,
+                overwrite_allows: Permissions::empty(),
+            }
+        }
         let moderator = RoleManager {
             is_owner: false,
             permissions: Permissions::DEFAULT_EVERYONE.difference(Permissions::STREAM)
@@ -958,53 +962,80 @@ mod tests {
             permissions: Permissions::all(),
             highest_role_position: 0,
         };
+        // Staff: the moderator's role at 5, kickers at 4.
+        let guild_roles = [
+            role(GUILD.raw(), 0, Permissions::DEFAULT_EVERYONE),
+            role(40, 4, Permissions::KICK_MEMBERS),
+            role(50, 5, Permissions::MANAGE_ROLES),
+        ];
+        let can = |manager: &RoleManager, role: &Role| {
+            manager.can_grant_without_moderation(&candidate(role, &guild_roles))
+        };
         let cosmetic = role(10, 3, Permissions::empty());
         let opens_channels = role(
             11,
-            4,
+            2,
             Permissions::VIEW_CHANNEL | Permissions::SEND_MESSAGES,
         );
-        assert!(moderator.can_grant_without_moderation(&cosmetic, GUILD));
-        assert!(moderator.can_grant_without_moderation(&opens_channels, GUILD));
+        assert!(can(&moderator, &cosmetic));
+        assert!(can(&moderator, &opens_channels));
         assert!(
-            !moderator.can_grant_without_moderation(&role(12, 5, Permissions::empty()), GUILD),
-            "at the granter's rank"
+            !can(&owner, &role(12, 4, Permissions::empty())),
+            "at a staff role's rank, even from the owner"
         );
         assert!(
-            !moderator.can_grant_without_moderation(&role(13, 7, Permissions::empty()), GUILD),
-            "above the granter"
+            !can(&owner, &role(13, 7, Permissions::empty())),
+            "a colour above staff would let its holder kick or manage them"
         );
         assert!(
-            !moderator.can_grant_without_moderation(&role(14, 1, Permissions::STREAM), GUILD),
+            !can(&moderator, &role(14, 1, Permissions::STREAM)),
             "a permission the granter lacks"
         );
         assert!(
-            !moderator
-                .can_grant_without_moderation(&role(GUILD.raw(), 0, Permissions::empty()), GUILD),
+            !can(&moderator, &role(GUILD.raw(), 0, Permissions::empty())),
             "@everyone"
         );
         for dangerous in Permissions::NOT_SELF_ASSIGNABLE.iter() {
-            let powerful = role(15, 1, dangerous);
             assert!(
-                !owner.can_grant_without_moderation(&powerful, GUILD),
+                !can(&owner, &role(15, 1, dangerous)),
                 "not even the owner hands out {dangerous:?}"
             );
+            let moderating_overwrite = SelfServiceCandidate {
+                overwrite_allows: dangerous,
+                ..candidate(&cosmetic, &guild_roles)
+            };
+            assert!(
+                !owner.can_grant_without_moderation(&moderating_overwrite),
+                "nor a role whose overwrite allows {dangerous:?} in a channel"
+            );
         }
+        let opening_overwrite = SelfServiceCandidate {
+            overwrite_allows: Permissions::VIEW_CHANNEL | Permissions::SEND_MESSAGES,
+            ..candidate(&cosmetic, &guild_roles)
+        };
+        assert!(moderator.can_grant_without_moderation(&opening_overwrite));
         assert!(
-            !moderator.can_grant_without_moderation(&role(16, 1, Permissions::KICK_MEMBERS), GUILD),
-            "a moderation permission the granter holds"
+            !can(
+                &moderator,
+                &role(16, 1, Permissions::from_bits_retain(1 << 63))
+            ),
+            "an unknown bit is not self-assignable"
         );
-        assert!(owner.can_grant_without_moderation(&role(17, 40, Permissions::STREAM), GUILD));
+        assert!(can(&owner, &role(17, 3, Permissions::STREAM)));
         let without_manage_roles = RoleManager {
             permissions: Permissions::DEFAULT_EVERYONE,
             ..moderator
         };
-        assert!(!without_manage_roles.can_grant_without_moderation(&cosmetic, GUILD));
+        assert!(!can(&without_manage_roles, &cosmetic));
         assert!(
-            !moderator
-                .self_assignable_permissions()
-                .intersects(Permissions::NOT_SELF_ASSIGNABLE)
+            Permissions::SELF_ASSIGNABLE.contains(moderator.self_assignable_permissions()),
+            "the storage's check never lets more through"
         );
+        let no_staff = [role(GUILD.raw(), 0, Permissions::DEFAULT_EVERYONE)];
+        assert!(owner.can_grant_without_moderation(&SelfServiceCandidate {
+            guild_roles: &no_staff,
+            ..candidate(&role(18, 9, Permissions::empty()), &guild_roles)
+        }));
     }
 
     #[test]

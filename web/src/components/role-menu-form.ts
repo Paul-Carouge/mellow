@@ -149,3 +149,8 @@ export function addedOptionDraft(draft: RoleMenuDraft, grantable: readonly Role[
 export function labelAfterRoleChange(label: string, previousRoleName: string | undefined, nextRoleName: string): string {
   return label.trim() === "" || label === previousRoleName ? nextRoleName : label;
 }
+
+/** The modes this version knows; a newer server's mode reads as `unknown` (an inert card). */
+export function knownRoleMenuMode(mode: string): RoleMenuMode {
+  return mode === "multiple" || mode === "single" || mode === "verification" ? mode : "unknown";
+}

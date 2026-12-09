@@ -1967,6 +1967,20 @@ describe("reactions and pins", () => {
       expect(myRoleIds()).toEqual([PINGS]);
     });
 
+    it("ignore a take's answer when the user's own member update came while it was on the way", async () => {
+      let answer: (roles: { role_ids: string[] }) => void = () => undefined;
+      const client = await clientWithHistory({
+        setRoleMenuRoleTaken: () => new Promise((resolve) => (answer = resolve)),
+      });
+      const myRoleIds = () => client.guilds.find((candidate) => candidate.id === GUILD)?.my_role_ids;
+      const take = client.setRoleMenuRoleTaken(GUILD, GENERAL, "200", COLOURS, true);
+      // A later change (a moderator, another session) reached the gateway first.
+      client.applyEvent({ t: "GUILD_MEMBER_UPDATE", data: { guild_id: GUILD, user_id: ME, role_ids: [PINGS] } }, 0);
+      answer({ role_ids: [COLOURS] });
+      await take;
+      expect(myRoleIds()).toEqual([PINGS]);
+    });
+
     it("leave the user's roles as they were when a take is refused", async () => {
       const client = await clientWithHistory({
         setRoleMenuRoleTaken: () => Promise.reject(new ApiError(403, "MISSING_PERMISSIONS")),

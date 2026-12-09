@@ -3,12 +3,12 @@
 //! (`may_manage_role_menu`, `RoleManager::can_grant_without_moderation`).
 
 use mellow_protocol::{
-    AuditAction, GatewayEvent, MemberRoles, NewRoleMenu, Permissions, RoleMenu, RoleMenuMode,
-    SendMessageRequest, Snowflake,
+    AuditAction, AuditChange, AuditChangeKey, GatewayEvent, MemberRoles, NewRoleMenu, Permissions,
+    RoleMenu, RoleMenuMode, RoleMenuOption, SendMessageRequest, Snowflake,
 };
 
 use super::{MessageAudience, MessageChannel, MessageError, Messages, publish};
-use crate::domain::guilds::GuildError;
+use crate::domain::guilds::{GuildError, audited_role_ids};
 use crate::domain::message_rules::{MessageRuleViolation, validated_role_menu};
 use crate::domain::permissions::may_manage_role_menu;
 use crate::storage::checklists::NewTracker;
@@ -35,6 +35,10 @@ pub(super) fn checked_role_menu(
         return Err(MessageRuleViolation::RoleMenu.into());
     }
     Ok(Some(validated_role_menu(menu)?))
+}
+
+fn option_role_ids(options: &[RoleMenuOption]) -> Vec<Snowflake> {
+    options.iter().map(|option| option.role_id).collect()
 }
 
 impl Messages {
@@ -101,21 +105,21 @@ impl Messages {
         Ok((channel, permissions, message, menu))
     }
 
-    /// The channel and message of a menu the user manages (`may_manage_role_menu`).
+    /// The channel, message and menu of a menu the user manages (`may_manage_role_menu`).
     async fn managed_role_menu(
         &self,
         user_id: Snowflake,
         channel_id: Snowflake,
         message_id: Snowflake,
-    ) -> Result<(StoredChannel, StoredMessage), MessageError> {
-        let (channel, permissions, message, _) = self
+    ) -> Result<(StoredChannel, StoredMessage, storage::StoredRoleMenu), MessageError> {
+        let (channel, permissions, message, stored) = self
             .role_menu_target(user_id, channel_id, message_id)
             .await?;
         let manager = self.guilds.role_manager(user_id, channel.guild_id).await?;
         if !may_manage_role_menu(permissions, &manager) {
             return Err(GuildError::MissingPermissions.into());
         }
-        Ok((channel, message))
+        Ok((channel, message, stored))
     }
 
     /// Who sees the channel's events, decided before a write so nothing can fail between the
@@ -156,20 +160,28 @@ impl Messages {
         request: &NewRoleMenu,
     ) -> Result<RoleMenu, MessageError> {
         let menu = validated_role_menu(request)?;
-        let (channel, message) = self
+        let (channel, message, before) = self
             .managed_role_menu(user_id, channel_id, message_id)
             .await?;
-        let role_ids: Vec<Snowflake> = menu.options.iter().map(|option| option.role_id).collect();
+        let role_ids = option_role_ids(&menu.options);
         self.guilds
             .require_grantable_roles(user_id, channel.guild_id, &role_ids)
             .await?;
-        let audit = self.guilds.audit_entry(
+        let old_role_ids = option_role_ids(&before.menu.options);
+        let mut audit = self.guilds.audit_entry(
             channel.guild_id,
             user_id,
             AuditAction::RoleMenuUpdate,
             Some(message.id),
             Some(channel.id),
         )?;
+        if old_role_ids != role_ids {
+            audit.changes.push(AuditChange {
+                key: AuditChangeKey::Roles,
+                old_value: audited_role_ids(&old_role_ids),
+                new_value: audited_role_ids(&role_ids),
+            });
+        }
         let audience = self.channel_audience(&channel).await?;
         let menu = storage::replace_role_menu(&self.database, message.id, &menu, user_id, &audit)
             .await?
@@ -178,7 +190,9 @@ impl Messages {
         Ok(menu)
     }
 
-    /// Closes (`is_closed`) the menu, or opens it again; again is a no-op.
+    /// Closes (`is_closed`) the menu, or opens it again; again is a no-op. Opening it again needs
+    /// every role it offers to be one the opener may hand out, and makes them its granter: a
+    /// junior manager cannot revive a senior's menu to hand out what they could not.
     pub(crate) async fn set_role_menu_closed(
         &self,
         user_id: Snowflake,
@@ -186,9 +200,21 @@ impl Messages {
         message_id: Snowflake,
         is_closed: bool,
     ) -> Result<RoleMenu, MessageError> {
-        let (channel, message) = self
+        let (channel, message, stored) = self
             .managed_role_menu(user_id, channel_id, message_id)
             .await?;
+        let new_granter = if is_closed {
+            None
+        } else {
+            self.guilds
+                .require_grantable_roles(
+                    user_id,
+                    channel.guild_id,
+                    &option_role_ids(&stored.menu.options),
+                )
+                .await?;
+            Some(user_id)
+        };
         let audit = self.guilds.audit_entry(
             channel.guild_id,
             user_id,
@@ -197,10 +223,15 @@ impl Messages {
             Some(channel.id),
         )?;
         let audience = self.channel_audience(&channel).await?;
-        let (menu, has_changed) =
-            storage::set_role_menu_closed(&self.database, message.id, is_closed, &audit)
-                .await?
-                .ok_or(MessageError::MessageNotFound)?;
+        let (menu, has_changed) = storage::set_role_menu_closed(
+            &self.database,
+            message.id,
+            is_closed,
+            new_granter,
+            &audit,
+        )
+        .await?
+        .ok_or(MessageError::MessageNotFound)?;
         if has_changed {
             self.publish_role_menu(&audience, &channel, message.id, &menu);
         }

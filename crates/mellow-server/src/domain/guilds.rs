@@ -48,6 +48,7 @@ mod tests;
 
 pub(crate) use audience::ChannelAudience;
 pub(crate) use icons::IconUpload;
+pub(crate) use join_roles::audited_role_ids;
 pub(crate) use role_icons::RoleIconRequest;
 
 const DEFAULT_CATEGORY_NAME: &str = "Text channels";

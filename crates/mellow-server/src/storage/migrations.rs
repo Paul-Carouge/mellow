@@ -2374,7 +2374,7 @@ mod tests {
             .await
             .unwrap();
         sqlx::raw_sql(
-            "INSERT INTO users (id, username, display_name, email, password_hash,              created_at_unix_milliseconds) VALUES (1, 'ada', 'Ada', 'ada@example.org', 'x', 0);              INSERT INTO guilds (id, name, owner_id, created_at_unix_milliseconds)              VALUES (10, 'Club', 1, 0);              INSERT INTO roles (id, guild_id, name, permissions, position)              VALUES (10, 10, '@everyone', 0, 0), (11, 10, 'Blue', 0, 1), (12, 10, 'Red', 0, 2);              INSERT INTO channels (id, guild_id, kind, name, position)              VALUES (20, 10, 'text', 'general', 0);              INSERT INTO messages (id, channel_id, author_id, content)              VALUES (30, 20, 1, ''), (31, 20, 1, '');              INSERT INTO role_menus (message_id, title, description, mode, is_closed,              granter_user_id, revision) VALUES (30, 'Colours', '', 0, 0, 1, 0),              (31, 'Rules', 'Read them', 2, 1, 1, 3);              INSERT INTO role_menu_options (message_id, role_id, position, label, emoji)              VALUES (30, 11, 0, 'Blue', NULL), (31, 11, 0, 'Blue', '🔵'), (31, 12, 1, 'Red', NULL);              INSERT INTO guild_join_roles (guild_id, role_id, granter_user_id)              VALUES (10, 11, 1), (10, 12, 1);              DELETE FROM messages WHERE id = 30;              DELETE FROM roles WHERE id = 12;",
+            "INSERT INTO users (id, username, display_name, email, password_hash, \n             created_at_unix_milliseconds) VALUES (1, 'ada', 'Ada', 'ada@example.org', 'x', 0); \n             INSERT INTO guilds (id, name, owner_id, created_at_unix_milliseconds) \n             VALUES (10, 'Club', 1, 0); \n             INSERT INTO roles (id, guild_id, name, permissions, position) \n             VALUES (10, 10, '@everyone', 0, 0), (11, 10, 'Blue', 0, 1), (12, 10, 'Red', 0, 2); \n             INSERT INTO channels (id, guild_id, kind, name, position) \n             VALUES (20, 10, 'text', 'general', 0); \n             INSERT INTO messages (id, channel_id, author_id, content) \n             VALUES (30, 20, 1, ''), (31, 20, 1, ''); \n             INSERT INTO role_menus (message_id, title, description, mode, is_closed, \n             granter_user_id, revision) VALUES (30, 'Colours', '', 0, 0, 1, 0), \n             (31, 'Rules', 'Read them', 2, 1, 1, 3); \n             INSERT INTO role_menu_options (message_id, role_id, position, label, emoji) \n             VALUES (30, 11, 0, 'Blue', NULL), (31, 11, 0, 'Blue', '🔵'), (31, 12, 1, 'Red', NULL); \n             INSERT INTO guild_join_roles (guild_id, role_id, granter_user_id) \n             VALUES (10, 11, 1), (10, 12, 1); \n             DELETE FROM messages WHERE id = 30; \n             DELETE FROM roles WHERE id = 12;",
         )
         .execute(database.writer())
         .await
@@ -2396,7 +2396,7 @@ mod tests {
             .execute(database.writer())
             .await;
         let twenty_first = sqlx::query(
-            "INSERT INTO role_menu_options (message_id, role_id, position, label)              VALUES (31, 10, 20, 'x')",
+            "INSERT INTO role_menu_options (message_id, role_id, position, label) \n             VALUES (31, 10, 20, 'x')",
         )
         .execute(database.writer())
         .await;

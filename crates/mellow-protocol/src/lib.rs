@@ -65,7 +65,8 @@ pub use messages::{
     YouTubeMusicTrackEmbed, YouTubeVideoEmbed,
 };
 pub use permissions::{
-    Permissions, compute_channel_permissions, compute_guild_permissions, highest_role_position,
+    Permissions, SelfServiceCandidate, compute_channel_permissions, compute_guild_permissions,
+    highest_role_position, is_self_service_role,
 };
 pub use profiles::{
     MAXIMUM_ABOUT_ME_LENGTH, MAXIMUM_PROFILE_LINK_LABEL_LENGTH, MAXIMUM_PROFILE_LINK_URL_LENGTH,

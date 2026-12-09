@@ -492,7 +492,8 @@ export const MAXIMUM_PROGRESS_BAR_LABEL_LENGTH = 300;
 export const MAXIMUM_PROGRESS_BAR_MAXIMUM = 1_000_000;
 
 /** How a role menu's roles are taken (ADR-0069): several, one at a time, or taken for good. */
-export type RoleMenuMode = "multiple" | "single" | "verification";
+/** `unknown`: a mode of a newer server; the menu shows without letting anyone click it. */
+export type RoleMenuMode = "multiple" | "single" | "verification" | "unknown";
 
 /** One role a role menu offers. */
 export interface RoleMenuOption {
@@ -978,6 +979,8 @@ export interface AuditChange {
     | "mentionable"
     /** A voice channel's bitrate in bits per second, empty for the default. */
     | "bitrate"
+    /** Of a role menu or the join roles (ADR-0069): role ids separated by commas, empty for none. */
+    | "roles"
     | "unknown";
   /** Permissions and colours in decimal. */
   old_value: string;
@@ -1344,8 +1347,27 @@ export const CHANNEL_SCOPED_PERMISSIONS =
   Permission.SEND_CHECKLISTS;
 
 /**
- * What a role given without a moderator may never carry (`Permissions::NOT_SELF_ASSIGNABLE`,
- * ADR-0069): role menus and roles on join offer only roles without these.
+ * Everything a role given without a moderator may carry, in the guild or a channel's overwrite
+ * (`Permissions::SELF_ASSIGNABLE`, ADR-0069): an allowlist, so a new bit stays out until listed.
+ */
+export const SELF_ASSIGNABLE_PERMISSIONS =
+  Permission.VIEW_CHANNEL |
+  Permission.SEND_MESSAGES |
+  Permission.READ_MESSAGE_HISTORY |
+  Permission.ATTACH_FILES |
+  Permission.CREATE_INVITE |
+  Permission.CHANGE_NICKNAME |
+  Permission.ADD_REACTIONS |
+  Permission.CONNECT |
+  Permission.SPEAK |
+  Permission.USE_SOUNDBOARD |
+  Permission.STREAM |
+  Permission.SEND_POLLS |
+  Permission.SEND_CHECKLISTS;
+
+/**
+ * The rest (`Permissions::NOT_SELF_ASSIGNABLE`, ADR-0069): a named role holding any of these is
+ * staff, and self-service roles stay strictly below every staff role.
  */
 export const NOT_SELF_ASSIGNABLE_PERMISSIONS =
   Permission.ADMINISTRATOR |

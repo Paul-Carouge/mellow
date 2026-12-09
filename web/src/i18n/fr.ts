@@ -942,16 +942,19 @@ export const fr: Catalogue = {
       multiple: "Plusieurs rôles",
       single: "Un seul rôle",
       verification: "Vérification",
+      unknown: "Nouveau type de menu",
     },
     modeDescriptions: {
       multiple: "Chacun prend et rend autant de rôles qu’il veut.",
       single: "Prendre un rôle rend celui qu’on avait.",
       verification: `Un rôle pris reste${NO_BREAK_SPACE}: le menu ne le rend jamais.`,
+      unknown: "Un type de menu que cette version de Mellow ne sait pas encore afficher.",
     },
     hints: {
       multiple: "Clique sur un rôle pour le prendre, encore une fois pour le rendre.",
       single: `Un seul rôle à la fois${NO_BREAK_SPACE}: en prendre un rend l’autre.`,
       verification: "Une fois pris, ces rôles restent.",
+      unknown: "Ce menu demande une version plus récente de Mellow.",
     },
     closed: "Fermé",
     closedHint: "Ce menu est fermé.",
@@ -966,7 +969,7 @@ export const fr: Catalogue = {
     create: "Créer un menu de rôles",
     editTitle: "Modifier le menu de rôles",
     createSubtitle:
-      "Les membres cliquent sur ses boutons pour prendre un rôle. Seuls les rôles sans pouvoir de modération, sous ton rôle le plus haut.",
+      "Les membres cliquent sur ses boutons pour prendre un rôle. Seuls les rôles sans pouvoir de modération, placés sous les rôles de modération et sous ton rôle le plus haut.",
     title: "Titre",
     titlePlaceholder: "Choisis tes rôles",
     description: "Description",
@@ -1698,7 +1701,7 @@ export const fr: Catalogue = {
       joinRoles: {
         title: "Rôles à l’arrivée",
         description:
-          "Chaque membre qui rejoint par une invitation reçoit ces rôles. Seuls les rôles sans pouvoir de modération, sous ton rôle le plus haut.",
+          "Chaque membre qui rejoint par une invitation reçoit ces rôles. Seuls les rôles sans pouvoir de modération, placés sous les rôles de modération et sous ton rôle le plus haut.",
         chosen: "Rôles donnés à l’arrivée",
         empty: "Aucun rôle pour l’instant",
         add: "Ajouter un rôle",
@@ -2017,6 +2020,8 @@ export const fr: Catalogue = {
           : key === "allow"
             ? `Plus autorisé${NO_BREAK_SPACE}: ${names}`
             : `Retiré${NO_BREAK_SPACE}: ${names}`,
+      rolesAdded: (names) => `Rôles ajoutés${NO_BREAK_SPACE}: ${names}`,
+      rolesRemoved: (names) => `Rôles retirés${NO_BREAK_SPACE}: ${names}`,
     },
   },
 

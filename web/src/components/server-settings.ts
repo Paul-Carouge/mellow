@@ -11,6 +11,7 @@ import {
   DEFAULT_VOICE_BITRATE,
   type Guild,
   NOT_SELF_ASSIGNABLE_PERMISSIONS,
+  SELF_ASSIGNABLE_PERMISSIONS,
   type Member,
   Permission,
   type PermissionBits,
@@ -90,21 +91,38 @@ export function canManageRole(manager: RoleManager, role: Role, guildId: Snowfla
 }
 
 /**
- * Whether `manager` may offer `role` in a role menu or give it to newcomers (ADR-0069,
- * `RoleManager::can_grant_without_moderation`): a named role they manage, carrying no power to
- * moderate (`NOT_SELF_ASSIGNABLE_PERMISSIONS`), whoever they are, the owner included.
+ * Whether `role` hands out no power (ADR-0069, `is_self_service_role`): a named role whose bits and
+ * channel overwrites stay within `SELF_ASSIGNABLE_PERMISSIONS`, strictly below every staff role
+ * (a named role holding anything else), since rank is power too.
  */
-export function canGrantWithoutModeration(manager: RoleManager, role: Role, guildId: Snowflake): boolean {
+export function isSelfServiceRole(role: Role, guild: Guild): boolean {
+  const isWithinAllowlist = (bits: bigint) => (bits & ~SELF_ASSIGNABLE_PERMISSIONS) === 0n;
   return (
-    role.id !== guildId &&
-    (BigInt(role.permissions) & NOT_SELF_ASSIGNABLE_PERMISSIONS) === 0n &&
-    canManageRole(manager, role, guildId)
+    role.id !== guild.id &&
+    isWithinAllowlist(BigInt(role.permissions)) &&
+    guild.channels.every((channel) =>
+      channel.permission_overwrites.every(
+        (overwrite) => overwrite.kind !== "role" || overwrite.id !== role.id || isWithinAllowlist(BigInt(overwrite.allow)),
+      ),
+    ) &&
+    guild.roles
+      .filter((other) => other.id !== guild.id && (BigInt(other.permissions) & NOT_SELF_ASSIGNABLE_PERMISSIONS) !== 0n)
+      .every((staff) => role.position < staff.position)
   );
+}
+
+/**
+ * Whether `manager` may offer `role` in a role menu or give it to newcomers (ADR-0069,
+ * `RoleManager::can_grant_without_moderation`): a self-service role they manage, whoever they are,
+ * the owner included. Only to adapt the interface: the instance decides.
+ */
+export function canGrantWithoutModeration(manager: RoleManager, role: Role, guild: Guild): boolean {
+  return isSelfServiceRole(role, guild) && canManageRole(manager, role, guild.id);
 }
 
 /** The roles `manager` may hand out without moderation, highest first. */
 export function rolesGrantableWithoutModeration(guild: Guild, manager: RoleManager): Role[] {
-  return rolesHighestFirst(guild).filter((role) => canGrantWithoutModeration(manager, role, guild.id));
+  return rolesHighestFirst(guild).filter((role) => canGrantWithoutModeration(manager, role, guild));
 }
 
 /** Nobody grants or removes a permission they do not hold. */
@@ -547,6 +565,20 @@ export function auditChangeLines(entry: AuditLogEntry, context: AuditContext): s
         return [log.displayedSeparatelyChange(change.new_value === "true")];
       case "mentionable":
         return [log.mentionableChange(change.new_value === "true")];
+      case "roles": {
+        // A role menu's or the join roles' ids, before and after (ADR-0069).
+        const idsOf = (value: string): Snowflake[] => (value === "" ? [] : value.split(","));
+        const before = idsOf(change.old_value);
+        const after = idsOf(change.new_value);
+        const listSeparator = strings.typing.listSeparator;
+        const names = (ids: Snowflake[]) => ids.map((id) => roleName(context, id)).join(listSeparator);
+        const added = after.filter((id) => !before.includes(id));
+        const removed = before.filter((id) => !after.includes(id));
+        return [
+          ...(added.length > 0 ? [log.rolesAdded(names(added))] : []),
+          ...(removed.length > 0 ? [log.rolesRemoved(names(removed))] : []),
+        ];
+      }
       case "permissions":
       case "allow":
       case "deny": {

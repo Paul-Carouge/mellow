@@ -55,6 +55,16 @@ describe("the role menu card", () => {
     expect(html).not.toContain(strings.roleMenus.edit);
   });
 
+  it("shows a newer server's mode inert: no pill pressable, nothing to manage", () => {
+    const newer = { ...menu, mode: "ranked" } as unknown as RoleMenu;
+    const html = cardHtml({ roleMenu: newer, heldRoleIds: [RED.id], canManage: true });
+    expect(html.match(/aria-disabled="true"/g)).toHaveLength(2);
+    expect(html).toContain(strings.roleMenus.modes.unknown);
+    expect(html).toContain(strings.roleMenus.hints.unknown);
+    expect(html).not.toContain(strings.roleMenus.edit);
+    expect(html).not.toContain(strings.roleMenus.close);
+  });
+
   it("rests closed: every pill inert, the lock chip, and Reopen for managers", () => {
     const html = cardHtml({ roleMenu: { ...menu, is_closed: true }, heldRoleIds: [RED.id], canManage: true });
     expect(html.match(/aria-disabled="true"/g)).toHaveLength(2);

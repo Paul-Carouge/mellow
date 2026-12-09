@@ -993,17 +993,20 @@ export const en = {
       multiple: "Several roles",
       single: "One role",
       verification: "Verification",
+      unknown: "New kind of menu",
     },
     modeDescriptions: {
       multiple: "Members take and give back as many roles as they like.",
       single: "Taking a role gives back the one they had.",
       verification: "A role taken stays: the menu never gives it back.",
+      unknown: "A kind of menu this version of Mellow can't show yet.",
     },
     /** The card's footer, by mode. */
     hints: {
       multiple: "Click a role to take it, once more to give it back.",
       single: "One role at a time: taking one gives back the other.",
       verification: "Once taken, these roles stay.",
+      unknown: "This menu needs a newer version of Mellow.",
     },
     closed: "Closed",
     closedHint: "This menu is closed.",
@@ -1019,7 +1022,7 @@ export const en = {
     create: "Create a role menu",
     editTitle: "Edit the role menu",
     createSubtitle:
-      "Members click its buttons to take a role. Only roles without moderation powers, below your highest role.",
+      "Members click its buttons to take a role. Only roles without moderation powers, below every moderation role and your highest role.",
     title: "Title",
     titlePlaceholder: "Pick your roles",
     description: "Description",
@@ -1779,7 +1782,7 @@ export const en = {
       joinRoles: {
         title: "Roles on join",
         description:
-          "Every member who joins through an invite gets these roles. Only roles without moderation powers, below your highest role.",
+          "Every member who joins through an invite gets these roles. Only roles without moderation powers, below every moderation role and your highest role.",
         chosen: "Roles given on joining",
         empty: "No role yet",
         add: "Add a role",
@@ -2079,6 +2082,8 @@ export const en = {
         key === "deny" ? `Now denied: ${names}` : key === "allow" ? `Now allowed: ${names}` : `Granted: ${names}`,
       permissionsRemoved: (key: "permissions" | "allow" | "deny", names: string) =>
         key === "deny" ? `No longer denied: ${names}` : key === "allow" ? `No longer allowed: ${names}` : `Removed: ${names}`,
+      rolesAdded: (names: string) => `Roles added: ${names}`,
+      rolesRemoved: (names: string) => `Roles removed: ${names}`,
     },
   },
 

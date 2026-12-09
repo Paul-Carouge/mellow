@@ -143,6 +143,10 @@ pub enum RoleMenuMode {
     Single,
     /// Its roles are taken, never given back through the menu (rules accepted, members checked).
     Verification,
+    /// A mode of a newer server: clients show the menu without letting anyone click it, and
+    /// servers refuse it in a request.
+    #[serde(other)]
+    Unknown,
 }
 
 /// One role a role menu offers.

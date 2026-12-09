@@ -45,20 +45,28 @@
     return draftRoleIds !== null && (draftRoleIds.length !== saved.length || draftRoleIds.some((roleId) => !saved.includes(roleId)));
   });
 
-  async function load() {
+  // Only another server reloads the list: a guild update (a role renamed, an icon) keeps the draft.
+  const guildId = $derived(guild.id);
+
+  async function load(forGuildId: Snowflake) {
     savedRoleIds = null;
     draftRoleIds = null;
     try {
-      savedRoleIds = await client.joinRoleIds(guild.id);
+      const roleIds = await client.joinRoleIds(forGuildId);
+      // The panel moved to another server meanwhile: that one's answer is the one to show.
+      if (forGuildId === guildId) {
+        savedRoleIds = roleIds;
+      }
     } catch (error) {
       console.warn("couldn't load the roles on join", error);
-      savedRoleIds = "failed";
+      if (forGuildId === guildId) {
+        savedRoleIds = "failed";
+      }
     }
   }
 
   $effect(() => {
-    void guild.id;
-    void load();
+    void load(guildId);
   });
 
   async function save() {
@@ -69,7 +77,12 @@
     errorMessage = "";
     notice = "";
     try {
-      savedRoleIds = await client.setJoinRoleIds(guild.id, draftRoleIds);
+      const savedFor = guildId;
+      const roleIds = await client.setJoinRoleIds(savedFor, draftRoleIds);
+      if (savedFor !== guildId) {
+        return;
+      }
+      savedRoleIds = roleIds;
       draftRoleIds = null;
       notice = strings.serverSettings.roles.joinRoles.saved;
       playInterfaceSound("send");
@@ -115,7 +128,7 @@
     <SettingsListStatus
       status={savedRoleIds === null ? "loading" : "failed"}
       failureText={strings.serverSettings.roles.joinRoles.loadFailed}
-      onretry={() => void load()}
+      onretry={() => void load(guildId)}
     />
   {:else}
     {#if chosenRoles.length === 0}

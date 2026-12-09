@@ -7,6 +7,7 @@ use super::guilds::{
     BEGIN_WRITE_TRANSACTION, GuildStorageError, guild_icon, permissions_to_integer, to_count,
 };
 use crate::storage::audit_log::{NewAuditEntry, insert_audit_entry};
+use crate::storage::role_menus::{self_service_guard_bits, self_service_role_guard};
 use crate::storage::sqlite_integers::{convert_integer, to_snowflake, to_sqlite_integer};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,13 +317,20 @@ pub(crate) async fn join_with_invite(
         .execute(&mut *transaction)
         .await?;
         for (role_id, assignable_permissions) in join_roles {
-            sqlx::query(
-                "INSERT OR IGNORE INTO member_roles (guild_id, user_id, role_id)                  SELECT guild_id, ?, id FROM roles WHERE id = ? AND guild_id = ?                  AND id != guild_id AND (permissions & ~?) = 0",
-            )
+            let (staff_bits, allowed_bits) = self_service_guard_bits();
+            sqlx::query(concat!(
+                "INSERT OR IGNORE INTO member_roles (guild_id, user_id, role_id) \
+                 SELECT roles.guild_id, ?1, roles.id FROM roles WHERE roles.id = ?2 \
+                 AND roles.guild_id = ?3 AND roles.id != roles.guild_id \
+                 AND (roles.permissions & ~?4) = 0",
+                self_service_role_guard!("?5", "?6")
+            ))
             .bind(user_id)
             .bind(to_sqlite_integer(role_id.raw())?)
             .bind(guild_id)
             .bind(permissions_to_integer(*assignable_permissions))
+            .bind(staff_bits)
+            .bind(allowed_bits)
             .execute(&mut *transaction)
             .await?;
         }

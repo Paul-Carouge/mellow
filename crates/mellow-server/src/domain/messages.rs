@@ -82,6 +82,7 @@ impl From<MessageStorageError> for MessageError {
         match error {
             MessageStorageError::AttachmentUnavailable => MessageRuleViolation::Attachments.into(),
             MessageStorageError::ForwardedMessageGone => Self::MessageNotFound,
+            MessageStorageError::RoleMenuRoleGone => GuildError::NotFound.into(),
             other => Self::Internal(Box::new(other)),
         }
     }

@@ -23,7 +23,9 @@ use mellow_client_core::shared_logic::custom_emoji::ReactionAppearance;
 use mellow_client_core::shared_logic::poll_view::{
     PollTimeLeft, PollTimeUnit, poll_end_unix_milliseconds, poll_results, poll_time_left,
 };
-use mellow_client_core::shared_logic::role_menu_form::can_press_role_option;
+use mellow_client_core::shared_logic::role_menu_form::{
+    can_manage_role_menu_here, can_press_role_option,
+};
 use mellow_client_core::shared_logic::server_settings::NO_ROLE_COLOR;
 use mellow_client_core::state::{checklist_progress, is_poll_ended, progress_percent};
 use mellow_protocol::{Checklist, Poll, ProgressBar, RoleMenu, RoleMenuMode, Snowflake};
@@ -2048,6 +2050,7 @@ impl RenderOnce for RoleMenuCard {
                     RoleMenuMode::Multiple => words.modes().multiple(),
                     RoleMenuMode::Single => words.modes().single(),
                     RoleMenuMode::Verification => words.modes().verification(),
+                    RoleMenuMode::Unknown => words.modes().unknown(),
                 })
             }
         });
@@ -2058,11 +2061,15 @@ impl RenderOnce for RoleMenuCard {
                 RoleMenuMode::Multiple => words.hints().multiple(),
                 RoleMenuMode::Single => words.hints().single(),
                 RoleMenuMode::Verification => words.hints().verification(),
+                RoleMenuMode::Unknown => words.hints().unknown(),
             }
         };
         let is_closed = menu.is_closed;
         let manage_buttons: Vec<AnyElement> = match (self.on_edit, self.on_toggle_closed) {
-            (Some(on_edit), Some(on_toggle_closed)) if !self.is_pending => {
+            // A newer server's mode is shown, never saved back from here.
+            (Some(on_edit), Some(on_toggle_closed))
+                if !self.is_pending && can_manage_role_menu_here(menu) =>
+            {
                 let (glyph, label) = if is_closed {
                     (None, words.reopen())
                 } else {

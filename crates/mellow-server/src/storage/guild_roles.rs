@@ -1,5 +1,7 @@
 //! Guild roles and who holds them (migration 0002).
 
+use std::collections::HashMap;
+
 use mellow_protocol::{Permissions, ProfileImage, Role, Snowflake};
 
 use super::Database;
@@ -424,7 +426,9 @@ pub(crate) async fn join_roles(
         return Ok(Vec::new());
     };
     let rows: Vec<(i64, i64)> = sqlx::query_as(
-        "SELECT guild_join_roles.role_id, guild_join_roles.granter_user_id          FROM guild_join_roles JOIN roles ON roles.id = guild_join_roles.role_id          WHERE guild_join_roles.guild_id = ? ORDER BY roles.position, roles.id",
+        "SELECT guild_join_roles.role_id, guild_join_roles.granter_user_id \
+         FROM guild_join_roles JOIN roles ON roles.id = guild_join_roles.role_id \
+         WHERE guild_join_roles.guild_id = ? ORDER BY roles.position, roles.id",
     )
     .bind(guild_id)
     .fetch_all(database.readers())
@@ -458,7 +462,8 @@ pub(crate) async fn replace_join_roles(
         .await?;
     for role_id in role_ids {
         sqlx::query(
-            "INSERT INTO guild_join_roles (guild_id, role_id, granter_user_id)              SELECT guild_id, id, ? FROM roles WHERE id = ? AND guild_id = ? AND id != guild_id",
+            "INSERT INTO guild_join_roles (guild_id, role_id, granter_user_id) \
+             SELECT guild_id, id, ? FROM roles WHERE id = ? AND guild_id = ? AND id != guild_id",
         )
         .bind(granter)
         .bind(to_sqlite_integer(role_id.raw())?)
@@ -469,4 +474,31 @@ pub(crate) async fn replace_join_roles(
     insert_audit_entry(&mut transaction, audit).await?;
     transaction.commit().await?;
     Ok(())
+}
+
+/// What each role's channel overwrites allow, as one union per role, across the guild's channels
+/// (ADR-0069: a self-service role must not moderate even one channel).
+///
+/// # Errors
+/// Fails on database errors.
+pub(crate) async fn role_overwrite_allows(
+    database: &Database,
+    guild_id: Snowflake,
+) -> Result<HashMap<Snowflake, Permissions>, GuildStorageError> {
+    let Some(guild_id) = lookup_integer(guild_id) else {
+        return Ok(HashMap::new());
+    };
+    let rows: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT overwrite.target_id, overwrite.allow FROM channel_permission_overwrites AS overwrite \
+         JOIN channels ON channels.id = overwrite.channel_id \
+         WHERE channels.guild_id = ? AND overwrite.target_kind = 'role' AND overwrite.allow != 0",
+    )
+    .bind(guild_id)
+    .fetch_all(database.readers())
+    .await?;
+    let mut allows: HashMap<Snowflake, Permissions> = HashMap::new();
+    for (role_id, allow) in rows {
+        *allows.entry(to_snowflake(role_id)?).or_default() |= permissions_from_integer(allow);
+    }
+    Ok(allows)
 }

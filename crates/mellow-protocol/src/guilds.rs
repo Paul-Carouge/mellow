@@ -340,6 +340,9 @@ pub enum AuditChangeKey {
     /// Of a voice channel: its bitrate in bits per second, empty for the default. Added after
     /// `v0.56.0`.
     Bitrate,
+    /// Of a role menu or the roles given on joining (ADR-0069): role ids in decimal, separated by
+    /// commas, empty for none. Added after `v0.58.0`.
+    Roles,
     /// A field added by a newer server.
     #[serde(other)]
     Unknown,

@@ -7,6 +7,7 @@
   import Icon from "./Icon.svelte";
   import { MESSAGE_CARD_CHIP_CLASS, MESSAGE_CARD_CLASS } from "./message-card";
   import MessageCardHeading from "./MessageCardHeading.svelte";
+  import { knownRoleMenuMode } from "./role-menu-form";
   import { roleColorHex } from "./server-access";
 
   // A role menu in a message (ADR-0069, `component.role-menu.*`): the raised card, its people glyph
@@ -47,6 +48,9 @@
 
   const id = $props.id();
   const isClosed = $derived(roleMenu.is_closed === true);
+  // A newer server's mode: shown, never clicked, never edited (ADR-0069).
+  const mode = $derived(knownRoleMenuMode(roleMenu.mode));
+  const isUnknownMode = $derived(mode === "unknown");
   const options = $derived(roleMenu.options.filter((option) => roles.has(option.role_id)));
   /** The click waiting for the instance: its pill shows where it goes, and is not pressed again meanwhile. */
   let asked = $state<{ roleId: Snowflake; isTaken: boolean } | null>(null);
@@ -57,7 +61,7 @@
       return asked.isTaken;
     }
     // Taking a role in a one-at-a-time menu gives back the others.
-    if (asked?.isTaken && roleMenu.mode === "single") {
+    if (asked?.isTaken && mode === "single") {
       return false;
     }
     return heldRoleIds.includes(roleId);
@@ -65,11 +69,11 @@
 
   /** Taken for good: a verification menu never gives a role back. */
   function isKeptForGood(roleId: Snowflake): boolean {
-    return roleMenu.mode === "verification" && heldRoleIds.includes(roleId);
+    return mode === "verification" && heldRoleIds.includes(roleId);
   }
 
   async function press(roleId: Snowflake) {
-    if (isPending || isClosed || asked !== null || isKeptForGood(roleId) || !ontake) {
+    if (isPending || isClosed || isUnknownMode || asked !== null || isKeptForGood(roleId) || !ontake) {
       return;
     }
     const isTaken = !heldRoleIds.includes(roleId);
@@ -94,7 +98,7 @@
           <Icon name="lock" class="size-(--mw-component-message-card-chip-icon-size)" />
           {strings.roleMenus.closed}
         {:else}
-          {strings.roleMenus.modes[roleMenu.mode]}
+          {strings.roleMenus.modes[mode]}
         {/if}
       </span>
     {/snippet}
@@ -115,7 +119,7 @@
         {@const isTaken = isShownTaken(option.role_id)}
         {@const isKept = isKeptForGood(option.role_id)}
         {@const isAsked = asked?.roleId === option.role_id}
-        {@const isInert = isPending || isClosed || isKept || !ontake}
+        {@const isInert = isPending || isClosed || isUnknownMode || isKept || !ontake}
         {@const appearance = option.emoji ? reactionAppearance(option.emoji, customEmojis) : null}
         {@const hasColor = role !== undefined && role.color !== 0}
         <li class="flex max-w-full">
@@ -179,10 +183,10 @@
 
   <div class="flex flex-wrap items-center justify-between gap-x-sm gap-y-2xs">
     <p id="{id}-hint" class="basis-full type-body-sm text-(--mw-component-role-menu-hint-text)">
-      {isClosed ? strings.roleMenus.closedHint : strings.roleMenus.hints[roleMenu.mode]}
+      {isClosed ? strings.roleMenus.closedHint : strings.roleMenus.hints[mode]}
     </p>
     <span id="{id}-kept" hidden>{strings.roleMenus.takenForGood}</span>
-    {#if canManage && !isPending}
+    {#if canManage && !isPending && !isUnknownMode}
       <div class="ms-auto flex flex-wrap gap-x-sm gap-y-2xs">
         <Button variant="dark" size="small" icon="pencil-simple" onclick={() => onedit?.()}>{strings.roleMenus.edit}</Button>
         <Button variant="dark" size="small" icon="lock" onclick={() => onsetclosed?.(!isClosed)}>

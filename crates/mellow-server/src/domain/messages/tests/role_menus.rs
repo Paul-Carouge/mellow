@@ -541,3 +541,274 @@ async fn new_members_get_the_join_roles_their_granter_may_still_hand_out() {
             .any(|entry| entry.action == AuditAction::JoinRolesUpdate)
     );
 }
+
+/// A role with no power of its own, created last so it sits just above @everyone, then moved to
+/// the top of the guild: above `Mods` and `Kickers`.
+async fn cosmetic_role_above_staff(fixture: &Fixture, roles: &Roles) -> Snowflake {
+    let rainbow = fixture
+        .guilds
+        .create_role(
+            fixture.owner,
+            fixture.guild.id,
+            CreateRoleRequest {
+                name: "Rainbow".into(),
+                color: 0x00ff_00ff,
+                permissions: Permissions::empty(),
+                is_displayed_separately: false,
+                is_mentionable: false,
+            },
+            NOW,
+        )
+        .await
+        .unwrap();
+    fixture
+        .guilds
+        .reorder_roles(
+            fixture.owner,
+            fixture.guild.id,
+            mellow_protocol::ReorderRolesRequest {
+                role_ids: vec![roles.red, roles.blue, roles.kickers, roles.mods, rainbow.id],
+            },
+        )
+        .await
+        .unwrap();
+    rainbow.id
+}
+
+#[tokio::test]
+async fn a_self_service_role_never_ranks_at_or_above_a_staff_role() {
+    let fixture = fixture().await;
+    let roles = roles(&fixture).await;
+    let rainbow = cosmetic_role_above_staff(&fixture, &roles).await;
+    let (messages, owner, general) = (&fixture.messages, fixture.owner, fixture.general);
+    let menu_by_owner = messages
+        .send(
+            owner,
+            general,
+            menu_request(RoleMenuMode::Multiple, &[rainbow]),
+            NOW,
+        )
+        .await;
+    let join_roles_by_owner = fixture
+        .guilds
+        .set_join_roles(
+            owner,
+            fixture.guild.id,
+            JoinRoles {
+                role_ids: vec![rainbow],
+            },
+        )
+        .await;
+    fixture.database.close().await;
+
+    assert!(
+        is_missing_permissions(&menu_by_owner),
+        "rank is power: a colour above Kickers would let a moderator kick them"
+    );
+    assert!(matches!(
+        join_roles_by_owner,
+        Err(GuildError::MissingPermissions)
+    ));
+}
+
+#[tokio::test]
+async fn a_role_whose_channel_overwrite_grants_power_is_never_self_service() {
+    use mellow_protocol::{OverwriteKind, SetPermissionOverwriteRequest};
+
+    let fixture = fixture().await;
+    let roles = roles(&fixture).await;
+    let (messages, owner, member, general) = (
+        &fixture.messages,
+        fixture.owner,
+        fixture.member,
+        fixture.general,
+    );
+    let menu = messages
+        .send(
+            owner,
+            general,
+            menu_request(RoleMenuMode::Multiple, &[roles.blue]),
+            NOW,
+        )
+        .await
+        .unwrap();
+    fixture
+        .guilds
+        .set_permission_overwrite(
+            owner,
+            general,
+            roles.blue,
+            SetPermissionOverwriteRequest {
+                kind: OverwriteKind::Role,
+                allow: Permissions::MANAGE_MESSAGES,
+                deny: Permissions::empty(),
+            },
+        )
+        .await
+        .unwrap();
+    let take = messages
+        .choose_menu_role(member, general, menu.id, roles.blue, true)
+        .await;
+    let new_menu = messages
+        .send(
+            owner,
+            general,
+            menu_request(RoleMenuMode::Multiple, &[roles.blue]),
+            NOW,
+        )
+        .await;
+    fixture.database.close().await;
+
+    assert!(is_missing_permissions(&take), "moderates #general");
+    assert!(is_missing_permissions(&new_menu));
+}
+
+#[tokio::test]
+async fn opening_a_menu_again_needs_its_roles_and_makes_the_opener_its_granter() {
+    let fixture = fixture().await;
+    let roles = roles(&fixture).await;
+    let (messages, owner, member, general) = (
+        &fixture.messages,
+        fixture.owner,
+        fixture.member,
+        fixture.general,
+    );
+    let guild_id = fixture.guild.id;
+    // The moderator lacks STREAM, so a role carrying it is the owner's alone to hand out.
+    fixture
+        .guilds
+        .update_role(
+            owner,
+            guild_id,
+            guild_id,
+            UpdateRoleRequest {
+                permissions: Some(Permissions::DEFAULT_EVERYONE.difference(Permissions::STREAM)),
+                ..UpdateRoleRequest::default()
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .guilds
+        .update_role(
+            owner,
+            guild_id,
+            roles.blue,
+            UpdateRoleRequest {
+                permissions: Some(Permissions::STREAM),
+                ..UpdateRoleRequest::default()
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .guilds
+        .add_member_role(owner, guild_id, member, roles.mods)
+        .await
+        .unwrap();
+    let menu = messages
+        .send(
+            owner,
+            general,
+            menu_request(RoleMenuMode::Multiple, &[roles.blue, roles.red]),
+            NOW,
+        )
+        .await
+        .unwrap();
+    messages
+        .set_role_menu_closed(owner, general, menu.id, true)
+        .await
+        .unwrap();
+    let reopened_by_moderator = messages
+        .set_role_menu_closed(member, general, menu.id, false)
+        .await;
+    let audit = fixture
+        .guilds
+        .list_audit_log(owner, guild_id, AuditLogQuery::default())
+        .await
+        .unwrap();
+    fixture.database.close().await;
+
+    assert!(
+        is_missing_permissions(&reopened_by_moderator),
+        "Blue streams, which the moderator cannot hand out"
+    );
+    assert_eq!(
+        audit
+            .iter()
+            .filter(|entry| entry.action == AuditAction::RoleMenuUpdate)
+            .count(),
+        1,
+        "only the owner's close"
+    );
+}
+
+#[tokio::test]
+async fn role_menu_and_join_role_updates_record_the_roles_before_and_after() {
+    use mellow_protocol::AuditChangeKey;
+
+    let fixture = fixture().await;
+    let roles = roles(&fixture).await;
+    let (messages, owner, general) = (&fixture.messages, fixture.owner, fixture.general);
+    let guild_id = fixture.guild.id;
+    let sent = messages
+        .send(
+            owner,
+            general,
+            menu_request(RoleMenuMode::Multiple, &[roles.blue]),
+            NOW,
+        )
+        .await
+        .unwrap();
+    messages
+        .replace_role_menu(
+            owner,
+            general,
+            sent.id,
+            &menu(RoleMenuMode::Multiple, &[roles.red, roles.blue]),
+        )
+        .await
+        .unwrap();
+    for role_ids in [vec![roles.blue], vec![roles.red]] {
+        fixture
+            .guilds
+            .set_join_roles(owner, guild_id, JoinRoles { role_ids })
+            .await
+            .unwrap();
+    }
+    let audit = fixture
+        .guilds
+        .list_audit_log(owner, guild_id, AuditLogQuery::default())
+        .await
+        .unwrap();
+    fixture.database.close().await;
+
+    let roles_change = |action: AuditAction| {
+        audit
+            .iter()
+            .filter(|entry| entry.action == action)
+            .map(|entry| {
+                entry
+                    .changes
+                    .iter()
+                    .find(|change| change.key == AuditChangeKey::Roles)
+                    .map(|change| (change.old_value.clone(), change.new_value.clone()))
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        roles_change(AuditAction::RoleMenuUpdate),
+        [Some((
+            roles.blue.to_string(),
+            format!("{},{}", roles.red, roles.blue)
+        ))]
+    );
+    // Newest first.
+    assert_eq!(
+        roles_change(AuditAction::JoinRolesUpdate),
+        [
+            Some((roles.blue.to_string(), roles.red.to_string())),
+            Some((String::new(), roles.blue.to_string())),
+        ]
+    );
+}

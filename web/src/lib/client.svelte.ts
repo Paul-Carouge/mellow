@@ -245,6 +245,8 @@ export class MellowClient {
   private reactionsInFlight = new Set<string>();
   /** The polls (by message id) whose vote change from this user is still on its way. */
   private pollVotesInFlight = new Set<Snowflake>();
+  /** Grows with each of the user's own `GUILD_MEMBER_UPDATE`s, so an older REST answer never undoes one. */
+  private ownMemberUpdateGeneration = 0;
   /** The checklist items (`messageId:itemId`) whose tick from this user is still on its way. */
   private checklistTicksInFlight = new Set<string>();
   /** Channels whose pins changed while their list was loading: asked again once it arrives. */
@@ -885,6 +887,7 @@ export class MellowClient {
         // The user's own roles say which of a role menu's roles they hold (ADR-0069); the
         // permissions they bring follow with the snapshot the instance sends after (ADR-0015).
         if (event.data.user_id === this.user?.id) {
+          this.ownMemberUpdateGeneration += 1;
           const roleIds = event.data.role_ids;
           this.updateGuild(event.data.guild_id, (guild) =>
             sameIds(guild.my_role_ids, roleIds) ? guild : { ...guild, my_role_ids: roleIds },
@@ -2289,8 +2292,10 @@ export class MellowClient {
     roleId: Snowflake,
     isTaken: boolean,
   ): Promise<void> {
+    const generation = this.ownMemberUpdateGeneration;
     const { role_ids } = await this.rest.setRoleMenuRoleTaken(channelId, messageId, roleId, isTaken);
-    if (this.user) {
+    // The user's own `GUILD_MEMBER_UPDATE` came meanwhile: it is newer than this answer.
+    if (this.user && generation === this.ownMemberUpdateGeneration) {
       this.applyEvent({ t: "GUILD_MEMBER_UPDATE", data: { guild_id: guildId, user_id: this.user.id, role_ids } }, Date.now());
     }
   }

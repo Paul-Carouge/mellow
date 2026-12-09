@@ -11,8 +11,8 @@ use gpui::{App, Context};
 use mellow_client_core::state::{ChangeOutcome, MessageCard, StateChange};
 use mellow_client_core::{ClientError, RestClient, generate_message_nonce};
 use mellow_protocol::{
-    ApiErrorCode, GatewayEvent, Message, MessageHistoryQuery, NewProgressBar, NewRoleMenu,
-    PublicUser, ReactionUsersQuery, RoleMenu, Snowflake,
+    ApiErrorCode, Message, MessageHistoryQuery, NewProgressBar, NewRoleMenu, PublicUser,
+    ReactionUsersQuery, RoleMenu, Snowflake,
 };
 
 use super::{Session, now_unix_milliseconds};
@@ -407,6 +407,8 @@ impl Session {
             cx.defer(move |cx| on_done(Err(failure_summary), cx));
             return;
         };
+        // The user's own `GUILD_MEMBER_UPDATE` arriving meanwhile is newer than this answer.
+        let generation = self.state.own_member_update_generation();
         self.run_request(
             cx,
             async move {
@@ -415,15 +417,11 @@ impl Session {
             },
             move |session, answer, cx| match answer {
                 Ok(roles) => {
-                    if let Some(user_id) = session.state.current_user().map(|user| user.id) {
-                        let change = session.state.apply_event(
-                            GatewayEvent::GuildMemberUpdate {
-                                guild_id,
-                                user_id,
-                                role_ids: roles.role_ids,
-                            },
-                            now_unix_milliseconds(),
-                        );
+                    if let Some(change) =
+                        session
+                            .state
+                            .apply_my_roles_answer(guild_id, roles.role_ids, generation)
+                    {
                         Self::emit_changes(cx, vec![change]);
                     }
                     play_interface_sound(

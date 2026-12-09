@@ -69,9 +69,27 @@ impl Permissions {
         .union(Self::SEND_POLLS)
         .union(Self::SEND_CHECKLISTS);
 
-    /// What a role given without a moderator, through a role menu or on joining (ADR-0069), may
-    /// never carry: administration, moderation, every `MANAGE_*`, the audit log and mass
-    /// mentions. Self-service roles open channels and colour names; they never hand out power.
+    /// Everything a role given without a moderator, through a role menu or on joining
+    /// (ADR-0069), may carry, in the guild or in a channel's overwrite: reading, writing,
+    /// talking and taking part. An allowlist: a new bit is not self-assignable until it is
+    /// listed here, and a test makes every bit pick a side.
+    pub const SELF_ASSIGNABLE: Self = Self::VIEW_CHANNEL
+        .union(Self::SEND_MESSAGES)
+        .union(Self::READ_MESSAGE_HISTORY)
+        .union(Self::ATTACH_FILES)
+        .union(Self::CREATE_INVITE)
+        .union(Self::CHANGE_NICKNAME)
+        .union(Self::ADD_REACTIONS)
+        .union(Self::CONNECT)
+        .union(Self::SPEAK)
+        .union(Self::USE_SOUNDBOARD)
+        .union(Self::STREAM)
+        .union(Self::SEND_POLLS)
+        .union(Self::SEND_CHECKLISTS);
+
+    /// The rest: administration, moderation, every `MANAGE_*`, the audit log and mass mentions.
+    /// A named role holding any of these is staff, and self-service roles stay strictly below
+    /// every staff role, since rank is power too (ADR-0069).
     pub const NOT_SELF_ASSIGNABLE: Self = Self::ADMINISTRATOR
         .union(Self::MENTION_EVERYONE)
         .union(Self::MANAGE_MESSAGES)
@@ -98,6 +116,42 @@ impl Permissions {
         .union(Self::STREAM)
         .union(Self::SEND_POLLS)
         .union(Self::SEND_CHECKLISTS);
+}
+
+/// A role someone would take without a moderator, with what decides whether that is safe beyond
+/// its own bits: the guild's other roles (rank is power) and what its channel overwrites allow.
+#[derive(Debug, Clone, Copy)]
+pub struct SelfServiceCandidate<'a> {
+    pub role: &'a Role,
+    pub everyone_role_id: Snowflake,
+    /// Every role of the guild, `@everyone` included or not.
+    pub guild_roles: &'a [Role],
+    /// The union of what the role's overwrites allow, in every channel.
+    pub overwrite_allows: Permissions,
+}
+
+/// A role that hands out no power (ADR-0069): a named role whose bits and channel overwrites stay
+/// within `Permissions::SELF_ASSIGNABLE`, strictly below every named role holding anything else
+/// (staff), so taking it never raises a member's rank over someone they could then kick, ban or
+/// manage.
+///
+/// The server decides with this function; clients use it only to adapt their interface (ADR-0014).
+#[must_use]
+pub fn is_self_service_role(candidate: &SelfServiceCandidate<'_>) -> bool {
+    let role = candidate.role;
+    role.id != candidate.everyone_role_id
+        && Permissions::SELF_ASSIGNABLE.contains(role.permissions)
+        && Permissions::SELF_ASSIGNABLE.contains(candidate.overwrite_allows)
+        && candidate
+            .guild_roles
+            .iter()
+            .filter(|other| {
+                other.id != candidate.everyone_role_id
+                    && other
+                        .permissions
+                        .intersects(Permissions::NOT_SELF_ASSIGNABLE)
+            })
+            .all(|staff| role.position < staff.position)
 }
 
 /// A member's permissions in a guild (ADR-0007 steps 1 to 3): the owner and administrators get
@@ -210,6 +264,19 @@ impl<'de> Deserialize<'de> for Permissions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_permission_is_self_assignable_or_not_never_both() {
+        assert!(
+            !Permissions::SELF_ASSIGNABLE.intersects(Permissions::NOT_SELF_ASSIGNABLE),
+            "disjoint"
+        );
+        assert_eq!(
+            Permissions::SELF_ASSIGNABLE | Permissions::NOT_SELF_ASSIGNABLE,
+            Permissions::all(),
+            "a new bit must pick a side"
+        );
+    }
 
     const OWNER: Snowflake = Snowflake::from_raw(1);
     const MEMBER: Snowflake = Snowflake::from_raw(2);

@@ -751,4 +751,51 @@ mod tests {
             "a pin's copy read before the close never reopens it"
         );
     }
+
+    #[test]
+    fn a_roles_answer_never_undoes_the_users_own_member_update_that_came_meanwhile() {
+        use super::super::tests::GUILD;
+
+        let colours = Snowflake::from_raw(70);
+        let pings = Snowflake::from_raw(71);
+        let mut state = ready_state();
+        let my_roles = |state: &ClientState| {
+            state
+                .guilds()
+                .iter()
+                .find(|guild| guild.id == GUILD)
+                .map(|guild| guild.my_role_ids.clone())
+        };
+        let before_take = state.own_member_update_generation();
+        assert!(
+            state
+                .apply_my_roles_answer(GUILD, vec![colours], before_take)
+                .is_some()
+        );
+        assert_eq!(my_roles(&state), Some(vec![colours]));
+
+        let before_second_take = state.own_member_update_generation();
+        state.apply_event(
+            GatewayEvent::GuildMemberUpdate {
+                guild_id: GUILD,
+                user_id: OTHER,
+                role_ids: vec![pings],
+            },
+            NOW,
+        );
+        state.apply_event(
+            GatewayEvent::GuildMemberUpdate {
+                guild_id: GUILD,
+                user_id: ME,
+                role_ids: vec![pings],
+            },
+            NOW,
+        );
+        assert_eq!(
+            state.apply_my_roles_answer(GUILD, vec![], before_second_take),
+            None,
+            "the moderator's change came after the answer was sent"
+        );
+        assert_eq!(my_roles(&state), Some(vec![pings]));
+    }
 }

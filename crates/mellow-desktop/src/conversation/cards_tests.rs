@@ -353,6 +353,20 @@ fn a_role_menu_click_shows_at_once_and_a_failure_puts_it_back_with_its_reason(
 }
 
 #[gpui::test]
+fn a_role_menu_of_a_newer_servers_mode_is_shown_but_never_pressed(cx: &mut TestAppContext) {
+    let mut newer = colours_menu();
+    if let Some(menu) = newer.role_menu.as_mut() {
+        menu.mode = mellow_protocol::RoleMenuMode::Unknown;
+    }
+    let (view, _session, cx) = open_general(cx, vec![newer], None);
+    let pill = cx.debug_bounds("role-menu-option-90").expect("drawn");
+    cx.simulate_click(pill.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    let error = view.read_with(cx, |view, _| view.action_error.clone());
+    assert_eq!(error, None, "the click never left: the pill is inert");
+}
+
+#[gpui::test]
 fn the_role_menu_dialog_sends_the_title_and_a_chosen_role_under_its_name(cx: &mut TestAppContext) {
     use std::cell::RefCell;
     use std::rc::Rc;

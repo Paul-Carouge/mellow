@@ -185,11 +185,19 @@ pub fn is_role_shown_taken(
     }
 }
 
-/// Whether a pill can be pressed: never in a closed menu, nor to give back a verification role.
+/// Whether a pill can be pressed: never in a closed menu or one of a mode this version does not
+/// know (a newer server's), nor to give back a verification role.
 #[must_use]
 pub fn can_press_role_option(menu: &RoleMenu, is_taken: bool) -> bool {
     let is_kept_for_good = menu.mode == RoleMenuMode::Verification && is_taken;
-    !menu.is_closed && !is_kept_for_good
+    !menu.is_closed && menu.mode != RoleMenuMode::Unknown && !is_kept_for_good
+}
+
+/// Whether managers may edit, close or open the menu here: not one of a mode this version does
+/// not know, which it could only save back wrong.
+#[must_use]
+pub fn can_manage_role_menu_here(menu: &RoleMenu) -> bool {
+    menu.mode != RoleMenuMode::Unknown
 }
 
 #[cfg(test)]
@@ -351,6 +359,13 @@ mod tests {
         ));
         verification.is_closed = true;
         assert!(!can_press_role_option(&verification, false));
+        let newer = menu(RoleMenuMode::Unknown, &[70]);
+        assert!(
+            !can_press_role_option(&newer, false),
+            "a newer server's mode"
+        );
+        assert!(!can_manage_role_menu_here(&newer));
+        assert!(can_manage_role_menu_here(&verification));
     }
 
     #[test]

@@ -90,7 +90,7 @@
   const problems = $derived(
     roleMenuDraftProblems(draft, (roleId) => {
       const role = knownRoles.get(roleId);
-      return role !== undefined && canGrantWithoutModeration(manager, role, guild.id);
+      return role !== undefined && canGrantWithoutModeration(manager, role, guild);
     }),
   );
   const titleMessage = $derived(

@@ -6050,8 +6050,8 @@ impl RoleMenusStrings {
 
     pub fn create_subtitle(self) -> &'static str {
         match self.language {
-            Language::English => "Members click its buttons to take a role. Only roles without moderation powers, below your highest role.",
-            Language::French => "Les membres cliquent sur ses boutons pour prendre un rôle. Seuls les rôles sans pouvoir de modération, sous ton rôle le plus haut.",
+            Language::English => "Members click its buttons to take a role. Only roles without moderation powers, below every moderation role and your highest role.",
+            Language::French => "Les membres cliquent sur ses boutons pour prendre un rôle. Seuls les rôles sans pouvoir de modération, placés sous les rôles de modération et sous ton rôle le plus haut.",
         }
     }
 
@@ -6246,6 +6246,13 @@ impl RoleMenusModesStrings {
             Language::French => "Vérification",
         }
     }
+
+    pub fn unknown(self) -> &'static str {
+        match self.language {
+            Language::English => "New kind of menu",
+            Language::French => "Nouveau type de menu",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -6274,6 +6281,13 @@ impl RoleMenusModeDescriptionsStrings {
             Language::French => "Un rôle pris reste\u{a0}: le menu ne le rend jamais.",
         }
     }
+
+    pub fn unknown(self) -> &'static str {
+        match self.language {
+            Language::English => "A kind of menu this version of Mellow can't show yet.",
+            Language::French => "Un type de menu que cette version de Mellow ne sait pas encore afficher.",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -6300,6 +6314,13 @@ impl RoleMenusHintsStrings {
         match self.language {
             Language::English => "Once taken, these roles stay.",
             Language::French => "Une fois pris, ces rôles restent.",
+        }
+    }
+
+    pub fn unknown(self) -> &'static str {
+        match self.language {
+            Language::English => "This menu needs a newer version of Mellow.",
+            Language::French => "Ce menu demande une version plus récente de Mellow.",
         }
     }
 }
@@ -10603,8 +10624,8 @@ impl ServerSettingsRolesJoinRolesStrings {
 
     pub fn description(self) -> &'static str {
         match self.language {
-            Language::English => "Every member who joins through an invite gets these roles. Only roles without moderation powers, below your highest role.",
-            Language::French => "Chaque membre qui rejoint par une invitation reçoit ces rôles. Seuls les rôles sans pouvoir de modération, sous ton rôle le plus haut.",
+            Language::English => "Every member who joins through an invite gets these roles. Only roles without moderation powers, below every moderation role and your highest role.",
+            Language::French => "Chaque membre qui rejoint par une invitation reçoit ces rôles. Seuls les rôles sans pouvoir de modération, placés sous les rôles de modération et sous ton rôle le plus haut.",
         }
     }
 
@@ -12689,6 +12710,20 @@ impl ServerSettingsModerationLogStrings {
         match self.language {
             Language::English => if key == PermissionsOrAllowOrDeny::Deny { format!("No longer denied: {names}") } else { if key == PermissionsOrAllowOrDeny::Allow { format!("No longer allowed: {names}") } else { format!("Removed: {names}") } },
             Language::French => if key == PermissionsOrAllowOrDeny::Deny { format!("Plus refusé\u{a0}: {names}") } else { if key == PermissionsOrAllowOrDeny::Allow { format!("Plus autorisé\u{a0}: {names}") } else { format!("Retiré\u{a0}: {names}") } },
+        }
+    }
+
+    pub fn roles_added(self, names: &str) -> String {
+        match self.language {
+            Language::English => format!("Roles added: {names}"),
+            Language::French => format!("Rôles ajoutés\u{a0}: {names}"),
+        }
+    }
+
+    pub fn roles_removed(self, names: &str) -> String {
+        match self.language {
+            Language::English => format!("Roles removed: {names}"),
+            Language::French => format!("Rôles retirés\u{a0}: {names}"),
         }
     }
 }

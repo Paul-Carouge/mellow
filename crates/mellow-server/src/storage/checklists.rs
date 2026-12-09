@@ -164,7 +164,8 @@ pub(crate) async fn trackers_of_messages(
     let mut connection = database.readers().acquire().await?;
     let checklists = checklists_of(&mut connection, &ids).await?;
     let rows: Vec<(i64, String, i64, i64, i64)> = sqlx::query_as(
-        "SELECT message_id, label, value, maximum, revision FROM progress_bars          WHERE message_id IN (SELECT value FROM json_each(?))",
+        "SELECT message_id, label, value, maximum, revision FROM progress_bars \
+         WHERE message_id IN (SELECT value FROM json_each(?))",
     )
     .bind(&ids)
     .fetch_all(&mut *connection)

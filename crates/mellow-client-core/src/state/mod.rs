@@ -182,6 +182,9 @@ pub struct ClientState {
     history_by_channel: HashMap<Snowflake, ChannelHistory>,
     /// Bumped when the cache is emptied (`Ready`): history answers to older requests are stale.
     history_generation: u64,
+    /// Bumped by each of the user's own `GUILD_MEMBER_UPDATE`s and by `Ready`, so a REST answer
+    /// carrying their roles never undoes a newer one (`apply_my_roles_answer`, ADR-0069).
+    own_member_update_generation: u64,
     /// Messages deleted this session: a history page or a send answer that left before the
     /// deletion must not bring them back. Ids are never reused, so they stay until sign-out; one
     /// id per deletion seen, a few bytes each.
@@ -261,6 +264,26 @@ impl ClientState {
     #[must_use]
     pub fn history_generation(&self) -> u64 {
         self.history_generation
+    }
+
+    /// Read before a request whose answer carries the user's roles (`apply_my_roles_answer`).
+    #[must_use]
+    pub fn own_member_update_generation(&self) -> u64 {
+        self.own_member_update_generation
+    }
+
+    /// The user's roles in `guild_id` from a REST answer (a role menu's take), as their own
+    /// `GUILD_MEMBER_UPDATE` would set them, unless such an update or a `Ready` came since
+    /// `generation` was read: theirs is newer. `None` when the answer is dropped.
+    pub fn apply_my_roles_answer(
+        &mut self,
+        guild_id: Snowflake,
+        role_ids: Vec<Snowflake>,
+        generation: u64,
+    ) -> Option<StateChange> {
+        let user_id = self.current_user_id()?;
+        (generation == self.own_member_update_generation)
+            .then(|| self.update_member_roles(guild_id, user_id, role_ids))
     }
 
     #[must_use]
@@ -425,6 +448,7 @@ impl ClientState {
             guilds: ready.guilds,
             direct_message_channels,
             history_generation: previous.history_generation.wrapping_add(1),
+            own_member_update_generation: previous.own_member_update_generation.wrapping_add(1),
             deleted_message_ids: previous.deleted_message_ids,
             presence_by_user_id: presences
                 .into_iter()

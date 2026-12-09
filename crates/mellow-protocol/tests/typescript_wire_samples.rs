@@ -1306,7 +1306,7 @@ fn sampled_types() -> serde_json::Result<Vec<SampledType>> {
         sampled(
             "RoleMenuMode",
             StringUnion,
-            &every_variant!(RoleMenuMode: Multiple, Single, Verification),
+            &every_variant!(RoleMenuMode: Multiple, Single, Verification, Unknown),
         )?,
         sampled("UserProfile", Interface, &[user_profile()])?,
         sampled("Guild", Interface, &[guild(), sparse_guild()])?,
@@ -1443,7 +1443,7 @@ fn sampled_types() -> serde_json::Result<Vec<SampledType>> {
             Interface,
             &every_variant!(AuditChangeKey:
                 Name, Topic, Color, Permissions, Allow, Deny, Code, Icon, Parent, UserLimit,
-                Emoji, DisplayedSeparately, Mentionable, Bitrate, Unknown,
+                Emoji, DisplayedSeparately, Mentionable, Bitrate, Roles, Unknown,
             )
             .into_iter()
             .map(|key| AuditChange {
@@ -1568,7 +1568,7 @@ fn shared_constants() -> Value {
     })
 }
 
-/// Every named permission bit, and the channel-scoped set, as decimal strings.
+/// Every named permission bit, and the channel-scoped and self-service sets, as decimal strings.
 fn permission_bits() -> Value {
     let named: serde_json::Map<String, Value> = Permissions::all()
         .iter_names()
@@ -1577,6 +1577,8 @@ fn permission_bits() -> Value {
     json!({
         "named": named,
         "channelScoped": Permissions::CHANNEL_SCOPED.bits().to_string(),
+        "selfAssignable": Permissions::SELF_ASSIGNABLE.bits().to_string(),
+        "notSelfAssignable": Permissions::NOT_SELF_ASSIGNABLE.bits().to_string(),
     })
 }
 

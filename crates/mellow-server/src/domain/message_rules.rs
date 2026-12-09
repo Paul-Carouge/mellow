@@ -417,8 +417,11 @@ pub fn validated_progress_bar(
 /// # Errors
 /// `RoleMenu` otherwise.
 pub fn validated_role_menu(menu: &NewRoleMenu) -> Result<NewRoleMenu, MessageRuleViolation> {
-    // Counted before any copy: a body may hold thousands of options.
-    if !(1..=MAXIMUM_ROLE_MENU_OPTIONS).contains(&menu.options.len()) {
+    // Counted before any copy: a body may hold thousands of options. A mode this server does
+    // not know is refused, never stored.
+    if !(1..=MAXIMUM_ROLE_MENU_OPTIONS).contains(&menu.options.len())
+        || menu.mode == mellow_protocol::RoleMenuMode::Unknown
+    {
         return Err(MessageRuleViolation::RoleMenu);
     }
     let title = trimmed_single_line(&menu.title, MAXIMUM_ROLE_MENU_TITLE_LENGTH)
@@ -696,6 +699,10 @@ lines",
             )]),
             role_menu(vec![option(1, "Blue", Some("blue"))]),
             role_menu(vec![option(1, "Blue", Some("🔵🔴"))]),
+            NewRoleMenu {
+                mode: mellow_protocol::RoleMenuMode::Unknown,
+                ..role_menu(vec![option(1, "Blue", None)])
+            },
             NewRoleMenu {
                 title: " ".into(),
                 ..role_menu(vec![option(1, "Blue", None)])

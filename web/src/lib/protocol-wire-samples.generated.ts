@@ -313,7 +313,8 @@ export const memberRolesSamples = [
 export const roleMenuModeSamples = [
   "multiple",
   "single",
-  "verification"
+  "verification",
+  "unknown"
 ] satisfies RoleMenuMode[];
 export const roleMenuModeSamplesHaveEveryMember: HasEveryMember<RoleMenuMode, (typeof roleMenuModeSamples)[number]> = true;
 
@@ -1270,6 +1271,11 @@ export const auditChangeSamples = [
   },
   {
     "key": "bitrate",
+    "new_value": "new",
+    "old_value": "old"
+  },
+  {
+    "key": "roles",
     "new_value": "new",
     "old_value": "old"
   },
@@ -3189,5 +3195,7 @@ export const permissionBits = {
     "USE_SOUNDBOARD": "1048576",
     "VIEW_AUDIT_LOG": "32768",
     "VIEW_CHANNEL": "2"
-  }
+  },
+  "notSelfAssignable": "187361",
+  "selfAssignable": "16589854"
 } as const;

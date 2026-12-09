@@ -282,6 +282,12 @@ fn change_line_words(line: &AuditChangeLine, catalogue: Strings) -> String {
         AuditChangeLine::PermissionsRemoved(kind, keys) => {
             log.permissions_removed(kind_words(*kind), &names(keys))
         }
+        AuditChangeLine::RolesAdded(role_names) => {
+            log.roles_added(&role_names.join(catalogue.typing().list_separator()))
+        }
+        AuditChangeLine::RolesRemoved(role_names) => {
+            log.roles_removed(&role_names.join(catalogue.typing().list_separator()))
+        }
     }
 }
 
