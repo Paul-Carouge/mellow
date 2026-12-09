@@ -2,6 +2,7 @@
 //! (`Guilds::channel_and_member_permissions`, ADR-0007), or for a direct-message conversation
 //! through its participants (`permissions::direct_message_permissions`).
 
+mod archive_and_delete;
 mod calls;
 mod checklists;
 mod direct_messages;

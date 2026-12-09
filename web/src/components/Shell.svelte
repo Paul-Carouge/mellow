@@ -623,15 +623,20 @@
     }
   });
 
-  // The open group closed under the user (they left, or its owner removed them): Friends shows,
-  // the reason is read out, and focus that fell with the conversation goes to Friends' tab.
+  // The open conversation closed under the user (they left, its owner removed them, or someone
+  // deleted it): Friends shows, the reason is read out, and focus that fell with it goes to Friends' tab.
   $effect(() => {
     const closed = client.closedConversation;
     if (!closed) {
       return;
     }
     const name = conversationDisplayName(closed.conversation, client.user?.id ?? null);
-    announcement = closed.reason === "left" ? strings.groups.left(name) : strings.groups.removedYou(name);
+    announcement =
+      closed.reason === "deleted"
+        ? strings.conversations.deleted(name)
+        : closed.reason === "left"
+          ? strings.groups.left(name)
+          : strings.groups.removedYou(name);
     client.closedConversation = null;
     void tick().then(() => {
       if (document.activeElement === null || document.activeElement === document.body) {

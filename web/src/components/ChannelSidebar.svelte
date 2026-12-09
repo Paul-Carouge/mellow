@@ -48,12 +48,12 @@
   import { conversationDisplayName, isGroupConversation } from "./group-conversations";
   import ContextMenu from "./ContextMenu.svelte";
   import GroupConfirmDialog from "./GroupConfirmDialog.svelte";
+  import { archiveMenuHandler } from "./conversation-actions";
   import Icon from "./Icon.svelte";
   import { playInterfaceSound } from "./interface-sounds.svelte";
   import IconButton from "./IconButton.svelte";
   import type { MenuOrigin } from "./menu-placement";
-  import DeleteChannelDialog from "./DeleteChannelDialog.svelte";
-  import MoveToCategoryDialog from "./MoveToCategoryDialog.svelte";
+  import LazyComponent from "./LazyComponent.svelte";
   import RenameCategoryDialog from "./RenameCategoryDialog.svelte";
   import PersonContextMenu from "./PersonContextMenu.svelte";
   import { profileTrigger } from "./profile-surfaces.svelte";
@@ -362,7 +362,9 @@
     | { kind: "group"; group: DirectMessageChannel; invoker: HTMLElement }
     | null
   >(null);
-  let groupDialog = $state<{ kind: "rename" | "leave"; group: DirectMessageChannel; invoker: HTMLElement } | null>(null);
+  let groupDialog = $state<{ kind: "rename" | "leave" | "delete"; group: DirectMessageChannel; invoker: HTMLElement } | null>(
+    null,
+  );
   let announcement = $state("");
   // A channel or group that disappears (deleted, hidden, left) while its menu is open closes it.
   $effect(() => {
@@ -446,8 +448,18 @@
     if (target?.kind === "group") {
       const { group, invoker } = target;
       const notificationTarget = { kind: "conversation", channelId: group.id } as const;
-      return menuEntries(groupMenuActions(isTargetMuted(notificationTarget)), (action) => {
+      const groupMenuFacts = {
+        isMuted: isTargetMuted(notificationTarget),
+        isArchived: group.is_archived === true,
+        isOwner: group.owner_id === user?.id,
+      };
+      return menuEntries(groupMenuActions(groupMenuFacts), (action) => {
         switch (action) {
+          case "archive-conversation":
+          case "unarchive-conversation":
+            return archiveMenuHandler(client, group);
+          case "delete-conversation":
+            return { onselect: () => (groupDialog = { kind: "delete", group, invoker }) };
           case "copy-channel-id":
             return { onselectAndWait: () => copyIdentifier(group.id, strings.contextMenu.channelIdCopied) };
           case "mute":
@@ -1062,14 +1074,20 @@
   {/if}
 {/snippet}
 
+<!-- Rare dialogs load on first use (CLAUDE.md, quality bar: heavy UI loads lazily). -->
 {#if channelDialog?.kind === "delete"}
-  <DeleteChannelDialog
-    {client}
-    channel={channelDialog.channel}
-    onclose={() => (channelDialog = null)}
-    ondone={(sentence) => (announcement = sentence)}
-    fallbackFocus={() => list?.querySelector<HTMLElement>("button")?.focus()}
-  />
+  {@const channel = channelDialog.channel}
+  <LazyComponent load={() => import("./DeleteChannelDialog.svelte")} onclose={() => (channelDialog = null)}>
+    {#snippet children({ default: DeleteChannelDialog })}
+      <DeleteChannelDialog
+        {client}
+        {channel}
+        onclose={() => (channelDialog = null)}
+        ondone={(sentence) => (announcement = sentence)}
+        fallbackFocus={() => list?.querySelector<HTMLElement>("button")?.focus()}
+      />
+    {/snippet}
+  </LazyComponent>
 {:else if channelDialog?.kind === "rename"}
   <RenameCategoryDialog
     {client}
@@ -1081,13 +1099,17 @@
 
 {#if movingChannel}
   {@const channel = movingChannel}
-  <MoveToCategoryDialog
-    {channel}
-    {sections}
-    onmove={(categoryId) => moveChannelTo(channel, categoryId)}
-    onclose={() => (movingChannel = null)}
-    fallbackFocus={focusMovedChannel}
-  />
+  <LazyComponent load={() => import("./MoveToCategoryDialog.svelte")} onclose={() => (movingChannel = null)}>
+    {#snippet children({ default: MoveToCategoryDialog })}
+      <MoveToCategoryDialog
+        {channel}
+        {sections}
+        onmove={(categoryId) => moveChannelTo(channel, categoryId)}
+        onclose={() => (movingChannel = null)}
+        fallbackFocus={focusMovedChannel}
+      />
+    {/snippet}
+  </LazyComponent>
 {/if}
 
 {#if groupDialog?.kind === "rename"}
@@ -1097,6 +1119,20 @@
     onclose={() => (groupDialog = null)}
     ondone={(sentence) => (announcement = sentence)}
   />
+{:else if groupDialog?.kind === "delete"}
+  {@const invoker = groupDialog.invoker}
+  {@const group = groupDialog.group}
+  <LazyComponent load={() => import("./DeleteConversationDialog.svelte")} onclose={() => (groupDialog = null)}>
+    {#snippet children({ default: DeleteConversationDialog })}
+      <DeleteConversationDialog
+        {client}
+        conversation={group}
+        onclose={() => (groupDialog = null)}
+        ondone={(sentence) => (announcement = sentence)}
+        fallbackFocus={() => invoker.isConnected && invoker.focus()}
+      />
+    {/snippet}
+  </LazyComponent>
 {:else if groupDialog?.kind === "leave"}
   {@const invoker = groupDialog.invoker}
   <GroupConfirmDialog

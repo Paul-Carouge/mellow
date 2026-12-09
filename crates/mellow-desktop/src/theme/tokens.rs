@@ -476,6 +476,11 @@ pub struct ThemeTokens {
     pub component_context_menu_item_text_focus: u32,
     pub component_context_menu_lip: u32,
     pub component_context_menu_shadow: &'static [ShadowLayer],
+    pub component_conversation_row_close_background: u32,
+    pub component_conversation_row_close_background_selected: u32,
+    pub component_conversation_row_close_icon: u32,
+    pub component_conversation_row_close_icon_hover: u32,
+    pub component_conversation_row_close_icon_selected: u32,
     pub component_conversation_row_empty_background: u32,
     pub component_conversation_row_empty_star: u32,
     pub component_conversation_row_empty_text: u32,
@@ -1727,6 +1732,11 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_context_menu_item_text_focus: 0xF8F4_F8FF,
     component_context_menu_lip: 0x0000_00B3,
     component_context_menu_shadow: &[ShadowLayer { color: 0x0000_003D, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
+    component_conversation_row_close_background: 0x312A_32FF,
+    component_conversation_row_close_background_selected: 0xE892_5AFF,
+    component_conversation_row_close_icon: 0xC5BE_C6FF,
+    component_conversation_row_close_icon_hover: 0xF8F4_F8FF,
+    component_conversation_row_close_icon_selected: 0x2B16_08FF,
     component_conversation_row_empty_background: 0x2B24_2CFF,
     component_conversation_row_empty_star: 0xF2A4_6EFF,
     component_conversation_row_empty_text: 0xA99F_AAFF,
@@ -2978,6 +2988,11 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_context_menu_item_text_focus: 0x221B_23FF,
     component_context_menu_lip: 0xDFD8_DFFF,
     component_context_menu_shadow: &[ShadowLayer { color: 0x0000_0029, offset_x: 0.0, offset_y: 8.0, blur: 16.0, spread: 0.0 }],
+    component_conversation_row_close_background: 0xECE6_EDFF,
+    component_conversation_row_close_background_selected: 0xE07B_39FF,
+    component_conversation_row_close_icon: 0x594E_5BFF,
+    component_conversation_row_close_icon_hover: 0x221B_23FF,
+    component_conversation_row_close_icon_selected: 0x2B16_08FF,
     component_conversation_row_empty_background: 0xF5F1_F6FF,
     component_conversation_row_empty_star: 0xA84F_1AFF,
     component_conversation_row_empty_text: 0x695F_6BFF,
@@ -4238,6 +4253,9 @@ pub const COMPONENT_CONTEXT_MENU_PADDING: f32 = 8.0;
 pub const COMPONENT_CONTEXT_MENU_RADIUS: f32 = 24.0;
 pub const COMPONENT_CONTEXT_MENU_VIEWPORT_MARGIN: f32 = 4.0;
 pub const COMPONENT_CONVERSATION_ROW_AVATAR_SIZE: f32 = 32.0;
+pub const COMPONENT_CONVERSATION_ROW_CLOSE_ICON_SIZE: f32 = 12.0;
+pub const COMPONENT_CONVERSATION_ROW_CLOSE_INSET_END: f32 = 12.0;
+pub const COMPONENT_CONVERSATION_ROW_CLOSE_SIZE: f32 = 24.0;
 pub const COMPONENT_CONVERSATION_ROW_EMPTY_GAP: f32 = 8.0;
 pub const COMPONENT_CONVERSATION_ROW_EMPTY_PADDING: f32 = 16.0;
 pub const COMPONENT_CONVERSATION_ROW_EMPTY_RADIUS: f32 = 24.0;

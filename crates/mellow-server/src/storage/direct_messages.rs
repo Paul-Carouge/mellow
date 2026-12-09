@@ -25,6 +25,8 @@ pub(crate) struct StoredDirectMessageChannel {
     /// `Some` for a group (ADR-0026).
     pub(crate) owner_id: Option<Snowflake>,
     pub(crate) name: String,
+    /// The viewer archived it (ADR-0070).
+    pub(crate) is_archived: bool,
 }
 
 type ConversationRow = (
@@ -35,6 +37,7 @@ type ConversationRow = (
     Option<i64>,
     String,
     Option<i64>,
+    bool,
 );
 
 /// A macro so queries stay `&'static str` through `concat!` (sqlx refuses runtime-built SQL).
@@ -42,7 +45,9 @@ macro_rules! select_conversation_rows {
     () => {
         "SELECT viewer.channel_id, users.id, users.username, users.display_name, \
          (SELECT MAX(messages.id) FROM messages WHERE messages.channel_id = viewer.channel_id), \
-         channels.name, group_conversations.owner_id \
+         channels.name, group_conversations.owner_id, \
+         EXISTS (SELECT 1 FROM conversation_archives AS archive \
+           WHERE archive.channel_id = viewer.channel_id AND archive.user_id = viewer.user_id) \
          FROM direct_message_participants AS viewer \
          JOIN channels ON channels.id = viewer.channel_id \
          LEFT JOIN group_conversations ON group_conversations.channel_id = viewer.channel_id \
@@ -59,7 +64,17 @@ fn conversations_from_rows(
     rows: Vec<ConversationRow>,
 ) -> Result<Vec<StoredDirectMessageChannel>, GuildStorageError> {
     let mut conversations: Vec<StoredDirectMessageChannel> = Vec::new();
-    for (channel_id, user_id, username, display_name, last_message_id, name, owner_id) in rows {
+    for (
+        channel_id,
+        user_id,
+        username,
+        display_name,
+        last_message_id,
+        name,
+        owner_id,
+        is_archived,
+    ) in rows
+    {
         let channel_id = to_snowflake(channel_id)?;
         if conversations
             .last()
@@ -71,6 +86,7 @@ fn conversations_from_rows(
                 last_message_id: last_message_id.map(to_snowflake).transpose()?,
                 owner_id: owner_id.map(to_snowflake).transpose()?,
                 name,
+                is_archived,
             });
         }
         if let (Some(user_id), Some(username), Some(display_name), Some(conversation)) =
@@ -491,4 +507,154 @@ pub(crate) async fn rename_group(
     .await?
     .rows_affected();
     Ok(renamed == 1)
+}
+
+/// Archives the conversation for `user_id`, or takes it out of their archive (ADR-0070);
+/// `false`, with nothing written, unless they take part in it. Repeating either changes nothing.
+///
+/// # Errors
+/// Fails on database errors.
+pub(crate) async fn set_conversation_archived(
+    database: &Database,
+    user_id: Snowflake,
+    channel_id: Snowflake,
+    is_archived: bool,
+) -> Result<bool, GuildStorageError> {
+    let (Some(user_id), Some(channel_id)) = (lookup_integer(user_id), lookup_integer(channel_id))
+    else {
+        return Ok(false);
+    };
+    let mut transaction = database
+        .writer()
+        .begin_with(BEGIN_WRITE_TRANSACTION)
+        .await?;
+    let is_participant: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM direct_message_participants \
+         WHERE channel_id = ? AND user_id = ?)",
+    )
+    .bind(channel_id)
+    .bind(user_id)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if !is_participant {
+        return Ok(false);
+    }
+    let statement = if is_archived {
+        "INSERT INTO conversation_archives (channel_id, user_id) VALUES (?, ?) \
+         ON CONFLICT (channel_id, user_id) DO NOTHING"
+    } else {
+        "DELETE FROM conversation_archives WHERE channel_id = ? AND user_id = ?"
+    };
+    sqlx::query(statement)
+        .bind(channel_id)
+        .bind(user_id)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+    Ok(true)
+}
+
+/// What deleting a conversation left to do once its rows are gone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DeletedConversation {
+    /// Who took part in it, to tell them.
+    pub(crate) participant_ids: Vec<Snowflake>,
+    /// The sealed files its attachments held that no other row holds any more (a forward
+    /// elsewhere keeps its file, ADR-0039): the caller deletes them from the store.
+    pub(crate) unheld_file_ids: Vec<Snowflake>,
+    pub(crate) deleted_message_count: u64,
+}
+
+/// Deletes the conversation for everyone (ADR-0070): its messages in short batches first (their
+/// reactions, mentions, polls, checklists, bars, call records, link preview choices and search
+/// entries go with each one), then the conversation in one transaction, whose cascade takes its
+/// participants, pair, group, read states, archives, unsent uploads and any message sent
+/// meanwhile. Files are left to the caller, outside any transaction; `None` when it is not a
+/// conversation (a guild channel, an unknown id, or one deleted meanwhile). Await it to the end,
+/// from a detached task: stopped half way, the conversation stays with part of its history gone.
+///
+/// # Errors
+/// Fails on database errors.
+pub(crate) async fn delete_conversation(
+    database: &Database,
+    channel_id: Snowflake,
+) -> Result<Option<DeletedConversation>, GuildStorageError> {
+    let channel = to_sqlite_integer(channel_id.raw())?;
+    // Read before the rows go; a file uploaded during the deletion is left to the orphan sweep.
+    let held_files: Vec<(i64, Option<i64>)> = sqlx::query_as(
+        "SELECT COALESCE(attachments.file_id, attachments.id), attachments.preview_file_id \
+         FROM attachments JOIN channels ON channels.id = attachments.channel_id \
+         WHERE attachments.channel_id = ? AND channels.guild_id IS NULL",
+    )
+    .bind(channel)
+    .fetch_all(database.readers())
+    .await?;
+    let deleted_message_count = super::guilds::delete_messages_in_batches(
+        database,
+        "DELETE FROM messages WHERE id IN (SELECT messages.id FROM messages \
+         JOIN channels ON channels.id = messages.channel_id \
+         WHERE messages.channel_id = ?1 AND channels.guild_id IS NULL LIMIT ?2)",
+        channel,
+    )
+    .await?;
+    let mut transaction = database
+        .writer()
+        .begin_with(BEGIN_WRITE_TRANSACTION)
+        .await?;
+    let participant_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT user_id FROM direct_message_participants WHERE channel_id = ? ORDER BY user_id",
+    )
+    .bind(channel)
+    .fetch_all(&mut *transaction)
+    .await?;
+    // Converted before the delete, so nothing can fail once it is committed.
+    let participant_ids = participant_ids
+        .into_iter()
+        .map(to_snowflake)
+        .collect::<Result<Vec<_>, _>>()?;
+    let deleted = sqlx::query("DELETE FROM channels WHERE id = ? AND guild_id IS NULL")
+        .bind(channel)
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected();
+    if deleted == 0 {
+        return Ok(None);
+    }
+    transaction.commit().await?;
+    let candidate_ids: Vec<i64> = held_files
+        .iter()
+        .map(|(file_id, _)| *file_id)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let still_held_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT COALESCE(file_id, id) FROM attachments \
+         WHERE COALESCE(file_id, id) IN (SELECT value FROM json_each(?))",
+    )
+    .bind(format!(
+        "[{}]",
+        candidate_ids
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    ))
+    .fetch_all(database.readers())
+    .await?;
+    // A preview goes with its file: rows holding the same file share it.
+    let mut unheld_file_ids = std::collections::BTreeSet::new();
+    for (file_id, preview_file_id) in held_files {
+        if !still_held_ids.contains(&file_id) {
+            unheld_file_ids.insert(file_id);
+            unheld_file_ids.extend(preview_file_id);
+        }
+    }
+    Ok(Some(DeletedConversation {
+        participant_ids,
+        unheld_file_ids: unheld_file_ids
+            .into_iter()
+            .map(to_snowflake)
+            .collect::<Result<_, _>>()?,
+        deleted_message_count,
+    }))
 }

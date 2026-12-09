@@ -146,7 +146,8 @@ describe("server menus per role", () => {
 
   it("group and channel menus are well formed", () => {
     for (const isMuted of [false, true]) {
-      assertWellFormed(groupMenuActions(isMuted));
+      for (const isArchived of [false, true])
+        for (const isOwner of [false, true]) assertWellFormed(groupMenuActions({ isMuted, isArchived, isOwner }));
       assertWellFormed(
         channelMenuActions({ canEditChannel: false, canMoveUp: false, canMoveDown: false, canMoveToCategory: false, canDelete: false, isMuted }),
       );

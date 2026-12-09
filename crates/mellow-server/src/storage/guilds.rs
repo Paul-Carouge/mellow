@@ -328,12 +328,13 @@ pub(crate) async fn permission_snapshot(
 const MESSAGES_DELETED_PER_TRANSACTION: i64 = 1_000;
 
 /// Deletes the messages `statement` selects (?1 the scope, ?2 the batch size), one short
-/// transaction per batch, until none is left.
+/// transaction per batch, until none is left. Answers how many went.
 pub(super) async fn delete_messages_in_batches(
     database: &Database,
     statement: &'static str,
     scope_id: i64,
-) -> Result<(), GuildStorageError> {
+) -> Result<u64, GuildStorageError> {
+    let mut total = 0;
     loop {
         let mut transaction = database
             .writer()
@@ -346,8 +347,9 @@ pub(super) async fn delete_messages_in_batches(
             .await?
             .rows_affected();
         transaction.commit().await?;
+        total += deleted;
         if deleted < MESSAGES_DELETED_PER_TRANSACTION.unsigned_abs() {
-            return Ok(());
+            return Ok(total);
         }
     }
 }

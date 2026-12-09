@@ -476,6 +476,40 @@ impl RestClient {
         .await
     }
 
+    /// Archives a conversation for the caller alone, or brings it back (ADR-0070). Idempotent.
+    ///
+    /// # Errors
+    /// Network or API errors; `NotFound` unless the caller takes part.
+    pub async fn set_conversation_archived(
+        &self,
+        channel_id: Snowflake,
+        is_archived: bool,
+    ) -> Result<(), ClientError> {
+        let method = if is_archived {
+            Method::PUT
+        } else {
+            Method::DELETE
+        };
+        self.call_without_answer(
+            method,
+            &format!("api/v1/conversations/{channel_id}/archive"),
+        )
+        .await
+    }
+
+    /// Deletes a conversation for everyone, with its messages and files (ADR-0070).
+    ///
+    /// # Errors
+    /// Network or API errors; `NotFound` unless the caller takes part, `MissingPermissions` for a
+    /// group they do not own (`conversation_removal` says to leave it instead).
+    pub async fn delete_conversation(&self, channel_id: Snowflake) -> Result<(), ClientError> {
+        self.call_without_answer(
+            Method::DELETE,
+            &format!("api/v1/conversations/{channel_id}"),
+        )
+        .await
+    }
+
     /// Starts a call in the conversation, or answers the one going on there (ADR-0062); join it
     /// next with the voice session, the conversation's id as the channel.
     ///

@@ -164,6 +164,11 @@ pub enum PersonMenuAction {
     CopyChannelId,
     RemoveFriend,
     Block,
+    /// On a conversation's row (ADR-0070): archive it for oneself, or bring it back.
+    ArchiveConversation,
+    UnarchiveConversation,
+    /// Delete it for everyone, after the danger dialog.
+    DeleteConversation,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,6 +187,8 @@ pub struct PersonMenuFacts {
     pub is_conversation_row: bool,
     /// That conversation is muted (read only with `is_conversation_row`).
     pub is_conversation_muted: bool,
+    /// That conversation is archived (read only with `is_conversation_row`).
+    pub is_conversation_archived: bool,
 }
 
 #[must_use]
@@ -219,12 +226,25 @@ pub fn person_menu_actions(facts: PersonMenuFacts) -> Vec<MenuLine<PersonMenuAct
             Vec::new()
         },
         vec![
+            facts
+                .is_conversation_row
+                .then_some(if facts.is_conversation_archived {
+                    Action::UnarchiveConversation
+                } else {
+                    Action::ArchiveConversation
+                }),
+        ],
+        vec![
             Some(Action::CopyUserId),
             facts.is_conversation_row.then_some(Action::CopyChannelId),
         ],
         vec![
             (relationship == Some(RelationshipKind::Friend)).then_some(Action::RemoveFriend),
             (is_other && !is_blocked).then_some(Action::Block),
+            // Either person deletes a one-to-one conversation (ADR-0070).
+            facts
+                .is_conversation_row
+                .then_some(Action::DeleteConversation),
         ],
     ])
 }
@@ -239,24 +259,45 @@ pub enum GroupMenuAction {
     NotificationSettings,
     CopyChannelId,
     LeaveGroup,
+    ArchiveConversation,
+    UnarchiveConversation,
+    /// Only its owner deletes a group for everyone (ADR-0070).
+    DeleteConversation,
 }
 
-/// Anyone in a group may rename it or leave it (ADR-0026).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // The web's facts, one flag each.
+pub struct GroupMenuFacts {
+    pub is_muted: bool,
+    pub is_archived: bool,
+    /// The reader owns it: only they delete it for everyone (ADR-0070).
+    pub is_owner: bool,
+}
+
+/// Anyone in a group may rename it, archive it or leave it (ADR-0026); its owner deletes it.
 #[must_use]
-pub fn group_menu_actions(is_muted: bool) -> Vec<MenuLine<GroupMenuAction>> {
+pub fn group_menu_actions(facts: GroupMenuFacts) -> Vec<MenuLine<GroupMenuAction>> {
     use GroupMenuAction as Action;
     join_sections(vec![
         vec![Some(Action::RenameGroup)],
         vec![
-            Some(if is_muted {
+            Some(if facts.is_muted {
                 Action::Unmute
             } else {
                 Action::Mute
             }),
             Some(Action::NotificationSettings),
         ],
+        vec![Some(if facts.is_archived {
+            Action::UnarchiveConversation
+        } else {
+            Action::ArchiveConversation
+        })],
         vec![Some(Action::CopyChannelId)],
-        vec![Some(Action::LeaveGroup)],
+        vec![
+            Some(Action::LeaveGroup),
+            facts.is_owner.then_some(Action::DeleteConversation),
+        ],
     ])
 }
 
@@ -497,6 +538,7 @@ mod tests {
         can_open_conversation: true,
         is_conversation_row: false,
         is_conversation_muted: false,
+        is_conversation_archived: false,
     };
 
     #[test]
@@ -613,7 +655,8 @@ mod tests {
     #[test]
     fn a_conversation_row_copies_its_id_too_and_leaves_out_message() {
         use PersonMenuAction::{
-            Block, CopyChannelId, CopyUserId, Mute, NotificationSettings, RemoveFriend,
+            ArchiveConversation, Block, CopyChannelId, CopyUserId, DeleteConversation, Mute,
+            NotificationSettings, RemoveFriend,
         };
         let row = PersonMenuFacts {
             relationship: Some(RelationshipKind::Friend),
@@ -628,12 +671,23 @@ mod tests {
                 Some(Mute),
                 Some(NotificationSettings),
                 None,
+                Some(ArchiveConversation),
+                None,
                 Some(CopyUserId),
                 Some(CopyChannelId),
                 None,
                 Some(RemoveFriend),
-                Some(Block)
+                Some(Block),
+                Some(DeleteConversation)
             ]
+        );
+        let archived = PersonMenuFacts {
+            is_conversation_archived: true,
+            ..row
+        };
+        assert!(
+            person_menu_actions(archived)
+                .contains(&MenuLine::Action(PersonMenuAction::UnarchiveConversation))
         );
     }
 
@@ -665,20 +719,52 @@ mod tests {
 
     #[test]
     fn a_group_is_renamed_its_id_copied_and_left_last() {
-        use GroupMenuAction::{CopyChannelId, LeaveGroup, Mute, NotificationSettings, RenameGroup};
+        use GroupMenuAction::{
+            ArchiveConversation, CopyChannelId, DeleteConversation, LeaveGroup, Mute,
+            NotificationSettings, RenameGroup, UnarchiveConversation, Unmute,
+        };
+        let facts = GroupMenuFacts {
+            is_muted: false,
+            is_archived: false,
+            is_owner: false,
+        };
         assert_eq!(
-            actions(&group_menu_actions(false)),
+            actions(&group_menu_actions(facts)),
             [
                 Some(RenameGroup),
                 None,
                 Some(Mute),
                 Some(NotificationSettings),
                 None,
+                Some(ArchiveConversation),
+                None,
                 Some(CopyChannelId),
                 None,
                 Some(LeaveGroup)
             ]
         );
-        assert!(group_menu_actions(true).contains(&MenuLine::Action(GroupMenuAction::Unmute)));
+        let has = |facts, action| group_menu_actions(facts).contains(&MenuLine::Action(action));
+        assert!(has(
+            GroupMenuFacts {
+                is_muted: true,
+                ..facts
+            },
+            Unmute
+        ));
+        assert!(has(
+            GroupMenuFacts {
+                is_archived: true,
+                ..facts
+            },
+            UnarchiveConversation
+        ));
+        assert!(has(
+            GroupMenuFacts {
+                is_owner: true,
+                ..facts
+            },
+            DeleteConversation
+        ));
+        assert!(!has(facts, DeleteConversation));
     }
 }

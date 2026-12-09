@@ -894,6 +894,8 @@ export interface DirectMessageChannel {
   owner_id?: Snowflake;
   /** A group's name; absent or empty for none. */
   name?: string;
+  /** The viewer archived it (ADR-0070); absent when not, and from older servers. */
+  is_archived?: boolean;
 }
 
 /** At most this many people in a group, its creator included. */
@@ -1249,7 +1251,11 @@ export type GatewayEvent =
   | { t: "USER_UPDATE"; data: PublicUser }
   | { t: "DIRECT_MESSAGE_CHANNEL_CREATE"; data: DirectMessageChannel }
   | { t: "DIRECT_MESSAGE_CHANNEL_UPDATE"; data: DirectMessageChannel }
-  | { t: "DIRECT_MESSAGE_CHANNEL_DELETE"; data: { id: Snowflake } }
+  | {
+      t: "DIRECT_MESSAGE_CHANNEL_DELETE";
+      /** `is_deleted_for_everyone`: a participant deleted it (ADR-0070), rather than the user leaving or being removed. */
+      data: { id: Snowflake; is_deleted_for_everyone?: boolean };
+    }
   | { t: "RELATIONSHIP_ADD"; data: Relationship }
   | { t: "RELATIONSHIP_REMOVE"; data: { user_id: Snowflake } }
   /** Someone joined, moved, or changed their mute or deafen. */

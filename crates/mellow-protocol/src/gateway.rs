@@ -589,11 +589,17 @@ pub enum GatewayEvent {
     /// message reaches them).
     DirectMessageChannelCreate(DirectMessageChannel),
     /// A group's name, owner or participants changed; sent to each participant as they see it.
-    /// Added after `v0.13.0`: older clients skip it.
+    /// Also sent to the user's own sessions alone when they archive or unarchive a conversation
+    /// (ADR-0070). Added after `v0.13.0`: older clients skip it.
     DirectMessageChannelUpdate(DirectMessageChannel),
-    /// The user left or was removed from a group, which they can no longer read.
+    /// The user left or was removed from a group, which they can no longer read, or a
+    /// participant deleted the conversation for everyone (ADR-0070).
     DirectMessageChannelDelete {
         id: Snowflake,
+        /// Someone deleted it for everyone, rather than the user leaving or being removed
+        /// (ADR-0070). Absent from older servers.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_deleted_for_everyone: bool,
     },
     /// A relationship of the user was created or changed kind (a request sent or received, a
     /// friendship, a block). Sent to that user only (ADR-0025).

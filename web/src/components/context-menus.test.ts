@@ -174,12 +174,27 @@ describe("personMenuActions", () => {
       "mute",
       "notification-settings",
       "separator",
+      "archive-conversation",
+      "separator",
       "copy-user-id",
       "copy-channel-id",
       "separator",
       "remove-friend",
       "block",
+      "delete-conversation",
     ]);
+  });
+
+  it("unarchives an archived conversation from its row", () => {
+    const row = personMenuActions({
+      ...stranger,
+      canOpenConversation: false,
+      conversationChannel: true,
+      isConversationArchived: true,
+    });
+    expect(row).toContain("unarchive-conversation");
+    expect(row).not.toContain("archive-conversation");
+    expect(personMenuActions({ ...stranger, isConversationArchived: true })).not.toContain("delete-conversation");
   });
 
   it("keeps in the profile's More menu only what the profile does not show as a button", () => {
@@ -316,17 +331,28 @@ describe("serverMenuActions", () => {
 
 describe("groupMenuActions", () => {
   it("renames, copies the ID, and leaves last", () => {
-    expect(groupMenuActions(false)).toEqual([
+    const facts = { isMuted: false, isArchived: false, isOwner: false };
+    expect(groupMenuActions(facts)).toEqual([
       "rename-group",
       "separator",
       "mute",
       "notification-settings",
       "separator",
+      "archive-conversation",
+      "separator",
       "copy-channel-id",
       "separator",
       "leave-group",
     ]);
-    expect(groupMenuActions(true)).toContain("unmute");
+    expect(groupMenuActions({ ...facts, isMuted: true })).toContain("unmute");
+    expect(groupMenuActions({ ...facts, isArchived: true })).toContain("unarchive-conversation");
+  });
+
+  it("lets only the owner delete the group for everyone", () => {
+    expect(groupMenuActions({ isMuted: false, isArchived: false, isOwner: true }).slice(-2)).toEqual([
+      "leave-group",
+      "delete-conversation",
+    ]);
   });
 });
 

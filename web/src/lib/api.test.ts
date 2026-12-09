@@ -203,3 +203,12 @@ describe("RestClient session check started before the client", () => {
   });
 });
 
+
+describe("RestClient conversations", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("takes a deletion accepted for the background as done (ADR-0070)", async () => {
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 202 })));
+    await expect(new RestClient().deleteConversation("300")).resolves.toBeUndefined();
+  });
+});

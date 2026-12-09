@@ -89,6 +89,8 @@ pub enum StateChange {
     /// showing it closes it.
     ConversationRemoved {
         channel_id: Snowflake,
+        /// Someone deleted it for everyone (ADR-0070).
+        is_deleted_for_everyone: bool,
     },
     /// A channel's cached messages, or its unread or mention badge.
     Messages {
@@ -177,6 +179,8 @@ pub struct ClientState {
     guilds: Vec<Guild>,
     /// Most recent activity first.
     direct_message_channels: Vec<DirectMessageChannel>,
+    /// The conversation removed last (`removed_conversation`), to name it once it is gone.
+    removed_conversation: Option<DirectMessageChannel>,
     /// At most `MAXIMUM_CACHED_MESSAGES_PER_CHANNEL` messages, except in the channel being read
     /// (`trim_history`).
     history_by_channel: HashMap<Snowflake, ChannelHistory>,
@@ -623,9 +627,10 @@ impl ClientState {
             | GatewayEvent::DirectMessageChannelUpdate(channel) => {
                 self.upsert_direct_message_channel(channel)
             }
-            GatewayEvent::DirectMessageChannelDelete { id } => {
-                self.remove_direct_message_channel(id)
-            }
+            GatewayEvent::DirectMessageChannelDelete {
+                id,
+                is_deleted_for_everyone,
+            } => self.remove_direct_message_channel(id, is_deleted_for_everyone),
             GatewayEvent::RelationshipAdd(relationship) => self.apply_relationship(relationship),
             GatewayEvent::RelationshipRemove { user_id } => self.forget_relationship(user_id),
             GatewayEvent::VoiceStateUpdate { voice_state } => self.apply_voice_state(voice_state),

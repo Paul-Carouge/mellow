@@ -430,6 +430,7 @@ mod tests {
             last_message_id: None,
             owner_id: None,
             name: String::new(),
+            is_archived: false,
         });
         state.apply_event(GatewayEvent::MessageCreate(mentioning_me(11)), NOW);
         state.apply_event(GatewayEvent::MessageCreate(message(12, OTHER)), NOW);

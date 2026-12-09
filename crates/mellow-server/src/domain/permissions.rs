@@ -251,6 +251,29 @@ pub fn may_manage_pins(channel_permissions: Permissions, is_direct_message: bool
     channel_permissions.contains(needed)
 }
 
+/// What a participant's "delete the conversation" does (ADR-0070).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationRemoval {
+    /// The conversation goes for everyone, with its messages and files.
+    DeleteForEveryone,
+    /// A group the user does not own: they may only leave it (ADR-0026).
+    LeaveGroup,
+}
+
+/// Either participant of a one-to-one conversation deletes it for both; in a group only its owner
+/// does, and anyone else leaves instead. `owner_id` is the group's (`None` for one-to-one), and
+/// `user_id` a participant: callers answer `NOT_FOUND` to anyone else before asking.
+#[must_use]
+pub fn conversation_removal(
+    user_id: Snowflake,
+    owner_id: Option<Snowflake>,
+) -> ConversationRemoval {
+    match owner_id {
+        Some(owner_id) if owner_id != user_id => ConversationRemoval::LeaveGroup,
+        _ => ConversationRemoval::DeleteForEveryone,
+    }
+}
+
 /// Purging a channel's messages (ADR-0068, `/clear`): `MANAGE_MESSAGES` with the history in
 /// view. No one holds it in a conversation (`direct_message_permissions`).
 #[must_use]
@@ -410,6 +433,27 @@ pub fn may_manage_role_menu(channel_permissions: Permissions, manager: &RoleMana
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn either_person_deletes_a_one_to_one_conversation_and_only_the_owner_a_group() {
+        let (ana, bob) = (Snowflake::from_raw(1), Snowflake::from_raw(2));
+        assert_eq!(
+            conversation_removal(ana, None),
+            ConversationRemoval::DeleteForEveryone
+        );
+        assert_eq!(
+            conversation_removal(bob, None),
+            ConversationRemoval::DeleteForEveryone
+        );
+        assert_eq!(
+            conversation_removal(ana, Some(ana)),
+            ConversationRemoval::DeleteForEveryone
+        );
+        assert_eq!(
+            conversation_removal(bob, Some(ana)),
+            ConversationRemoval::LeaveGroup
+        );
+    }
 
     const GUILD: Snowflake = Snowflake::from_raw(100);
     const OWNER: Snowflake = Snowflake::from_raw(1);
