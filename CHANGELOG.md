@@ -4,6 +4,25 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-09
+**Steady Pocket.** The web client on phones holds up in a pocket: it catches up the moment it is unlocked, survives flaky networks and updates, and starts faster. No migration, no protocol change; the desktop app is unchanged.
+
+### Added
+- Web on phones: when a new version of Mellow is deployed while the page stays open, a "New version ready · Update" row offers to reload into it (never by itself, so a draft is never lost).
+- Web: a startup file lost on a flaky network reloads the page once, then shows a "Try again" card instead of a blank page.
+
+### Changed
+- Web: at launch the session check and the reader's string catalogue start with the page instead of after the main code ran. Lighthouse mobile on the signed-in shell (slow 4G, CPU x4, applied for real): first paint 5.27 -> 4.31 s, largest paint 6.69 -> 5.83 s; simulated: performance 77 -> 85, accessibility 94 -> 100.
+- Web: interface sounds are files of their own, fetched once the page is idle, instead of 18.6 kB of startup code.
+
+### Fixed
+- Web: back from the background (phone unlocked, app reopened), a dead connection was noticed after up to a minute (36 s measured); it now reconnects at once (0.3 s), and also checks the link when the phone switches from Wi-Fi to mobile data.
+- Web: a reconnection that could not resume (the instance restarted) no longer moves the open conversation about 30 messages away from what you were reading.
+- Web: call audio that iOS suspended in the background (microphone processing, voices) starts again when you come back.
+- Web on iPhone: the soft keyboard no longer pushes the header off screen.
+- Web on phones: the "Connecting…" bar no longer appears and disappears at each launch, moving the whole conversation (layout shift 0.107 -> 0.001).
+- Web: the message list's dividers and headings follow list and heading rules for screen readers.
+
 ## [0.57.0] - 2026-12-08
 **Clear Voice.** Voices keep their words whole in calls on the web and the desktop: noise suppression never lowers anything by more than 10 dB, Opus no longer pauses in silences, and each voice channel has its own bitrate, 64 kbit/s by default. One migration runs at start (0047).
 
