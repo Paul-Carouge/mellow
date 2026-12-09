@@ -1,0 +1,2 @@
+- [Permission hints vs channel overwrites](permission-hints-vs-channel-overwrites.md) — client perm hints skipped ADR-0007 step 4; diff against compute_channel_permissions
+- [Review repro workflow](review-repro-workflow.md) — bash writes blocked; scratch vitest via `--root <scratchpad>` with absolute imports
