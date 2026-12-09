@@ -156,7 +156,31 @@ pub async fn open_encrypted_database(
         .disable_statement_logging();
 
     ensure_sqlcipher_is_linked_and_key_decrypts(&key_only_options).await?;
+    open_pools(key_only_options).await
+}
 
+/// The test twin of `open_encrypted_database` that logs every statement at TRACE (target
+/// `sqlx::query`), so a test can count and explain the queries a request runs
+/// (`query_report`). Test keys are fixed and worthless, so logging the key pragma leaks nothing.
+#[cfg(test)]
+pub(crate) async fn open_encrypted_database_logging_statements(
+    path: &Path,
+    key: &DatabaseKey,
+) -> Result<Database, StorageError> {
+    finish_sqlite_global_setup().await?;
+    let key_only_options = SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(true)
+        .pragma("key", key.to_sqlcipher_pragma_value())
+        .log_statements("trace".parse().unwrap())
+        // Every statement at TRACE, never a second (slow) event for the same one.
+        .log_slow_statements("off".parse().unwrap(), Duration::from_secs(3_600));
+    ensure_sqlcipher_is_linked_and_key_decrypts(&key_only_options).await?;
+    open_pools(key_only_options).await
+}
+
+/// The writer, then the readers, both keyed by `key_only_options` (ADR-0024).
+async fn open_pools(key_only_options: SqliteConnectOptions) -> Result<Database, StorageError> {
     let pool_options = key_only_options
         .journal_mode(SqliteJournalMode::Wal)
         // WAL syncs at checkpoints only: a crash loses nothing, a power cut at most the last
