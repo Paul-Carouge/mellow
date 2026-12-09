@@ -421,3 +421,24 @@ The reference logs of this report are in `~/inst-bench/results/baseline-2` (and 
 `ab-readers8`, `ab-nodelay`, `ab-malloc`); `baseline-1` is an earlier run whose send, fan-out,
 search and read-state-write numbers are wrong (they measured WSL's connection set-up, see the
 README's pitfalls) and is kept only for its REST reads, which agree with `baseline-2`.
+
+## 8. After the hot-path changes (2026-12-10)
+
+`perf/server-hot-paths` (TCP_NODELAY, readers following the cores, the extras probe; the gzip of
+the desktop client does not change the server) against `main` 77a3aef2, both `dist` builds,
+`scripts/ab.sh main hotpaths` with `ROUNDS=3`, interleaved on the seeded snapshot, load average 4
+to 5 (WSL 2, 16 hardware threads, so 8 readers). Medians of the three rounds:
+
+| Scenario | `main` | After | Change |
+|---|---|---|---|
+| History page, 16 workers | 1 096 /s, p50 14.56 ms, p99 17.16 ms | 2 864 /s, p50 5.55 ms, p99 6.83 ms | × 2.6 |
+| History, server CPU per request | 3 241 µs | 2 402 µs | −26 % (16 → 11 statements) |
+| Guild | 1 815 /s, p50 7.66 ms | 3 765 /s, p50 4.12 ms | × 2.1 |
+| Members (501) | 1 128 /s, p50 13.92 ms | 1 596 /s, p50 9.89 ms | × 1.4 |
+| Health | 14 742 /s | 27 981 /s | × 1.9 |
+| 100 sends/s behind 16 history readers: send p50 / p99 | 12.53 / 31.38 ms | 8.70 / 31.17 ms | |
+| same: readers | 1 014 /s, p50 15.47 ms | 1 761 /s, p50 7.93 ms | × 1.7 |
+| 145 msg/s to 500 sockets: last client p99, slowest delivery | 41.14 ms, 81.66 ms | 19.01 ms, 25.99 ms | tails × 0.5 |
+
+Query report (`query_report`, statements per request): history page 16 → 11, send 20 → 15,
+search 20 → 15. The desktop client now asks for gzip: a start 109 → 32 kB (`bytes`).
