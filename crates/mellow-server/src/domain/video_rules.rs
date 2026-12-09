@@ -651,19 +651,22 @@ impl<Key: Copy + Eq + Hash> Throttle<Key> {
     }
 }
 
-/// The most a camera or screen may send on one layer, in bytes per second: twice the target of
-/// the small layers (ADR-0035), and for the full layer 10 Mbit/s, a 1440p screen at 30 frames per
-/// second with its keyframes (ADR-0037). Keyframes and an encoder's overshoot pass, but a client
-/// sending a large picture under the name of a small layer does not reach every small tile.
+/// The most a camera or screen may send on one layer, in bytes per second: four times the target
+/// of the small layers (ADR-0035), and for the full layer 16 Mbit/s, twice a 1440p screen's
+/// 8 Mbit/s (ADR-0037). Keyframes and an encoder's overshoot pass: a 1440p VP8 screen's first
+/// second measured 1.68 to 1.89 MB on `h`, 185 to 223 kB on `l` and 55 to 73 kB on `q`
+/// (`docs/performance/2026-12/media.md`), over the former halves, so the start of a share lost
+/// frames and asked for more keyframes. A client sending a large picture under the name of a small
+/// layer still does not reach every small tile.
 #[must_use]
 pub(crate) const fn maximum_bytes_per_second_of(layer: SimulcastLayer) -> u32 {
     match layer {
         // 150 kbit/s target.
-        SimulcastLayer::Quarter => 37_500,
+        SimulcastLayer::Quarter => 75_000,
         // 500 kbit/s target.
-        SimulcastLayer::Low => 125_000,
+        SimulcastLayer::Low => 250_000,
         // 8 Mbit/s for a 1440p screen, 1.5 Mbit/s for a camera.
-        SimulcastLayer::High => 1_250_000,
+        SimulcastLayer::High => 2_000_000,
     }
 }
 
@@ -787,7 +790,7 @@ mod tests {
         assert_eq!(layer_cost(Quarter, 200_000), 200_000);
         assert_eq!(
             layer_cost(Quarter, 12_000_000),
-            300_000,
+            u64::from(maximum_bytes_per_second_of(Quarter)) * 8,
             "a camera inflating a layer counts its budget at most"
         );
         assert_eq!(layer_cost(High, 8_000_000), 8_000_000, "a 1440p screen");
@@ -1509,7 +1512,7 @@ mod tests {
     }
 
     #[test]
-    fn a_layer_passes_twice_its_bit_rate_with_a_second_of_burst() {
+    fn a_layer_passes_its_byte_budget_with_a_second_of_burst() {
         let start = Instant::now();
         let at = |milliseconds| start + Duration::from_millis(milliseconds);
         let mut budget = LayerByteBudget::new(Quarter, start);
@@ -1520,20 +1523,21 @@ mod tests {
             }
             has_room
         };
-        assert!(forward(30_000, at(0)), "a keyframe burst");
+        let second = usize::try_from(maximum_bytes_per_second_of(Quarter)).unwrap();
+        assert!(forward(second - 7_500, at(0)), "a keyframe burst");
         assert!(forward(7_500, at(0)));
         assert!(!forward(1, at(0)), "a second's worth is spent");
-        assert!(!forward(4_000, at(100)), "3 750 bytes came back");
-        assert!(forward(3_750, at(100)));
+        assert!(!forward(second / 10 + 1, at(100)), "a tenth came back");
+        assert!(forward(second / 10, at(100)));
         assert!(
-            forward(37_500, at(10_000)),
+            forward(second, at(10_000)),
             "the bucket holds one second, however long it rested"
         );
         assert!(!forward(1, at(10_000)));
         let mut unspent = LayerByteBudget::new(Quarter, start);
-        assert!(unspent.has_room_for(37_500, at(0)));
+        assert!(unspent.has_room_for(second, at(0)));
         assert!(
-            unspent.has_room_for(37_500, at(0)),
+            unspent.has_room_for(second, at(0)),
             "a frame nobody received takes nothing"
         );
         let high = maximum_bytes_per_second_of(High);
