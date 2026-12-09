@@ -846,6 +846,127 @@ describe("MellowClient", () => {
     );
   });
 
+  it("keeps the open channel on screen through a new Ready, then swaps in the same stretch fetched again", async () => {
+    const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => String(from + index));
+    const pages: Message[][] = [ids(200, 249).map((id) => message(id)), ids(150, 199).map((id) => message(id))];
+    let answerRefresh: (page: Message[]) => void = () => {};
+    let isRefreshing = false;
+    const client = new MellowClient(
+      fakeRest({
+        ...QUIET_REST,
+        listMessages: () =>
+          isRefreshing ? new Promise<Message[]>((resolve) => (answerRefresh = resolve)) : Promise.resolve(pages.shift() ?? []),
+      }),
+    );
+    client.applyReady(ready());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await client.loadOlderMessages();
+    expect(client.messages(GENERAL)).toHaveLength(100);
+
+    isRefreshing = true;
+    client.applyReady(ready());
+    // The reader still sees what they were reading while the instance answers.
+    expect(client.messages(GENERAL).map((cached) => cached.id)).toEqual(ids(150, 249));
+    // Meanwhile 175 was deleted and 250 was sent; the newest 100 reach back to the kept oldest.
+    answerRefresh(ids(150, 250).filter((id) => id !== "175").map((id) => message(id)));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(client.messages(GENERAL).map((cached) => cached.id)).toEqual(ids(150, 250).filter((id) => id !== "175"));
+  });
+
+  it("keeps an edit the gateway brought while the open channel was being fetched again", async () => {
+    let answerRefresh: (page: Message[]) => void = () => {};
+    let isRefreshing = false;
+    const client = new MellowClient(
+      fakeRest({
+        ...QUIET_REST,
+        listMessages: () =>
+          isRefreshing
+            ? new Promise<Message[]>((resolve) => (answerRefresh = resolve))
+            : Promise.resolve([message("300"), message("301")]),
+      }),
+    );
+    client.applyReady(ready());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    isRefreshing = true;
+    client.applyReady(ready());
+
+    // Edited after the instance read the page, before its answer arrived.
+    client.applyEvent({ t: "MESSAGE_UPDATE", data: { ...message("300", GENERAL, 5_000), content: "edited" } }, 0);
+    answerRefresh([message("300"), message("301")]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(client.messages(GENERAL).find((cached) => cached.id === "300")?.content).toBe("edited");
+  });
+
+  it("keeps an older page loaded while the open channel was being fetched again", async () => {
+    const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => String(from + index));
+    let answerRefresh: (page: Message[]) => void = () => {};
+    let isRefreshing = false;
+    const client = new MellowClient(
+      fakeRest({
+        ...QUIET_REST,
+        listMessages: (_channelId: string, before?: string) => {
+          if (isRefreshing && before === undefined) {
+            return new Promise<Message[]>((resolve) => (answerRefresh = resolve));
+          }
+          const [from, to] = before === "250" ? [200, 249] : before === "200" ? [150, 199] : [250, 299];
+          return Promise.resolve(ids(from, to).map((id) => message(id)));
+        },
+      }),
+    );
+    client.applyReady(ready());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await client.loadOlderMessages();
+    isRefreshing = true;
+    client.applyReady(ready());
+    // The reader at the top of the kept stretch: the list asks for the older page meanwhile.
+    await client.loadOlderMessages();
+    answerRefresh(ids(200, 299).map((id) => message(id)));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(client.messages(GENERAL).map((cached) => cached.id)).toEqual(ids(150, 299));
+  });
+
+  it("empties the open channel when every kept message was deleted while the link was down", async () => {
+    let isRefreshing = false;
+    const client = new MellowClient(
+      fakeRest({
+        ...QUIET_REST,
+        listMessages: () => Promise.resolve(isRefreshing ? [] : [message("300"), message("301")]),
+      }),
+    );
+    client.applyReady(ready());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    isRefreshing = true;
+    client.applyReady(ready());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(client.messages(GENERAL)).toEqual([]);
+  });
+
+  it("keeps a message the gateway brought while the open channel was being fetched again", async () => {
+    let answerRefresh: (page: Message[]) => void = () => {};
+    let isRefreshing = false;
+    const client = new MellowClient(
+      fakeRest({
+        ...QUIET_REST,
+        listMessages: () =>
+          isRefreshing ? new Promise<Message[]>((resolve) => (answerRefresh = resolve)) : Promise.resolve([message("300")]),
+      }),
+    );
+    client.applyReady(ready());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    isRefreshing = true;
+    client.applyReady(ready());
+
+    client.applyEvent({ t: "MESSAGE_CREATE", data: message("302") }, 0);
+    answerRefresh([message("300"), message("301")]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(client.messages(GENERAL).map((cached) => cached.id)).toEqual(["300", "301", "302"]);
+  });
+
   it("deletes in the message's own channel, and treats an already deleted message as deleted", async () => {
     const deletions: string[] = [];
     const client = new MellowClient(

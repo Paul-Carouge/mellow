@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BROWSER_VOICE_PORTS, limitNoiseSuppressor } from "./voice-browser";
+import { BROWSER_VOICE_PORTS, keepAudioContextRunning, limitNoiseSuppressor } from "./voice-browser";
 import { NOISE_SUPPRESSOR_ATTENUATION_LIMIT_DECIBELS, noiseSuppressorStageOf } from "./voice-processing";
 
 /** The few Web Audio and media element members playback uses. */
-class FakeAudioContext {
+class FakeAudioContext extends EventTarget {
   static created: FakeAudioContext[] = [];
   state = "running";
   isClosed = false;
   constructor() {
+    super();
     FakeAudioContext.created.push(this);
   }
   createMediaStreamDestination() {
@@ -32,13 +33,19 @@ class FakeAudio {
   muted = false;
   volume = 1;
   srcObject: unknown = null;
+  paused = true;
+  plays = 0;
   constructor() {
     FakeAudio.created.push(this);
   }
   play() {
+    this.plays += 1;
+    this.paused = false;
     return Promise.resolve();
   }
-  pause() {}
+  pause() {
+    this.paused = true;
+  }
 }
 
 describe("voice playback", () => {
@@ -48,6 +55,7 @@ describe("voice playback", () => {
     vi.stubGlobal("AudioContext", FakeAudioContext);
     vi.stubGlobal("Audio", FakeAudio);
     vi.stubGlobal("MediaStream", class {});
+    vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -74,6 +82,21 @@ describe("voice playback", () => {
     expect(FakeAudioContext.created).toHaveLength(2);
     first.stop();
     expect(FakeAudioContext.created[1]?.isClosed).toBe(true);
+  });
+
+  it("plays a voice again when the page shows after the system paused it in the background", () => {
+    const output = BROWSER_VOICE_PORTS.playTrack({} as MediaStreamTrack);
+    const element = FakeAudio.created[0]!;
+    element.paused = true;
+    const page = document as unknown as EventTarget;
+
+    page.dispatchEvent(new Event("visibilitychange"));
+    expect(element.plays).toBe(2);
+    output.stop();
+    element.paused = true;
+    page.dispatchEvent(new Event("visibilitychange"));
+
+    expect(element.plays).toBe(2);
   });
 
   it("keeps voices at or under 100 % on their own element, without Web Audio", () => {
@@ -120,5 +143,67 @@ describe("noise suppressor limit", () => {
     expect(dry?.gain.value).toBe(stage.dryGain);
     expect(dry?.targets).toEqual([output]);
     expect(output.targets).toEqual([]);
+  });
+});
+
+describe("keepAudioContextRunning", () => {
+  /** An audio context the system suspended (iOS in the background, or a phone call). */
+  function suspendedContext() {
+    const context = Object.assign(new EventTarget(), {
+      state: "suspended" as AudioContextState,
+      resume: vi.fn(() => Promise.resolve()),
+    });
+    return context;
+  }
+
+  function page(visibilityState: DocumentVisibilityState) {
+    return Object.assign(new EventTarget(), { visibilityState });
+  }
+
+  it("resumes a context the system suspended once the page shows again", () => {
+    const context = suspendedContext();
+    const hiddenPage = page("hidden");
+    keepAudioContextRunning(context, hiddenPage);
+    expect(context.resume).not.toHaveBeenCalled();
+
+    hiddenPage.visibilityState = "visible";
+    hiddenPage.dispatchEvent(new Event("visibilitychange"));
+
+    expect(context.resume).toHaveBeenCalledOnce();
+  });
+
+  it("resumes at the next touch, which iOS may require", () => {
+    const context = suspendedContext();
+    const shownPage = page("visible");
+    keepAudioContextRunning(context, shownPage);
+
+    shownPage.dispatchEvent(new Event("pointerdown"));
+
+    expect(context.resume).toHaveBeenCalledOnce();
+  });
+
+  it("resumes a context suspended while the page shows", () => {
+    const context = Object.assign(suspendedContext(), { state: "running" as AudioContextState });
+    keepAudioContextRunning(context, page("visible"));
+
+    context.state = "suspended";
+    context.dispatchEvent(new Event("statechange"));
+
+    expect(context.resume).toHaveBeenCalledOnce();
+  });
+
+  it("leaves running and closed contexts alone, and stops listening once released", () => {
+    const context = Object.assign(suspendedContext(), { state: "running" as AudioContextState });
+    const shownPage = page("visible");
+    const release = keepAudioContextRunning(context, shownPage);
+    shownPage.dispatchEvent(new Event("visibilitychange"));
+    context.state = "closed";
+    context.dispatchEvent(new Event("statechange"));
+
+    release();
+    context.state = "suspended";
+    shownPage.dispatchEvent(new Event("visibilitychange"));
+
+    expect(context.resume).not.toHaveBeenCalled();
   });
 });

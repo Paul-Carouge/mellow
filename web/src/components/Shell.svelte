@@ -6,6 +6,7 @@
   import { MAXIMUM_MESSAGES_LOADED_TO_REACH_A_MESSAGE, type MellowClient } from "../lib/client.svelte";
   import type { Channel, ForwardOrigin, MessageSearchHit, Snowflake } from "../lib/protocol";
   import { browserStorage } from "../lib/reactions";
+  import { followVisualViewport } from "../lib/visual-viewport";
   import type { ServerDialog } from "./ChannelSidebar.svelte";
   import ChatPane from "./ChatPane.svelte";
   import {
@@ -17,6 +18,7 @@
     writeColumnWidths,
   } from "./column-widths";
   import ColumnResizeHandle from "./ColumnResizeHandle.svelte";
+  import ClientUpdateBar from "./ClientUpdateBar.svelte";
   import ConnectionBanner from "./ConnectionBanner.svelte";
   import Drawer from "./Drawer.svelte";
   import type { FriendsTab } from "./friends";
@@ -74,6 +76,12 @@
     "size-sheet-inset",
   ];
   const hasRoomForNavigator = new MediaQuery(minimumWidthQueryForPanes(NAVIGATOR_AND_SHEET));
+  // Phones: the shell stays above iOS's soft keyboard (lib/visual-viewport.ts).
+  $effect(() => {
+    if (!hasRoomForNavigator.current && window.visualViewport) {
+      return followVisualViewport(window.visualViewport, document.documentElement, () => window.scrollTo(0, 0));
+    }
+  });
   const hasRoomForSideSheet = new MediaQuery(
     minimumWidthQueryForPanes([...NAVIGATOR_AND_SHEET, "component-side-sheet-width", "size-sheet-inset"]),
   );
@@ -726,13 +734,21 @@
   />
 {/snippet}
 
-<div class="safe-area-padding flex h-dvh flex-col bg-surface-rail font-sans text-text-normal">
+<div
+  class={[
+    "safe-area-padding flex flex-col bg-surface-rail font-sans text-text-normal",
+    hasRoomForNavigator.current ? "h-dvh" : "h-[var(--mw-visual-viewport-height,100dvh)]",
+  ]}
+>
   <ConnectionBanner
     status={client.status}
     isCheckingLink={client.isCheckingLink}
     onretry={() => client.reconnectNow()}
     fallbackFocus={focusComposer}
   />
+  {#if client.isNewerClientAvailable && !hasRoomForNavigator.current}
+    <ClientUpdateBar />
+  {/if}
   <NotificationPermissionBar status={client.status} isCompact={!hasRoomForNavigator.current} />
   <!-- As in the reference mockup, the ground shows twice the inset above the cards and after the
        last one (where the mockup keeps a row for its top bar and a column for the side sheet). -->
