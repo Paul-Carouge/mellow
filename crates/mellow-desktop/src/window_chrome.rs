@@ -389,6 +389,7 @@ pub fn framed_window_content(
             .size_full()
             .bg(ground)
             .child(content)
+            .child(guard_against_selections_from_resize_border_presses())
             .into_any_element();
     };
     let tokens = theme(cx);
@@ -447,10 +448,12 @@ pub fn framed_window_content(
         })
         .on_mouse_down(
             MouseButton::Left,
-            move |event: &MouseDownEvent, window, _| {
+            move |event: &MouseDownEvent, window, cx| {
                 if let Some(edge) =
                     resize_edge_at(event.position, window.viewport_size(), inset, tiling)
                 {
+                    // The resize swallows the release, as the band's move does.
+                    gpui_base::GlobalState::suppress_text_selection(cx);
                     window.start_window_resize(edge);
                 }
             },
@@ -475,6 +478,32 @@ pub fn framed_window_content(
                 .child(content),
         )
         .into_any_element()
+}
+
+/// Windows hands a press on its resize border, outside the content, to the window as a mouse down
+/// too, then resizes and swallows the release: a selection that press started would follow the
+/// pointer afterwards. A window-wide listener, as the border has no element to hold one.
+fn guard_against_selections_from_resize_border_presses() -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        |_, (), window, _| {
+            window.on_mouse_event(|event: &MouseDownEvent, phase, window, cx| {
+                if phase.bubble() && is_outside_the_viewport(event.position, window.viewport_size())
+                {
+                    gpui_base::GlobalState::suppress_text_selection(cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
+fn is_outside_the_viewport(position: Point<Pixels>, viewport: Size<Pixels>) -> bool {
+    position.x < px(0.0)
+        || position.y < px(0.0)
+        || position.x >= viewport.width
+        || position.y >= viewport.height
 }
 
 /// A button of the title band.
@@ -1165,6 +1194,68 @@ mod tests {
             gpui::Modifiers::none(),
         );
         assert!(cx.update(|_, cx| gpui_base::GlobalState::is_text_selection_suppressed(cx)));
+    }
+
+    struct FramedContentHarness;
+
+    impl gpui::Render for FramedContentHarness {
+        fn render(
+            &mut self,
+            window: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            let windows_chrome =
+                client_chrome_for(WindowSystem::Windows, Decorations::Server, false);
+            div()
+                .size_full()
+                .child(gpui_base::TextSelectionLayer)
+                .child(framed_window_content(
+                    div().size_full(),
+                    windows_chrome,
+                    gpui::black(),
+                    window,
+                    cx,
+                ))
+        }
+    }
+
+    #[gpui::test]
+    fn a_press_on_the_resize_border_never_starts_a_text_selection(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(crate::theme::ActiveTheme::for_appearance(
+                gpui::WindowAppearance::Dark,
+            ));
+        });
+        let (_, cx) = cx.add_window_view(|_, _| FramedContentHarness);
+        cx.run_until_parked();
+        let viewport = cx.update(|window, _| window.viewport_size());
+        let middle = point(viewport.width / 2.0, viewport.height / 2.0);
+        // Windows' left, right and bottom borders lie outside the content.
+        for border_press in [
+            point(px(-4.0), middle.y),
+            point(viewport.width + px(4.0), middle.y),
+            point(middle.x, viewport.height + px(4.0)),
+        ] {
+            cx.simulate_mouse_down(
+                border_press,
+                gpui::MouseButton::Left,
+                gpui::Modifiers::none(),
+            );
+            assert!(
+                cx.update(|_, cx| gpui_base::GlobalState::is_text_selection_suppressed(cx)),
+                "a press at {border_press:?} may start a selection"
+            );
+            cx.simulate_mouse_up(
+                border_press,
+                gpui::MouseButton::Left,
+                gpui::Modifiers::none(),
+            );
+        }
+        cx.simulate_mouse_down(middle, gpui::MouseButton::Left, gpui::Modifiers::none());
+        assert!(
+            !cx.update(|_, cx| gpui_base::GlobalState::is_text_selection_suppressed(cx)),
+            "a press on the content still selects"
+        );
     }
 
     #[gpui::test]
