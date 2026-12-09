@@ -1990,6 +1990,9 @@ export const fr: Catalogue = {
       everyoneNote:
         "@everyone s’applique à tout le monde sur le serveur. Les rôles et les membres de la liste passent avant.",
       states: { deny: "Refusée", inherit: "Héritée", allow: "Autorisée" },
+      targetKinds: { role: "Rôle", member: "Membre", everyone: "Tout le serveur" },
+      setCount: (permissions) => `${count(permissions)} ${plural(permissions, { one: "réglée", other: "réglées" })}`,
+      inherited: { before: `Héritée${NARROW_NO_BREAK_SPACE}: `, allowed: "autorisée", denied: "refusée", after: " par les rôles" },
       channelWords: {
         viewChannels: { label: "Voir le salon", description: "Voir ce salon et lire ce qui y est publié." },
         manageChannels: {

@@ -120,6 +120,46 @@ export function withOverwriteState(bits: OverwriteBits, permission: bigint, stat
   };
 }
 
+/** How many permissions the overwrite sets to Deny or Allow ("3 overrides" in the list). */
+export function overriddenCountOf(bits: OverwriteBits): number {
+  let remaining = BigInt(bits.allow) | BigInt(bits.deny);
+  let overridden = 0;
+  while (remaining !== 0n) {
+    overridden += Number(remaining & 1n);
+    remaining >>= 1n;
+  }
+  return overridden;
+}
+
+const EVERY_PERMISSION = Object.values(Permission).reduce((every, bit) => every | bit, 0n);
+
+/**
+ * What Inherit leaves the target with on the whole server (`inherited_permissions_of`): `@everyone`'s
+ * permissions, with a role's own, or with a member's roles; the owner and administrators hold every
+ * permission (`compute_guild_permissions`). Null for a member who is not loaded.
+ */
+export function inheritedPermissionsOf(
+  guild: Guild,
+  target: OverwriteTarget,
+  members: readonly Member[] | undefined,
+): bigint | null {
+  let roleIds: readonly Snowflake[] = [target.id];
+  if (target.kind === "member") {
+    const member = members?.find((candidate) => candidate.user.id === target.id);
+    if (!member) {
+      return null;
+    }
+    if (member.user.id === guild.owner_id) {
+      return EVERY_PERMISSION;
+    }
+    roleIds = member.role_ids;
+  }
+  const granted = guild.roles
+    .filter((role) => role.id === guild.id || roleIds.includes(role.id))
+    .reduce((union, role) => union | BigInt(role.permissions), 0n);
+  return (granted & Permission.ADMINISTRATOR) !== 0n ? EVERY_PERMISSION : granted;
+}
+
 /** The channel-scoped permissions of the role editor's groups, in the same order. */
 export const CHANNEL_PERMISSION_GROUPS = PERMISSION_GROUPS.map((group) => ({
   ...group,

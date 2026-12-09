@@ -12,6 +12,8 @@ import {
   channelNameAsSaved,
   channelOverviewChanges,
   channelPermissionGroupsFor,
+  inheritedPermissionsOf,
+  overriddenCountOf,
   overwriteStateOf,
   overwriteTargets,
   rebaseOverwriteEdit,
@@ -278,5 +280,54 @@ describe("channelPermissionGroupsFor", () => {
   it("keeps voice permissions out of a text channel", () => {
     expect(keysOf("text")).toContain("sendMessages");
     expect(keysOf("text")).not.toContain("speak");
+  });
+});
+
+describe("overriddenCountOf", () => {
+  it("counts the permissions set to Deny or Allow", () => {
+    expect(overriddenCountOf({ allow: "0", deny: "0" })).toBe(0);
+    expect(
+      overriddenCountOf({
+        allow: String(Permission.VIEW_CHANNEL | Permission.SEND_MESSAGES),
+        deny: String(Permission.MANAGE_CHANNELS),
+      }),
+    ).toBe(3);
+  });
+});
+
+describe("inheritedPermissionsOf", () => {
+  const withPermissions = (target: Role, permissions: bigint): Role => ({ ...target, permissions: String(permissions) });
+  const club: Guild = {
+    ...guild(),
+    roles: [
+      withPermissions(EVERYONE, Permission.VIEW_CHANNEL),
+      withPermissions(HELPER, Permission.SEND_MESSAGES),
+      withPermissions(ADMIN, Permission.ADMINISTRATOR),
+      MODERATOR,
+    ],
+  };
+
+  it("gives @everyone its own permissions and a role its own with @everyone's", () => {
+    expect(inheritedPermissionsOf(club, { kind: "role", id: GUILD }, undefined)).toBe(Permission.VIEW_CHANNEL);
+    expect(inheritedPermissionsOf(club, { kind: "role", id: HELPER.id }, undefined)).toBe(
+      Permission.VIEW_CHANNEL | Permission.SEND_MESSAGES,
+    );
+  });
+
+  it("gives a member their roles' permissions, everything to administrators and the owner", () => {
+    const helper = { ...member("7", "Zoé"), role_ids: [HELPER.id] };
+    const administrator = { ...member("8", "Ana"), role_ids: [ADMIN.id] };
+    const owner = member("1", "Owner");
+    const everything = inheritedPermissionsOf(club, { kind: "member", id: "8" }, [helper, administrator, owner]) ?? 0n;
+    expect(inheritedPermissionsOf(club, { kind: "member", id: "7" }, [helper])).toBe(
+      Permission.VIEW_CHANNEL | Permission.SEND_MESSAGES,
+    );
+    expect(everything & Permission.MANAGE_ROLES).toBe(Permission.MANAGE_ROLES);
+    expect(inheritedPermissionsOf(club, { kind: "member", id: "1" }, [owner])).toBe(everything);
+  });
+
+  it("knows nothing of a member who is not loaded", () => {
+    expect(inheritedPermissionsOf(club, { kind: "member", id: "9" }, [])).toBeNull();
+    expect(inheritedPermissionsOf(club, { kind: "member", id: "9" }, undefined)).toBeNull();
   });
 });

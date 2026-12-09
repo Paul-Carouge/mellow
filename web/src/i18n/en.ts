@@ -2046,6 +2046,13 @@ export const en = {
       lockedPermissions: "You can only change permissions you have in this channel.",
       everyoneNote: "@everyone applies to everyone in the server. Roles and members in the list override it.",
       states: { deny: "Deny", inherit: "Inherit", allow: "Allow" },
+      /** Under each name in the list. */
+      targetKinds: { role: "Role", member: "Member", everyone: "Everyone on the server" },
+      /** The permissions a role or member has set to Deny or Allow here. */
+      setCount: (permissions: number) =>
+        `${count(permissions)} ${plural(permissions, { one: "override", other: "overrides" })}`,
+      /** "Inherited: allowed by the roles", the state word in its colour. */
+      inherited: { before: "Inherited: ", allowed: "allowed", denied: "denied", after: " by the roles" },
       /** Channel words where the role editor's server-wide words would mislead. */
       channelWords: {
         viewChannels: { label: "View channel", description: "See this channel and read what is posted in it." },

@@ -1,24 +1,25 @@
-//! Channel Permissions (`ChannelPermissionSettings.svelte`, DESIGN.md §5.8): the roles and members
-//! with an overwrite here on the leading side (`@everyone` always), the chosen one's Deny / Inherit
-//! / Allow per channel permission beside it (below it when narrow). Adding a role or member and
-//! removing one save at once, as on Discord; changes to the states wait for the unsaved changes
-//! bar, rebased on any change made meanwhile (`rebase_overwrite_edit`). Locked rows and states say
-//! why.
+//! Channel Permissions (`ChannelPermissionSettings.svelte`, DESIGN.md §5.8, owner's validated
+//! mockup A « Pilule à trois crans »): the roles and members with an overwrite here as Navigator
+//! pills on the leading side (`@everyone` always), the chosen one's channel permissions beside it
+//! (below it when narrow), each a card ending with the three-notch Deny / Inherit / Allow pill.
+//! Adding a role or member and removing one save at once, as on Discord; changes to the states
+//! wait for the unsaved changes bar, rebased on any change made meanwhile
+//! (`rebase_overwrite_edit`). Locked rows and states say why.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Toggled, Window, div,
-    prelude::FluentBuilder as _, px, rgb,
+    AnyElement, App, BoxShadow, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    HighlightStyle, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, Subscription,
+    Toggled, Window, div, point, prelude::FluentBuilder as _, px, rgb,
 };
 use mellow_client_core::shared_logic::channel_settings::{
     OVERWRITE_STATES, OverwriteBits, OverwriteEdit, OverwriteState, OverwriteTarget,
     can_change_channel_permission, can_edit_target, can_remove_overwrite,
-    channel_permission_groups_for, overwrite_state_of, overwrite_targets, rebase_overwrite_edit,
-    stored_overwrite_of, with_overwrite_state,
+    channel_permission_groups_for, inherited_permissions_of, overwrite_state_of, overwrite_targets,
+    rebase_overwrite_edit, stored_overwrite_of, with_overwrite_state,
 };
 use mellow_client_core::shared_logic::format::display_name;
 use mellow_client_core::shared_logic::server_settings::{NO_ROLE_COLOR, role_manager_of};
@@ -30,8 +31,8 @@ use mellow_protocol::{
 use super::add_overwrite_target::{AddOverwriteTarget, AddOverwriteTargetEvent};
 use crate::components::{
     Avatar, AvatarPerson, Button, ButtonVariant, LiveRegion as _, UnsavedChangesBar, child_id,
-    focus_ring, icon, inset_focus_ring, is_focus_visible, next_choice_index,
-    remembered_focus_handle, remembered_hover, with_type,
+    focus_ring, icon, inset_focus_ring, is_focus_visible, lip_shadow, next_choice_index,
+    remembered_focus_handle, remembered_hover, settings_card, settings_rule, with_type,
 };
 use crate::i18n::{Strings, strings};
 use crate::session::Session;
@@ -41,20 +42,31 @@ use crate::shell::profile_picture;
 use crate::theme::icons::IconName;
 use crate::theme::tokens::COMPONENT_BUTTON_ICON_SIZE_SMALL;
 use crate::theme::tokens::{
-    COMPONENT_CHANNEL_SETTINGS_OVERRIDE_BORDER_WIDTH, COMPONENT_CHANNEL_SETTINGS_OVERRIDE_HEIGHT,
-    COMPONENT_CHANNEL_SETTINGS_OVERRIDE_ICON_GAP, COMPONENT_CHANNEL_SETTINGS_OVERRIDE_ICON_SIZE,
-    COMPONENT_CHANNEL_SETTINGS_OVERRIDE_PADDING_INLINE, COMPONENT_CHANNEL_SETTINGS_OVERRIDE_RADIUS,
-    COMPONENT_CHANNEL_SETTINGS_TARGET_AVATAR_SIZE, COMPONENT_PROFILE_POPOVER_WIDTH,
-    COMPONENT_ROLES_EDITOR_GAP, COMPONENT_ROLES_LIST_GAP, COMPONENT_ROLES_LIST_WIDTH,
-    COMPONENT_ROLES_PERMISSION_GAP, COMPONENT_ROLES_PERMISSION_GROUP_GAP,
-    COMPONENT_ROLES_PERMISSION_PADDING_BLOCK, COMPONENT_ROLES_ROW_DOT_SIZE,
-    COMPONENT_ROLES_ROW_GAP, COMPONENT_ROLES_ROW_HEIGHT, COMPONENT_ROLES_ROW_ICON_GAP,
-    COMPONENT_ROLES_ROW_LOCK_ICON_SIZE, COMPONENT_ROLES_ROW_PADDING_INLINE,
-    COMPONENT_ROLES_ROW_RADIUS, COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP,
+    COMPONENT_CHANNEL_ROW_PILL_HEIGHT, COMPONENT_CHANNEL_ROW_PILL_ICON_GAP,
+    COMPONENT_CHANNEL_ROW_PILL_LIP_HEIGHT, COMPONENT_CHANNEL_ROW_PILL_PADDING_END,
+    COMPONENT_CHANNEL_ROW_PILL_PADDING_START, COMPONENT_CHANNEL_SETTINGS_CARD_GAP,
+    COMPONENT_CHANNEL_SETTINGS_CARD_PADDING_BLOCK, COMPONENT_CHANNEL_SETTINGS_CARD_PADDING_END,
+    COMPONENT_CHANNEL_SETTINGS_CARD_PADDING_START, COMPONENT_CHANNEL_SETTINGS_CARD_SPACING,
+    COMPONENT_CHANNEL_SETTINGS_INHERITED_CHIP_MARGIN_TOP,
+    COMPONENT_CHANNEL_SETTINGS_INHERITED_CHIP_PADDING_BLOCK,
+    COMPONENT_CHANNEL_SETTINGS_INHERITED_CHIP_PADDING_INLINE,
+    COMPONENT_CHANNEL_SETTINGS_LIST_TITLE_GAP, COMPONENT_CHANNEL_SETTINGS_TARGET_AVATAR_SIZE,
+    COMPONENT_CHANNEL_SETTINGS_TARGET_DISC_SIZE, COMPONENT_CHANNEL_SETTINGS_TARGET_DISC_SIZE_LARGE,
+    COMPONENT_CHANNEL_SETTINGS_TARGET_DOT_SIZE, COMPONENT_CHANNEL_SETTINGS_TARGET_DOT_SIZE_LARGE,
+    COMPONENT_CHANNEL_SETTINGS_TARGET_TEXT_GAP, COMPONENT_PERMISSION_TOGGLE_GAP,
+    COMPONENT_PERMISSION_TOGGLE_LIP_HEIGHT, COMPONENT_PERMISSION_TOGGLE_OPTION_ICON_GAP,
+    COMPONENT_PERMISSION_TOGGLE_OPTION_ICON_SIZE, COMPONENT_PERMISSION_TOGGLE_OPTION_PADDING_BLOCK,
+    COMPONENT_PERMISSION_TOGGLE_OPTION_PADDING_INLINE,
+    COMPONENT_PERMISSION_TOGGLE_WELL_INSET_HEIGHT, COMPONENT_PERMISSION_TOGGLE_WELL_PADDING,
+    COMPONENT_PROFILE_POPOVER_WIDTH, COMPONENT_ROLES_EDITOR_GAP, COMPONENT_ROLES_LIST_GAP,
+    COMPONENT_ROLES_LIST_WIDTH, COMPONENT_ROLES_ROW_DOT_SIZE, COMPONENT_ROLES_ROW_LOCK_ICON_SIZE,
+    COMPONENT_SERVER_SETTINGS_CARD_LIP_HEIGHT, COMPONENT_SERVER_SETTINGS_COUNT_HEIGHT,
+    COMPONENT_SERVER_SETTINGS_COUNT_PADDING_INLINE, COMPONENT_SERVER_SETTINGS_PILL_RADIUS,
+    COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE, COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP,
     COMPONENT_SETTINGS_ACTION_GAP, COMPONENT_SETTINGS_ERROR_ICON_GAP,
     COMPONENT_SETTINGS_ERROR_ICON_SIZE, COMPONENT_SETTINGS_PAGE_TITLE_GAP,
-    COMPONENT_SETTINGS_SECTION_LABEL_GAP, COMPONENT_SWITCH_DISABLED_OPACITY, TYPE_BODY,
-    TYPE_BODY_SM, TYPE_CATEGORY, TYPE_CHANNEL_NAME, TYPE_HEADING_MD,
+    COMPONENT_SETTINGS_SECTION_LABEL_GAP, COMPONENT_SWITCH_DISABLED_OPACITY, TYPE_BADGE, TYPE_BODY,
+    TYPE_BODY_SM, TYPE_BUTTON, TYPE_CATEGORY, TYPE_CHANNEL_NAME, TYPE_HEADING_LG, TYPE_HEADING_MD,
 };
 use crate::theme::{color, length, theme};
 
@@ -82,8 +94,12 @@ pub(super) enum TargetMark {
 struct TargetRow {
     target: OverwriteTarget,
     name: String,
+    /// "Role", "Member" or "Everyone on the server".
+    kind_words: &'static str,
     mark: TargetMark,
     is_locked: bool,
+    /// The permissions its overwrite sets to Deny or Allow, the edit included.
+    overridden: u32,
 }
 
 /// One permission's row in the editor.
@@ -94,6 +110,8 @@ struct PermissionRow {
     description: &'static str,
     current: OverwriteState,
     is_locked: bool,
+    /// What Inherit means here, when known: allowed (`true`) or denied by the roles.
+    is_inherited_allowed: Option<bool>,
 }
 
 #[derive(Debug, Clone)]
@@ -537,6 +555,8 @@ impl ChannelPermissionsPage {
         let manager = role_manager_of(guild, state.current_user().map(|user| user.id));
         let channel_permissions = state.my_channel_permissions(self.channel_id);
         let targets = overwrite_targets(guild, channel);
+        let selected = self.selected_target(&targets);
+        let kinds = catalogue.channel_settings().permissions().target_kinds();
         let row_of = |target: OverwriteTarget| {
             let (name, mark) = match target.kind {
                 OverwriteKind::Role => {
@@ -572,19 +592,32 @@ impl ChannelPermissionsPage {
                     )
                 }
             };
+            let stored = stored_overwrite_of(channel, target.id);
+            let shown = if selected == Some(target) {
+                self.draft_for(channel, target).unwrap_or(stored)
+            } else {
+                stored
+            };
             TargetRow {
                 target,
                 name,
+                kind_words: match target.kind {
+                    OverwriteKind::Member => kinds.member(),
+                    OverwriteKind::Role if target.id == guild.id => kinds.everyone(),
+                    OverwriteKind::Role => kinds.role(),
+                },
                 mark,
                 is_locked: !can_edit_target(guild, &manager, target),
+                overridden: (shown.allow | shown.deny).bits().count_ones(),
             }
         };
         let rows: Vec<TargetRow> = targets.iter().copied().map(row_of).collect();
-        let editor = self.selected_target(&targets).map(|selected| {
+        let editor = selected.map(|selected| {
             let stored = stored_overwrite_of(channel, selected.id);
             let shown = self.draft_for(channel, selected).unwrap_or(stored);
             let row = row_of(selected);
             let is_editable = !row.is_locked;
+            let inherited = inherited_permissions_of(guild, selected, members);
             let groups: Vec<GroupView> = channel_permission_groups_for(channel.kind)
                 .into_iter()
                 .map(|group| GroupView {
@@ -600,6 +633,8 @@ impl ChannelPermissionsPage {
                                 label,
                                 description,
                                 current: overwrite_state_of(shown, permission.bit),
+                                is_inherited_allowed: inherited
+                                    .map(|inherited| inherited.contains(permission.bit)),
                                 is_locked: !is_editable
                                     || !can_change_channel_permission(
                                         channel_permissions,
@@ -661,19 +696,49 @@ impl ChannelPermissionsPage {
                 let is_selected = selected_id == Some(target_id);
                 let is_ring_shown = is_focus_visible(&focus, window);
                 let entity = entity.clone();
-                let (fill, text) = if is_selected {
+                // A Navigator pill: the card under the pointer, apricot on its lip when chosen.
+                let (fill, text, subtitle) = if is_selected {
                     (
-                        Some(tokens.component_roles_row_background_selected),
-                        tokens.component_roles_row_text_selected,
+                        Some(tokens.component_channel_row_pill_background_selected),
+                        tokens.component_channel_row_pill_text_selected,
+                        tokens.component_channel_settings_target_subtitle_text_selected,
                     )
-                } else if *hover.read(cx) {
+                } else if is_row_hovered {
                     (
-                        Some(tokens.component_roles_row_background_hover),
-                        tokens.component_roles_row_text_hover,
+                        Some(tokens.component_channel_row_pill_background_hover),
+                        tokens.component_channel_row_text_hover,
+                        tokens.component_channel_settings_target_subtitle_text,
                     )
                 } else {
-                    (None, tokens.component_roles_row_text)
+                    (
+                        None,
+                        tokens.component_channel_row_text_read,
+                        tokens.component_channel_settings_target_subtitle_text,
+                    )
                 };
+                let count = (row.overridden > 0).then(|| {
+                    let (background, ink) = if is_selected {
+                        (
+                            tokens.component_server_settings_selected_count_background,
+                            tokens.component_server_settings_selected_text,
+                        )
+                    } else {
+                        (
+                            tokens.component_server_settings_count_background,
+                            tokens.component_server_settings_count_text,
+                        )
+                    };
+                    with_type(div(), TYPE_BADGE)
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .h(length(COMPONENT_SERVER_SETTINGS_COUNT_HEIGHT))
+                        .px(length(COMPONENT_SERVER_SETTINGS_COUNT_PADDING_INLINE))
+                        .rounded_full()
+                        .bg(color(background))
+                        .text_color(color(ink))
+                        .child(words.set_count(i64::from(row.overridden)))
+                });
                 with_type(div(), TYPE_CHANNEL_NAME)
                     .id(id)
                     .role(Role::Button)
@@ -687,12 +752,21 @@ impl ChannelPermissionsPage {
                     .relative()
                     .flex()
                     .items_center()
-                    .gap(length(COMPONENT_ROLES_ROW_ICON_GAP))
+                    .gap(length(COMPONENT_CHANNEL_ROW_PILL_ICON_GAP))
                     .w_full()
-                    .min_h(length(COMPONENT_ROLES_ROW_HEIGHT))
-                    .px(length(COMPONENT_ROLES_ROW_PADDING_INLINE))
-                    .rounded(length(COMPONENT_ROLES_ROW_RADIUS))
+                    .min_h(length(COMPONENT_CHANNEL_ROW_PILL_HEIGHT))
+                    .pl(length(COMPONENT_CHANNEL_ROW_PILL_PADDING_START))
+                    .pr(length(COMPONENT_CHANNEL_ROW_PILL_PADDING_END))
+                    .rounded_full()
+                    .font_weight(gpui::FontWeight::BOLD)
                     .when_some(fill, |row, fill| row.bg(color(fill)))
+                    .when(is_selected, |row| {
+                        row.shadow(lip_shadow(
+                            color(tokens.component_channel_row_pill_lip_selected),
+                            COMPONENT_CHANNEL_ROW_PILL_LIP_HEIGHT,
+                            window.rem_size(),
+                        ))
+                    })
                     .text_color(color(text))
                     .cursor_pointer()
                     .on_hover(move |is_hovered, _, cx| {
@@ -704,8 +778,39 @@ impl ChannelPermissionsPage {
                     .on_click(move |_, _, cx| {
                         entity.update(cx, |page, cx| page.select(target_id, cx));
                     })
-                    .child(target_mark(&row.mark, is_row_hovered, window, cx))
-                    .child(div().min_w_0().flex_1().truncate().child(row.name.clone()))
+                    .child(target_disc(
+                        &row.mark,
+                        false,
+                        is_selected,
+                        is_row_hovered,
+                        window,
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .gap(length(COMPONENT_CHANNEL_SETTINGS_TARGET_TEXT_GAP))
+                            .child(row.name.clone())
+                            // The count rides on the second line, so the name keeps the pill's
+                            // whole width.
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap(length(COMPONENT_CHANNEL_SETTINGS_TARGET_TEXT_GAP))
+                                    .child(
+                                        with_type(div(), TYPE_BODY_SM)
+                                            .mr(length(COMPONENT_CHANNEL_SETTINGS_LIST_TITLE_GAP))
+                                            .text_color(color(subtitle))
+                                            .child(row.kind_words),
+                                    )
+                                    .children(count),
+                            ),
+                    )
                     .when(row.is_locked, |element| {
                         element.child(icon(
                             IconName::Lock,
@@ -714,7 +819,7 @@ impl ChannelPermissionsPage {
                         ))
                     })
                     .when(is_ring_shown, |element| {
-                        element.child(focus_ring(COMPONENT_ROLES_ROW_RADIUS, cx))
+                        element.child(focus_ring(COMPONENT_SERVER_SETTINGS_PILL_RADIUS, cx))
                     })
                     .into_any_element()
             })
@@ -726,23 +831,25 @@ impl ChannelPermissionsPage {
             .flex_basis(length(COMPONENT_ROLES_LIST_WIDTH))
             .flex_grow(1.0)
             .flex_shrink(1.0)
-            .child(
+            .child(titled_rule(
                 with_type(div(), TYPE_CATEGORY)
                     .id("overwrite-targets-title")
                     .role(Role::Heading)
                     .aria_level(3)
                     .text_color(color(tokens.component_settings_section_label_text))
                     .child(words.targets()),
-            )
+                cx,
+            ))
             .child(
                 div()
                     .id("overwrite-targets")
                     .role(Role::List)
                     .aria_label(words.targets())
                     .mt(length(COMPONENT_SETTINGS_SECTION_LABEL_GAP))
+                    .pb(length(COMPONENT_CHANNEL_ROW_PILL_LIP_HEIGHT))
                     .flex()
                     .flex_col()
-                    .gap(length(COMPONENT_ROLES_ROW_GAP))
+                    .gap(length(COMPONENT_CHANNEL_SETTINGS_CARD_SPACING))
                     .children(rows),
             )
             .into_any_element()
@@ -778,21 +885,49 @@ impl ChannelPermissionsPage {
             .items_center()
             .gap(length(COMPONENT_SETTINGS_ACCOUNT_BUTTON_GAP))
             .child(
-                with_type(div(), TYPE_HEADING_MD)
-                    .id("overwrite-target-title")
-                    .role(Role::Heading)
-                    .aria_level(3)
-                    .aria_label(editor.row.name.clone())
+                div()
                     .mr_auto()
                     .min_w_0()
+                    .flex_1()
                     .flex()
                     .items_center()
-                    .gap(length(COMPONENT_ROLES_ROW_ICON_GAP))
-                    .text_color(color(tokens.component_settings_page_title_text))
+                    .gap(length(COMPONENT_CHANNEL_ROW_PILL_ICON_GAP))
                     // The editor's title is no hover area: its avatar plays only with "Always
                     // animate".
-                    .child(target_mark(&editor.row.mark, false, window, cx))
-                    .child(div().truncate().child(editor.row.name.clone())),
+                    .child(target_disc(
+                        &editor.row.mark,
+                        true,
+                        false,
+                        false,
+                        window,
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .gap(length(COMPONENT_CHANNEL_SETTINGS_TARGET_TEXT_GAP))
+                            .child(
+                                with_type(div(), TYPE_HEADING_LG)
+                                    .id("overwrite-target-title")
+                                    .role(Role::Heading)
+                                    .aria_level(3)
+                                    .aria_label(editor.row.name.clone())
+                                    .text_color(color(tokens.component_settings_page_title_text))
+                                    .child(editor.row.name.clone()),
+                            )
+                            .when(editor.is_everyone, |title| {
+                                title.child(
+                                    with_type(div(), TYPE_BODY)
+                                        .text_color(color(
+                                            tokens.component_channel_settings_target_subtitle_text,
+                                        ))
+                                        .child(words.everyone_note()),
+                                )
+                            }),
+                    ),
             )
             .when(editor.can_remove, |header| {
                 let remove_entity = entity.clone();
@@ -814,6 +949,7 @@ impl ChannelPermissionsPage {
                 )
             });
         let locked_permissions_note = words.locked_permissions();
+        let inherited_words = words.inherited();
         let groups: Vec<AnyElement> = editor
             .groups
             .iter()
@@ -830,15 +966,61 @@ impl ChannelPermissionsPage {
                         } else {
                             permission.description.to_owned()
                         };
-                        div()
+                        // "Inherited: allowed by the roles", the state word in its colour.
+                        let inherited_chip = permission.is_inherited_allowed.map(|is_allowed| {
+                            let (state_word, state_ink) = if is_allowed {
+                                (
+                                    inherited_words.allowed(),
+                                    tokens.component_channel_settings_inherited_chip_allowed_text,
+                                )
+                            } else {
+                                (
+                                    inherited_words.denied(),
+                                    tokens.component_channel_settings_inherited_chip_denied_text,
+                                )
+                            };
+                            let before = inherited_words.before();
+                            let sentence =
+                                format!("{before}{state_word}{}", inherited_words.after());
+                            let word_range = before.len()..before.len() + state_word.len();
+                            div().flex().child(
+                                with_type(div(), TYPE_BADGE)
+                                    .mt(length(
+                                        COMPONENT_CHANNEL_SETTINGS_INHERITED_CHIP_MARGIN_TOP,
+                                    ))
+                                    .px(length(
+                                        COMPONENT_CHANNEL_SETTINGS_INHERITED_CHIP_PADDING_INLINE,
+                                    ))
+                                    .py(length(
+                                        COMPONENT_CHANNEL_SETTINGS_INHERITED_CHIP_PADDING_BLOCK,
+                                    ))
+                                    .rounded_full()
+                                    .bg(color(
+                                        tokens.component_channel_settings_inherited_chip_background,
+                                    ))
+                                    .text_color(color(
+                                        tokens.component_channel_settings_inherited_chip_text,
+                                    ))
+                                    .child(
+                                        StyledText::new(SharedString::from(sentence))
+                                            .with_highlights([(
+                                                word_range,
+                                                HighlightStyle {
+                                                    color: Some(color(state_ink)),
+                                                    ..HighlightStyle::default()
+                                                },
+                                            )]),
+                                    ),
+                            )
+                        });
+                        settings_card(window, cx)
                             .flex()
                             .flex_wrap()
                             .items_center()
-                            .gap_x(length(COMPONENT_ROLES_PERMISSION_GAP))
-                            .gap_y(length(COMPONENT_SETTINGS_SECTION_LABEL_GAP))
-                            .border_b_1()
-                            .border_color(color(tokens.component_roles_permission_divider))
-                            .py(length(COMPONENT_ROLES_PERMISSION_PADDING_BLOCK))
+                            .gap(length(COMPONENT_CHANNEL_SETTINGS_CARD_GAP))
+                            .py(length(COMPONENT_CHANNEL_SETTINGS_CARD_PADDING_BLOCK))
+                            .pl(length(COMPONENT_CHANNEL_SETTINGS_CARD_PADDING_START))
+                            .pr(length(COMPONENT_CHANNEL_SETTINGS_CARD_PADDING_END))
                             .child(
                                 div()
                                     .min_w_0()
@@ -846,7 +1028,7 @@ impl ChannelPermissionsPage {
                                     .flex_grow(1.0)
                                     .flex_shrink(1.0)
                                     .child(
-                                        with_type(div(), TYPE_CHANNEL_NAME)
+                                        with_type(div(), TYPE_HEADING_MD)
                                             .text_color(color(
                                                 tokens.component_roles_permission_label_text,
                                             ))
@@ -858,9 +1040,10 @@ impl ChannelPermissionsPage {
                                                 tokens.component_roles_permission_description_text,
                                             ))
                                             .child(permission.description),
-                                    ),
+                                    )
+                                    .children(inherited_chip),
                             )
-                            .child(override_states(
+                            .child(permission_toggle(
                                 ElementId::from(("overwrite-states", bit.bits())),
                                 permission,
                                 description,
@@ -875,18 +1058,24 @@ impl ChannelPermissionsPage {
                     })
                     .collect();
                 div()
-                    .when(group_index > 0, |section| {
-                        section.mt(length(COMPONENT_ROLES_PERMISSION_GROUP_GAP))
-                    })
-                    .child(
-                        with_type(div(), TYPE_CATEGORY)
+                    .child(titled_rule(
+                        with_type(div(), TYPE_BUTTON)
                             .id(ElementId::from(("overwrite-group", group_index)))
                             .role(Role::Heading)
                             .aria_level(4)
-                            .text_color(color(tokens.component_settings_section_label_text))
+                            .text_color(color(tokens.component_channel_settings_group_title_text))
                             .child(group.label),
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .mt(length(COMPONENT_CHANNEL_SETTINGS_CARD_SPACING))
+                            .pb(length(COMPONENT_SERVER_SETTINGS_CARD_LIP_HEIGHT))
+                            .flex()
+                            .flex_col()
+                            .gap(length(COMPONENT_CHANNEL_SETTINGS_CARD_SPACING))
+                            .children(permissions),
                     )
-                    .children(permissions)
                     .into_any_element()
             })
             .collect();
@@ -899,13 +1088,6 @@ impl ChannelPermissionsPage {
             .flex_shrink(1.0)
             .gap(length(COMPONENT_ROLES_EDITOR_GAP))
             .child(header)
-            .when(editor.is_everyone, |column| {
-                column.child(
-                    with_type(div(), TYPE_BODY)
-                        .text_color(color(tokens.component_settings_body_text))
-                        .child(words.everyone_note()),
-                )
-            })
             .map(|column| {
                 if !editor.is_editable {
                     column.child(note(words.locked_target()))
@@ -918,6 +1100,20 @@ impl ChannelPermissionsPage {
             .children(groups)
             .into_any_element()
     }
+}
+
+/// A title followed by a dotted rule to the end of the column.
+fn titled_rule(title: impl IntoElement, cx: &App) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(length(COMPONENT_CHANNEL_SETTINGS_LIST_TITLE_GAP))
+        .child(title)
+        .child(
+            settings_rule(cx)
+                .flex_1()
+                .h(length(COMPONENT_SERVER_SETTINGS_RULE_DOT_SIZE)),
+        )
 }
 
 /// The three states' words, in `OVERWRITE_STATES`' order.
@@ -989,11 +1185,72 @@ pub(super) fn target_mark(
     }
 }
 
-/// Deny / Inherit / Allow as radios: one Tab stop on the chosen state, arrows move and choose,
-/// read with the permission's name. A chosen Deny or Allow takes its meaning's wash, so a column
-/// reads at a glance; the icon and the word still say it without colour.
+/// A role's colour dot in a disc, or a member's avatar, at the list's size or the head's; a
+/// member's avatar plays while `is_row_active`.
+fn target_disc(
+    mark: &TargetMark,
+    is_large: bool,
+    is_selected: bool,
+    is_row_active: bool,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let tokens = theme(cx);
+    let (disc_size, dot_size) = if is_large {
+        (
+            COMPONENT_CHANNEL_SETTINGS_TARGET_DISC_SIZE_LARGE,
+            COMPONENT_CHANNEL_SETTINGS_TARGET_DOT_SIZE_LARGE,
+        )
+    } else {
+        (
+            COMPONENT_CHANNEL_SETTINGS_TARGET_DISC_SIZE,
+            COMPONENT_CHANNEL_SETTINGS_TARGET_DOT_SIZE,
+        )
+    };
+    match mark {
+        TargetMark::Role(colour) => div()
+            .flex_none()
+            .size(length(disc_size))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(color(if is_selected {
+                tokens.component_channel_settings_target_disc_background_selected
+            } else {
+                tokens.component_channel_settings_target_disc_background
+            }))
+            .child(
+                div()
+                    .size(length(dot_size))
+                    .rounded_full()
+                    .bg(colour.map_or_else(
+                        || color(tokens.component_roles_neutral_color),
+                        |colour| rgb(colour).into(),
+                    )),
+            )
+            .into_any_element(),
+        TargetMark::Member(Some(user)) => {
+            let picture = user
+                .avatar
+                .map(|image| profile_picture(image, disc_size, is_row_active, window, cx));
+            Avatar::new(AvatarPerson::from_user(user, picture), disc_size).into_any_element()
+        }
+        TargetMark::Member(None) => div()
+            .flex_none()
+            .size(length(disc_size))
+            .rounded_full()
+            .bg(color(tokens.component_roles_neutral_color))
+            .into_any_element(),
+    }
+}
+
+/// The three-notch pill (owner's validated mockup A): Deny, Inherit and Allow as radios in a
+/// hollow well, the chosen notch filled with its colour on its lip; one Tab stop on the chosen
+/// state, arrows move and choose, read with the permission's name. The glyph and the word say the
+/// state without colour.
 #[allow(clippy::too_many_lines)] // One element tree, in the order it is drawn.
-fn override_states(
+fn permission_toggle(
     id: ElementId,
     permission: &PermissionRow,
     description: String,
@@ -1029,32 +1286,32 @@ fn override_states(
             let is_chosen = state == current;
             let hover = remembered_hover(&option_id, window, cx);
             let is_hovered = *hover.read(cx) && !is_chosen && !is_locked;
-            let (fill, text) = match (is_chosen, state) {
+            let (fill, text, lip) = match (is_chosen, state) {
                 (true, OverwriteState::Deny) => (
-                    Some(tokens.component_channel_settings_override_deny_background_selected),
-                    tokens.component_channel_settings_override_deny_text_selected,
+                    Some(tokens.component_permission_toggle_deny_background),
+                    tokens.component_permission_toggle_deny_text,
+                    Some(tokens.component_permission_toggle_deny_lip),
                 ),
                 (true, OverwriteState::Inherit) => (
-                    Some(tokens.component_channel_settings_override_background_selected),
-                    tokens.component_channel_settings_override_text_selected,
+                    Some(tokens.component_permission_toggle_inherit_background),
+                    tokens.component_permission_toggle_inherit_text,
+                    Some(tokens.component_permission_toggle_inherit_lip),
                 ),
                 (true, OverwriteState::Allow) => (
-                    Some(tokens.component_channel_settings_override_allow_background_selected),
-                    tokens.component_channel_settings_override_allow_text_selected,
+                    Some(tokens.component_permission_toggle_allow_background),
+                    tokens.component_permission_toggle_allow_text,
+                    Some(tokens.component_permission_toggle_allow_lip),
                 ),
                 (false, _) if is_hovered => (
-                    Some(tokens.component_channel_settings_override_background_hover),
-                    tokens.component_channel_settings_override_text_hover,
+                    Some(tokens.component_permission_toggle_option_background_hover),
+                    tokens.component_permission_toggle_option_text_hover,
+                    None,
                 ),
-                (false, _) => (None, tokens.component_channel_settings_override_text),
+                (false, _) => (None, tokens.component_permission_toggle_option_text, None),
             };
             let is_ring_shown = !is_locked && is_focus_visible(&focus, window);
             let on_change = on_change.clone();
-            // The group's corners on its ends, inside its border: GPUI clips to a rectangle.
-            let end_radius = COMPONENT_CHANNEL_SETTINGS_OVERRIDE_RADIUS
-                - COMPONENT_CHANNEL_SETTINGS_OVERRIDE_BORDER_WIDTH;
-            let (is_first, is_last) = (index == 0, index + 1 == OVERWRITE_STATES.len());
-            with_type(div(), TYPE_BODY_SM)
+            with_type(div(), TYPE_BUTTON)
                 .id(option_id)
                 .role(Role::RadioButton)
                 .aria_label(word)
@@ -1069,15 +1326,19 @@ fn override_states(
                 .relative()
                 .flex()
                 .items_center()
-                .gap(length(COMPONENT_CHANNEL_SETTINGS_OVERRIDE_ICON_GAP))
-                .h(length(COMPONENT_CHANNEL_SETTINGS_OVERRIDE_HEIGHT))
-                .px(length(COMPONENT_CHANNEL_SETTINGS_OVERRIDE_PADDING_INLINE))
-                .when(is_chosen, |option| {
-                    option.font_weight(gpui::FontWeight::SEMIBOLD)
-                })
-                .when(is_first, |option| option.rounded_l(length(end_radius)))
-                .when(is_last, |option| option.rounded_r(length(end_radius)))
+                .justify_center()
+                .gap(length(COMPONENT_PERMISSION_TOGGLE_OPTION_ICON_GAP))
+                .py(length(COMPONENT_PERMISSION_TOGGLE_OPTION_PADDING_BLOCK))
+                .px(length(COMPONENT_PERMISSION_TOGGLE_OPTION_PADDING_INLINE))
+                .rounded_full()
                 .when_some(fill, |option, fill| option.bg(color(fill)))
+                .when_some(lip, |option, lip| {
+                    option.shadow(lip_shadow(
+                        color(lip),
+                        COMPONENT_PERMISSION_TOGGLE_LIP_HEIGHT,
+                        window.rem_size(),
+                    ))
+                })
                 .text_color(color(text))
                 // Always followed, so a state chosen under the pointer forgets it once it leaves.
                 .on_hover(move |is_hovered, _, cx| {
@@ -1093,13 +1354,12 @@ fn override_states(
                 })
                 .child(icon(
                     state_icon(state),
-                    COMPONENT_CHANNEL_SETTINGS_OVERRIDE_ICON_SIZE,
+                    COMPONENT_PERMISSION_TOGGLE_OPTION_ICON_SIZE,
                     color(text),
                 ))
                 .child(word)
                 .when(is_ring_shown, |option| {
-                    let ring_radius = if is_first || is_last { end_radius } else { 0.0 };
-                    option.child(inset_focus_ring(ring_radius, cx))
+                    option.child(inset_focus_ring(COMPONENT_SERVER_SETTINGS_PILL_RADIUS, cx))
                 })
                 .into_any_element()
         })
@@ -1112,10 +1372,21 @@ fn override_states(
         .aria_description(description)
         .flex()
         .flex_none()
-        .overflow_hidden()
-        .rounded(length(COMPONENT_CHANNEL_SETTINGS_OVERRIDE_RADIUS))
-        .border(px(COMPONENT_CHANNEL_SETTINGS_OVERRIDE_BORDER_WIDTH))
-        .border_color(color(tokens.component_channel_settings_override_border))
+        .gap(length(COMPONENT_PERMISSION_TOGGLE_GAP))
+        .p(length(COMPONENT_PERMISSION_TOGGLE_WELL_PADDING))
+        .rounded_full()
+        .bg(color(tokens.component_permission_toggle_well_background))
+        // The well's hollow: a solid inner shadow along its top.
+        .shadow(vec![BoxShadow {
+            color: color(tokens.component_permission_toggle_well_inset),
+            offset: point(
+                px(0.0),
+                length(COMPONENT_PERMISSION_TOGGLE_WELL_INSET_HEIGHT).to_pixels(window.rem_size()),
+            ),
+            blur_radius: px(0.0),
+            spread_radius: px(0.0),
+            inset: true,
+        }])
         .when(is_locked, |group| {
             group.opacity(COMPONENT_SWITCH_DISABLED_OPACITY)
         })
@@ -1182,6 +1453,8 @@ impl Render for ChannelPermissionsPage {
             .child(
                 div().mt(length(COMPONENT_SETTINGS_ACTION_GAP)).child(
                     Button::new("overwrite-add", words.add())
+                        .variant(ButtonVariant::Primary)
+                        .full_width()
                         .leading_icon(IconName::Plus, COMPONENT_BUTTON_ICON_SIZE_SMALL)
                         .disabled(self.busy.is_some())
                         .track_focus(&self.add_button_focus)
