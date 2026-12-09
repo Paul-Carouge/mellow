@@ -336,7 +336,8 @@ impl Session {
                     }
                     Err(error) => {
                         session.report_request_error(&error, "load history around a message", cx);
-                        (request.on_done)(HistoryReach::Failed, cx);
+                        let on_done = request.on_done;
+                        cx.defer(move |cx| on_done(HistoryReach::Failed, cx));
                     }
                 }
             },

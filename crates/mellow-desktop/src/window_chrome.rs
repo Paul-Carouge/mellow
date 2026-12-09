@@ -389,7 +389,9 @@ pub fn framed_window_content(
             .size_full()
             .bg(ground)
             .child(content)
-            .child(guard_against_selections_from_resize_border_presses())
+            .child(guard_against_selections_from_resize_presses(
+                is_outside_the_viewport,
+            ))
             .into_any_element();
     };
     let tokens = theme(cx);
@@ -448,12 +450,10 @@ pub fn framed_window_content(
         })
         .on_mouse_down(
             MouseButton::Left,
-            move |event: &MouseDownEvent, window, cx| {
+            move |event: &MouseDownEvent, window, _| {
                 if let Some(edge) =
                     resize_edge_at(event.position, window.viewport_size(), inset, tiling)
                 {
-                    // The resize swallows the release, as the band's move does.
-                    gpui_base::GlobalState::suppress_text_selection(cx);
                     window.start_window_resize(edge);
                 }
             },
@@ -477,19 +477,27 @@ pub fn framed_window_content(
                 })
                 .child(content),
         )
+        // Painted after the content, so it runs before the selection layer under it: the frame's
+        // own mouse down runs after it, too late.
+        .child(guard_against_selections_from_resize_presses(
+            move |position, viewport| resize_edge_at(position, viewport, inset, tiling).is_some(),
+        ))
         .into_any_element()
 }
 
-/// Windows hands a press on its resize border, outside the content, to the window as a mouse down
-/// too, then resizes and swallows the release: a selection that press started would follow the
-/// pointer afterwards. A window-wide listener, as the border has no element to hold one.
-fn guard_against_selections_from_resize_border_presses() -> impl IntoElement {
+/// A press that resizes the window never starts a text selection: the resize swallows the release,
+/// so the selection would follow the pointer afterwards. Windows hands a press on its border,
+/// outside the content, to the window as a mouse down too; Linux resizes from Mellow's own grips.
+/// A window-wide listener, as the border has no element to hold one; it must be painted after the
+/// content, since bubbling listeners run in the reverse of their paint order.
+fn guard_against_selections_from_resize_presses(
+    is_resize_press: impl Fn(Point<Pixels>, Size<Pixels>) -> bool + 'static,
+) -> impl IntoElement {
     canvas(
         |_, _, _| {},
-        |_, (), window, _| {
-            window.on_mouse_event(|event: &MouseDownEvent, phase, window, cx| {
-                if phase.bubble() && is_outside_the_viewport(event.position, window.viewport_size())
-                {
+        move |_, (), window, _| {
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                if phase.bubble() && is_resize_press(event.position, window.viewport_size()) {
                     gpui_base::GlobalState::suppress_text_selection(cx);
                 }
             });
@@ -1196,7 +1204,13 @@ mod tests {
         assert!(cx.update(|_, cx| gpui_base::GlobalState::is_text_selection_suppressed(cx)));
     }
 
-    struct FramedContentHarness;
+    /// The framed content of a window drawn as `system` draws it: a line of selectable text,
+    /// under the selection layer as in the app.
+    struct FramedContentHarness {
+        chrome: ClientChrome,
+    }
+
+    const SELECTABLE_LINE: &str = "alpha beta gamma delta epsilon zeta eta theta iota kappa";
 
     impl gpui::Render for FramedContentHarness {
         fn render(
@@ -1204,14 +1218,14 @@ mod tests {
             window: &mut Window,
             cx: &mut gpui::Context<Self>,
         ) -> impl IntoElement {
-            let windows_chrome =
-                client_chrome_for(WindowSystem::Windows, Decorations::Server, false);
             div()
                 .size_full()
                 .child(gpui_base::TextSelectionLayer)
                 .child(framed_window_content(
-                    div().size_full(),
-                    windows_chrome,
+                    div()
+                        .size_full()
+                        .child(gpui_base::SelectableText::new("line", SELECTABLE_LINE)),
+                    self.chrome,
                     gpui::black(),
                     window,
                     cx,
@@ -1219,43 +1233,65 @@ mod tests {
         }
     }
 
-    #[gpui::test]
-    fn a_press_on_the_resize_border_never_starts_a_text_selection(cx: &mut gpui::TestAppContext) {
+    /// The text selected after a press at `pressed_at` held while the pointer crosses the line:
+    /// the release never comes, as a resize swallows it.
+    fn selection_after_a_held_press(
+        chrome: ClientChrome,
+        pressed_at: impl FnOnce(Size<Pixels>) -> Point<Pixels>,
+        cx: &mut gpui::TestAppContext,
+    ) -> String {
         cx.update(|cx| {
             cx.set_global(crate::theme::ActiveTheme::for_appearance(
                 gpui::WindowAppearance::Dark,
             ));
         });
-        let (_, cx) = cx.add_window_view(|_, _| FramedContentHarness);
+        let (_, cx) = cx.add_window_view(|_, _| FramedContentHarness { chrome });
         cx.run_until_parked();
         let viewport = cx.update(|window, _| window.viewport_size());
-        let middle = point(viewport.width / 2.0, viewport.height / 2.0);
-        // Windows' left, right and bottom borders lie outside the content.
-        for border_press in [
-            point(px(-4.0), middle.y),
-            point(viewport.width + px(4.0), middle.y),
-            point(middle.x, viewport.height + px(4.0)),
-        ] {
-            cx.simulate_mouse_down(
-                border_press,
-                gpui::MouseButton::Left,
-                gpui::Modifiers::none(),
-            );
-            assert!(
-                cx.update(|_, cx| gpui_base::GlobalState::is_text_selection_suppressed(cx)),
-                "a press at {border_press:?} may start a selection"
-            );
-            cx.simulate_mouse_up(
-                border_press,
-                gpui::MouseButton::Left,
-                gpui::Modifiers::none(),
-            );
-        }
-        cx.simulate_mouse_down(middle, gpui::MouseButton::Left, gpui::Modifiers::none());
-        assert!(
-            !cx.update(|_, cx| gpui_base::GlobalState::is_text_selection_suppressed(cx)),
-            "a press on the content still selects"
+        let pressed_at = pressed_at(viewport);
+        cx.simulate_mouse_down(pressed_at, gpui::MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_move(
+            point(viewport.width / 2.0, pressed_at.y),
+            Some(gpui::MouseButton::Left),
+            gpui::Modifiers::none(),
         );
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+            gpui_base::TextSelection::selected_text(window, cx)
+        })
+    }
+
+    /// The line's height from the content's top: a press there is on the text.
+    const LINE_Y: f32 = 10.0;
+
+    #[gpui::test]
+    fn a_press_on_windows_resize_border_never_starts_a_text_selection(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let windows = client_chrome_for(WindowSystem::Windows, Decorations::Server, false);
+        // The left border lies outside the content.
+        let selected = selection_after_a_held_press(windows, |_| point(px(-4.0), px(LINE_Y)), cx);
+        assert_eq!(selected, "");
+    }
+
+    #[gpui::test]
+    fn a_press_on_a_linux_resize_grip_never_starts_a_text_selection(cx: &mut gpui::TestAppContext) {
+        let floating = Decorations::Client {
+            tiling: Tiling::default(),
+        };
+        let linux = client_chrome_for(WindowSystem::Linux, floating, false);
+        // The left grip, beside the line, which starts below the frame's margin.
+        let line_y = px(COMPONENT_WINDOW_CHROME_FRAME_INSET + LINE_Y);
+        let selected = selection_after_a_held_press(linux, |_| point(px(2.0), line_y), cx);
+        assert_eq!(selected, "");
+    }
+
+    #[gpui::test]
+    fn a_press_on_the_text_still_selects(cx: &mut gpui::TestAppContext) {
+        let windows = client_chrome_for(WindowSystem::Windows, Decorations::Server, false);
+        let selected = selection_after_a_held_press(windows, |_| point(px(1.0), px(LINE_Y)), cx);
+        assert_ne!(selected, "");
     }
 
     #[gpui::test]
