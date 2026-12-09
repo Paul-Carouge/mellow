@@ -438,3 +438,58 @@ fn arrows_choose_a_state_from_the_keyboard(cx: &mut TestAppContext) {
         "the arrows wrap around"
     );
 }
+
+#[gpui::test]
+fn the_list_counts_overrides_and_the_editor_says_what_inherit_means(cx: &mut TestAppContext) {
+    let (session, page, cx) = open_page(cx, administered_state());
+    set_overwrites(
+        &session,
+        vec![overwrite(
+            GUILD_RUST,
+            OverwriteKind::Role,
+            Permissions::CREATE_INVITE,
+            Permissions::MANAGE_CHANNELS | Permissions::MENTION_EVERYONE,
+        )],
+        cx,
+    );
+    let everyone_row = page
+        .read_with(cx, ChannelPermissionsPage::view)
+        .and_then(|view| {
+            view.rows
+                .into_iter()
+                .find(|row| row.target.id == GUILD_RUST)
+        })
+        .expect("@everyone is listed");
+    assert_eq!(everyone_row.overridden, 3);
+    let inherited_of = |editor: &EditorView, bit| {
+        editor
+            .groups
+            .iter()
+            .flat_map(|group| &group.permissions)
+            .find(|permission| permission.bit == bit)
+            .and_then(|permission| permission.is_inherited_allowed)
+    };
+    let shown = editor(&page, cx);
+    // `@everyone` holds View channel and Send messages on the whole server, nothing else.
+    assert_eq!(inherited_of(&shown, Permissions::VIEW_CHANNEL), Some(true));
+    assert_eq!(
+        inherited_of(&shown, Permissions::MANAGE_CHANNELS),
+        Some(false)
+    );
+
+    page.update(cx, |page, cx| {
+        page.change(Permissions::SEND_MESSAGES, OverwriteState::Deny, cx);
+    });
+    let everyone_row = page
+        .read_with(cx, ChannelPermissionsPage::view)
+        .and_then(|view| {
+            view.rows
+                .into_iter()
+                .find(|row| row.target.id == GUILD_RUST)
+        })
+        .expect("@everyone is listed");
+    assert_eq!(
+        everyone_row.overridden, 4,
+        "the count follows the unsaved edit"
+    );
+}

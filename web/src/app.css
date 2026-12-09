@@ -895,6 +895,61 @@ body {
   }
 }
 
+/* The three-notch pill of a channel permission (DESIGN.md §5.8, owner's validated mockup A,
+   2026-12-09): Deny, Inherit and Allow in a hollow well; the chosen notch fills with its colour
+   and stands on its lip. Narrower than its words, a notch puts its word under its glyph instead of
+   overflowing. Reduced motion zeroes the fades (the duration tokens). */
+@layer components {
+  .mw-tri {
+    display: inline-grid;
+    flex: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--mw-component-permission-toggle-gap);
+    max-width: 100%;
+    padding: var(--mw-component-permission-toggle-well-padding);
+    border-radius: 9999px;
+    background-color: var(--mw-component-permission-toggle-well-background);
+    box-shadow: inset 0 var(--mw-component-permission-toggle-well-inset-height) 0 0 var(--mw-component-permission-toggle-well-inset);
+  }
+  .mw-tri-option {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 var(--mw-component-permission-toggle-option-icon-gap);
+    padding: var(--mw-component-permission-toggle-option-padding-block) var(--mw-component-permission-toggle-option-padding-inline);
+    border-radius: 9999px;
+    text-align: center;
+    color: var(--mw-component-permission-toggle-option-text);
+    transition:
+      background-color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard),
+      color var(--mw-motion-duration-fast) var(--mw-motion-easing-standard),
+      box-shadow var(--mw-motion-duration-fast) var(--mw-motion-easing-standard);
+  }
+  .mw-tri-option:not([data-chosen], [data-locked]) {
+    cursor: pointer;
+  }
+  .mw-tri-option:not([data-chosen], [data-locked]):hover {
+    background-color: var(--mw-component-permission-toggle-option-background-hover);
+    color: var(--mw-component-permission-toggle-option-text-hover);
+  }
+  .mw-tri-option[data-chosen="deny"] {
+    background-color: var(--mw-component-permission-toggle-deny-background);
+    color: var(--mw-component-permission-toggle-deny-text);
+    box-shadow: 0 var(--mw-component-permission-toggle-lip-height) 0 0 var(--mw-component-permission-toggle-deny-lip);
+  }
+  .mw-tri-option[data-chosen="inherit"] {
+    background-color: var(--mw-component-permission-toggle-inherit-background);
+    color: var(--mw-component-permission-toggle-inherit-text);
+    box-shadow: 0 var(--mw-component-permission-toggle-lip-height) 0 0 var(--mw-component-permission-toggle-inherit-lip);
+  }
+  .mw-tri-option[data-chosen="allow"] {
+    background-color: var(--mw-component-permission-toggle-allow-background);
+    color: var(--mw-component-permission-toggle-allow-text);
+    box-shadow: 0 var(--mw-component-permission-toggle-lip-height) 0 0 var(--mw-component-permission-toggle-allow-lip);
+  }
+}
+
 /* Server settings (owner's validated mockup server_da3, 2026-12-08): cards and pill rows standing
    on their lip, dotted rules, round colour gems with their shine, and the track tabs whose bar and
    bead spring under the chosen word. Reduced motion stills the springs. */

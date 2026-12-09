@@ -12507,8 +12507,8 @@ pub struct ChannelSettingsPermissionsStrings {
 impl ChannelSettingsPermissionsStrings {
     pub fn intro(self, channel: &str) -> String {
         match self.language {
-            Language::English => format!("Choose who can see and use #{channel}. Inherit keeps what their roles allow on the whole server."),
-            Language::French => format!("Choisis qui peut voir et utiliser #{channel}. «\u{a0}Héritée\u{a0}» reprend ce que leurs rôles permettent sur tout le serveur."),
+            Language::English => format!("Choose who can see and use #{channel}. Inherit keeps what their roles and this channel's other settings allow."),
+            Language::French => format!("Choisis qui peut voir et utiliser #{channel}. «\u{a0}Héritée\u{a0}» reprend ce que leurs rôles et les autres réglages de ce salon permettent."),
         }
     }
 
@@ -12656,6 +12656,22 @@ impl ChannelSettingsPermissionsStrings {
         ChannelSettingsPermissionsStatesStrings { language: self.language }
     }
 
+    pub fn target_kinds(self) -> ChannelSettingsPermissionsTargetKindsStrings {
+        ChannelSettingsPermissionsTargetKindsStrings { language: self.language }
+    }
+
+    pub fn set_count(self, permissions: i64) -> String {
+        let permissions = permissions as f64;
+        match self.language {
+            Language::English => format!("{} {}", super::format_count(Language::English, permissions), if super::is_plural_one(Language::English, permissions) { "override" } else { "overrides" }),
+            Language::French => format!("{} {}", super::format_count(Language::French, permissions), if super::is_plural_one(Language::French, permissions) { "réglée" } else { "réglées" }),
+        }
+    }
+
+    pub fn inherited(self) -> ChannelSettingsPermissionsInheritedStrings {
+        ChannelSettingsPermissionsInheritedStrings { language: self.language }
+    }
+
     pub fn channel_words(self) -> ChannelSettingsPermissionsChannelWordsStrings {
         ChannelSettingsPermissionsChannelWordsStrings { language: self.language }
     }
@@ -12685,6 +12701,69 @@ impl ChannelSettingsPermissionsStatesStrings {
         match self.language {
             Language::English => "Allow",
             Language::French => "Autorisée",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelSettingsPermissionsTargetKindsStrings {
+    language: Language,
+}
+
+impl ChannelSettingsPermissionsTargetKindsStrings {
+    pub fn role(self) -> &'static str {
+        match self.language {
+            Language::English => "Role",
+            Language::French => "Rôle",
+        }
+    }
+
+    pub fn member(self) -> &'static str {
+        match self.language {
+            Language::English => "Member",
+            Language::French => "Membre",
+        }
+    }
+
+    pub fn everyone(self) -> &'static str {
+        match self.language {
+            Language::English => "Everyone on the server",
+            Language::French => "Tout le serveur",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelSettingsPermissionsInheritedStrings {
+    language: Language,
+}
+
+impl ChannelSettingsPermissionsInheritedStrings {
+    pub fn before(self) -> &'static str {
+        match self.language {
+            Language::English => "Inherited: ",
+            Language::French => "Héritée\u{202f}: ",
+        }
+    }
+
+    pub fn allowed(self) -> &'static str {
+        match self.language {
+            Language::English => "allowed",
+            Language::French => "autorisée",
+        }
+    }
+
+    pub fn denied(self) -> &'static str {
+        match self.language {
+            Language::English => "denied",
+            Language::French => "refusée",
+        }
+    }
+
+    pub fn after(self) -> &'static str {
+        match self.language {
+            Language::English => " by the roles",
+            Language::French => " par les rôles",
         }
     }
 }
