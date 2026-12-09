@@ -443,3 +443,26 @@ fn messages_arriving_under_the_call_view_stay_unread_until_it_closes(cx: &mut Te
         "shown again at its latest message, it is read"
     );
 }
+
+#[gpui::test]
+fn a_docked_member_list_keeps_its_cross_while_the_call_hides_the_header_key(
+    cx: &mut TestAppContext,
+) {
+    let (shell, _voice, cx) = shell_in_a_call(cx);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            if !shell.is_member_sheet_docked_open(cx) {
+                shell.toggle_member_sheet(window, cx);
+            }
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("side-sheet").is_some(),
+        "docked beside the call"
+    );
+    assert!(
+        cx.debug_bounds("member-sheet-close").is_some(),
+        "the call view replaced the header and its members key"
+    );
+}
