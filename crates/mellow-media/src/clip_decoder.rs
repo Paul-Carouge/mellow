@@ -402,9 +402,9 @@ pub(crate) fn open_mp4_sound_track(
     }
 }
 
-/// A YouTube video's MP4 sound track (AAC), streamed over HTTPS (ADR-0063), on Windows, whose
-/// Media Foundation reads the pictures only.
-#[cfg(windows)]
+/// A YouTube video's MP4 sound track (AAC), streamed over HTTPS (ADR-0063), on macOS and Windows,
+/// whose system decoders read the pictures only.
+#[cfg(any(target_os = "macos", windows))]
 pub(crate) fn open_remote_mp4_sound(
     track: &crate::remote_media::RemoteTrack,
 ) -> Result<Box<dyn ClipDecoder>, ClipError> {

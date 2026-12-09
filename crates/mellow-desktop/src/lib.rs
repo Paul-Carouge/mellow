@@ -52,9 +52,9 @@ pub mod tokio_bridge;
 pub mod voice;
 pub mod window_chrome;
 pub mod youtube_video;
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod youtube_yt_dlp;
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod youtube_yt_dlp_copy;
 
 use anyhow::{Context as _, Result};

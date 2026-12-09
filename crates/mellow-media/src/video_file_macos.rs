@@ -5,6 +5,10 @@
 //! the video is open, removed when it closes. A seek starts a new reader at that time, as
 //! `AVAssetReader` cannot move once started. The sound is read by the clip player
 //! (`clip_decoder::open_mp4_sound_track`).
+//!
+//! A YouTube picture track streamed over HTTPS (ADR-0063) never goes to disk (ADR-0067), and
+//! `AVFoundation` reads no byte stream of Mellow's: Mellow reads the fragmented track itself
+//! (`fragmented_mp4`) and `VideoToolbox` decodes its H.264 access units, as for received calls.
 
 use std::fs::OpenOptions;
 use std::io::Write as _;
@@ -33,9 +37,13 @@ use objc2_core_video::{
 use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
 
 use crate::clip_decoder::ClipError;
+use crate::fragmented_mp4::{DisplayOrderedPictures, PictureTrack};
+use crate::h264::H264Decoder;
+use crate::remote_file::RemoteFile;
+use crate::remote_media::RemoteTrack;
 use crate::video_file::{
-    MAXIMUM_SHOWN_VIDEO_SIZE, MAXIMUM_SOURCE_PIXELS, TimedPicture, VideoTrackDecoder,
-    quarter_turns_from_counterclockwise_degrees, turned_bgra,
+    MAXIMUM_SHOWN_VIDEO_SIZE, MAXIMUM_SOURCE_PIXELS, TimedPicture, VideoContainer,
+    VideoTrackDecoder, quarter_turns_from_counterclockwise_degrees, turned_bgra,
 };
 use crate::video_frame::{DecodedPixelFormat, DecodedVideoFrame, fit_within};
 
@@ -333,4 +341,79 @@ fn copy_bgra(image: &objc2_core_video::CVImageBuffer) -> Option<DecodedVideoFram
     // SAFETY: locked above with the same flags.
     unsafe { CVPixelBufferUnlockBaseAddress(image, CVPixelBufferLockFlags::ReadOnly) };
     frame
+}
+
+/// A YouTube picture track streamed over HTTPS (ADR-0063): read by `fragmented_mp4`, decoded by
+/// `VideoToolbox` (H.264 only, the received calls' size limit), shrunk and turned to BGRA here.
+pub(crate) struct StreamedVideoTrack {
+    pictures: DisplayOrderedPictures<RemoteFile, DecodedVideoFrame>,
+    decoder: H264Decoder,
+}
+
+// SAFETY: the decoder's `VideoToolbox` session is created and used on the decoding thread only
+// (the trait asks for `Send` because the decoder is boxed there); a decompression session may be
+// used from any one thread at a time.
+unsafe impl Send for StreamedVideoTrack {}
+
+impl StreamedVideoTrack {
+    /// Reads the track's header (the movie header and the segment index come first) before the
+    /// first picture is asked for.
+    pub(crate) fn open_remote(track: &RemoteTrack) -> Result<Self, ClipError> {
+        if track.container() != VideoContainer::Mp4 {
+            return Err(ClipError::Unsupported);
+        }
+        let file = RemoteFile::open(track)?;
+        let length = file.length();
+        let pictures = DisplayOrderedPictures::new(PictureTrack::open(file, length)?);
+        let decoder = H264Decoder::new().map_err(|error| {
+            tracing::warn!(%error, "videos cannot be decoded");
+            ClipError::Unsupported
+        })?;
+        Ok(Self { pictures, decoder })
+    }
+}
+
+impl VideoTrackDecoder for StreamedVideoTrack {
+    fn duration(&self) -> Option<Duration> {
+        self.pictures.duration()
+    }
+
+    fn next_picture(&mut self) -> Result<Option<TimedPicture>, ClipError> {
+        let decoder = &mut self.decoder;
+        Ok(self
+            .pictures
+            .next_picture(|unit| shown_picture(decoder, unit))?
+            .map(|(time, frame)| TimedPicture { time, frame }))
+    }
+
+    fn seek(&mut self, position: Duration) -> Result<(), ClipError> {
+        self.pictures.seek(position)
+    }
+}
+
+/// The picture of one access unit, within [`MAXIMUM_SHOWN_VIDEO_SIZE`], as BGRA.
+fn shown_picture(
+    decoder: &mut H264Decoder,
+    unit: &[u8],
+) -> Result<Option<DecodedVideoFrame>, ClipError> {
+    let view = decoder.decode(unit).map_err(|error| {
+        tracing::debug!(%error, "a streamed picture could not be decoded");
+        ClipError::Corrupt
+    })?;
+    let Some(view) = view else {
+        return Ok(None);
+    };
+    let size = fit_within((view.width(), view.height()), MAXIMUM_SHOWN_VIDEO_SIZE);
+    let pixels = if size == (view.width(), view.height()) {
+        view.to_bgra()
+    } else {
+        view.scaled(size.0, size.1).view().to_bgra()
+    }
+    .ok_or(ClipError::Corrupt)?;
+    Ok(Some(DecodedVideoFrame {
+        width: size.0,
+        height: size.1,
+        format: DecodedPixelFormat::Bgra,
+        pixels,
+    }))
 }

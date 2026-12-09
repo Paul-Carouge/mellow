@@ -59,7 +59,7 @@ rusty_ffmpeg.workspace = true
 
 # YouTube's picture and sound tracks, streamed in byte ranges on their own threads (ADR-0063):
 # the workspace's client, blocking, as the demuxers that read them are.
-[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
 reqwest = { workspace = true, features = ["blocking"] }
 
 # Cameras through AVFoundation, with the objc2 crates GPUI already brings (ADR-0051).
