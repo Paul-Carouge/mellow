@@ -4,9 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-09
+**Same Window.** The desktop app looks and behaves the same on every system: on macOS, YouTube videos play in their card and the window wears Mellow's own buttons. The member list closes from its header key, without a second cross next to the window's. No migration, no protocol change.
+
 ### Changed
 - Desktop on macOS: the window looks as on Windows and Linux. The traffic lights give way to Mellow's Minimise, Maximise and Close buttons at the right of the title band; Maximise fills the screen and restores, a double click on the band follows the system's setting (ADR-0071).
 - Desktop: YouTube videos play in their card on macOS too, as on Windows and Linux, instead of opening the browser: H.264 pictures decoded by the system, the sound in AAC, streamed and never saved. Without yt-dlp installed (Homebrew or `~/.local/bin`), the app downloads its official macOS build once, as on the other systems (ADR-0063, ADR-0067).
+- Web and desktop: the member list docked at the side has no close cross any more; the members key in the header stays lit while the list is open and closes it on a second press. The cross stays when the list floats over a call.
 
 ## [0.59.0] - 2026-12-09
 **House Keys.** What Discord leaves to bots, built in: `/clear` purges a channel, role menus hand out roles, servers give roles on join, and private conversations can be archived or deleted from their row. On the desktop, YouTube videos play without installing anything, and four crashes and annoyances are gone. Two migrations run at start (0049, 0050).
