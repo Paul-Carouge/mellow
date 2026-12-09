@@ -556,6 +556,28 @@ impl LayerSwitch {
         self.forwarded
     }
 
+    /// Wants `layer` now when it is below the wanted layer, nothing is shown yet and the wanted
+    /// layer has not been heard for `SILENCE_OF_A_LOST_LAYER` (`heard_at` reads when a layer was
+    /// last heard). A browser starts a video with its lowest layer only and adds the others as
+    /// its bandwidth estimate grows, seconds later; waiting for them left watchers on a blank
+    /// tile (2.4 s measured). The tile moves up at the wanted layer's first keyframe, as a layer
+    /// coming back.
+    pub(crate) fn start_below_a_silent_wanted_layer(
+        &mut self,
+        layer: SimulcastLayer,
+        now: Instant,
+        heard_at: impl FnOnce(SimulcastLayer) -> Option<Instant>,
+    ) {
+        let Some(wanted) = self.wanted.filter(|wanted| *wanted > layer) else {
+            return;
+        };
+        let is_wanted_layer_silent = heard_at(wanted)
+            .is_none_or(|at| now.saturating_duration_since(at) >= SILENCE_OF_A_LOST_LAYER);
+        if self.forwarded.is_none() && is_wanted_layer_silent {
+            self.wanted = Some(layer);
+        }
+    }
+
     /// A frame of `layer` arrived from the camera.
     pub(crate) fn on_frame(&mut self, layer: SimulcastLayer, is_keyframe: bool) -> FrameForwarding {
         let is_forwarded = self.forwarded == Some(layer);
@@ -1182,6 +1204,41 @@ mod tests {
             missing_room_for_a_camera(with_own, asker, lounge),
             None,
             "the asker's own camera is not counted"
+        );
+    }
+
+    #[test]
+    fn a_blank_tile_starts_below_a_wanted_layer_that_has_not_arrived() {
+        let now = Instant::now();
+        let recently = now.checked_sub(Duration::from_millis(200)).unwrap();
+        let long_ago = now.checked_sub(SILENCE_OF_A_LOST_LAYER).unwrap();
+        let started = |layer, heard_at: Option<Instant>| {
+            let mut switch = LayerSwitch::new(Some(High));
+            switch.start_below_a_silent_wanted_layer(layer, now, |_| heard_at);
+            switch.wanted()
+        };
+        assert_eq!(
+            started(Quarter, None),
+            Some(Quarter),
+            "the wanted layer was never heard: the lowest one starts the picture"
+        );
+        assert_eq!(started(Low, Some(long_ago)), Some(Low));
+        assert_eq!(
+            started(Quarter, Some(recently)),
+            Some(High),
+            "the wanted layer flows: its keyframe is near"
+        );
+        let mut showing = LayerSwitch::new(Some(Quarter));
+        assert_eq!(
+            showing.on_frame(Quarter, true),
+            FrameForwarding::Forward { is_switch: true }
+        );
+        showing.want(Some(High));
+        showing.start_below_a_silent_wanted_layer(Quarter, now, |_| None);
+        assert_eq!(
+            showing.wanted(),
+            Some(High),
+            "a tile already showing a picture keeps it until the wanted keyframe"
         );
     }
 
