@@ -191,3 +191,78 @@ then `startup.ps1`, `scenario-interactions.ps1`, `scenario-memory.ps1` and `scen
 with `analyze.mjs` and `samples-table.mjs` for the numbers. Results land in
 `%LOCALAPPDATA%\mellow-perf\runs`. Compare counters first: frames, presents, wake-ups, private
 bytes. Repeat any time 5 times and check that no build runs (`Get-Process rustc`).
+
+## After (phase 3, branch `perf/desktop-idle`)
+
+Same machine, same instance and data, measured on 2026-12-10 with no build running (checked
+before each run). `before` is `bin\mellow-probe.exe` and `bin\mellow-release.exe` of phase 1
+(0.60.0 plus the probe), `after` the same profiles built from this branch. The machine was faster
+than in phase 1 for both builds (warm launch 160 to 176 ms instead of 235): compare the columns,
+not with the tables above. Medians of 5 unless said otherwise.
+
+| Metric | Before | After | Command |
+|---|---|---|---|
+| Frames at rest, in front, 30 s | 454 (15.0/s, Melli) | 454 (unchanged: Melli plays in front) | `scenario-idle.ps1 -Exe bin\mellow-probe-after.exe` (`summary-front.json`) |
+| Frames at rest, in the background (visible, not focused), 30 s | 480 (15.9/s) | **0** | same (`background`) |
+| Frames at rest, user settings open, 30 s | 450 (15.0/s) | **0** | same (`front-settings`) |
+| CPU and wake-ups in the background, 30 s | 4.0 % of a core, 488/s | **0.05 to 0.1 %**, 357 to 366/s (main 184 to 190, `VSyncProvider` 162 to 165) | same, `samples.jsonl` |
+| CPU with the settings open, 30 s | 4.8 %, 486/s | **0 to 0.26 %**, 358 to 376/s | same |
+| Closed to the notification area, 30 s | 0.26 %, **170 wake-ups/s** (160 `VSyncProvider`), 104 MiB private bytes, 32 threads | **0 %, 10 wake-ups/s (no `VSyncProvider`), 19 MiB private bytes, 12 threads** | same (`closed`) |
+| Shown again, in front | 163.5 MiB private bytes | 118.7 MiB | same (`shown-again-front`) |
+| Private bytes over 6 close and show cycles (release) | 107.6 to 217.6 MiB (**+18 to +20 MiB a cycle**) | 124.7, then 122.7 to 123.6 MiB (**flat**) | `scenario-reopen.ps1 -Exe bin\mellow-release-after.exe` |
+| Emoji picker, first opening, input to frame (3 runs) | 36.4, 42.6, 45.6 ms (longest frame 32 to 43 ms) | **10.1, 12.5, 7.3 ms** (longest frame 6.2 to 10.9 ms, as a later opening) | ad hoc: `activate`, wait 8 s, click `EmojiButton` (`input.ps1 -Log`), `analyze.mjs --inputs` |
+| Memory the emoji atlas takes | +9.3 MiB private bytes at the first opening | +8.4 MiB about 3 s after the shell opens, then +2.6 at the opening | same, `sample.ps1` |
+| Launch to first useful frame, warm (two series) | 162.8 and 175.8 ms | **143.6 and 147.4 ms** (-12 to -16 %) | `startup.ps1 -Runs 5` |
+| Same, cold executable | 285.7 ms | **257.8 ms** (-10 %) | add `-Cold` |
+| `session_created` to `window_requested` (warm, 5 runs) | 22 to 36 ms | **0.11 to 0.17 ms** | probe milestones |
+| Scrolling 400 notches up then down, in front (2 runs each) | 1 056 frames, p50 1.95, p99 3.14 / 3.15 ms | 1 056 to 1 058 frames, p50 1.94, p99 2.92 / 2.95 ms | ad hoc: `activate`, then `wheel` as `scenario-interactions.ps1` |
+
+What changed, by cause:
+
+- **Melli (causes 1 and 2), the owner's decision of 2026-12-09**: Melli plays exactly as before
+  while the window is in front, and rests, asking for no frame, while the window is not the active
+  one (in the background, minimized, closed: GPUI's activation, followed by an observer per Melli),
+  while its host says it is covered (the rail's Melli under the settings sheet or the media viewer,
+  `Melli::covered`, which replaces the still pose the media viewer used to show), and while the
+  messages scroll (the conversation's scroll handler; the shared ticker postpones due frames to
+  250 ms after the last scroll). Melli keeps its own clock, which stands still while it rests and
+  moves at most 150 ms a frame, so it plays on from the frame it stopped on. A state that changes
+  while it rests shows at once, and no chime starts. A Melli whose host changes what it shows is
+  drawn in the same frame (it was drawn at its next tick before, up to 67 ms later).
+  The pause while scrolling has **no measurable effect** on scroll frames (the shell is drawn on
+  every scroll frame anyway); it is kept because the owner asked for it.
+- **Closed to the notification area (causes 4 and 5)**: on Windows, the window's close by the
+  system (its button, Alt+F4, the taskbar, `WM_CLOSE`) destroyed the `HWND` before GPUI released
+  the window, so GPUI's `RevokeDragDrop` failed (`DRAGDROP_E_INVALIDHWND`, logged as
+  "Invalid window handle") and OLE kept GPUI's drop target, which holds the whole window: its
+  swap chain, atlases and its reference to the DirectX devices, 19.5 MiB a cycle. Mellow now
+  removes the window through GPUI first (`on_window_should_close`, as the band's close button
+  already did), and GPUI revokes, then destroys it. With nothing left holding the devices,
+  `request_windowing(Headless)` once no window is open now releases them and stops the vsync
+  thread; `Windowed` attaches them again before the next window opens. Headless without the first
+  fix made things worse (+59 MiB and 16 threads a cycle: each leaked window kept a whole device
+  alive). One `ERROR` line per close remains from GPUI ("handling active status change for window
+  …: window not found", its deactivation arriving after the window is gone), against five before.
+- **Emoji atlas (cause 6)**: the picker's first page (recent emoji first, about 100 emoji) and
+  the preview's emoji are painted once, transparent, 8 a frame every 100 ms, starting 3 s after
+  the shell opens (`EmojiAtlasWarmUp`, in `main_window.rs`); a window that draws nothing (minimized)
+  waits.
+- **Start-up (cause 9)**: the 20 ms were `GraphicsCaptureSession::IsSupported` (Windows.Graphics.Capture
+  loaded to know whether screens can be shared), asked when the voice was installed; it is now asked
+  on a background thread and read only when a call shows its share button. The notification area
+  icon (4.3 ms) is added after the window opens instead of before.
+
+Not done, and why:
+
+- GPUI's vsync wake-ups while a window is visible (cause 3: 160 main-thread wake-ups a second for
+  frame callbacks that draw nothing) need a change inside `gpui-pre-windows`: a second vendored
+  GPUI crate is the owner's decision. They are the bulk of the 357 to 380 wake-ups a second left
+  in the background, minimized and settings states (no CPU measurable on this machine).
+- Cached views for `DuskShell`'s stable regions (cause 2): with Melli resting outside the front,
+  the shell re-renders at rest only in front, 15 times a second as before; not attempted (risk on
+  focus, hover and tab order, for 0.7 to 0.9 ms a frame).
+- The 3 ms key dispatch (cause 8) and GPUI's platform and DirectX start-up (cause 7, 36 + 40 ms of
+  the warm launch) were not touched.
+- **Upstream** (Zed's `gpui_windows`): revoke drag and drop in `WM_DESTROY` (or before
+  `DestroyWindow` in the close path), so a window closed by the system is released; then Mellow's
+  `on_window_should_close` can go.
