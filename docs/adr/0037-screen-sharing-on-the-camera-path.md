@@ -24,3 +24,24 @@ ROADMAP stage 16.6 adds screen sharing to voice channels. The owner asked for it
 - Screen sharing ships before the camera interface with almost no server work, and the camera interface later reuses the same client pieces (sender, slots, tiles).
 - A participant shows their camera or their screen, never both, by the owner's choice. The screen's sound has its own volume and mute since 2026-11-03 (see the amendment above). On Windows, sharing the whole screen with the system's sound may also send what the call plays (browsers without `restrictOwnAudio`), so watchers may hear themselves or someone they muted: share a window or tab, or use headphones.
 - 30 frames per second up to 1440p suits documents, code, slides and most video; games at 60 frames per second and above wait for the native client and Vesper. Above the upload budget, watchers get the half-size picture. Voice and the screen's sound have their own packet budget (240 packets and 140 kB a second, two Opus streams at their highest rate), recognised by the payload types of the voice m-line in the clear RTP header, so a burst of 1440p keyframes over 1.5 MB/s drops video only. A client marking video as voice only uses up its voice budget sooner.
+
+## Amendment (2026-12-10): budgets fitted to measured first seconds, faster share start
+
+Measured with `crates/mellow-media/examples/video_codec_bench.rs` on the engine's VP8 (details in
+`docs/performance/2026-12/media.md`): a 1440p screen's first second reached 1.68 to 1.89 MB on `h`,
+185 to 223 kB on `l` and 55 to 73 kB on `q`, and 1.9 to 2.2 MB on its three layers, over the
+per-layer budgets (1.25 MB/s, 125 kB/s, 37.5 kB/s) and the 1.5 MB/s per sender. The server dropped
+those frames, so the start of a 1440p share lost pictures and asked for more keyframes.
+
+- **Per-layer budgets doubled**: `q` 75 kB/s, `l` 250 kB/s, `h` 2 MB/s, each with one second of
+  burst, as before. A client still cannot send a large picture under a small layer's name to every
+  small tile; a camera can claim at most these budgets as a layer's cost.
+- **Per sender**: 2.5 MB/s (20 Mbit/s) with video, instead of 1.5 MB/s; 3 000 packets a second
+  unchanged. The instance-wide `video_upload_mbps` and the watcher allocation are unchanged, so the
+  host's upload is bounded as before; the server decrypts up to 2.5 MB/s per sending camera.
+- **The desktop's VP8 screens get a 3 s rate buffer** (Chrome's 1 s stays for cameras), with the
+  keyframe cap still computed from Chrome's 600 ms: +6.0 SSIMULACRA2 on 1080p and 1440p text over a
+  share's first 5 s, +2.3 to 2.6 on a video window, the worst second 4 to 8 % larger.
+- **A blank tile starts on the lowest layer that arrives**, and the answer gives browsers
+  `x-google-start-bitrate=2000`: a watched 1080p screen showed its first picture 2.3 to 2.6 s after
+  the share and its full size 2.8 to 9.3 s after it; now 0.1 s and 0.16 s (`tools/perf/media/web_call.mjs`).
