@@ -184,7 +184,7 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
  * roles as `@Name` among `roles` (`MellowClient.knownRoles`).
  */
 export function messagePreviewText(
-  message: Pick<Message, "content" | "attachments" | "poll" | "checklist" | "progress_bar" | "call">,
+  message: Pick<Message, "content" | "attachments" | "poll" | "checklist" | "progress_bar" | "role_menu" | "call">,
   roles: ReadonlyMap<Snowflake, Role>,
 ): string {
   const roleMentions = { roles, isEveryoneMentioned: false };

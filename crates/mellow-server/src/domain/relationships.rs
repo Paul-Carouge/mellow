@@ -476,6 +476,7 @@ mod tests {
                     poll: None,
                     checklist: None,
                     progress_bar: None,
+                    role_menu: None,
                 },
                 NOW,
             )
@@ -652,6 +653,7 @@ mod tests {
                     poll: None,
                     checklist: None,
                     progress_bar: None,
+                    role_menu: None,
                 },
                 NOW,
             )

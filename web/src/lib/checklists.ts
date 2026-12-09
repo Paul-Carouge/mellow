@@ -1,11 +1,11 @@
-import type { Checklist, ChecklistTick, ProgressBar } from "./protocol";
+import type { Checklist, ChecklistTick, ProgressBar, RoleMenu } from "./protocol";
 
 /**
- * The newer of two copies of a checklist or progress bar (ADR-0047): `incoming` only when its
- * revision is higher, so a pin's `MESSAGE_UPDATE` or a history page read before a tick never undoes
- * it, and an equal copy keeps the cached object (row identity).
+ * The newer of two copies of a checklist, progress bar (ADR-0047) or role menu (ADR-0069):
+ * `incoming` only when its revision is higher, so a pin's `MESSAGE_UPDATE` or a history page read
+ * before a tick never undoes it, and an equal copy keeps the cached object (row identity).
  */
-export function newestTracker<Tracker extends Checklist | ProgressBar>(
+export function newestTracker<Tracker extends Checklist | ProgressBar | RoleMenu>(
   cached: Tracker | undefined,
   incoming: Tracker | undefined,
 ): Tracker | undefined {

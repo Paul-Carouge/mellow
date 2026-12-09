@@ -511,6 +511,7 @@ async fn voice_states_reach_viewers_only_and_leave_or_session_end_remove_them() 
                 poll: None,
                 checklist: None,
                 progress_bar: None,
+                role_menu: None,
             },
             now(),
         )

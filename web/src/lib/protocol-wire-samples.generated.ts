@@ -3,7 +3,7 @@
 // `npm run check` type-checks every sample against protocol.ts; protocol.test.ts compares
 // the constants and permission bits.
 
-import type { ApiErrorCode, Attachment, AuditAction, AuditChange, AuditLogEntry, Ban, Call, Channel, ChannelKind, ChannelPlacement, ChannelUnread, ChosenStatus, ClientFrame, CurrentUser, CustomEmoji, DirectMessageChannel, GatewayEvent, GifSettings, GitHubIssueState, Guild, GuildInvite, InitialCategory, Invite, InvitePreview, LinkEmbed, Member, Message, MessageCall, MessageReaction, MessageSearchQuery, MessageSearchResults, MessageSearchSort, MusicItem, MusicProvider, NameAvailability, PermissionOverwrite, Presence, PresenceStatus, ProfileImage, PublicUser, PurgeMessagesRequest, PurgeMessagesResult, ReactionSummary, ReadState, Ready, Relationship, RelationshipKind, Role, ServerFrame, SessionCreated, SimulcastLayer, SoundboardSound, TwitchItem, TwoFactorChallenge, TwoFactorEnrolment, TwoFactorRecoveryCodes, TwoFactorStatus, UserProfile, VideoTileSize, VoiceDisconnectReason, VoiceJoinRefusal, VoiceState, VoiceVideoRefusal } from "./protocol";
+import type { ApiErrorCode, Attachment, AuditAction, AuditChange, AuditLogEntry, Ban, Call, Channel, ChannelKind, ChannelPlacement, ChannelUnread, ChosenStatus, ClientFrame, CurrentUser, CustomEmoji, DirectMessageChannel, GatewayEvent, GifSettings, GitHubIssueState, Guild, GuildInvite, InitialCategory, Invite, InvitePreview, JoinRoles, LinkEmbed, Member, MemberRoles, Message, MessageCall, MessageReaction, MessageSearchQuery, MessageSearchResults, MessageSearchSort, MusicItem, MusicProvider, NameAvailability, PermissionOverwrite, Presence, PresenceStatus, ProfileImage, PublicUser, PurgeMessagesRequest, PurgeMessagesResult, ReactionSummary, ReadState, Ready, Relationship, RelationshipKind, Role, RoleMenuMode, ServerFrame, SessionCreated, SimulcastLayer, SoundboardSound, TwitchItem, TwoFactorChallenge, TwoFactorEnrolment, TwoFactorRecoveryCodes, TwoFactorStatus, UserProfile, VideoTileSize, VoiceDisconnectReason, VoiceJoinRefusal, VoiceState, VoiceVideoRefusal } from "./protocol";
 
 /** `true` only when every member of `Union` has a sample. */
 type HasEveryMember<Union, Sampled> = [Exclude<Union, Sampled>] extends [never] ? true : false;
@@ -293,6 +293,31 @@ export const roleSamples = [
   }
 ] satisfies Role[];
 
+export const joinRolesSamples = [
+  {
+    "role_ids": [
+      "2",
+      "3"
+    ]
+  }
+] satisfies JoinRoles[];
+
+export const memberRolesSamples = [
+  {
+    "role_ids": [
+      "2"
+    ]
+  }
+] satisfies MemberRoles[];
+
+export const roleMenuModeSamples = [
+  "multiple",
+  "single",
+  "verification",
+  "unknown"
+] satisfies RoleMenuMode[];
+export const roleMenuModeSamplesHaveEveryMember: HasEveryMember<RoleMenuMode, (typeof roleMenuModeSamples)[number]> = true;
+
 export const userProfileSamples = [
   {
     "about_me": "Writes **notes**",
@@ -580,7 +605,25 @@ export const messageSamples = [
         "me": true
       }
     ],
-    "reply_to_id": "799"
+    "reply_to_id": "799",
+    "role_menu": {
+      "description": "One click to take, one to give back.",
+      "is_closed": true,
+      "mode": "multiple",
+      "options": [
+        {
+          "emoji": "🎨",
+          "label": "Artists",
+          "role_id": "2"
+        },
+        {
+          "label": "Readers",
+          "role_id": "3"
+        }
+      ],
+      "revision": 1,
+      "title": "Pick your colours"
+    }
   },
   {
     "author": {
@@ -987,7 +1030,25 @@ export const messageSearchResultsSamples = [
               "me": true
             }
           ],
-          "reply_to_id": "799"
+          "reply_to_id": "799",
+          "role_menu": {
+            "description": "One click to take, one to give back.",
+            "is_closed": true,
+            "mode": "multiple",
+            "options": [
+              {
+                "emoji": "🎨",
+                "label": "Artists",
+                "role_id": "2"
+              },
+              {
+                "label": "Readers",
+                "role_id": "3"
+              }
+            ],
+            "revision": 1,
+            "title": "Pick your colours"
+          }
         }
       }
     ],
@@ -1161,6 +1222,9 @@ export const auditActionSamples = [
   "sound_create",
   "sound_update",
   "sound_delete",
+  "role_menu_create",
+  "role_menu_update",
+  "join_roles_update",
   "unknown"
 ] satisfies AuditAction[];
 export const auditActionSamplesHaveEveryMember: HasEveryMember<AuditAction, (typeof auditActionSamples)[number]> = true;
@@ -1233,6 +1297,11 @@ export const auditChangeSamples = [
   },
   {
     "key": "bitrate",
+    "new_value": "new",
+    "old_value": "old"
+  },
+  {
+    "key": "roles",
     "new_value": "new",
     "old_value": "old"
   },
@@ -1703,7 +1772,8 @@ export const apiErrorCodeSamples = [
   "LIMIT_REACHED",
   "CONFLICT",
   "INTERNAL",
-  "INVALID_TWO_FACTOR_CODE"
+  "INVALID_TWO_FACTOR_CODE",
+  "OFFERED_ROLE_ABOVE_STAFF"
 ] satisfies ApiErrorCode[];
 export const apiErrorCodeSamplesHaveEveryMember: HasEveryMember<ApiErrorCode, (typeof apiErrorCodeSamples)[number]> = true;
 
@@ -1841,7 +1911,25 @@ export const gatewayEventSamples = [
           "me": true
         }
       ],
-      "reply_to_id": "799"
+      "reply_to_id": "799",
+      "role_menu": {
+        "description": "One click to take, one to give back.",
+        "is_closed": true,
+        "mode": "multiple",
+        "options": [
+          {
+            "emoji": "🎨",
+            "label": "Artists",
+            "role_id": "2"
+          },
+          {
+            "label": "Readers",
+            "role_id": "3"
+          }
+        ],
+        "revision": 1,
+        "title": "Pick your colours"
+      }
     },
     "t": "MESSAGE_CREATE"
   },
@@ -1995,7 +2083,25 @@ export const gatewayEventSamples = [
           "me": true
         }
       ],
-      "reply_to_id": "799"
+      "reply_to_id": "799",
+      "role_menu": {
+        "description": "One click to take, one to give back.",
+        "is_closed": true,
+        "mode": "multiple",
+        "options": [
+          {
+            "emoji": "🎨",
+            "label": "Artists",
+            "role_id": "2"
+          },
+          {
+            "label": "Readers",
+            "role_id": "3"
+          }
+        ],
+        "revision": 1,
+        "title": "Pick your colours"
+      }
     },
     "t": "MESSAGE_UPDATE"
   },
@@ -2052,6 +2158,26 @@ export const gatewayEventSamples = [
       }
     },
     "t": "MESSAGE_PROGRESS_BAR_UPDATE"
+  },
+  {
+    "data": {
+      "channel_id": "30",
+      "guild_id": "1",
+      "message_id": "800",
+      "role_menu": {
+        "mode": "verification",
+        "options": [
+          {
+            "emoji": ":900",
+            "label": "I accept",
+            "role_id": "2"
+          }
+        ],
+        "revision": 0,
+        "title": "Rules"
+      }
+    },
+    "t": "MESSAGE_ROLE_MENU_UPDATE"
   },
   {
     "data": {
@@ -3062,6 +3188,7 @@ export const sharedConstants = {
   "MAXIMUM_GIF_FAVOURITES": 200,
   "MAXIMUM_GROUP_CONVERSATION_NAME_LENGTH": 100,
   "MAXIMUM_GROUP_CONVERSATION_PARTICIPANTS": 10,
+  "MAXIMUM_JOIN_ROLES": 10,
   "MAXIMUM_POLL_ANSWERS": 10,
   "MAXIMUM_POLL_ANSWER_LENGTH": 55,
   "MAXIMUM_POLL_QUESTION_LENGTH": 300,
@@ -3071,6 +3198,10 @@ export const sharedConstants = {
   "MAXIMUM_PROGRESS_BAR_LABEL_LENGTH": 300,
   "MAXIMUM_PROGRESS_BAR_MAXIMUM": 1000000,
   "MAXIMUM_REACHABLE_SEARCH_RESULTS": 1000,
+  "MAXIMUM_ROLE_MENU_DESCRIPTION_LENGTH": 1000,
+  "MAXIMUM_ROLE_MENU_OPTIONS": 20,
+  "MAXIMUM_ROLE_MENU_OPTION_LABEL_LENGTH": 80,
+  "MAXIMUM_ROLE_MENU_TITLE_LENGTH": 300,
   "MAXIMUM_SEARCH_QUERY_LENGTH": 256,
   "MAXIMUM_SEARCH_QUERY_PARTS": 16,
   "MAXIMUM_SEARCH_RESULTS_PER_PAGE": 25,
@@ -3111,5 +3242,8 @@ export const permissionBits = {
     "USE_SOUNDBOARD": "1048576",
     "VIEW_AUDIT_LOG": "32768",
     "VIEW_CHANNEL": "2"
-  }
+  },
+  "notSelfAssignable": "187361",
+  "rankComparing": "6401",
+  "selfAssignable": "16589854"
 } as const;

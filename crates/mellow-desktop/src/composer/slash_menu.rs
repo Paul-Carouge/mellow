@@ -2,8 +2,8 @@
 //! docs/design/web-slash-menu.md): a "/" that starts a line lists the commands, narrowed by what
 //! follows it in the reader's language or English; Up and Down wrap, Enter or Tab applies, Esc
 //! hides the list until the word changes, and a click applies without taking focus from the
-//! field. Each Markdown command writes what it shows in its chip; the poll, the checklist and the
-//! progress bar remove the "/query" and open their dialog. The rules live in client-core's
+//! field. Each Markdown command writes what it shows in its chip; the poll, the checklist, the
+//! progress bar and the role menu remove the "/query" and open their dialog. The rules live in client-core's
 //! `slash_commands`.
 
 use gpui::{
@@ -92,6 +92,10 @@ fn words_of(id: SlashCommandId, catalogue: Strings) -> SlashCommandWords<'static
             commands.progress_bar().name(),
             commands.progress_bar().description(),
         ),
+        Id::RoleMenu => (
+            commands.role_menu().name(),
+            commands.role_menu().description(),
+        ),
         Id::Clear => (commands.clear().name(), commands.clear().description()),
     };
     SlashCommandWords { name, description }
@@ -120,6 +124,7 @@ fn icon_of(id: SlashCommandId) -> IconName {
         Id::Poll => IconName::ChartBarHorizontal,
         Id::Checklist => IconName::ListChecks,
         Id::ProgressBar => IconName::Gauge,
+        Id::RoleMenu => IconName::Users,
         Id::Clear => IconName::Trash,
     }
 }
@@ -132,8 +137,19 @@ pub fn is_dialog_command(id: SlashCommandId) -> bool {
         SlashCommandId::Poll
             | SlashCommandId::Checklist
             | SlashCommandId::ProgressBar
+            | SlashCommandId::RoleMenu
             | SlashCommandId::Clear
     )
+}
+
+/// Which dialog commands the open channel offers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // One flag per command family.
+pub struct CardCommandRights {
+    pub can_create_polls: bool,
+    pub can_create_checklists: bool,
+    pub can_create_role_menus: bool,
+    pub can_purge_messages: bool,
 }
 
 /// What the menu shows and which row the arrows are on.
@@ -148,23 +164,14 @@ pub struct SlashMenuState {
     active_index: usize,
     /// Keeps the active row in view: the list shows about eight of its rows.
     scroll: ScrollHandle,
-    /// "Send polls" and "Send checklists" in the open channel offer their commands.
-    can_create_polls: bool,
-    can_create_checklists: bool,
-    /// "Manage messages" there offers "/clear" (ADR-0068).
-    can_purge_messages: bool,
+    /// Which dialog commands the open channel offers: polls, checklists, role menus (ADR-0069)
+    /// and "/clear" (ADR-0068).
+    rights: CardCommandRights,
 }
 
 impl SlashMenuState {
-    pub fn set_card_permissions(
-        &mut self,
-        can_create_polls: bool,
-        can_create_checklists: bool,
-        can_purge_messages: bool,
-    ) {
-        self.can_create_polls = can_create_polls;
-        self.can_create_checklists = can_create_checklists;
-        self.can_purge_messages = can_purge_messages;
+    pub fn set_card_permissions(&mut self, rights: CardCommandRights) {
+        self.rights = rights;
     }
 
     /// Reads the "/query" before the caret again; `caret` is `None` while text is selected or
@@ -203,11 +210,12 @@ impl SlashMenuState {
                     .unwrap_or_default()
                     .iter()
                     .filter(|named| match named.command.id {
-                        SlashCommandId::Poll => self.can_create_polls,
+                        SlashCommandId::Poll => self.rights.can_create_polls,
                         SlashCommandId::Checklist | SlashCommandId::ProgressBar => {
-                            self.can_create_checklists
+                            self.rights.can_create_checklists
                         }
-                        SlashCommandId::Clear => self.can_purge_messages,
+                        SlashCommandId::RoleMenu => self.rights.can_create_role_menus,
+                        SlashCommandId::Clear => self.rights.can_purge_messages,
                         _ => true,
                     })
                     .cloned()
@@ -475,7 +483,7 @@ mod tests {
     #[test]
     fn lists_the_commands_in_the_reader_s_language_and_finds_english_names() {
         let mut state = SlashMenuState::default();
-        state.set_card_permissions(true, true, false);
+        state.set_card_permissions(rights([true, true, true, false]));
         state.refresh("/gr", Some(3), french());
         assert_eq!(ids(&state), [SlashCommandId::Bold]);
         assert_eq!(state.visible()[0].name, "Gras");
@@ -490,22 +498,35 @@ mod tests {
         let mut state = SlashMenuState::default();
         state.refresh("/", Some(1), french());
         assert!(!ids(&state).iter().any(|id| is_dialog_command(*id)));
-        state.set_card_permissions(true, false, false);
+        state.set_card_permissions(rights([true, false, false, false]));
         state.refresh("/", Some(1), french());
         assert_eq!(ids(&state).last(), Some(&SlashCommandId::Poll));
-        state.set_card_permissions(false, true, false);
+        state.set_card_permissions(rights([false, true, false, false]));
         state.refresh("/", Some(1), french());
         let all = ids(&state);
         assert_eq!(
             all[all.len() - 2..],
             [SlashCommandId::Checklist, SlashCommandId::ProgressBar]
         );
-        state.set_card_permissions(false, false, true);
+        state.set_card_permissions(rights([false, false, true, false]));
+        state.refresh("/rolemenu", Some(9), french());
+        assert_eq!(ids(&state), [SlashCommandId::RoleMenu]);
+        assert_eq!(state.visible()[0].name, "Menu de rôles");
+        state.set_card_permissions(rights([false, false, false, true]));
         state.refresh("/eff", Some(4), french());
         assert_eq!(ids(&state), [SlashCommandId::Clear]);
-        state.set_card_permissions(true, true, false);
+        state.set_card_permissions(rights([true, true, true, false]));
         state.refresh("/clear", Some(6), french());
         assert_eq!(ids(&state), [], "only moderators are offered /clear");
+    }
+
+    fn rights([polls, checklists, role_menus, purge]: [bool; 4]) -> CardCommandRights {
+        CardCommandRights {
+            can_create_polls: polls,
+            can_create_checklists: checklists,
+            can_create_role_menus: role_menus,
+            can_purge_messages: purge,
+        }
     }
 
     #[test]

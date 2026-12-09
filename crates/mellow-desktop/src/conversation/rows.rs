@@ -776,6 +776,7 @@ impl ConversationView {
                 let card_message = (message.poll.is_some()
                     || message.checklist.is_some()
                     || message.progress_bar.is_some()
+                    || message.role_menu.is_some()
                     || message.call.is_some())
                 .then(|| message.clone());
                 let add_reaction = self.reactions_add_button(
@@ -911,7 +912,8 @@ impl ConversationView {
                     let _ = discard_view
                         .update(cx, |view, cx| view.discard_message(&discard_nonce, cx));
                 });
-                let card = pending_card.map(|(nonce, card)| self.card_for_pending(&nonce, &card));
+                let card =
+                    pending_card.map(|(nonce, card)| self.card_for_pending(&nonce, &card, cx));
                 (item.card(card), None)
             }
         };

@@ -1,5 +1,5 @@
-// What the chat pane lets a message row do with reactions, pins, polls, checklists and progress
-// bars, passed down as one object.
+// What the chat pane lets a message row do with reactions, pins, polls, checklists, progress bars
+// and role menus, passed down as one object.
 
 import type { Message, PublicUser, Snowflake } from "../lib/protocol";
 
@@ -41,6 +41,14 @@ export interface ReactionAndPinActions {
   updateProgressBar: (message: Message) => void;
   /** The knob let go on `value`; resolves `true` once the instance took it. */
   setProgressBarValue: (message: Message, value: number) => Promise<boolean>;
+  /** The reader's roles in the open channel's server: the role menu pills they hold (ADR-0069). */
+  heldRoleIds: readonly Snowflake[];
+  /** "Manage roles" in the open channel's server: edit, close and reopen role menus. */
+  canManageRoleMenus: boolean;
+  /** Resolves `null` once the instance took it, else the sentence the card shows. */
+  takeRoleMenuRole: (message: Message, roleId: Snowflake, isTaken: boolean) => Promise<string | null>;
+  editRoleMenu: (message: Message) => void;
+  setRoleMenuClosed: (message: Message, isClosed: boolean) => void;
 }
 
 /** The keys of a message's hover bar after its reactions, in order (DESIGN.md §5.4). */

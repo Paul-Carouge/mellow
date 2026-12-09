@@ -168,6 +168,9 @@ impl ClientState {
         {
             member.role_ids.clone_from(&role_ids);
         }
+        if self.current_user_id() == Some(user_id) {
+            self.own_member_update_generation = self.own_member_update_generation.wrapping_add(1);
+        }
         if self.current_user_id() == Some(user_id)
             && let Some(guild) = self.guild_mut(guild_id)
         {

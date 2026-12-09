@@ -5,7 +5,10 @@
 //!
 //! The moderation log's sentences are left to the track that ports that page: they are words.
 
-use mellow_protocol::{Guild, Member, Permissions, Role, Snowflake, UpdateRoleRequest};
+use mellow_protocol::{
+    Guild, Member, OverwriteKind, Permissions, Role, SelfServiceCandidate, Snowflake,
+    UpdateRoleRequest, is_self_service_role,
+};
 
 use super::search_text::fold_for_search;
 
@@ -167,6 +170,37 @@ pub fn can_manage_role(manager: &RoleManager, role: &Role, guild_id: Snowflake) 
         && (manager.is_owner
             || ((role.id == guild_id || role.position < manager.highest_role_position)
                 && manager.permissions.contains(role.permissions)))
+}
+
+/// Whether the member may offer `role` in a role menu or give it on joining (ADR-0069, the
+/// server's `RoleManager::can_grant_without_moderation`): a self-service role
+/// (`is_self_service_role`: its bits and overwrites within `Permissions::SELF_ASSIGNABLE`,
+/// strictly below every staff role) they manage, the owner included.
+#[must_use]
+pub fn can_grant_without_moderation(manager: &RoleManager, role: &Role, guild: &Guild) -> bool {
+    let overwrite_allows = guild
+        .channels
+        .iter()
+        .flat_map(|channel| &channel.permission_overwrites)
+        .filter(|overwrite| overwrite.kind == OverwriteKind::Role && overwrite.id == role.id)
+        .fold(Permissions::empty(), |allows, overwrite| {
+            allows | overwrite.allow
+        });
+    is_self_service_role(&SelfServiceCandidate {
+        role,
+        everyone_role_id: guild.id,
+        guild_roles: &guild.roles,
+        overwrite_allows,
+    }) && can_manage_role(manager, role, guild.id)
+}
+
+/// The roles the member may offer without a moderator, highest first.
+#[must_use]
+pub fn grantable_roles<'guild>(guild: &'guild Guild, manager: &RoleManager) -> Vec<&'guild Role> {
+    roles_highest_first(guild)
+        .into_iter()
+        .filter(|role| can_grant_without_moderation(manager, role, guild))
+        .collect()
 }
 
 /// Nobody grants or removes a permission they do not hold.
@@ -804,6 +838,54 @@ pub(crate) mod tests {
             .map(|role| role.id.raw())
             .collect();
         assert_eq!(ids, [203, 202, 201, GUILD]);
+    }
+
+    #[test]
+    fn only_self_service_roles_below_the_manager_and_every_staff_role_are_offered() {
+        let colours = role(204, 1, Permissions::VIEW_CHANNEL);
+        // Staff by its bit, at the top so it sets no ceiling of its own here.
+        let pings = role(205, 9, Permissions::MENTION_EVERYONE);
+        let mut club = moderator_guild();
+        club.roles.extend([colours.clone(), pings.clone()]);
+        let manager = role_manager_of(&club, Some(id(ME)));
+        let offered: Vec<u64> = grantable_roles(&club, &manager)
+            .iter()
+            .map(|role| role.id.raw())
+            .collect();
+        assert_eq!(
+            offered,
+            [201],
+            "VIEW_CHANNEL is not the moderator's to give"
+        );
+        assert!(!can_grant_without_moderation(&manager, &everyone(), &club));
+        assert!(!can_grant_without_moderation(&manager, &moderator(), &club));
+        let above_staff = role(206, 7, Permissions::empty());
+        let mut owners_club = guild(all_permissions(), &[]);
+        owners_club
+            .roles
+            .extend([colours, pings, above_staff.clone()]);
+        let owner = role_manager_of(&owners_club, Some(id(OWNER)));
+        let offered: Vec<u64> = grantable_roles(&owners_club, &owner)
+            .iter()
+            .map(|role| role.id.raw())
+            .collect();
+        assert_eq!(
+            offered,
+            [201, 204],
+            "power stays out, even for the owner, and so does a colour above staff"
+        );
+        owners_club.channels[0]
+            .permission_overwrites
+            .push(mellow_protocol::PermissionOverwrite {
+                id: id(201),
+                kind: mellow_protocol::OverwriteKind::Role,
+                allow: Permissions::MANAGE_MESSAGES,
+                deny: Permissions::empty(),
+            });
+        assert!(
+            !can_grant_without_moderation(&owner, &helper(), &owners_club),
+            "it moderates #general"
+        );
     }
 
     #[test]

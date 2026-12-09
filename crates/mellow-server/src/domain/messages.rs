@@ -12,6 +12,7 @@ mod pins;
 mod polls;
 mod purge;
 mod reactions;
+mod role_menus;
 mod search;
 
 pub(crate) use calls::{CallAccess, CallMembers};
@@ -83,6 +84,7 @@ impl From<MessageStorageError> for MessageError {
         match error {
             MessageStorageError::AttachmentUnavailable => MessageRuleViolation::Attachments.into(),
             MessageStorageError::ForwardedMessageGone => Self::MessageNotFound,
+            MessageStorageError::RoleMenuRoleGone => GuildError::NotFound.into(),
             other => Self::Internal(Box::new(other)),
         }
     }
@@ -139,6 +141,7 @@ fn message_from_stored(
         poll: None,
         checklist: None,
         progress_bar: None,
+        role_menu: None,
         // Filled by `calls::fill_calls`.
         call: None,
     }
@@ -762,18 +765,23 @@ impl Messages {
             validate_nonce(nonce)?;
         }
         let poll = polls::checked_poll(request)?;
-        let tracker = checklists::checked_tracker(request)?;
+        let mut tracker = checklists::checked_tracker(request)?;
+        let role_menu = role_menus::checked_role_menu(request)?;
         let needed = match (&poll, &tracker) {
             (Some(_), _) => permissions_to_send(has_files) | Permissions::SEND_POLLS,
             (None, Some(_)) => permissions_to_send(has_files) | Permissions::SEND_CHECKLISTS,
+            // A role menu also needs its roles to be the sender's to hand out (ADR-0069).
             (None, None) => permissions_to_send(has_files),
         };
         let (channel, permissions) = self
             .text_channel_and_permissions_requiring(user_id, channel_id, needed)
             .await?;
+        if let Some(menu) = role_menu {
+            tracker = Some(self.allowed_role_menu(user_id, &channel, menu).await?);
+        }
         let content = match (&forwarded, &poll, &tracker) {
             (Some(forwarded), _, _) => forwarded.message.content.clone(),
-            // A poll, checklist or progress bar message has no text of its own.
+            // A poll, checklist, progress bar or role menu message has no text of its own.
             (None, Some(_), _) | (None, None, Some(_)) => String::new(),
             (None, None, None) => validated_content_to_send(request)?,
         };
@@ -1176,6 +1184,8 @@ impl Messages {
 
 #[cfg(test)]
 mod tests {
+    mod role_menus;
+
     use mellow_protocol::{CreateGuildRequest, CreateInviteRequest, Guild};
 
     use super::*;
@@ -1266,6 +1276,7 @@ mod tests {
             poll: None,
             checklist: None,
             progress_bar: None,
+            role_menu: None,
         }
     }
 
@@ -2267,6 +2278,7 @@ mod tests {
                     poll: None,
                     checklist: None,
                     progress_bar: None,
+                    role_menu: None,
                 },
                 NOW,
             )
@@ -2286,6 +2298,7 @@ mod tests {
                     poll: None,
                     checklist: None,
                     progress_bar: None,
+                    role_menu: None,
                 },
                 NOW,
             )
@@ -2322,6 +2335,7 @@ mod tests {
             poll: None,
             checklist: None,
             progress_bar: None,
+            role_menu: None,
         };
 
         let first = fixture
@@ -2390,6 +2404,7 @@ mod tests {
                     poll: None,
                     checklist: None,
                     progress_bar: None,
+                    role_menu: None,
                 },
                 NOW,
             )
@@ -2422,6 +2437,7 @@ mod tests {
             poll: None,
             checklist: None,
             progress_bar: None,
+            role_menu: None,
         };
         let first = fixture
             .messages

@@ -491,6 +491,7 @@ async fn a_call_message_reads_in_history_and_cannot_be_edited_or_forwarded() {
                 poll: None,
                 checklist: None,
                 progress_bar: None,
+                role_menu: None,
             },
             now(),
         )

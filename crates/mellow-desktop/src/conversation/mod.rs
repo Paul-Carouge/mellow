@@ -23,6 +23,7 @@ mod pins_panel;
 mod poll_voters_dialog;
 mod purge_dialog;
 mod reactions_dialog;
+mod role_menu_dialog;
 mod rows;
 pub mod rules;
 #[cfg(test)]
@@ -489,13 +490,13 @@ impl ConversationView {
         let can_attach = permissions.is_none_or(|permissions| permissions.can_attach);
         let card_rights = channel_id
             .map(|channel_id| self.card_rights(channel_id, cx))
-            .map_or((false, false, false), |rights| {
-                (
-                    rights.can_create_polls,
-                    rights.can_create_checklists,
-                    rights.can_purge_messages,
-                )
-            });
+            .map(|rights| crate::composer::CardCommandRights {
+                can_create_polls: rights.can_create_polls,
+                can_create_checklists: rights.can_create_checklists,
+                can_create_role_menus: rights.can_create_role_menus,
+                can_purge_messages: rights.can_purge_messages,
+            })
+            .unwrap_or_default();
         let people = match &self.open_conversation {
             Some(OpenConversation {
                 guild_id: Some(guild_id),
@@ -531,7 +532,7 @@ impl ConversationView {
         self.composer.update(cx, |composer, cx| {
             composer.set_blocked_recipient(blocked_recipient, cx);
             composer.set_permissions(can_send, can_attach, cx);
-            composer.set_card_permissions(card_rights.0, card_rights.1, card_rights.2, cx);
+            composer.set_card_permissions(card_rights, cx);
             composer.set_mention_candidates(people, current_user_id, cx);
             composer.set_role_mentions(mentionable_roles, can_mention_everyone, cx);
             composer.set_server_emojis(server_emojis);
@@ -685,6 +686,7 @@ impl ConversationView {
             is_rich: message.poll.is_some()
                 || message.checklist.is_some()
                 || message.progress_bar.is_some()
+                || message.role_menu.is_some()
                 || message.call.is_some(),
             is_poll_open: message
                 .poll
@@ -897,6 +899,8 @@ impl ConversationView {
                 };
                 if let Some(kind) = kind {
                     self.open_card_dialog(kind, window, cx);
+                } else if *command == SlashCommandId::RoleMenu {
+                    self.open_role_menu_dialog(None, window, cx);
                 }
             }
             ComposerEvent::ToggleGifPicker => self.toggle_gif_picker(window, cx),
@@ -985,6 +989,7 @@ impl ConversationView {
                     && message.poll.is_none()
                     && message.checklist.is_none()
                     && message.progress_bar.is_none()
+                    && message.role_menu.is_none()
             })
             .map(|message| (message.id, message.content.clone()));
         if let Some((message_id, content)) = last_own {

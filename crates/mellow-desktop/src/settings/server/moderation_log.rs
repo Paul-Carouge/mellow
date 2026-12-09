@@ -256,6 +256,9 @@ pub(crate) fn sentence_words(sentence: &AuditSentence, catalogue: Strings) -> St
         AuditSentence::SoundCreate { actor, name } => log.sound_create(actor, name),
         AuditSentence::SoundUpdate { actor, name } => log.sound_update(actor, name),
         AuditSentence::SoundDelete { actor, name } => log.sound_delete(actor, name),
+        AuditSentence::RoleMenuCreate { actor, channel } => log.role_menu_create(actor, channel),
+        AuditSentence::RoleMenuUpdate { actor, channel } => log.role_menu_update(actor, channel),
+        AuditSentence::JoinRolesUpdate { actor } => log.join_roles_update(actor),
         AuditSentence::Unknown { actor } => log.unknown(actor),
     }
 }
@@ -287,6 +290,12 @@ fn change_line_words(line: &AuditChangeLine, catalogue: Strings) -> String {
         }
         AuditChangeLine::PermissionsRemoved(kind, keys) => {
             log.permissions_removed(kind_words(*kind), &names(keys))
+        }
+        AuditChangeLine::RolesAdded(role_names) => {
+            log.roles_added(&role_names.join(catalogue.typing().list_separator()))
+        }
+        AuditChangeLine::RolesRemoved(role_names) => {
+            log.roles_removed(&role_names.join(catalogue.typing().list_separator()))
         }
     }
 }

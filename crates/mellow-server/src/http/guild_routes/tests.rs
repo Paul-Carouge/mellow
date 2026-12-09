@@ -928,3 +928,164 @@ async fn server_settings_over_http() {
     assert_eq!(deleted, StatusCode::NO_CONTENT);
     assert_eq!(after_delete, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // One scenario: join roles, a menu, a take and a give-back.
+async fn role_menus_and_join_roles_over_http() {
+    use mellow_protocol::{Guild, Invite, JoinRoles, MemberRoles, Message, Role, RoleMenu};
+
+    let (_directory, database) = migrated_database().await;
+    let state = test_state(database.clone(), RegistrationMode::Open);
+    let owner = registered_token(&state, "owner").await;
+    let guest = registered_token(&state, "guest").await;
+    let (_, body) = send(
+        &state,
+        authorized(
+            "POST",
+            "/api/v1/guilds",
+            &owner,
+            Some(serde_json::json!({"name": "Club"})),
+        ),
+    )
+    .await;
+    let guild: Guild = json(&body);
+    let guild_path = format!("/api/v1/guilds/{}", guild.id);
+    let (_, body) = send(
+        &state,
+        authorized(
+            "POST",
+            &format!("{guild_path}/roles"),
+            &owner,
+            Some(serde_json::json!({"name": "Blue"})),
+        ),
+    )
+    .await;
+    let blue: Role = json(&body);
+    let (status, body) = send(
+        &state,
+        authorized(
+            "PUT",
+            &format!("{guild_path}/join-roles"),
+            &owner,
+            Some(serde_json::json!({"role_ids": [blue.id.to_string()]})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json::<JoinRoles>(&body).role_ids, [blue.id]);
+    let (status, _) = send(
+        &state,
+        authorized(
+            "PUT",
+            &format!("{guild_path}/join-roles"),
+            &owner,
+            Some(serde_json::json!({"role_ids": [], "extra": true})),
+        ),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "unknown fields are refused"
+    );
+
+    let (_, body) = send(
+        &state,
+        authorized(
+            "POST",
+            &format!("{guild_path}/invites"),
+            &owner,
+            Some(serde_json::json!({})),
+        ),
+    )
+    .await;
+    let invite: Invite = json(&body);
+    let (_, body) = send(
+        &state,
+        authorized(
+            "POST",
+            &format!("/api/v1/invites/{}", invite.code),
+            &guest,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(
+        json::<Guild>(&body).my_role_ids,
+        [blue.id],
+        "given on joining"
+    );
+    let (status, _) = send(
+        &state,
+        authorized("GET", &format!("{guild_path}/join-roles"), &guest, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let general = guild.channels[1].id;
+    let messages_path = format!("/api/v1/channels/{general}/messages");
+    let (status, body) = send(
+        &state,
+        authorized(
+            "POST",
+            &messages_path,
+            &owner,
+            Some(serde_json::json!({
+                "content": "",
+                "reply_to_id": null,
+                "nonce": null,
+                "role_menu": {
+                    "title": "Colours",
+                    "mode": "multiple",
+                    "options": [{"role_id": blue.id.to_string(), "label": "Blue", "emoji": "🔵"}],
+                },
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let menu_message: Message = json(&body);
+    let role_path = format!(
+        "{messages_path}/{}/role-menu/roles/{}",
+        menu_message.id, blue.id
+    );
+    let (status, body) = send(&state, authorized("DELETE", &role_path, &guest, None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json::<MemberRoles>(&body).role_ids, []);
+    let (status, body) = send(&state, authorized("PUT", &role_path, &guest, None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json::<MemberRoles>(&body).role_ids, [blue.id]);
+
+    let closed_path = format!("{messages_path}/{}/role-menu/closed", menu_message.id);
+    let (status, _) = send(&state, authorized("PUT", &closed_path, &guest, None)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = send(&state, authorized("PUT", &closed_path, &owner, None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(json::<RoleMenu>(&body).is_closed);
+    let (status, body) = send(&state, authorized("PUT", &role_path, &guest, None)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        json::<ApiErrorBody>(&body).code,
+        ApiErrorCode::ValidationFailed
+    );
+    let (status, body) = send(
+        &state,
+        authorized(
+            "PUT",
+            &format!("{messages_path}/{}/role-menu", menu_message.id),
+            &owner,
+            Some(serde_json::json!({
+                "title": "Colours",
+                "description": "Pick one",
+                "mode": "single",
+                "options": [{"role_id": blue.id.to_string(), "label": "Blue"}],
+            })),
+        ),
+    )
+    .await;
+    database.close().await;
+    assert_eq!(status, StatusCode::OK);
+    let edited: RoleMenu = json(&body);
+    assert_eq!(edited.revision, 2);
+    assert!(edited.is_closed, "editing keeps it closed");
+}

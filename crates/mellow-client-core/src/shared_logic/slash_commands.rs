@@ -27,6 +27,8 @@ pub enum SlashCommandId {
     Poll,
     Checklist,
     ProgressBar,
+    /// A role menu (ADR-0069): offered only to those who manage roles.
+    RoleMenu,
     /// Deletes the channel's recent messages (ADR-0068): offered with `MANAGE_MESSAGES` only.
     Clear,
 }
@@ -41,7 +43,8 @@ pub enum SlashCommandEffect {
     /// `[text](https://)` with the text selected, ready to be typed over.
     Link,
     Text(&'static str),
-    /// Opens a dialog (a poll, a checklist or a progress bar): the "/query" goes, nothing is written.
+    /// Opens a dialog (a poll, a checklist, a progress bar or a role menu): the "/query" goes,
+    /// nothing is written.
     Dialog,
 }
 
@@ -76,8 +79,9 @@ const fn command(
 }
 
 /// In the order the menu lists them before anything is typed: headings, inline marks, blocks,
-/// extras, then the poll, the checklist, the progress bar and "clear", which open a dialog.
-pub const SLASH_COMMANDS: [SlashCommand; 20] = {
+/// extras, then the poll, the checklist, the progress bar, the role menu and "clear", which open a
+/// dialog.
+pub const SLASH_COMMANDS: [SlashCommand; 21] = {
     use SlashCommandEffect::{CodeBlock, Dialog, LinePrefix, Link, Text, Wrap};
     use SlashCommandId as Id;
     [
@@ -100,6 +104,7 @@ pub const SLASH_COMMANDS: [SlashCommand; 20] = {
         command(Id::Poll, Dialog, "", &["vote"]),
         command(Id::Checklist, Dialog, "", &["todo", "tasks"]),
         command(Id::ProgressBar, Dialog, "", &["progress"]),
+        command(Id::RoleMenu, Dialog, "", &["roles"]),
         command(Id::Clear, Dialog, "", &["purge", "delete"]),
     ]
 };
@@ -362,6 +367,7 @@ mod tests {
                 "Progression",
                 "Une barre qui montre où en est quelque chose",
             ),
+            Id::RoleMenu => ("Menu de rôles", "Des rôles que chacun prend d’un clic"),
             Id::Clear => ("Effacer", "Supprime les messages récents du salon"),
         };
         SlashCommandWords { name, description }
@@ -389,6 +395,7 @@ mod tests {
             Id::Poll => ("Poll", "Ask a question with answers to vote on"),
             Id::Checklist => ("Checklist", "A list the channel ticks together"),
             Id::ProgressBar => ("Progress bar", "A bar showing how far something is"),
+            Id::RoleMenu => ("Role menu", "Roles members take with a click"),
             Id::Clear => ("Clear", "Delete the channel's recent messages"),
         };
         SlashCommandWords { name, description }
@@ -632,6 +639,9 @@ mod tests {
         );
         assert_eq!(french_ids_for("progress").first(), Some(&Id::ProgressBar));
         assert_eq!(french_ids_for("todo").first(), Some(&Id::Checklist));
+        assert_eq!(french_ids_for("rolemenu"), [Id::RoleMenu]);
+        assert_eq!(french_ids_for("menu").first(), Some(&Id::RoleMenu));
+        assert_eq!(french_ids_for("roles").first(), Some(&Id::RoleMenu));
         assert_eq!(french_ids_for("clear").first(), Some(&Id::Clear));
         assert_eq!(french_ids_for("eff").first(), Some(&Id::Clear));
         assert_eq!(french_ids_for("purge").first(), Some(&Id::Clear));

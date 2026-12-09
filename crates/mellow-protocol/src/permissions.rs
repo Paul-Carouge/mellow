@@ -69,6 +69,49 @@ impl Permissions {
         .union(Self::SEND_POLLS)
         .union(Self::SEND_CHECKLISTS);
 
+    /// Everything a role given without a moderator, through a role menu or on joining
+    /// (ADR-0069), may carry, in the guild or in a channel's overwrite: reading, writing,
+    /// talking and taking part. An allowlist: a new bit is not self-assignable until it is
+    /// listed here, and a test makes every bit pick a side.
+    pub const SELF_ASSIGNABLE: Self = Self::VIEW_CHANNEL
+        .union(Self::SEND_MESSAGES)
+        .union(Self::READ_MESSAGE_HISTORY)
+        .union(Self::ATTACH_FILES)
+        .union(Self::CREATE_INVITE)
+        .union(Self::CHANGE_NICKNAME)
+        .union(Self::ADD_REACTIONS)
+        .union(Self::CONNECT)
+        .union(Self::SPEAK)
+        .union(Self::USE_SOUNDBOARD)
+        .union(Self::STREAM)
+        .union(Self::SEND_POLLS)
+        .union(Self::SEND_CHECKLISTS);
+
+    /// The rest: administration, moderation, every `MANAGE_*`, the audit log and mass mentions.
+    /// A named role holding any of these is staff, and self-service roles stay strictly below
+    /// every staff role, since rank is power too (ADR-0069).
+    pub const NOT_SELF_ASSIGNABLE: Self = Self::ADMINISTRATOR
+        .union(Self::MENTION_EVERYONE)
+        .union(Self::MANAGE_MESSAGES)
+        .union(Self::MANAGE_CHANNELS)
+        .union(Self::MANAGE_ROLES)
+        .union(Self::MANAGE_GUILD)
+        .union(Self::KICK_MEMBERS)
+        .union(Self::BAN_MEMBERS)
+        .union(Self::MANAGE_NICKNAMES)
+        .union(Self::VIEW_AUDIT_LOG)
+        .union(Self::MANAGE_EXPRESSIONS);
+
+    /// The permissions whose use compares ranks: kicking and banning (`outranks`), managing roles
+    /// and setting role overwrites (`can_manage_role`, `can_target_role_in_overwrites`,
+    /// `can_reorder_roles`), and administration, which holds them all. When `@everyone` holds one,
+    /// every member's rank is a power, so no role may be given without a moderator (ADR-0069).
+    /// Nicknames are not managed by others yet; `MANAGE_NICKNAMES` joins this set once they are.
+    pub const RANK_COMPARING: Self = Self::ADMINISTRATOR
+        .union(Self::KICK_MEMBERS)
+        .union(Self::BAN_MEMBERS)
+        .union(Self::MANAGE_ROLES);
+
     /// Permissions granted to `@everyone` in a newly created guild.
     pub const DEFAULT_EVERYONE: Self = Self::VIEW_CHANNEL
         .union(Self::SEND_MESSAGES)
@@ -83,6 +126,61 @@ impl Permissions {
         .union(Self::STREAM)
         .union(Self::SEND_POLLS)
         .union(Self::SEND_CHECKLISTS);
+}
+
+/// A role someone would take without a moderator, with what decides whether that is safe beyond
+/// its own bits: the guild's other roles (rank is power) and what its channel overwrites allow.
+#[derive(Debug, Clone, Copy)]
+pub struct SelfServiceCandidate<'a> {
+    pub role: &'a Role,
+    pub everyone_role_id: Snowflake,
+    /// Every role of the guild, `@everyone` included or not.
+    pub guild_roles: &'a [Role],
+    /// The union of what the role's overwrites allow, in every channel.
+    pub overwrite_allows: Permissions,
+}
+
+/// A role that hands out no power (ADR-0069): a named role whose bits and channel overwrites stay
+/// within `Permissions::SELF_ASSIGNABLE`, ranked below every staff role
+/// (`ranks_below_every_staff_role`), so taking it never raises a member's rank over someone they
+/// could then kick, ban or manage.
+///
+/// The server decides with this function; clients use it only to adapt their interface (ADR-0014).
+#[must_use]
+pub fn is_self_service_role(candidate: &SelfServiceCandidate<'_>) -> bool {
+    let role = candidate.role;
+    role.id != candidate.everyone_role_id
+        && Permissions::SELF_ASSIGNABLE.contains(role.permissions)
+        && Permissions::SELF_ASSIGNABLE.contains(candidate.overwrite_allows)
+        && ranks_below_every_staff_role(role, candidate.everyone_role_id, candidate.guild_roles)
+}
+
+/// Whether a role is staff: a named role holding anything of `Permissions::NOT_SELF_ASSIGNABLE`,
+/// or `@everyone` holding anything of `Permissions::RANK_COMPARING` (then every rank is a power).
+#[must_use]
+pub fn is_staff_role(role: &Role, everyone_role_id: Snowflake) -> bool {
+    let power = if role.id == everyone_role_id {
+        Permissions::RANK_COMPARING
+    } else {
+        Permissions::NOT_SELF_ASSIGNABLE
+    };
+    role.permissions.intersects(power)
+}
+
+/// Whether `role` sits strictly below every staff role of `guild_roles` (`is_staff_role`), itself
+/// included: what a role given without a moderator must keep, when it is offered and for as long
+/// as a role menu or the roles on joining offer it (ADR-0069).
+#[must_use]
+pub fn ranks_below_every_staff_role(
+    role: &Role,
+    everyone_role_id: Snowflake,
+    guild_roles: &[Role],
+) -> bool {
+    !is_staff_role(role, everyone_role_id)
+        && guild_roles
+            .iter()
+            .filter(|other| is_staff_role(other, everyone_role_id))
+            .all(|staff| role.position < staff.position)
 }
 
 /// A member's permissions in a guild (ADR-0007 steps 1 to 3): the owner and administrators get
@@ -195,6 +293,19 @@ impl<'de> Deserialize<'de> for Permissions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_permission_is_self_assignable_or_not_never_both() {
+        assert!(
+            !Permissions::SELF_ASSIGNABLE.intersects(Permissions::NOT_SELF_ASSIGNABLE),
+            "disjoint"
+        );
+        assert_eq!(
+            Permissions::SELF_ASSIGNABLE | Permissions::NOT_SELF_ASSIGNABLE,
+            Permissions::all(),
+            "a new bit must pick a side"
+        );
+    }
 
     const OWNER: Snowflake = Snowflake::from_raw(1);
     const MEMBER: Snowflake = Snowflake::from_raw(2);

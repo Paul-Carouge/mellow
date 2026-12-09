@@ -253,6 +253,20 @@ pub enum AuditSentence {
         actor: String,
         name: String,
     },
+    /// A role menu was sent (ADR-0069).
+    RoleMenuCreate {
+        actor: String,
+        channel: String,
+    },
+    /// A role menu was edited, closed or opened again.
+    RoleMenuUpdate {
+        actor: String,
+        channel: String,
+    },
+    /// The roles new members get changed.
+    JoinRolesUpdate {
+        actor: String,
+    },
     /// An action of a newer server that this client cannot name yet.
     Unknown {
         actor: String,
@@ -406,6 +420,15 @@ pub fn audit_entry_sentence(entry: &AuditLogEntry, context: &AuditContext<'_>) -
             actor,
             name: old_value_of(entry, AuditChangeKey::Name),
         },
+        AuditAction::RoleMenuCreate => Sentence::RoleMenuCreate {
+            actor,
+            channel: channel_of_context(),
+        },
+        AuditAction::RoleMenuUpdate => Sentence::RoleMenuUpdate {
+            actor,
+            channel: channel_of_context(),
+        },
+        AuditAction::JoinRolesUpdate => Sentence::JoinRolesUpdate { actor },
         AuditAction::Unknown => Sentence::Unknown { actor },
     }
 }
@@ -421,8 +444,14 @@ pub enum AuditPermissionsKind {
 /// One line of what an update changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuditChangeLine {
-    Name { before: String, after: String },
-    Emoji { before: String, after: String },
+    Name {
+        before: String,
+        after: String,
+    },
+    Emoji {
+        before: String,
+        after: String,
+    },
     Topic(String),
     TopicCleared,
     Color,
@@ -430,6 +459,9 @@ pub enum AuditChangeLine {
     Mentionable(bool),
     PermissionsAdded(AuditPermissionsKind, Vec<PermissionKey>),
     PermissionsRemoved(AuditPermissionsKind, Vec<PermissionKey>),
+    /// A role menu's or the join roles' roles gained (ADR-0069), by name.
+    RolesAdded(Vec<String>),
+    RolesRemoved(Vec<String>),
 }
 
 /// The permissions the editors name, in their order.
@@ -510,6 +542,28 @@ pub fn audit_change_lines(
                 }
                 if !removed.is_empty() {
                     lines.push(AuditChangeLine::PermissionsRemoved(kind, removed));
+                }
+            }
+            AuditChangeKey::Roles => {
+                let ids_of = |value: &str| -> Vec<Option<Snowflake>> {
+                    value
+                        .split(',')
+                        .filter(|id| !id.is_empty())
+                        .map(|id| id.parse().ok())
+                        .collect()
+                };
+                let before = ids_of(&change.old_value);
+                let after = ids_of(&change.new_value);
+                let names = |ids: Vec<&Option<Snowflake>>| -> Vec<String> {
+                    ids.into_iter().map(|id| context.role_name(*id)).collect()
+                };
+                let added = names(after.iter().filter(|id| !before.contains(id)).collect());
+                let removed = names(before.iter().filter(|id| !after.contains(id)).collect());
+                if !added.is_empty() {
+                    lines.push(AuditChangeLine::RolesAdded(added));
+                }
+                if !removed.is_empty() {
+                    lines.push(AuditChangeLine::RolesRemoved(removed));
                 }
             }
             // The invite code is in the sentence; a category change reads as the channel's
@@ -881,6 +935,23 @@ mod tests {
                     AuditChangeLine::Topic("Rust talk".into()),
                     AuditChangeLine::TopicCleared
                 ]
+            );
+        });
+    }
+
+    #[test]
+    fn names_the_roles_a_role_menu_or_the_join_roles_gained_and_lost() {
+        with_context(|context| {
+            let join_roles = AuditLogEntry {
+                changes: vec![change(AuditChangeKey::Roles, "201,404", "201,202")],
+                ..entry(AuditAction::JoinRolesUpdate, None, None)
+            };
+            let lines = audit_change_lines(&join_roles, context);
+            assert_eq!(lines.len(), 2);
+            assert!(matches!(&lines[0], AuditChangeLine::RolesAdded(names) if names.len() == 1));
+            assert_eq!(
+                lines[1],
+                AuditChangeLine::RolesRemoved(vec!["a deleted role".into()])
             );
         });
     }

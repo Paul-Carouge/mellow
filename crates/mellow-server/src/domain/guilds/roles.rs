@@ -13,7 +13,7 @@ use crate::domain::guild_rules::{
     GuildRuleViolation, MAXIMUM_ROLES_PER_GUILD, normalize_role_name, validate_known_permissions,
     validate_role_color, validate_role_order,
 };
-use crate::domain::permissions::RoleManager;
+use crate::domain::permissions::{RoleManager, offered_roles_stay_below_staff};
 use crate::storage::audit_log::NewAuditEntry;
 use crate::storage::guild_roles::{self as role_storage, RoleFieldChanges};
 use crate::storage::guilds as guild_storage;
@@ -46,6 +46,21 @@ impl Guilds {
         }
     }
 
+    /// Refuses a change that would leave `roles_after` ranking an offered role at or above a
+    /// staff role (`offered_roles_stay_below_staff`, ADR-0069).
+    async fn require_offered_roles_below_staff(
+        &self,
+        guild_id: Snowflake,
+        roles_after: &[Role],
+    ) -> Result<(), GuildError> {
+        let offered = role_storage::offered_role_ids(&self.database, guild_id).await?;
+        if offered_roles_stay_below_staff(&offered, roles_after, guild_id) {
+            Ok(())
+        } else {
+            Err(GuildError::OfferedRoleAboveStaff)
+        }
+    }
+
     pub(super) fn publish_roles(&self, guild_id: Snowflake, roles: Vec<Role>) {
         self.events.publish_to_guild(
             guild_id,
@@ -75,6 +90,26 @@ impl Guilds {
             return Err(GuildError::MissingPermissions);
         }
         let role_id = self.ids.next_id(now_unix_milliseconds)?;
+        // The new role starts just above @everyone: every named role moves up one.
+        let mut roles_after = role_storage::list_roles(&self.database, guild_id).await?;
+        for role in &mut roles_after {
+            if role.id != guild_id {
+                role.position += 1;
+            }
+        }
+        roles_after.push(Role {
+            id: role_id,
+            name: name.clone(),
+            color,
+            position: 1,
+            permissions,
+            is_displayed_separately: false,
+            is_mentionable: false,
+            icon: None,
+            unicode_emoji: None,
+        });
+        self.require_offered_roles_below_staff(guild_id, &roles_after)
+            .await?;
         let audit = self.audit_entry(
             guild_id,
             user_id,
@@ -162,6 +197,18 @@ impl Guilds {
         if changes.is_empty() {
             return Ok(role);
         }
+        if let Some(permissions_after) = effective_permissions
+            && permissions_after != role.permissions
+        {
+            let mut roles_after = role_storage::list_roles(&self.database, guild_id).await?;
+            for candidate in &mut roles_after {
+                if candidate.id == role_id {
+                    candidate.permissions = permissions_after;
+                }
+            }
+            self.require_offered_roles_below_staff(guild_id, &roles_after)
+                .await?;
+        }
         let audit = NewAuditEntry {
             changes,
             ..self.audit_entry(
@@ -236,6 +283,23 @@ impl Guilds {
         if request.role_ids == current_order {
             return Ok(roles);
         }
+        let roles_after: Vec<Role> = roles
+            .iter()
+            .map(|role| {
+                let position = request
+                    .role_ids
+                    .iter()
+                    .position(|role_id| *role_id == role.id)
+                    .and_then(|index| u32::try_from(index + 1).ok())
+                    .unwrap_or(role.position);
+                Role {
+                    position,
+                    ..role.clone()
+                }
+            })
+            .collect();
+        self.require_offered_roles_below_staff(guild_id, &roles_after)
+            .await?;
         let audit = self.audit_entry(guild_id, user_id, AuditAction::RolesReorder, None, None)?;
         let roles = role_storage::reorder_roles(
             &self.database,
@@ -348,7 +412,7 @@ impl Guilds {
         Ok(())
     }
 
-    fn publish_member_roles(
+    pub(super) fn publish_member_roles(
         &self,
         guild_id: Snowflake,
         user_id: Snowflake,

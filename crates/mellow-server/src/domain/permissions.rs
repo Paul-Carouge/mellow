@@ -1,10 +1,12 @@
 //! The only place permissions are decided (ADR-0007, CLAUDE.md). The computation itself is shared
 //! with clients through `mellow-protocol` (ADR-0014).
 
+use mellow_protocol::ranks_below_every_staff_role;
 use mellow_protocol::{
     PermissionOverwrite, Permissions, Role, Snowflake, compute_channel_permissions,
     compute_guild_permissions, highest_role_position,
 };
+pub use mellow_protocol::{SelfServiceCandidate, is_self_service_role};
 
 /// A member's permissions in a guild: the owner and administrators get everything; everyone else
 /// gets the union of their roles (`member_roles` includes `@everyone`).
@@ -376,6 +378,56 @@ impl RoleManager {
     pub fn can_change_permissions(&self, from: Permissions, to: Permissions) -> bool {
         self.permissions.contains(from.symmetric_difference(to))
     }
+
+    /// Whether members may take `role` on this manager's authority, without a moderator: through
+    /// a role menu or on joining (ADR-0069). The manager must manage it (`can_manage_role`: rank
+    /// and every permission of the role), and it must be self-service (`is_self_service_role`),
+    /// whoever the manager is, the owner included. Checked when the menu or the join roles are
+    /// saved and again at every take, since the role, the guild or the manager may have changed.
+    #[must_use]
+    pub fn can_grant_without_moderation(&self, role: &SelfServiceCandidate<'_>) -> bool {
+        is_self_service_role(role) && self.can_manage_role(role.role, role.everyone_role_id)
+    }
+
+    /// The permissions a role given on this manager's authority may carry, for the storage's
+    /// check in the very write that gives it (`can_grant_without_moderation`).
+    #[must_use]
+    pub fn self_assignable_permissions(&self) -> Permissions {
+        self.permissions.intersection(Permissions::SELF_ASSIGNABLE)
+    }
+}
+
+/// Whether every role a role menu (open or closed) or the roles on joining offer
+/// (`offered_role_ids`) stays below every staff role in `roles_after`, the guild's roles as a
+/// change would leave them (ADR-0069): members already holding one must never gain a rank someone
+/// could be kicked, banned or managed from. A role no longer in `roles_after` is no concern.
+#[must_use]
+pub fn offered_roles_stay_below_staff(
+    offered_role_ids: &std::collections::HashSet<Snowflake>,
+    roles_after: &[Role],
+    everyone_role_id: Snowflake,
+) -> bool {
+    roles_after
+        .iter()
+        .filter(|role| offered_role_ids.contains(&role.id))
+        .all(|role| ranks_below_every_staff_role(role, everyone_role_id, roles_after))
+}
+
+/// Whether a channel overwrite may allow `allow` to a role: anything to a role no role menu or
+/// join role offers, only `Permissions::SELF_ASSIGNABLE` to one that is (ADR-0069), whose holders
+/// took it without a moderator.
+#[must_use]
+pub fn may_allow_in_overwrite(is_offered_role: bool, allow: Permissions) -> bool {
+    !is_offered_role || Permissions::SELF_ASSIGNABLE.contains(allow)
+}
+
+/// Editing, closing and opening a role menu again (ADR-0069): whoever manages roles in the guild
+/// and still reads the channel. Each role the menu then offers is checked on its own
+/// (`RoleManager::can_grant_without_moderation`).
+#[must_use]
+pub fn may_manage_role_menu(channel_permissions: Permissions, manager: &RoleManager) -> bool {
+    channel_permissions.contains(Permissions::VIEW_CHANNEL | Permissions::READ_MESSAGE_HISTORY)
+        && manager.permissions.contains(Permissions::MANAGE_ROLES)
 }
 
 #[cfg(test)]
@@ -984,5 +1036,155 @@ mod tests {
         assert!(rings_in_call(false, false));
         assert!(!rings_in_call(true, false), "the caller never rings");
         assert!(!rings_in_call(false, true), "never across a block");
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)] // Every way a role can hand out power, side by side.
+    fn self_service_roles_carry_no_power_and_stay_below_their_granter_and_every_staff_role() {
+        fn candidate<'a>(role: &'a Role, guild_roles: &'a [Role]) -> SelfServiceCandidate<'a> {
+            SelfServiceCandidate {
+                role,
+                everyone_role_id: GUILD,
+                guild_roles,
+                overwrite_allows: Permissions::empty(),
+            }
+        }
+        let moderator = RoleManager {
+            is_owner: false,
+            permissions: Permissions::DEFAULT_EVERYONE.difference(Permissions::STREAM)
+                | Permissions::MANAGE_ROLES
+                | Permissions::KICK_MEMBERS,
+            highest_role_position: 5,
+        };
+        let owner = RoleManager {
+            is_owner: true,
+            permissions: Permissions::all(),
+            highest_role_position: 0,
+        };
+        // Staff: the moderator's role at 5, kickers at 4.
+        let guild_roles = [
+            role(GUILD.raw(), 0, Permissions::DEFAULT_EVERYONE),
+            role(40, 4, Permissions::KICK_MEMBERS),
+            role(50, 5, Permissions::MANAGE_ROLES),
+        ];
+        let can = |manager: &RoleManager, role: &Role| {
+            manager.can_grant_without_moderation(&candidate(role, &guild_roles))
+        };
+        let cosmetic = role(10, 3, Permissions::empty());
+        let opens_channels = role(
+            11,
+            2,
+            Permissions::VIEW_CHANNEL | Permissions::SEND_MESSAGES,
+        );
+        assert!(can(&moderator, &cosmetic));
+        assert!(can(&moderator, &opens_channels));
+        assert!(
+            !can(&owner, &role(12, 4, Permissions::empty())),
+            "at a staff role's rank, even from the owner"
+        );
+        assert!(
+            !can(&owner, &role(13, 7, Permissions::empty())),
+            "a colour above staff would let its holder kick or manage them"
+        );
+        assert!(
+            !can(&moderator, &role(14, 1, Permissions::STREAM)),
+            "a permission the granter lacks"
+        );
+        assert!(
+            !can(&moderator, &role(GUILD.raw(), 0, Permissions::empty())),
+            "@everyone"
+        );
+        for dangerous in Permissions::NOT_SELF_ASSIGNABLE.iter() {
+            assert!(
+                !can(&owner, &role(15, 1, dangerous)),
+                "not even the owner hands out {dangerous:?}"
+            );
+            let moderating_overwrite = SelfServiceCandidate {
+                overwrite_allows: dangerous,
+                ..candidate(&cosmetic, &guild_roles)
+            };
+            assert!(
+                !owner.can_grant_without_moderation(&moderating_overwrite),
+                "nor a role whose overwrite allows {dangerous:?} in a channel"
+            );
+        }
+        let opening_overwrite = SelfServiceCandidate {
+            overwrite_allows: Permissions::VIEW_CHANNEL | Permissions::SEND_MESSAGES,
+            ..candidate(&cosmetic, &guild_roles)
+        };
+        assert!(moderator.can_grant_without_moderation(&opening_overwrite));
+        assert!(
+            !can(
+                &moderator,
+                &role(16, 1, Permissions::from_bits_retain(1 << 63))
+            ),
+            "an unknown bit is not self-assignable"
+        );
+        assert!(can(&owner, &role(17, 3, Permissions::STREAM)));
+        let without_manage_roles = RoleManager {
+            permissions: Permissions::DEFAULT_EVERYONE,
+            ..moderator
+        };
+        assert!(!can(&without_manage_roles, &cosmetic));
+        assert!(
+            Permissions::SELF_ASSIGNABLE.contains(moderator.self_assignable_permissions()),
+            "the storage's check never lets more through"
+        );
+        // When everyone may kick, every rank is a power: nothing is self-service any more.
+        let everyone_kicks = [
+            role(
+                GUILD.raw(),
+                0,
+                Permissions::DEFAULT_EVERYONE | Permissions::KICK_MEMBERS,
+            ),
+            role(50, 5, Permissions::MANAGE_ROLES),
+        ];
+        assert!(!owner.can_grant_without_moderation(&SelfServiceCandidate {
+            guild_roles: &everyone_kicks,
+            ..candidate(&cosmetic, &guild_roles)
+        }));
+        // Bits that compare no rank leave @everyone out of the staff: mass mentions stay allowed.
+        let everyone_mentions = [
+            role(
+                GUILD.raw(),
+                0,
+                Permissions::DEFAULT_EVERYONE | Permissions::MENTION_EVERYONE,
+            ),
+            role(50, 5, Permissions::MANAGE_ROLES),
+        ];
+        assert!(owner.can_grant_without_moderation(&SelfServiceCandidate {
+            guild_roles: &everyone_mentions,
+            ..candidate(&cosmetic, &guild_roles)
+        }));
+        let no_staff = [role(GUILD.raw(), 0, Permissions::DEFAULT_EVERYONE)];
+        assert!(owner.can_grant_without_moderation(&SelfServiceCandidate {
+            guild_roles: &no_staff,
+            ..candidate(&role(18, 9, Permissions::empty()), &guild_roles)
+        }));
+    }
+
+    #[test]
+    fn role_menus_are_managed_by_role_managers_who_read_the_channel() {
+        let manager = RoleManager {
+            is_owner: false,
+            permissions: Permissions::DEFAULT_EVERYONE | Permissions::MANAGE_ROLES,
+            highest_role_position: 2,
+        };
+        let member = RoleManager {
+            permissions: Permissions::DEFAULT_EVERYONE,
+            ..manager
+        };
+        assert!(may_manage_role_menu(
+            Permissions::DEFAULT_EVERYONE,
+            &manager
+        ));
+        assert!(!may_manage_role_menu(
+            Permissions::DEFAULT_EVERYONE,
+            &member
+        ));
+        assert!(
+            !may_manage_role_menu(Permissions::SEND_MESSAGES, &manager),
+            "a hidden channel"
+        );
     }
 }

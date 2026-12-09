@@ -1,10 +1,13 @@
 //! Guild invites and joining through them.
 
-use mellow_protocol::{ProfileImage, Snowflake};
+use mellow_protocol::{Permissions, ProfileImage, Snowflake};
 
 use super::Database;
-use super::guilds::{BEGIN_WRITE_TRANSACTION, GuildStorageError, guild_icon, to_count};
+use super::guilds::{
+    BEGIN_WRITE_TRANSACTION, GuildStorageError, guild_icon, permissions_to_integer, to_count,
+};
 use crate::storage::audit_log::{NewAuditEntry, insert_audit_entry};
+use crate::storage::role_menus::{self_service_guard_bits, self_service_role_guard};
 use crate::storage::sqlite_integers::{convert_integer, to_snowflake, to_sqlite_integer};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -253,9 +256,19 @@ pub(crate) enum JoinOutcome {
     },
 }
 
+/// A role a member joining gets (ADR-0069), on whose authority and with what it may carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct JoinRoleGrant {
+    pub(crate) role_id: Snowflake,
+    pub(crate) granter_id: Snowflake,
+    pub(crate) assignable_permissions: Permissions,
+}
+
 /// Joins the guild through `code`, atomically: a valid invite consumes one use and adds the
 /// member; an existing member consumes nothing; a banned user is refused in the same
-/// transaction, so a ban committed meanwhile cannot be slipped past.
+/// transaction, so a ban committed meanwhile cannot be slipped past. A new member also gets
+/// `join_roles` (ADR-0069), each a named role of that guild still carrying only its assignable
+/// permissions, checked in the statement that gives it.
 ///
 /// # Errors
 /// Fails on database errors; nothing is written then.
@@ -263,6 +276,7 @@ pub(crate) async fn join_with_invite(
     database: &Database,
     code: &str,
     user_id: Snowflake,
+    join_roles: &[JoinRoleGrant],
     now_unix_milliseconds: u64,
 ) -> Result<JoinOutcome, GuildStorageError> {
     let user_id = to_sqlite_integer(user_id.raw())?;
@@ -310,6 +324,31 @@ pub(crate) async fn join_with_invite(
         .bind(code)
         .execute(&mut *transaction)
         .await?;
+        let bits = self_service_guard_bits();
+        for grant in join_roles {
+            // Still a join role on this granter's authority, the granter still a member.
+            sqlx::query(concat!(
+                "INSERT OR IGNORE INTO member_roles (guild_id, user_id, role_id) \
+                 SELECT roles.guild_id, ?1, roles.id FROM roles WHERE roles.id = ?2 \
+                 AND roles.guild_id = ?3 AND roles.id != roles.guild_id \
+                 AND (roles.permissions & ~?4) = 0 \
+                 AND EXISTS (SELECT 1 FROM guild_join_roles WHERE guild_join_roles.guild_id = ?3 \
+                 AND guild_join_roles.role_id = ?2 AND guild_join_roles.granter_user_id = ?8) \
+                 AND EXISTS (SELECT 1 FROM guild_members AS granter \
+                 WHERE granter.guild_id = ?3 AND granter.user_id = ?8)",
+                self_service_role_guard!("?5", "?7", "?6")
+            ))
+            .bind(user_id)
+            .bind(to_sqlite_integer(grant.role_id.raw())?)
+            .bind(guild_id)
+            .bind(permissions_to_integer(grant.assignable_permissions))
+            .bind(bits.staff)
+            .bind(bits.allowed)
+            .bind(bits.everyone_staff)
+            .bind(to_sqlite_integer(grant.granter_id.raw())?)
+            .execute(&mut *transaction)
+            .await?;
+        }
     }
     transaction.commit().await?;
     Ok(JoinOutcome::Joined {

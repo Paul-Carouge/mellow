@@ -324,8 +324,10 @@ fn render_add_button(
 
 /// A reaction's emoji at the pill's size: the character, the server emoji's picture, or a dashed
 /// outline for a deleted one.
-fn reaction_emoji(
+/// A reaction's key drawn `size` wide: also a role menu option's emoji (ADR-0069).
+pub(crate) fn reaction_emoji(
     appearance: &ReactionAppearance,
+    size: f32,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -333,24 +335,25 @@ fn reaction_emoji(
     match appearance {
         ReactionAppearance::Custom(emoji) => img(picture_for_box(
             DownloadableFile::Icon(emoji.id),
-            COMPONENT_REACTION_EMOJI_SIZE,
-            COMPONENT_REACTION_EMOJI_SIZE,
+            size,
+            size,
             picture_animation(cx),
             window,
         ))
         .flex_none()
-        .size(length(COMPONENT_REACTION_EMOJI_SIZE))
+        .size(length(size))
         .object_fit(ObjectFit::Contain)
         .into_any_element(),
         ReactionAppearance::Unicode(emoji) => div()
-            .text_size(length(COMPONENT_REACTION_EMOJI_SIZE))
-            .line_height(length(COMPONENT_REACTION_EMOJI_SIZE))
+            .flex_none()
+            .text_size(length(size))
+            .line_height(length(size))
             .child(emoji.clone())
             .into_any_element(),
         // A dashed outline where the deleted emoji's picture was, as the web's `ReactionEmoji`.
         ReactionAppearance::Deleted => div()
             .flex_none()
-            .size(length(COMPONENT_REACTION_EMOJI_SIZE))
+            .size(length(size))
             .rounded(length(COMPONENT_CUSTOM_EMOJI_MISSING_RADIUS))
             .border(length(COMPONENT_CUSTOM_EMOJI_MISSING_BORDER_WIDTH))
             .border_dashed()
@@ -539,7 +542,7 @@ fn render_pill(
     let label = appearance_label(&pill.appearance, strings);
     let count = i64::from(pill.count);
     let accessible_label: SharedString = strings.reactions().chip(&label, count).into();
-    let emoji = reaction_emoji(&pill.appearance, window, cx);
+    let emoji = reaction_emoji(&pill.appearance, COMPONENT_REACTION_EMOJI_SIZE, window, cx);
     let count_element = count_element(&id, pill.count, pops, cx);
     let tooltip_pill = pill.clone();
     let key = pill.key;

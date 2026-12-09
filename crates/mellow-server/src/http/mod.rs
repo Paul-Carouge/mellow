@@ -362,6 +362,18 @@ fn message_router() -> Router<AppState> {
             patch(message_routes::update_progress_bar),
         )
         .route(
+            "/api/v1/channels/{channel_id}/messages/{message_id}/role-menu",
+            put(message_routes::replace_role_menu),
+        )
+        .route(
+            "/api/v1/channels/{channel_id}/messages/{message_id}/role-menu/closed",
+            put(message_routes::close_role_menu).delete(message_routes::open_role_menu),
+        )
+        .route(
+            "/api/v1/channels/{channel_id}/messages/{message_id}/role-menu/roles/{role_id}",
+            put(message_routes::take_menu_role).delete(message_routes::give_back_menu_role),
+        )
+        .route(
             "/api/v1/channels/{channel_id}/messages/{message_id}/poll/answers/{answer_id}/voters",
             get(message_routes::list_poll_voters),
         )
@@ -564,6 +576,10 @@ pub(crate) fn router(state: AppState) -> Router {
         .route(
             "/api/v1/guilds/{guild_id}/roles/order",
             put(guild_routes::reorder_roles),
+        )
+        .route(
+            "/api/v1/guilds/{guild_id}/join-roles",
+            get(guild_routes::get_join_roles).put(guild_routes::set_join_roles),
         )
         .route(
             "/api/v1/guilds/{guild_id}/roles/{role_id}",

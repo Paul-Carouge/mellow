@@ -1,5 +1,5 @@
-//! Polls, checklists and progress bars in the conversation, headless: the poll clock, the menu's
-//! "End poll" and the composer's "/" commands opening their dialogs.
+//! Polls, checklists, progress bars and role menus in the conversation, headless: the poll clock,
+//! the menu's "End poll", the composer's "/" commands opening their dialogs, and role menus.
 
 use std::time::Duration;
 
@@ -298,6 +298,149 @@ fn the_checklist_dialog_sends_the_trimmed_title_and_its_items(cx: &mut TestAppCo
                 items: vec!["Tag".into()],
             }
         )))
+    );
+}
+
+fn colours_menu() -> Message {
+    use mellow_protocol::{RoleMenu, RoleMenuMode, RoleMenuOption};
+
+    let mut menu_message = message(10_010, &me(), "");
+    menu_message.role_menu = Some(RoleMenu {
+        title: "Colours".into(),
+        description: String::new(),
+        mode: RoleMenuMode::Multiple,
+        options: vec![
+            RoleMenuOption {
+                role_id: crate::shell_fixtures::MODERATORS,
+                label: "Mods".into(),
+                emoji: None,
+            },
+            // A deleted role's option: left out of the card.
+            RoleMenuOption {
+                role_id: Snowflake::from_raw(999),
+                label: "Gone".into(),
+                emoji: None,
+            },
+        ],
+        is_closed: false,
+        revision: 1,
+    });
+    menu_message
+}
+
+#[gpui::test]
+fn a_role_menu_click_shows_at_once_and_a_failure_puts_it_back_with_its_reason(
+    cx: &mut TestAppContext,
+) {
+    let (view, _session, cx) = open_general(cx, vec![colours_menu()], None);
+    assert!(cx.debug_bounds("role-menu-option-90").is_some());
+    assert!(cx.debug_bounds("role-menu-option-999").is_none());
+    assert!(
+        cx.debug_bounds("role-menu-close").is_none(),
+        "only role managers close a menu"
+    );
+    let rights = cx.update(|_, cx| view.read(cx).card_rights(RUST_GENERAL, cx));
+    assert!(!rights.can_create_role_menus, "no \"Manage roles\" here");
+    let pill = cx.debug_bounds("role-menu-option-90").expect("drawn");
+    cx.simulate_click(pill.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    // Signed out in tests: the click reached the request, which says it could not go.
+    let error = view.read_with(cx, |view, _| view.action_error.clone());
+    assert_eq!(
+        error.as_deref(),
+        Some(crate::i18n::Strings::default().role_menus().take_failed())
+    );
+}
+
+#[gpui::test]
+fn a_role_menu_of_a_newer_servers_mode_is_shown_but_never_pressed(cx: &mut TestAppContext) {
+    let mut newer = colours_menu();
+    if let Some(menu) = newer.role_menu.as_mut() {
+        menu.mode = mellow_protocol::RoleMenuMode::Unknown;
+    }
+    let (view, _session, cx) = open_general(cx, vec![newer], None);
+    let pill = cx.debug_bounds("role-menu-option-90").expect("drawn");
+    cx.simulate_click(pill.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    let error = view.read_with(cx, |view, _| view.action_error.clone());
+    assert_eq!(error, None, "the click never left: the pill is inert");
+}
+
+#[gpui::test]
+fn the_role_menu_dialog_sends_the_title_and_a_chosen_role_under_its_name(cx: &mut TestAppContext) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use mellow_client_core::state::MessageCard;
+    use mellow_protocol::{NewRoleMenu, RoleMenuMode, RoleMenuOption};
+
+    use super::cards::CardDialogDone;
+    use super::role_menu_dialog::{RoleMenuServer, open_role_menu_dialog};
+
+    let (view, session, cx) = open_general(cx, Vec::new(), None);
+    let roles = session.read_with(cx, |session, _| {
+        session
+            .state()
+            .guild_of_channel(RUST_GENERAL)
+            .map(|guild| guild.roles.clone())
+            .unwrap_or_default()
+    });
+    let ended = Rc::new(RefCell::new(Vec::new()));
+    let heard = ended.clone();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            let server = RoleMenuServer {
+                name: "Rust Lyon".into(),
+                offered: roles.clone(),
+                roles,
+                emojis: Vec::new(),
+                reader_id: None,
+            };
+            let opened = open_role_menu_dialog(None, None, server, window, cx, move |done, _| {
+                heard.borrow_mut().push(done);
+            });
+            view.confirmation = Some(opened);
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    let submit = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let dialog = view
+                .read(cx)
+                .confirmation
+                .as_ref()
+                .map(|(dialog, _)| dialog.clone())
+                .expect("the dialog is open");
+            dialog.update(cx, crate::components::ModalDialog::submit_now);
+        });
+        cx.run_until_parked();
+    };
+    cx.simulate_input(" Colours ");
+    submit(cx);
+    assert!(ended.borrow().is_empty(), "a menu needs a role");
+    let click = |cx: &mut VisualTestContext, selector: &'static str| {
+        let bounds = cx.debug_bounds(selector).expect("drawn");
+        cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+    };
+    // The failed send opened the roles to choose from; the window fits the whole dialog.
+    cx.simulate_resize(gpui::size(gpui::px(1200.0), gpui::px(1600.0)));
+    cx.run_until_parked();
+    click(cx, "role-menu-offer");
+    submit(cx);
+    assert_eq!(
+        ended.borrow().first(),
+        Some(&CardDialogDone::Send(MessageCard::RoleMenu(NewRoleMenu {
+            title: "Colours".into(),
+            description: String::new(),
+            mode: RoleMenuMode::Multiple,
+            options: vec![RoleMenuOption {
+                role_id: crate::shell_fixtures::MODERATORS,
+                label: "Moderators".into(),
+                emoji: None,
+            }],
+        })))
     );
 }
 

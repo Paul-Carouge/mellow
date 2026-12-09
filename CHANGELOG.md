@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- Role menus (ADR-0069): `/rolemenu` sends a card whose role buttons members click to take or give back a role, in three modes (several roles, one at a time, verification). Its managers edit, close and open it again. The instance offers only roles without moderation or administration powers, below the sender's rank, and checks that again at every click. Migration 0049.
+- Roles on join (ADR-0069): in Server settings, Roles, choose up to 10 roles every member joining through an invite gets, under the same rules.
+
 ## [0.58.0] - 2026-12-09
 **Steady Pocket.** The web client on phones holds up in a pocket: it catches up the moment it is unlocked, survives flaky networks and updates, and starts faster. No migration, no protocol change; the desktop app is unchanged.
 

@@ -153,6 +153,10 @@ impl Strings {
         ProgressBarsStrings { language: self.language }
     }
 
+    pub fn role_menus(self) -> RoleMenusStrings {
+        RoleMenusStrings { language: self.language }
+    }
+
     pub fn purge(self) -> PurgeStrings {
         PurgeStrings { language: self.language }
     }
@@ -594,6 +598,13 @@ impl ErrorsReasonsStrings {
         match self.language {
             Language::English => "the code is wrong, already used or too old.",
             Language::French => "le code est faux, déjà utilisé ou trop ancien.",
+        }
+    }
+
+    pub fn offered_role_above_staff(self) -> &'static str {
+        match self.language {
+            Language::English => "this role is offered in a role menu or on joining: it must stay below the moderation roles.",
+            Language::French => "ce rôle est proposé dans un menu de rôles ou à l’arrivée\u{a0}: il doit rester sous les rôles de modération.",
         }
     }
 }
@@ -3997,6 +4008,10 @@ impl ChatSlashCommandsStrings {
         ChatSlashCommandsProgressBarStrings { language: self.language }
     }
 
+    pub fn role_menu(self) -> ChatSlashCommandsRoleMenuStrings {
+        ChatSlashCommandsRoleMenuStrings { language: self.language }
+    }
+
     pub fn clear(self) -> ChatSlashCommandsClearStrings {
         ChatSlashCommandsClearStrings { language: self.language }
     }
@@ -4382,6 +4397,27 @@ impl ChatSlashCommandsProgressBarStrings {
         match self.language {
             Language::English => "A bar showing how far something is",
             Language::French => "Une barre qui montre où en est quelque chose",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChatSlashCommandsRoleMenuStrings {
+    language: Language,
+}
+
+impl ChatSlashCommandsRoleMenuStrings {
+    pub fn name(self) -> &'static str {
+        match self.language {
+            Language::English => "Role menu",
+            Language::French => "Menu de rôles",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self.language {
+            Language::English => "Buttons members click to take a role",
+            Language::French => "Des boutons pour que les membres prennent un rôle",
         }
     }
 }
@@ -5939,6 +5975,392 @@ impl ProgressBarsStrings {
         match self.language {
             Language::English => "Couldn't update the progress bar",
             Language::French => "Impossible de mettre à jour la progression",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoleMenusStrings {
+    language: Language,
+}
+
+impl RoleMenusStrings {
+    pub fn summary(self, title: &str) -> String {
+        match self.language {
+            Language::English => format!("Role menu: {title}"),
+            Language::French => format!("Menu de rôles\u{a0}: {title}"),
+        }
+    }
+
+    pub fn modes(self) -> RoleMenusModesStrings {
+        RoleMenusModesStrings { language: self.language }
+    }
+
+    pub fn mode_descriptions(self) -> RoleMenusModeDescriptionsStrings {
+        RoleMenusModeDescriptionsStrings { language: self.language }
+    }
+
+    pub fn hints(self) -> RoleMenusHintsStrings {
+        RoleMenusHintsStrings { language: self.language }
+    }
+
+    pub fn closed(self) -> &'static str {
+        match self.language {
+            Language::English => "Closed",
+            Language::French => "Fermé",
+        }
+    }
+
+    pub fn closed_hint(self) -> &'static str {
+        match self.language {
+            Language::English => "This menu is closed.",
+            Language::French => "Ce menu est fermé.",
+        }
+    }
+
+    pub fn taken_for_good(self) -> &'static str {
+        match self.language {
+            Language::English => "Taken for good",
+            Language::French => "Pris pour de bon",
+        }
+    }
+
+    pub fn no_role_left(self) -> &'static str {
+        match self.language {
+            Language::English => "No role left to take",
+            Language::French => "Plus aucun rôle à prendre",
+        }
+    }
+
+    pub fn edit(self) -> &'static str {
+        match self.language {
+            Language::English => "Edit",
+            Language::French => "Modifier",
+        }
+    }
+
+    pub fn close(self) -> &'static str {
+        match self.language {
+            Language::English => "Close",
+            Language::French => "Fermer",
+        }
+    }
+
+    pub fn reopen(self) -> &'static str {
+        match self.language {
+            Language::English => "Reopen",
+            Language::French => "Rouvrir",
+        }
+    }
+
+    pub fn take_failed(self) -> &'static str {
+        match self.language {
+            Language::English => "Couldn't change your role",
+            Language::French => "Impossible de changer ton rôle",
+        }
+    }
+
+    pub fn cannot_grant(self) -> &'static str {
+        match self.language {
+            Language::English => "This menu can no longer give this role.",
+            Language::French => "Ce menu ne peut plus donner ce rôle.",
+        }
+    }
+
+    pub fn change_failed(self) -> &'static str {
+        match self.language {
+            Language::English => "Couldn't change the role menu",
+            Language::French => "Impossible de modifier le menu de rôles",
+        }
+    }
+
+    pub fn create(self) -> &'static str {
+        match self.language {
+            Language::English => "Create a role menu",
+            Language::French => "Créer un menu de rôles",
+        }
+    }
+
+    pub fn edit_title(self) -> &'static str {
+        match self.language {
+            Language::English => "Edit the role menu",
+            Language::French => "Modifier le menu de rôles",
+        }
+    }
+
+    pub fn create_subtitle(self) -> &'static str {
+        match self.language {
+            Language::English => "Members click its buttons to take a role. Only roles without moderation powers, below every moderation role and your highest role.",
+            Language::French => "Les membres cliquent sur ses boutons pour prendre un rôle. Seuls les rôles sans pouvoir de modération, placés sous les rôles de modération et sous ton rôle le plus haut.",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self.language {
+            Language::English => "Title",
+            Language::French => "Titre",
+        }
+    }
+
+    pub fn title_placeholder(self) -> &'static str {
+        match self.language {
+            Language::English => "Pick your roles",
+            Language::French => "Choisis tes rôles",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        "Description"
+    }
+
+    pub fn description_hint(self) -> &'static str {
+        match self.language {
+            Language::English => "Optional.",
+            Language::French => "Facultative.",
+        }
+    }
+
+    pub fn mode(self) -> &'static str {
+        match self.language {
+            Language::English => "How roles are taken",
+            Language::French => "Comment les rôles se prennent",
+        }
+    }
+
+    pub fn roles(self) -> &'static str {
+        match self.language {
+            Language::English => "Roles",
+            Language::French => "Rôles",
+        }
+    }
+
+    pub fn role(self, position: i64) -> String {
+        let position = position as f64;
+        match self.language {
+            Language::English => format!("Role {}", super::format_count(Language::English, position)),
+            Language::French => format!("Rôle {}", super::format_count(Language::French, position)),
+        }
+    }
+
+    pub fn label(self, position: i64) -> String {
+        let position = position as f64;
+        match self.language {
+            Language::English => format!("Label of role {}", super::format_count(Language::English, position)),
+            Language::French => format!("Libellé du rôle {}", super::format_count(Language::French, position)),
+        }
+    }
+
+    pub fn choose_emoji(self, position: i64) -> String {
+        let position = position as f64;
+        match self.language {
+            Language::English => format!("Choose an emoji for role {}", super::format_count(Language::English, position)),
+            Language::French => format!("Choisir un emoji pour le rôle {}", super::format_count(Language::French, position)),
+        }
+    }
+
+    pub fn change_emoji(self, position: i64, emoji: &str) -> String {
+        let position = position as f64;
+        match self.language {
+            Language::English => format!("Change the emoji of role {}, {emoji}", super::format_count(Language::English, position)),
+            Language::French => format!("Changer l’emoji du rôle {}, {emoji}", super::format_count(Language::French, position)),
+        }
+    }
+
+    pub fn no_emoji(self) -> &'static str {
+        match self.language {
+            Language::English => "No emoji",
+            Language::French => "Sans emoji",
+        }
+    }
+
+    pub fn remove_role(self, position: i64) -> String {
+        let position = position as f64;
+        match self.language {
+            Language::English => format!("Remove role {}", super::format_count(Language::English, position)),
+            Language::French => format!("Retirer le rôle {}", super::format_count(Language::French, position)),
+        }
+    }
+
+    pub fn add_role(self) -> &'static str {
+        match self.language {
+            Language::English => "Add a role",
+            Language::French => "Ajouter un rôle",
+        }
+    }
+
+    pub fn roles_left(self, left: i64) -> String {
+        let left = left as f64;
+        match self.language {
+            Language::English => if left == 0.0 { "A menu can't offer more roles.".to_owned() } else { format!("You can add {} more.", super::format_count(Language::English, left)) },
+            Language::French => if left == 0.0 { "Un menu ne peut pas proposer plus de rôles.".to_owned() } else { format!("Tu peux en ajouter encore {}.", super::format_count(Language::French, left)) },
+        }
+    }
+
+    pub fn every_role_chosen(self) -> &'static str {
+        match self.language {
+            Language::English => "Every role you can hand out is already in the menu.",
+            Language::French => "Tous les rôles que tu peux donner sont déjà dans le menu.",
+        }
+    }
+
+    pub fn no_grantable_role(self) -> &'static str {
+        match self.language {
+            Language::English => "You have no role to offer.",
+            Language::French => "Tu n’as aucun rôle à proposer.",
+        }
+    }
+
+    pub fn send(self) -> &'static str {
+        match self.language {
+            Language::English => "Send role menu",
+            Language::French => "Envoyer le menu de rôles",
+        }
+    }
+
+    pub fn save(self) -> &'static str {
+        match self.language {
+            Language::English => "Save",
+            Language::French => "Enregistrer",
+        }
+    }
+
+    pub fn title_empty(self) -> &'static str {
+        match self.language {
+            Language::English => "Write the title.",
+            Language::French => "Écris le titre.",
+        }
+    }
+
+    pub fn label_empty(self) -> &'static str {
+        match self.language {
+            Language::English => "Write the label.",
+            Language::French => "Écris le libellé.",
+        }
+    }
+
+    pub fn too_few_roles(self) -> &'static str {
+        match self.language {
+            Language::English => "Add at least one role.",
+            Language::French => "Ajoute au moins un rôle.",
+        }
+    }
+
+    pub fn role_not_grantable(self) -> &'static str {
+        match self.language {
+            Language::English => "You can't offer this role in a menu.",
+            Language::French => "Tu ne peux pas proposer ce rôle dans un menu.",
+        }
+    }
+
+    pub fn role_repeated(self) -> &'static str {
+        match self.language {
+            Language::English => "This role is already in the menu.",
+            Language::French => "Ce rôle est déjà dans le menu.",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoleMenusModesStrings {
+    language: Language,
+}
+
+impl RoleMenusModesStrings {
+    pub fn multiple(self) -> &'static str {
+        match self.language {
+            Language::English => "Several roles",
+            Language::French => "Plusieurs rôles",
+        }
+    }
+
+    pub fn single(self) -> &'static str {
+        match self.language {
+            Language::English => "One role",
+            Language::French => "Un seul rôle",
+        }
+    }
+
+    pub fn verification(self) -> &'static str {
+        match self.language {
+            Language::English => "Verification",
+            Language::French => "Vérification",
+        }
+    }
+
+    pub fn unknown(self) -> &'static str {
+        match self.language {
+            Language::English => "New kind of menu",
+            Language::French => "Nouveau type de menu",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoleMenusModeDescriptionsStrings {
+    language: Language,
+}
+
+impl RoleMenusModeDescriptionsStrings {
+    pub fn multiple(self) -> &'static str {
+        match self.language {
+            Language::English => "Members take and give back as many roles as they like.",
+            Language::French => "Chacun prend et rend autant de rôles qu’il veut.",
+        }
+    }
+
+    pub fn single(self) -> &'static str {
+        match self.language {
+            Language::English => "Taking a role gives back the one they had.",
+            Language::French => "Prendre un rôle rend celui qu’on avait.",
+        }
+    }
+
+    pub fn verification(self) -> &'static str {
+        match self.language {
+            Language::English => "A role taken stays: the menu never gives it back.",
+            Language::French => "Un rôle pris reste\u{a0}: le menu ne le rend jamais.",
+        }
+    }
+
+    pub fn unknown(self) -> &'static str {
+        match self.language {
+            Language::English => "A kind of menu this version of Mellow can't show yet.",
+            Language::French => "Un type de menu que cette version de Mellow ne sait pas encore afficher.",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoleMenusHintsStrings {
+    language: Language,
+}
+
+impl RoleMenusHintsStrings {
+    pub fn multiple(self) -> &'static str {
+        match self.language {
+            Language::English => "Click a role to take it, once more to give it back.",
+            Language::French => "Clique sur un rôle pour le prendre, encore une fois pour le rendre.",
+        }
+    }
+
+    pub fn single(self) -> &'static str {
+        match self.language {
+            Language::English => "One role at a time: taking one gives back the other.",
+            Language::French => "Un seul rôle à la fois\u{a0}: en prendre un rend l’autre.",
+        }
+    }
+
+    pub fn verification(self) -> &'static str {
+        match self.language {
+            Language::English => "Once taken, these roles stay.",
+            Language::French => "Une fois pris, ces rôles restent.",
+        }
+    }
+
+    pub fn unknown(self) -> &'static str {
+        match self.language {
+            Language::English => "This menu needs a newer version of Mellow.",
+            Language::French => "Ce menu demande une version plus récente de Mellow.",
         }
     }
 }
@@ -10497,6 +10919,10 @@ impl ServerSettingsRolesStrings {
         }
     }
 
+    pub fn join_roles(self) -> ServerSettingsRolesJoinRolesStrings {
+        ServerSettingsRolesJoinRolesStrings { language: self.language }
+    }
+
     pub fn create_failed(self) -> &'static str {
         match self.language {
             Language::English => "Couldn't create the role",
@@ -10527,6 +10953,114 @@ impl ServerSettingsRolesStrings {
 
     pub fn groups(self) -> ServerSettingsRolesGroupsStrings {
         ServerSettingsRolesGroupsStrings { language: self.language }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServerSettingsRolesJoinRolesStrings {
+    language: Language,
+}
+
+impl ServerSettingsRolesJoinRolesStrings {
+    pub fn title(self) -> &'static str {
+        match self.language {
+            Language::English => "Roles on join",
+            Language::French => "Rôles à l’arrivée",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self.language {
+            Language::English => "Every member who joins through an invite gets these roles. Only roles without moderation powers, below every moderation role and your highest role.",
+            Language::French => "Chaque membre qui rejoint par une invitation reçoit ces rôles. Seuls les rôles sans pouvoir de modération, placés sous les rôles de modération et sous ton rôle le plus haut.",
+        }
+    }
+
+    pub fn chosen(self) -> &'static str {
+        match self.language {
+            Language::English => "Roles given on joining",
+            Language::French => "Rôles donnés à l’arrivée",
+        }
+    }
+
+    pub fn empty(self) -> &'static str {
+        match self.language {
+            Language::English => "No role yet",
+            Language::French => "Aucun rôle pour l’instant",
+        }
+    }
+
+    pub fn add(self) -> &'static str {
+        match self.language {
+            Language::English => "Add a role",
+            Language::French => "Ajouter un rôle",
+        }
+    }
+
+    pub fn remove(self, role: &str) -> String {
+        match self.language {
+            Language::English => format!("Remove {role}"),
+            Language::French => format!("Retirer {role}"),
+        }
+    }
+
+    pub fn limit_reached(self, maximum: i64) -> String {
+        let maximum = maximum as f64;
+        match self.language {
+            Language::English => format!("At most {} roles.", super::format_count(Language::English, maximum)),
+            Language::French => format!("{} rôles au plus.", super::format_count(Language::French, maximum)),
+        }
+    }
+
+    pub fn count(self, chosen: i64, maximum: i64) -> String {
+        let chosen = chosen as f64;
+        let maximum = maximum as f64;
+        match self.language {
+            Language::English => format!("{} of {} roles", super::format_count(Language::English, chosen), super::format_count(Language::English, maximum)),
+            Language::French => format!("{}\u{a0}{} sur {}", super::format_count(Language::French, chosen), if super::is_plural_one(Language::French, chosen) { "rôle" } else { "rôles" }, super::format_count(Language::French, maximum)),
+        }
+    }
+
+    pub fn save(self) -> &'static str {
+        match self.language {
+            Language::English => "Save",
+            Language::French => "Enregistrer",
+        }
+    }
+
+    pub fn saving(self) -> &'static str {
+        match self.language {
+            Language::English => "Saving…",
+            Language::French => "Enregistrement…",
+        }
+    }
+
+    pub fn no_role_to_add(self) -> &'static str {
+        match self.language {
+            Language::English => "No other role you can hand out.",
+            Language::French => "Aucun autre rôle que tu peux donner.",
+        }
+    }
+
+    pub fn load_failed(self) -> &'static str {
+        match self.language {
+            Language::English => "Couldn't load the roles on join",
+            Language::French => "Impossible de charger les rôles à l’arrivée",
+        }
+    }
+
+    pub fn save_failed(self) -> &'static str {
+        match self.language {
+            Language::English => "Couldn't save the roles on join",
+            Language::French => "Impossible d’enregistrer les rôles à l’arrivée",
+        }
+    }
+
+    pub fn saved(self) -> &'static str {
+        match self.language {
+            Language::English => "Roles on join saved",
+            Language::French => "Rôles à l’arrivée enregistrés",
+        }
     }
 }
 
@@ -12443,6 +12977,27 @@ impl ServerSettingsModerationLogStrings {
         }
     }
 
+    pub fn role_menu_create(self, actor: &str, channel: &str) -> String {
+        match self.language {
+            Language::English => format!("{actor} sent a role menu in #{channel}"),
+            Language::French => format!("{actor} a envoyé un menu de rôles dans #{channel}"),
+        }
+    }
+
+    pub fn role_menu_update(self, actor: &str, channel: &str) -> String {
+        match self.language {
+            Language::English => format!("{actor} edited a role menu in #{channel}"),
+            Language::French => format!("{actor} a modifié un menu de rôles dans #{channel}"),
+        }
+    }
+
+    pub fn join_roles_update(self, actor: &str) -> String {
+        match self.language {
+            Language::English => format!("{actor} changed the roles given to new members"),
+            Language::French => format!("{actor} a modifié les rôles donnés aux nouveaux membres"),
+        }
+    }
+
     pub fn emoji_change(self, before: &str, after: &str) -> String {
         match self.language {
             Language::English => format!("Emoji: {} to {}", if before.is_empty() { "none" } else { before }, if after.is_empty() { "none" } else { after }),
@@ -12518,6 +13073,20 @@ impl ServerSettingsModerationLogStrings {
         match self.language {
             Language::English => if key == PermissionsOrAllowOrDeny::Deny { format!("No longer denied: {names}") } else { if key == PermissionsOrAllowOrDeny::Allow { format!("No longer allowed: {names}") } else { format!("Removed: {names}") } },
             Language::French => if key == PermissionsOrAllowOrDeny::Deny { format!("Plus refusé\u{a0}: {names}") } else { if key == PermissionsOrAllowOrDeny::Allow { format!("Plus autorisé\u{a0}: {names}") } else { format!("Retiré\u{a0}: {names}") } },
+        }
+    }
+
+    pub fn roles_added(self, names: &str) -> String {
+        match self.language {
+            Language::English => format!("Roles added: {names}"),
+            Language::French => format!("Rôles ajoutés\u{a0}: {names}"),
+        }
+    }
+
+    pub fn roles_removed(self, names: &str) -> String {
+        match self.language {
+            Language::English => format!("Roles removed: {names}"),
+            Language::French => format!("Rôles retirés\u{a0}: {names}"),
         }
     }
 }

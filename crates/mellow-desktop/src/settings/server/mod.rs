@@ -7,6 +7,7 @@
 mod bans;
 mod emoji;
 mod invites;
+mod join_roles;
 mod list_rows;
 mod manage_member;
 mod members;
@@ -39,6 +40,7 @@ use self::members::MembersPage;
 use self::moderation_log::ServerModerationLogPage;
 use self::overview::ServerOverviewPage;
 use self::roles::RolesPage;
+pub(crate) use self::roles::role_dot;
 use self::soundboard::ServerSoundboardPage;
 // Only the tests against a real server use them; the server refuses Windows (ADR-0006).
 #[cfg(all(test, not(windows)))]

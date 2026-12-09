@@ -30,6 +30,9 @@ pub(crate) enum MessageStorageError {
     /// The message being forwarded, or one of its files, was deleted since it was read.
     #[error("forwarded message gone")]
     ForwardedMessageGone,
+    /// A role a role menu names was deleted, or belongs to another guild (ADR-0069).
+    #[error("role menu role gone")]
+    RoleMenuRoleGone,
 }
 
 /// The ids as a JSON array: one bound value, read by SQLite's `json_each`. An id SQLite cannot

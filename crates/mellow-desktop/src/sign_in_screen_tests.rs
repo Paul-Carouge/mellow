@@ -1098,6 +1098,7 @@ fn a_search_finds_a_servers_message_with_its_words_lit_and_opens_it(cx: &mut Tes
                         poll: None,
                         checklist: None,
                         progress_bar: None,
+                        role_menu: None,
                     },
                 )
                 .await

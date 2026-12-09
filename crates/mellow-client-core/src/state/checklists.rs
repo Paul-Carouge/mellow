@@ -1,8 +1,9 @@
-//! Checklists and progress bars (ADR-0047) as the client keeps them (the web's `checklists.ts`).
+//! Checklists and progress bars (ADR-0047), and role menus (ADR-0069), as the client keeps them
+//! (the web's `checklists.ts`).
 
-use mellow_protocol::{Checklist, ChecklistTick, ProgressBar};
+use mellow_protocol::{Checklist, ChecklistTick, ProgressBar, RoleMenu};
 
-/// A checklist or progress bar: copies are ordered by their revision.
+/// A checklist, progress bar or role menu: copies are ordered by their revision.
 pub trait Revisioned {
     fn revision(&self) -> u64;
 }
@@ -14,6 +15,12 @@ impl Revisioned for Checklist {
 }
 
 impl Revisioned for ProgressBar {
+    fn revision(&self) -> u64 {
+        self.revision
+    }
+}
+
+impl Revisioned for RoleMenu {
     fn revision(&self) -> u64 {
         self.revision
     }

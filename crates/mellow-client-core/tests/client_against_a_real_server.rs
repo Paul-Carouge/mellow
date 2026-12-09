@@ -131,6 +131,7 @@ async fn replies_edits_and_deletes_reach_the_gateway(
                 poll: None,
                 checklist: None,
                 progress_bar: None,
+                role_menu: None,
             },
         )
         .await
@@ -231,6 +232,7 @@ async fn rest_and_gateway_keep_the_state_in_sync_until_logout() {
                 poll: None,
                 checklist: None,
                 progress_bar: None,
+                role_menu: None,
             },
         )
         .await
@@ -672,6 +674,7 @@ async fn direct_messages_reach_only_the_recipient_and_survive_a_reconnect() {
                 poll: None,
                 checklist: None,
                 progress_bar: None,
+                role_menu: None,
             },
         )
         .await

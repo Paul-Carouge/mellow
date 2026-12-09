@@ -174,6 +174,9 @@ impl From<GuildError> for ApiError {
             GuildError::Banned => (StatusCode::FORBIDDEN, ApiErrorCode::Banned),
             GuildError::LimitReached(_) => (StatusCode::CONFLICT, ApiErrorCode::LimitReached),
             GuildError::Conflict => (StatusCode::CONFLICT, ApiErrorCode::Conflict),
+            GuildError::OfferedRoleAboveStaff => {
+                (StatusCode::CONFLICT, ApiErrorCode::OfferedRoleAboveStaff)
+            }
             GuildError::Internal(source) => {
                 return Self::internal_or_busy("a guild request", &**source);
             }

@@ -942,6 +942,19 @@ pub struct ThemeTokens {
     pub component_role_icon_editor_empty_icon: u32,
     pub component_role_icon_editor_tile_background: u32,
     pub component_role_icon_editor_tile_border: u32,
+    pub component_role_menu_description_text: u32,
+    pub component_role_menu_hint_text: u32,
+    pub component_role_menu_mark_background: u32,
+    pub component_role_menu_mark_glyph: u32,
+    pub component_role_menu_mark_taken_background: u32,
+    pub component_role_menu_mark_taken_glyph: u32,
+    pub component_role_menu_option_background: u32,
+    pub component_role_menu_option_background_hover: u32,
+    pub component_role_menu_option_taken_background: u32,
+    pub component_role_menu_option_taken_background_hover: u32,
+    pub component_role_menu_option_taken_lip: u32,
+    pub component_role_menu_option_taken_text: u32,
+    pub component_role_menu_option_text: u32,
     pub component_roles_error_text: u32,
     pub component_roles_move_button_background_hover: u32,
     pub component_roles_move_icon: u32,
@@ -2185,6 +2198,19 @@ pub const DARK_THEME: ThemeTokens = ThemeTokens {
     component_role_icon_editor_empty_icon: 0xA99F_AAFF,
     component_role_icon_editor_tile_background: 0x1A14_1AFF,
     component_role_icon_editor_tile_border: 0x3C35_3EFF,
+    component_role_menu_description_text: 0xC5BE_C6FF,
+    component_role_menu_hint_text: 0xA99F_AAFF,
+    component_role_menu_mark_background: 0x312A_32FF,
+    component_role_menu_mark_glyph: 0xFFFF_FFFF,
+    component_role_menu_mark_taken_background: 0x2B16_08FF,
+    component_role_menu_mark_taken_glyph: 0xF2A4_6EFF,
+    component_role_menu_option_background: 0x1A14_1AFF,
+    component_role_menu_option_background_hover: 0x221B_23FF,
+    component_role_menu_option_taken_background: 0xF2A4_6EFF,
+    component_role_menu_option_taken_background_hover: 0xE892_5AFF,
+    component_role_menu_option_taken_lip: 0xCC6A_2CFF,
+    component_role_menu_option_taken_text: 0x2B16_08FF,
+    component_role_menu_option_text: 0xF8F4_F8FF,
     component_roles_error_text: 0xFA77_7CFF,
     component_roles_move_button_background_hover: 0x362E_37FF,
     component_roles_move_icon: 0xC5BE_C6FF,
@@ -3428,6 +3454,19 @@ pub const LIGHT_THEME: ThemeTokens = ThemeTokens {
     component_role_icon_editor_empty_icon: 0x695F_6BFF,
     component_role_icon_editor_tile_background: 0xF8F4_F8FF,
     component_role_icon_editor_tile_border: 0xE3DD_E4FF,
+    component_role_menu_description_text: 0x594E_5BFF,
+    component_role_menu_hint_text: 0x695F_6BFF,
+    component_role_menu_mark_background: 0xE3DD_E4FF,
+    component_role_menu_mark_glyph: 0x221B_23FF,
+    component_role_menu_mark_taken_background: 0x2B16_08FF,
+    component_role_menu_mark_taken_glyph: 0xE889_4BFF,
+    component_role_menu_option_background: 0xFFFF_FFFF,
+    component_role_menu_option_background_hover: 0xFBF9_FCFF,
+    component_role_menu_option_taken_background: 0xE889_4BFF,
+    component_role_menu_option_taken_background_hover: 0xE07B_39FF,
+    component_role_menu_option_taken_lip: 0xA84F_1AFF,
+    component_role_menu_option_taken_text: 0x2B16_08FF,
+    component_role_menu_option_text: 0x221B_23FF,
     component_roles_error_text: 0xC426_2BFF,
     component_roles_move_button_background_hover: 0xDFD8_DFFF,
     component_roles_move_icon: 0x594E_5BFF,
@@ -4813,6 +4852,19 @@ pub const COMPONENT_ROLE_ICON_GAP: f32 = 4.0;
 pub const COMPONENT_ROLE_ICON_GROUP_SIZE: f32 = 13.0;
 pub const COMPONENT_ROLE_ICON_MEMBER_SIZE: f32 = 16.0;
 pub const COMPONENT_ROLE_ICON_MESSAGE_SIZE: f32 = 18.0;
+pub const COMPONENT_ROLE_MENU_EMOJI_SIZE: f32 = 20.0;
+pub const COMPONENT_ROLE_MENU_MARK_GLYPH_SIZE: f32 = 16.0;
+pub const COMPONENT_ROLE_MENU_MARK_SIZE: f32 = 28.0;
+pub const COMPONENT_ROLE_MENU_MAX_WIDTH: f32 = 600.0;
+pub const COMPONENT_ROLE_MENU_OPTION_DISABLED_OPACITY: f32 = 0.55;
+pub const COMPONENT_ROLE_MENU_OPTION_INNER_GAP: f32 = 8.0;
+pub const COMPONENT_ROLE_MENU_OPTION_LIP_HEIGHT: f32 = 3.0;
+pub const COMPONENT_ROLE_MENU_OPTION_MIN_HEIGHT: f32 = 44.0;
+pub const COMPONENT_ROLE_MENU_OPTION_PADDING_BLOCK: f32 = 6.0;
+pub const COMPONENT_ROLE_MENU_OPTION_PADDING_INLINE_END: f32 = 16.0;
+pub const COMPONENT_ROLE_MENU_OPTION_PADDING_INLINE_START: f32 = 6.0;
+pub const COMPONENT_ROLE_MENU_OPTION_RADIUS: f32 = 22.0;
+pub const COMPONENT_ROLE_MENU_OPTIONS_GAP: f32 = 8.0;
 pub const COMPONENT_ROLES_EDITOR_GAP: f32 = 24.0;
 pub const COMPONENT_ROLES_LIST_GAP: f32 = 24.0;
 pub const COMPONENT_ROLES_LIST_WIDTH: f32 = 200.0;

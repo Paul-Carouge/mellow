@@ -195,6 +195,12 @@ describe("applySlashCommand", () => {
     expect(idsFor("todo", FRENCH)[0]).toBe("checklist");
   });
 
+  it("finds the role menu as /rolemenu in either language, and by its French name", () => {
+    expect(idsFor("rolemenu", FRENCH)[0]).toBe("roleMenu");
+    expect(idsFor("menu", FRENCH)[0]).toBe("roleMenu");
+    expect(idsFor("roles", FRENCH)[0]).toBe("roleMenu");
+  });
+
   it("finds /clear by its name in either language or as /purge", () => {
     expect(idsFor("clear", FRENCH)[0]).toBe("clear");
     expect(idsFor("eff", FRENCH)[0]).toBe("clear");

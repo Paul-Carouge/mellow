@@ -28,6 +28,7 @@ pub(crate) mod polls;
 pub(crate) mod profile_images;
 pub(crate) mod reactions;
 pub(crate) mod relationships;
+pub(crate) mod role_menus;
 pub(crate) mod search;
 mod sqlite_integers;
 pub(crate) mod two_factor;

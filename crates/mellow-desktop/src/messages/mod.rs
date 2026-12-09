@@ -37,7 +37,8 @@ pub(crate) use attachments::{PREVIEWABLE_PICTURE_TYPES, file_size_label, picture
 pub use body::{MessageBody, MessageBodyCache, MessageBodyKey, message_summary};
 pub use call_message::CallMessage;
 pub use cards::{
-    ChecklistCard, ChecklistTickLabels, PollCard, ProgressBarCard, poll_time_left_label,
+    ChecklistCard, ChecklistTickLabels, PollCard, ProgressBarCard, RoleMenuCard, RoleMenuPill,
+    poll_time_left_label,
 };
 pub use code_block::MessageCodeBlock;
 pub use dividers::{DayDivider, UnreadDivider};
@@ -46,6 +47,7 @@ pub use gif::{MessageGif, message_gif_url};
 pub use item::{MessageAuthor, MessageItem, MessageItemContent, ShownRoleIcon};
 pub use link_previews::MessageLinkPreviews;
 pub use markdown_view::{EditedMarker, MessageMarkdown};
+pub(crate) use reactions::reaction_emoji;
 pub use reactions::{
     AddReactionButton, MessageReactions, ReactionPill, ReactionTooltipBuilder, add_reaction_glyph,
     reaction_pills,

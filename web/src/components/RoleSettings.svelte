@@ -4,12 +4,13 @@
 
   import { strings } from "../i18n";
   import { type MellowClient, describeError } from "../lib/client.svelte";
-  import { type Guild, MAXIMUM_ROLE_NAME_LENGTH, type Role, type Snowflake } from "../lib/protocol";
+  import { type Guild, MAXIMUM_ROLE_NAME_LENGTH, Permission, type Role, type Snowflake, hasPermission } from "../lib/protocol";
   import Avatar from "./Avatar.svelte";
   import Button from "./Button.svelte";
   import { displayName } from "./format";
   import Icon, { type IconName } from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
+  import JoinRolesPanel from "./JoinRolesPanel.svelte";
   import ModalDialog from "./ModalDialog.svelte";
   import RoleIconEditor from "./RoleIconEditor.svelte";
   import {
@@ -705,6 +706,12 @@
       </div>
     {/if}
   </div>
+
+  {#if hasPermission(guild.my_permissions, Permission.MANAGE_ROLES)}
+    <div class="mt-(--mw-component-roles-editor-gap)">
+      <JoinRolesPanel {client} {guild} />
+    </div>
+  {/if}
 
   <p role="status" class="sr-only">{notice}</p>
   <div class="flex-1"></div>

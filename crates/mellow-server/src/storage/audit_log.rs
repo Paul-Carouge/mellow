@@ -64,6 +64,9 @@ fn action_to_text(action: AuditAction) -> &'static str {
         AuditAction::SoundCreate => "sound_create",
         AuditAction::SoundUpdate => "sound_update",
         AuditAction::SoundDelete => "sound_delete",
+        AuditAction::RoleMenuCreate => "role_menu_create",
+        AuditAction::RoleMenuUpdate => "role_menu_update",
+        AuditAction::JoinRolesUpdate => "join_roles_update",
         // Only clients produce it, for actions of a newer server; the server never records it.
         AuditAction::Unknown => "unknown",
     }
@@ -100,6 +103,9 @@ fn action_from_text(text: &str) -> Result<AuditAction, GuildStorageError> {
         "sound_create" => Ok(AuditAction::SoundCreate),
         "sound_update" => Ok(AuditAction::SoundUpdate),
         "sound_delete" => Ok(AuditAction::SoundDelete),
+        "role_menu_create" => Ok(AuditAction::RoleMenuCreate),
+        "role_menu_update" => Ok(AuditAction::RoleMenuUpdate),
+        "join_roles_update" => Ok(AuditAction::JoinRolesUpdate),
         other => Err(GuildStorageError::UnknownAuditAction(other.to_owned())),
     }
 }

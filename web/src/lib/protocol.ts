@@ -435,6 +435,8 @@ export interface Message {
   checklist?: Checklist;
   /** The message's progress bar (ADR-0047); its content is then empty. */
   progress_bar?: ProgressBar;
+  /** The message's role menu (ADR-0069), in a server's text channel; its content is then empty. */
+  role_menu?: RoleMenu;
 }
 
 /**
@@ -488,6 +490,60 @@ export interface NewProgressBar {
 
 export const MAXIMUM_PROGRESS_BAR_LABEL_LENGTH = 300;
 export const MAXIMUM_PROGRESS_BAR_MAXIMUM = 1_000_000;
+
+/** How a role menu's roles are taken (ADR-0069): several, one at a time, or taken for good. */
+/** `unknown`: a mode of a newer server; the menu shows without letting anyone click it. */
+export type RoleMenuMode = "multiple" | "single" | "verification" | "unknown";
+
+/** One role a role menu offers. */
+export interface RoleMenuOption {
+  role_id: Snowflake;
+  label: string;
+  /** One Unicode emoji, or a server's custom emoji as `:id` (a reaction's key). */
+  emoji?: string;
+}
+
+/**
+ * A message's role menu (ADR-0069). Whether the reader holds a role is their own `my_role_ids`,
+ * which `GUILD_MEMBER_UPDATE` keeps current. Options whose role the client no longer knows are left
+ * out. `revision` as `Checklist.revision`.
+ */
+export interface RoleMenu {
+  title: string;
+  /** Absent when empty. */
+  description?: string;
+  mode: RoleMenuMode;
+  options: RoleMenuOption[];
+  /** Absent while open. */
+  is_closed?: boolean;
+  revision: number;
+}
+
+/** What a role menu is sent and replaced with (`SendMessageRequest.role_menu`, `PUT …/role-menu`). */
+export interface NewRoleMenu {
+  title: string;
+  /** Left out when empty. */
+  description?: string;
+  mode: RoleMenuMode;
+  options: RoleMenuOption[];
+}
+
+export const MAXIMUM_ROLE_MENU_TITLE_LENGTH = 300;
+export const MAXIMUM_ROLE_MENU_DESCRIPTION_LENGTH = 1000;
+export const MAXIMUM_ROLE_MENU_OPTIONS = 20;
+export const MAXIMUM_ROLE_MENU_OPTION_LABEL_LENGTH = 80;
+
+/** The answer to taking or giving back a role menu's role: the member's roles afterwards. */
+export interface MemberRoles {
+  role_ids: Snowflake[];
+}
+
+/** `GET` and `PUT /guilds/{id}/join-roles` (ADR-0069): the roles given to each new member. */
+export interface JoinRoles {
+  role_ids: Snowflake[];
+}
+
+export const MAXIMUM_JOIN_ROLES = 10;
 
 /** A message's poll (ADR-0043). Ended once `expires_at_unix_milliseconds` passed or `ended_at` is set. */
 export interface Poll {
@@ -707,6 +763,8 @@ export interface SendMessageRequest {
   checklist?: NewChecklist;
   /** Sends a progress bar (ADR-0047), with empty `content` and nothing else. */
   progress_bar?: NewProgressBar;
+  /** Sends a role menu (ADR-0069), with empty `content` and nothing else. */
+  role_menu?: NewRoleMenu;
 }
 
 export interface ReactionSummary {
@@ -922,6 +980,12 @@ export type AuditAction =
   | "sound_update"
   /** `target_id` is the sound; its name is the `name` change's old value. */
   | "sound_delete"
+  /** A role menu was sent (ADR-0069): `target_id` is the message, `context_id` the channel. */
+  | "role_menu_create"
+  /** A role menu was edited, closed or opened again: `target_id` is the message, `context_id` the channel. */
+  | "role_menu_update"
+  /** The roles given to new members changed (ADR-0069). */
+  | "join_roles_update"
   | "unknown";
 
 export interface AuditChange {
@@ -944,6 +1008,8 @@ export interface AuditChange {
     | "mentionable"
     /** A voice channel's bitrate in bits per second, empty for the default. */
     | "bitrate"
+    /** Of a role menu or the join roles (ADR-0069): role ids separated by commas, empty for none. */
+    | "roles"
     /** A purge's number of messages deleted, the old value empty. */
     | "count"
     | "unknown";
@@ -1113,7 +1179,9 @@ export type ApiErrorCode =
   | "LIMIT_REACHED"
   | "CONFLICT"
   | "INTERNAL"
-  | "INVALID_TWO_FACTOR_CODE";
+  | "INVALID_TWO_FACTOR_CODE"
+  /** A role a role menu or the roles on joining offer would rank at or above a staff role (ADR-0069). */
+  | "OFFERED_ROLE_ABOVE_STAFF";
 
 export type GatewayEvent =
   | { t: "MESSAGE_CREATE"; data: Message }
@@ -1137,6 +1205,11 @@ export type GatewayEvent =
   | {
       t: "MESSAGE_PROGRESS_BAR_UPDATE";
       data: { guild_id?: Snowflake; channel_id: Snowflake; message_id: Snowflake; progress_bar: ProgressBar };
+    }
+  | {
+      /** A role menu was edited, closed or opened again (ADR-0069); keep it only if its revision is higher. */
+      t: "MESSAGE_ROLE_MENU_UPDATE";
+      data: { guild_id: Snowflake; channel_id: Snowflake; message_id: Snowflake; role_menu: RoleMenu };
     }
   | { t: "MESSAGE_POLL_VOTE_ADD"; data: PollVote }
   | { t: "MESSAGE_POLL_VOTE_REMOVE"; data: PollVote }
@@ -1311,6 +1384,49 @@ export const CHANNEL_SCOPED_PERMISSIONS =
   Permission.STREAM |
   Permission.SEND_POLLS |
   Permission.SEND_CHECKLISTS;
+
+/**
+ * Everything a role given without a moderator may carry, in the guild or a channel's overwrite
+ * (`Permissions::SELF_ASSIGNABLE`, ADR-0069): an allowlist, so a new bit stays out until listed.
+ */
+export const SELF_ASSIGNABLE_PERMISSIONS =
+  Permission.VIEW_CHANNEL |
+  Permission.SEND_MESSAGES |
+  Permission.READ_MESSAGE_HISTORY |
+  Permission.ATTACH_FILES |
+  Permission.CREATE_INVITE |
+  Permission.CHANGE_NICKNAME |
+  Permission.ADD_REACTIONS |
+  Permission.CONNECT |
+  Permission.SPEAK |
+  Permission.USE_SOUNDBOARD |
+  Permission.STREAM |
+  Permission.SEND_POLLS |
+  Permission.SEND_CHECKLISTS;
+
+/**
+ * The rest (`Permissions::NOT_SELF_ASSIGNABLE`, ADR-0069): a named role holding any of these is
+ * staff, and self-service roles stay strictly below every staff role.
+ */
+/**
+ * The permissions whose use compares ranks (`Permissions::RANK_COMPARING`, ADR-0069): kicking,
+ * banning, managing roles and administration. `@everyone` holding one makes every rank a power.
+ */
+export const RANK_COMPARING_PERMISSIONS =
+  Permission.ADMINISTRATOR | Permission.KICK_MEMBERS | Permission.BAN_MEMBERS | Permission.MANAGE_ROLES;
+
+export const NOT_SELF_ASSIGNABLE_PERMISSIONS =
+  Permission.ADMINISTRATOR |
+  Permission.MENTION_EVERYONE |
+  Permission.MANAGE_MESSAGES |
+  Permission.MANAGE_CHANNELS |
+  Permission.MANAGE_ROLES |
+  Permission.MANAGE_GUILD |
+  Permission.KICK_MEMBERS |
+  Permission.BAN_MEMBERS |
+  Permission.MANAGE_NICKNAMES |
+  Permission.VIEW_AUDIT_LOG |
+  Permission.MANAGE_EXPRESSIONS;
 
 export function hasPermission(bits: PermissionBits, permission: bigint): boolean {
   const value = BigInt(bits);

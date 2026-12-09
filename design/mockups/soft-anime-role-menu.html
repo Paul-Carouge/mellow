@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mellow, menus de rôles</title>
+<style>
+@font-face { font-family: "M PLUS Rounded 1c"; src: url("../fonts/MPLUSRounded1c-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "M PLUS Rounded 1c"; src: url("../fonts/MPLUSRounded1c-Medium.ttf"); font-weight: 500; }
+@font-face { font-family: "M PLUS Rounded 1c"; src: url("../fonts/MPLUSRounded1c-Bold.ttf"); font-weight: 700; }
+@font-face { font-family: "M PLUS Rounded 1c"; src: url("../fonts/MPLUSRounded1c-ExtraBold.ttf"); font-weight: 800; }
+@font-face { font-family: "Baloo 2"; src: url("../fonts/Baloo2[wght].ttf"); font-weight: 400 800; }
+:root {
+  --ground: #110B11; --navigator: #1B151C; --chat: #221B23; --card: #1A141A; --card-raised: #2B242C;
+  --pill: #2B242C; --pill-hover: #362E37; --disc: #312A32; --rule: #3C353E; --lip: #0A060A;
+  --accent: #F2A46E; --accent-hover: #E8925A; --accent-lip: #CC6A2C; --on-accent: #2B1608; --accent-wash: #F2A46E29;
+  --heading: #F8F4F8; --text: #D6D0D7; --secondary: #C5BEC6; --muted: #A99FAA; --faint: #635A64;
+  --link: #33B8FF; --online: #23A55A; --idle: #F0B232; --dnd: #F45A5E; --offline: #988E9A; --danger: #FA777C;
+  --mention: #DA373C; --mention-lip: #A12829; --positive: #2DC770;
+  --t1: #B4505C; --t2: #3878B8; --t3: #208460; --t4: #7A5BA6; --t5: #A0662B; --t6: #6F7A3A; --t7: #9A4E86; --t8: #4D7C8A;
+  --sans: "M PLUS Rounded 1c", "Noto Sans", sans-serif; --heading-font: "Baloo 2", "M PLUS Rounded 1c", sans-serif;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --ground: #EFE7DC; --navigator: #F7F1E8; --chat: #FBF7F1; --card: #F3ECE1; --card-raised: #EADFD0;
+  --pill: #EADFD0; --pill-hover: #E1D4C2; --disc: #E1D4C2; --rule: #CFC1AE; --lip: #C9B9A3;
+  --accent: #E58E4F; --accent-hover: #D47F47; --accent-lip: #B5612A; --on-accent: #2B1608; --accent-wash: #E58E4F2E;
+  --heading: #3F332D; --text: #4A3D36; --secondary: #5C4E46; --muted: #7D6E64; --faint: #B3A597;
+  --link: #0B7FC2; --offline: #8C7F76;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--text); font-family: var(--sans); font-size: 15px; line-height: 1.45; }
+svg.i { width: 1em; height: 1em; fill: currentColor; flex: none; }
+header.page { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 24px; background: var(--navigator); box-shadow: 0 3px 0 var(--lip); }
+header.page h1 { margin: 0; font: 800 22px/1.1 var(--heading-font); color: var(--heading); }
+header.page p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.toggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--pill); }
+.toggle button { border: 0; border-radius: 999px; padding: 6px 14px; background: transparent; color: var(--secondary); font: 700 13px var(--sans); cursor: pointer; }
+.toggle button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: 0 3px 0 var(--accent-lip); }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 24px 0; }
+nav.toc a { padding: 5px 12px; border-radius: 999px; background: var(--pill); color: var(--secondary); text-decoration: none; font-size: 13px; font-weight: 700; }
+main { max-width: 1240px; margin: 0 auto; padding: 8px 24px 64px; }
+section.topic { margin-top: 36px; }
+section.topic > h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font: 800 24px/1.2 var(--heading-font); color: var(--heading); }
+section.topic > h2 .n { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 17px; box-shadow: 0 3px 0 var(--accent-lip); }
+section.topic > p.why { margin: 0 0 14px; color: var(--muted); max-width: 880px; }
+.variants { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; }
+.variant { position: relative; padding: 18px; border-radius: 24px; background: var(--chat); box-shadow: 0 4px 0 var(--lip); }
+.variant > h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font: 800 17px var(--heading-font); color: var(--heading); }
+.variant > h3 .tag { padding: 2px 10px; border-radius: 999px; background: var(--disc); color: var(--accent); font: 800 13px var(--sans); }
+.variant > p.note { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+.today { opacity: .92; }
+.today > h3 .tag { color: var(--muted); }
+.dotted { height: 3px; background: radial-gradient(circle, var(--rule) 1.5px, transparent 2px) 0 50% / 7px 3px repeat-x; }
+.disc { display: grid; place-items: center; flex: none; border-radius: 999px; background: var(--disc); color: var(--secondary); }
+.av { position: relative; display: grid; place-items: center; flex: none; border-radius: 999px; color: #fff; font: 800 14px var(--heading-font); }
+.av .st { position: absolute; right: -2px; bottom: -2px; width: 13px; height: 13px; border-radius: 999px; border: 3px solid var(--navigator); }
+.st.on { background: var(--online); } .st.idle { background: var(--idle); } .st.dnd { background: var(--dnd); } .st.off { background: var(--offline); }
+.pip { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; font: 800 12px var(--sans); }
+.pip.mention { background: var(--mention); color: #fff; box-shadow: 0 2px 0 var(--mention-lip); }
+.pip.count { background: var(--disc); color: var(--text); }
+.btn { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; padding: 9px 18px; font: 800 14px var(--sans); cursor: pointer; }
+.btn.dark { background: var(--card-raised); color: var(--heading); box-shadow: 0 3px 0 var(--lip); }
+.btn.gold { background: var(--accent); color: var(--on-accent); box-shadow: 0 3px 0 var(--accent-lip); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--disc); color: var(--secondary); font-size: 13px; font-weight: 700; }
+.new-tag { font: 800 11px var(--heading-font); color: var(--accent); transform: translateY(-6px); }
+.navigator { width: 300px; max-width: 100%; padding: 10px 8px; border-radius: 22px; background: var(--navigator); }
+.sec-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 6px; color: var(--muted); font: 800 13px var(--sans); }
+.sec-head .dotted { flex: 1; }
+.msg { display: flex; gap: 12px; padding: 8px 4px; }
+.msg .body { min-width: 0; flex: 1; }
+.msg .who { display: flex; gap: 8px; align-items: baseline; font-weight: 800; color: var(--accent); }
+.msg .who time { font-weight: 500; font-size: 12px; color: var(--muted); }
+.link { color: var(--link); }
+.stage { padding: 14px; border-radius: 18px; background: var(--chat); }
+
+/* 6. checklist, progress, poll */
+.card6 { padding: 14px 16px; border-radius: 24px; background: var(--card-raised); box-shadow: 0 4px 0 var(--lip); }
+.card6 + .card6 { margin-top: 14px; }
+.c6-head { display: flex; align-items: center; gap: 10px; font: 800 17px/1.2 var(--heading-font); color: var(--heading); }
+.c6-head .disc { width: 34px; height: 34px; font-size: 18px; color: var(--accent); }
+.c6-head .grow { flex: 1; }
+.bar-a { position: relative; height: 22px; margin: 14px 0 10px; border-radius: 999px; background: var(--card); box-shadow: inset 0 3px 0 var(--lip); }
+.bar-a i { position: absolute; inset: 0 25% 0 0; border-radius: 999px; background: repeating-linear-gradient(120deg, var(--accent) 0 12px, #f6b88c 12px 24px); box-shadow: 0 3px 0 var(--accent-lip); }
+.bar-a b { position: absolute; right: calc(25% - 6px); top: -7px; width: 36px; height: 36px; border-radius: 999px; background: var(--heading); box-shadow: 0 3px 0 var(--lip); display: grid; place-items: center; color: var(--accent); font-size: 18px; }
+.pct { display: inline-grid; place-items: center; min-width: 58px; padding: 4px 10px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 800 15px var(--sans); box-shadow: 0 3px 0 var(--accent-lip); }
+.seg { display: flex; gap: 5px; margin: 14px 0 10px; }
+.seg span { flex: 1; height: 16px; border-radius: 999px; background: var(--card); box-shadow: inset 0 2px 0 var(--lip); }
+.seg span.f { background: var(--accent); box-shadow: 0 2px 0 var(--accent-lip); }
+.task { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 12px 6px 6px; border-radius: 999px; background: var(--card); color: var(--text); font-weight: 700; }
+.task .box { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: var(--disc); color: transparent; box-shadow: inset 0 2px 0 var(--lip); }
+.task.done { color: var(--muted); }
+.task.done .box { background: var(--positive); color: #fff; box-shadow: 0 2px 0 #1a7a42; }
+.task .who { margin-left: auto; }
+.task-b { display: flex; align-items: center; gap: 10px; padding: 9px 4px; color: var(--text); font-weight: 700; }
+.task-b + .task-b { background: radial-gradient(circle, var(--rule) 1.5px, transparent 2px) 0 0 / 7px 3px repeat-x; }
+.task-b .box { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; border: 3px solid var(--faint); color: transparent; }
+.task-b.done { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
+.task-b.done .box { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.answer { position: relative; display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 14px 8px 8px; border-radius: 999px; background: var(--card); overflow: hidden; font-weight: 700; color: var(--text); }
+.answer .fill { position: absolute; inset: 0 auto 0 0; background: var(--accent-wash); border-radius: 999px; }
+.answer > * { position: relative; }
+.answer .knob { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; background: var(--disc); color: transparent; }
+.answer.mine { background: var(--card); box-shadow: 0 0 0 3px var(--accent); }
+.answer.mine .knob { background: var(--accent); color: var(--on-accent); }
+.answer .v { margin-left: auto; color: var(--heading); }
+.foot6 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+
+/* 7. settings nav */
+.settings { display: flex; width: 100%; max-width: 560px; border-radius: 24px; overflow: hidden; background: var(--navigator); }
+.snav { width: 236px; flex: none; padding: 14px 0 14px 10px; }
+.snav .group { padding: 8px 14px 4px; color: var(--muted); font: 800 12px var(--sans); }
+.sitem { display: flex; align-items: center; gap: 10px; height: 42px; margin: 2px 0; padding: 0 12px 0 6px; border-radius: 999px 0 0 999px; color: var(--secondary); font-weight: 700; }
+.sitem.plain { padding-left: 14px; }
+.sitem.hover { background: var(--pill); }
+.sitem.sel { background: var(--chat); color: var(--heading); position: relative; }
+.sitem.sel::before, .sitem.sel::after { content: ""; position: absolute; right: 0; width: 18px; height: 18px; background: radial-gradient(circle at 0 0, transparent 17.5px, var(--chat) 18px); }
+.sitem.sel::before { top: -18px; transform: scaleY(-1); }
+.sitem.sel::after { bottom: -18px; }
+.sitem.danger { color: var(--danger); }
+.sitem .ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: var(--disc); font-size: 16px; color: var(--secondary); }
+.sitem.sel .ic { background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 0 var(--accent-lip); }
+.sitem .sq { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; color: #fff; font-size: 17px; box-shadow: 0 2px 0 var(--lip); }
+.spage { flex: 1; padding: 22px 18px; background: var(--chat); }
+.spage h4 { margin: 0 0 10px; font: 800 20px var(--heading-font); color: var(--heading); }
+.spage .ghost { height: 14px; margin: 10px 0; border-radius: 999px; background: var(--pill); }
+.snav .sep { margin: 8px 14px 8px 8px; }
+
+
+/* role menu (ADR-0069): tokens component.role-menu.* */
+.rm { max-width: 600px; }
+.rm .c6-head { align-items: flex-start; }
+.rm .c6-head .grow { min-width: 0; padding-top: 6px; overflow-wrap: anywhere; }
+.rm .c6-head .chip { flex: none; gap: 6px; margin-top: 4px; white-space: nowrap; }
+#modes .variants, #states .grid2 { grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); }
+header.page { position: static; }
+.rm .foot6 > span:first-child { flex: 1 1 100%; }
+.rm .foot6 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.rm .desc { margin: 8px 0 0; color: var(--secondary); white-space: pre-line; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.opt { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 6px 16px 6px 6px; border: 0; border-radius: 22px; background: var(--card); box-shadow: inset 0 3px 0 var(--lip); color: var(--heading); font: 700 15px/1.3 var(--sans); text-align: start; cursor: pointer; }
+.opt:hover { background: var(--pill); }
+.opt .mark { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 999px; background: var(--disc); color: #fff; font-size: 16px; }
+.opt .emoji { font-size: 20px; line-height: 1; }
+.opt .lbl { min-width: 0; overflow-wrap: anywhere; }
+.opt.taken { background: var(--accent); color: var(--on-accent); box-shadow: 0 3px 0 var(--accent-lip); }
+.opt.taken:hover { background: var(--accent-hover); }
+.opt.taken .mark { background: var(--on-accent); color: var(--accent); }
+.opt.off { opacity: .55; cursor: default; }
+:root[data-theme="light"] .opt .mark { color: var(--heading); }
+:root[data-theme="light"] .opt.taken .mark { color: var(--accent); }
+.opt.pending { opacity: .8; cursor: progress; }
+.opt:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.btn.small { padding: 7px 14px; font-size: 13px; }
+.btn.ghost { background: transparent; color: var(--secondary); }
+.err { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; color: var(--danger); font-weight: 700; font-size: 14px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; }
+@media (max-width: 520px) { #modes .variants, #states .grid2, .grid2, .variants { grid-template-columns: 1fr; } main { padding: 8px 16px 48px; } .variant { padding: 12px; } }
+.dialog { max-width: 560px; padding: 18px; border-radius: 24px; background: var(--navigator); box-shadow: 0 4px 0 var(--lip); }
+.d-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.d-head h4 { flex: 1; margin: 0; font: 800 20px var(--heading-font); color: var(--heading); }
+.d-head .disc { width: 34px; height: 34px; font-size: 18px; color: var(--accent); }
+.flabel { display: block; margin: 14px 0 6px; color: var(--secondary); font-weight: 800; font-size: 13px; }
+.flabel .opt-l { color: var(--muted); font-weight: 600; }
+.field { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--card); box-shadow: inset 0 3px 0 var(--lip); color: var(--heading); font-weight: 600; }
+.field.area { min-height: 72px; padding: 12px 16px; border-radius: 20px; align-items: flex-start; }
+.field.slim { flex: 1; min-width: 0; }
+.choices { display: grid; gap: 6px; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px 10px 10px; border-radius: 20px; background: var(--card); }
+.choice b { display: block; color: var(--heading); }
+.choice small { color: var(--muted); font-size: 13px; }
+.choice .radio { flex: none; width: 22px; height: 22px; margin-top: 2px; border-radius: 999px; border: 2px solid var(--muted); }
+.choice.sel { box-shadow: 0 0 0 3px var(--accent); }
+.choice.sel .radio { border: 7px solid var(--accent); }
+.orow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.select { display: flex; align-items: center; gap: 8px; flex: 1 1 180px; min-height: 44px; padding: 0 14px 0 10px; border-radius: 999px; background: var(--card-raised); box-shadow: 0 3px 0 var(--lip); color: var(--heading); font-weight: 700; }
+.select .grow { flex: 1; }
+.dot { flex: none; width: 18px; height: 18px; border-radius: 999px; }
+.pebble { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 999px; background: var(--card-raised); color: var(--secondary); font-size: 18px; box-shadow: 0 2px 0 var(--lip); cursor: pointer; }
+.pebble .emoji { font-size: 20px; }
+.note2 { display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; color: var(--muted); font-size: 13px; }
+.note2 .i { margin-top: 2px; }
+.d-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.d-foot.left { justify-content: flex-start; }
+.settings { max-width: 860px; }
+.spage h4 { margin-bottom: 6px; }
+.spage h5 { margin: 0 0 4px; color: var(--muted); font: 800 13px var(--sans); text-transform: uppercase; letter-spacing: .04em; }
+.sdesc { margin: 0 0 12px; color: var(--secondary); }
+.sdesc.muted { color: var(--muted); }
+.rpill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--card-raised); box-shadow: 0 3px 0 var(--lip); color: var(--heading); font-weight: 700; }
+.rx { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: var(--disc); color: var(--secondary); cursor: pointer; }
+.count { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.sep-dots { height: 3px; margin: 22px 0 16px; background: radial-gradient(circle, var(--rule) 1.5px, transparent 2px) 0 50% / 7px 3px repeat-x; }
+@media (max-width: 640px) { .settings { flex-direction: column; } .snav { width: auto; padding: 10px; } .sitem { border-radius: 999px; } .sitem.sel::before, .sitem.sel::after { display: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-users" viewBox="0 0 256 256"><path d="M164.47,195.63a8,8,0,0,1-6.7,12.37H10.23a8,8,0,0,1-6.7-12.37,95.83,95.83,0,0,1,47.22-37.71,60,60,0,1,1,66.5,0A95.83,95.83,0,0,1,164.47,195.63Zm87.91-.15a95.87,95.87,0,0,0-47.13-37.56A60,60,0,0,0,144.7,54.59a4,4,0,0,0-1.33,6A75.83,75.83,0,0,1,147,150.53a4,4,0,0,0,1.07,5.53,112.32,112.32,0,0,1,29.85,30.83,23.92,23.92,0,0,1,3.65,16.47,4,4,0,0,0,3.95,4.64h60.3a8,8,0,0,0,7.73-5.93A8.22,8.22,0,0,0,252.38,195.48Z"/></symbol><symbol id="i-check" viewBox="0 0 256 256"><path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"/></symbol><symbol id="i-plus" viewBox="0 0 256 256"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"/></symbol><symbol id="i-lock" viewBox="0 0 256 256"><path d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80Zm-80,84a12,12,0,1,1,12-12A12,12,0,0,1,128,164Zm32-84H96V56a32,32,0,0,1,64,0Z"/></symbol><symbol id="i-pencil-simple" viewBox="0 0 256 256"><path d="M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM192,108.68,147.31,64l24-24L216,84.68Z"/></symbol><symbol id="i-x" viewBox="0 0 256 256"><path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"/></symbol><symbol id="i-smiley" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM92,96a12,12,0,1,1-12,12A12,12,0,0,1,92,96Zm82.92,60c-10.29,17.79-27.39,28-46.92,28s-36.63-10.2-46.92-28a8,8,0,1,1,13.84-8c7.47,12.91,19.21,20,33.08,20s25.61-7.1,33.08-20a8,8,0,1,1,13.84,8ZM164,120a12,12,0,1,1,12-12A12,12,0,0,1,164,120Z"/></symbol><symbol id="i-caret-down" viewBox="0 0 256 256"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,48,88H208a8,8,0,0,1,5.66,13.66Z"/></symbol><symbol id="i-shield" viewBox="0 0 256 256"><path d="M224,56v56c0,52.72-25.52,84.67-46.93,102.19-23.06,18.86-46,25.27-47,25.53a8,8,0,0,1-4.2,0c-1-.26-23.91-6.67-47-25.53C57.52,196.67,32,164.72,32,112V56A16,16,0,0,1,48,40H208A16,16,0,0,1,224,56Z"/></symbol><symbol id="i-info" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm-4,48a12,12,0,1,1-12,12A12,12,0,0,1,124,72Zm12,112a16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40a8,8,0,0,1,0,16Z"/></symbol><symbol id="i-user-plus" viewBox="0 0 256 256"><path d="M256,136a8,8,0,0,1-8,8H232v16a8,8,0,0,1-16,0V144H200a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16A8,8,0,0,1,256,136ZM144,157.68a68,68,0,1,0-71.9,0c-20.65,6.76-39.23,19.39-54.17,37.17A8,8,0,0,0,24,208H192a8,8,0,0,0,6.13-13.15C183.18,177.07,164.6,164.44,144,157.68Z"/></symbol></svg>
+<header class="page">
+  <div>
+    <h1>Mellow, menus de rôles et rôles à l'arrivée</h1>
+    <p>ADR-0069 · même carte en relief que la liste de tâches et le sondage · abricot = « ce rôle est à toi »</p>
+  </div>
+  <div class="toggle" role="group" aria-label="Thème"><button aria-pressed="true" data-theme="dark">Sombre</button><button aria-pressed="false" data-theme="light">Clair</button></div>
+</header>
+<nav class="toc"><a href="#modes">1. La carte, trois modes</a><a href="#states">2. Fermé, en cours, refusé</a><a href="#dialog">3. Créer un menu</a><a href="#join">4. Rôles à l'arrivée</a></nav>
+<main>
+<section class="topic" id="modes">
+  <h2><span class="n">1</span>La carte, trois modes</h2>
+  <p class="why">Un rôle pris est une pilule abricot sur sa lèvre avec une coche ; un rôle à prendre est un creux dans la carte avec un plus, sur la couleur du rôle. Le mode est dit dans la puce de l'en-tête et rappelé au pied. Les libellés longs passent à la ligne, jamais coupés. Les gestionnaires (Gérer les rôles) voient Modifier et Fermer.</p>
+  <div class="variants">
+    <div class="variant"><h3><span class="tag">A</span>Plusieurs rôles</h3><p class="note">On prend et on rend chaque rôle d'un clic.</p><div class="stage"><div class="msg"><span class="av" style="width:40px;height:40px;background:var(--t7)">P</span><div class="body"><div class="who">Paul <time>Aujourd'hui à 14:32</time></div><section class="card6 rm" aria-label="Choisis tes centres d'intérêt">
+  <div class="c6-head"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></span><span class="grow">Choisis tes centres d'intérêt</span><span class="chip">Plusieurs rôles</span></div>
+  <p class="desc">Prends les rôles qui te ressemblent : ils ouvrent les salons qui vont avec.
+Tu peux en changer quand tu veux.</p>
+  <div class="opts"><button class="opt taken" aria-pressed="true"><span class="mark"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span class="emoji">🎨</span><span class="lbl">Artistes</span></button><button class="opt" aria-pressed="false"><span class="mark" style="background:var(--t2)"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="emoji">📚</span><span class="lbl">Lecteurs</span></button><button class="opt taken" aria-pressed="true"><span class="mark"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span class="emoji">🎮</span><span class="lbl">Joueurs</span></button><button class="opt" aria-pressed="false"><span class="mark"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="emoji">🎵</span><span class="lbl">Musiciens</span></button><button class="opt" aria-pressed="false"><span class="mark" style="background:var(--t4)"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="emoji">🎬</span><span class="lbl">Les personnes qui veulent être prévenues de chaque soirée cinéma du vendredi</span></button></div>
+  <div class="foot6"><span>Clique sur un rôle pour le prendre, encore une fois pour le rendre.</span><span class="actions"><button class="btn dark small"><svg class="i" aria-hidden="true"><use href="#i-pencil-simple"/></svg>Modifier</button><button class="btn dark small"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>Fermer</button></span></div>
+</section></div></div></div></div>
+    <div class="variant"><h3><span class="tag">B</span>Un seul rôle</h3><p class="note">Prendre « Amériques » rendrait « Europe » dans la même écriture.</p><div class="stage"><div class="msg"><span class="av" style="width:40px;height:40px;background:var(--t7)">P</span><div class="body"><div class="who">Paul <time>Aujourd'hui à 14:32</time></div><section class="card6 rm" aria-label="Ton fuseau horaire">
+  <div class="c6-head"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></span><span class="grow">Ton fuseau horaire</span><span class="chip">Un seul rôle</span></div>
+  
+  <div class="opts"><button class="opt taken" aria-pressed="true"><span class="mark"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span class="lbl">Europe</span></button><button class="opt" aria-pressed="false"><span class="mark" style="background:var(--t6)"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="lbl">Amériques</span></button><button class="opt" aria-pressed="false"><span class="mark" style="background:var(--t8)"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="lbl">Asie et Océanie</span></button></div>
+  <div class="foot6"><span>Un seul rôle à la fois : en prendre un rend l'autre.</span><span class="actions"><button class="btn dark small"><svg class="i" aria-hidden="true"><use href="#i-pencil-simple"/></svg>Modifier</button><button class="btn dark small"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>Fermer</button></span></div>
+</section></div></div></div></div>
+    <div class="variant"><h3><span class="tag">C</span>Vérification, avant</h3><p class="note">Vue d'un membre (pas de boutons de gestion).</p><div class="stage"><div class="msg"><span class="av" style="width:40px;height:40px;background:var(--t7)">P</span><div class="body"><div class="who">Paul <time>Aujourd'hui à 14:32</time></div><section class="card6 rm" aria-label="Règlement du serveur">
+  <div class="c6-head"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></span><span class="grow">Règlement du serveur</span><span class="chip">Vérification</span></div>
+  <p class="desc">1. Bienveillance avant tout.
+2. Pas de publicité sans demander.
+3. Les salons #annonces sont en lecture seule.</p>
+  <div class="opts"><button class="opt" aria-pressed="false"><span class="mark" style="background:var(--t3)"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="emoji">✅</span><span class="lbl">J'ai lu et j'accepte le règlement</span></button></div>
+  <div class="foot6"><span>Une fois pris, ces rôles restent.</span></div>
+</section></div></div></div></div>
+    <div class="variant"><h3><span class="tag">D</span>Vérification, après</h3><p class="note">Le rôle pris ne se rend pas : pilule abricot au repos, infobulle « Pris pour de bon ».</p><div class="stage"><div class="msg"><span class="av" style="width:40px;height:40px;background:var(--t7)">P</span><div class="body"><div class="who">Paul <time>Aujourd'hui à 14:32</time></div><section class="card6 rm" aria-label="Règlement du serveur">
+  <div class="c6-head"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></span><span class="grow">Règlement du serveur</span><span class="chip">Vérification</span></div>
+  <p class="desc">1. Bienveillance avant tout.
+2. Pas de publicité sans demander.
+3. Les salons #annonces sont en lecture seule.</p>
+  <div class="opts"><button class="opt taken off" aria-pressed="true" aria-disabled="true" title="Pris pour de bon"><span class="mark"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span class="emoji">✅</span><span class="lbl">J'ai lu et j'accepte le règlement</span></button></div>
+  <div class="foot6"><span>Une fois pris, ces rôles restent.</span></div>
+</section></div></div></div></div>
+  </div>
+</section>
+<section class="topic" id="states">
+  <h2><span class="n">2</span>Fermé, en cours, refusé</h2>
+  <p class="why">Fermé : puce cadenas, pilules au repos, « Rouvrir » pour les gestionnaires. En cours : la pilule montre déjà l'état visé et attend la réponse. Refusé : retour à l'état d'avant et une phrase claire sous les rôles.</p>
+  <div class="grid2">
+    <div class="variant"><h3><span class="tag">E</span>Menu fermé</h3><div class="stage"><div class="msg"><span class="av" style="width:40px;height:40px;background:var(--t7)">P</span><div class="body"><div class="who">Paul <time>Aujourd'hui à 14:32</time></div><section class="card6 rm" aria-label="Équipes du tournoi">
+  <div class="c6-head"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></span><span class="grow">Équipes du tournoi</span><span class="chip"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>Fermé</span></div>
+  
+  <div class="opts"><button class="opt taken off" aria-pressed="true" aria-disabled="true"><span class="mark"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span class="lbl">Équipe rouge</span></button><button class="opt off" aria-pressed="false" aria-disabled="true"><span class="mark" style="background:var(--t2)"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="lbl">Équipe bleue</span></button></div>
+  <div class="foot6"><span>Ce menu est fermé.</span><span class="actions"><button class="btn dark small"><svg class="i" aria-hidden="true"><use href="#i-pencil-simple"/></svg>Modifier</button><button class="btn dark small"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>Rouvrir</button></span></div>
+</section></div></div></div></div>
+    <div class="variant"><h3><span class="tag">F</span>Clic en cours, puis refus</h3><div class="stage"><div class="msg"><span class="av" style="width:40px;height:40px;background:var(--t7)">P</span><div class="body"><div class="who">Paul <time>Aujourd'hui à 14:32</time></div><section class="card6 rm" aria-label="Notifications">
+  <div class="c6-head"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></span><span class="grow">Notifications</span><span class="chip">Plusieurs rôles</span></div>
+  
+  <div class="opts"><button class="opt taken pending" aria-pressed="true" aria-busy="true"><span class="mark"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span class="lbl">Annonces</span></button><button class="opt" aria-pressed="false"><span class="mark"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="emoji">📅</span><span class="lbl">Événements</span></button></div>
+  <div class="foot6"><span>Clique sur un rôle pour le prendre, encore une fois pour le rendre.</span></div>
+<p class="err"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>Ce menu ne peut plus donner ce rôle.</p></section></div></div></div></div>
+  </div>
+</section>
+<section class="topic" id="dialog">
+  <h2><span class="n">3</span>Créer un menu (commande /rolemenu)</h2>
+  <p class="why">Titre, description facultative, fonctionnement, puis 1 à 20 rôles : rôle, libellé prérempli du nom du rôle, emoji facultatif. La liste ne propose que les rôles que tu peux donner sans modération.</p>
+  <div class="variants"><div class="variant"><div class="dialog" role="dialog" aria-label="Nouveau menu de rôles">
+ <div class="d-head"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></span><h4>Nouveau menu de rôles</h4><button class="pebble" aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+ <label class="flabel">Titre</label><div class="field">Choisis tes centres d'intérêt</div>
+ <label class="flabel">Description <span class="opt-l">(facultative)</span></label><div class="field area">Prends les rôles qui te ressemblent : ils ouvrent les salons qui vont avec.</div>
+ <label class="flabel">Fonctionnement</label>
+ <div class="choices">
+  <div class="choice sel"><span class="radio"></span><div><b>Plusieurs rôles</b><small>Chacun prend et rend autant de rôles qu'il veut.</small></div></div>
+  <div class="choice"><span class="radio"></span><div><b>Un seul rôle</b><small>En prendre un rend l'autre.</small></div></div>
+  <div class="choice"><span class="radio"></span><div><b>Vérification</b><small>Le rôle se prend une fois et reste.</small></div></div>
+ </div>
+ <label class="flabel">Rôles <span class="opt-l">2 sur 20</span></label>
+ <div class="orow"><div class="select"><span class="dot" style="background:var(--t1)"></span>Artistes<span class="grow"></span><svg class="i" aria-hidden="true"><use href="#i-caret-down"/></svg></div><div class="field slim">Artistes</div><button class="pebble" aria-label="Choisir un emoji"><span class="emoji">🎨</span></button><button class="pebble" aria-label="Retirer"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+ <div class="orow"><div class="select"><span class="dot" style="background:var(--t2)"></span>Lecteurs<span class="grow"></span><svg class="i" aria-hidden="true"><use href="#i-caret-down"/></svg></div><div class="field slim">Lecteurs</div><button class="pebble" aria-label="Choisir un emoji"><svg class="i" aria-hidden="true"><use href="#i-smiley"/></svg></button><button class="pebble" aria-label="Retirer"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+ <button class="btn dark"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Ajouter un rôle</button>
+ <p class="note2"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>Seuls les rôles sans pouvoir de modération, placés sous les rôles de modération et sous ton rôle le plus haut, peuvent être proposés.</p>
+ <div class="d-foot"><button class="btn ghost">Annuler</button><button class="btn gold">Envoyer</button></div>
+</div></div></div>
+</section>
+<section class="topic" id="join">
+  <h2><span class="n">4</span>Rôles à l'arrivée (Paramètres du serveur, Rôles)</h2>
+  <p class="why">Au plus 10 rôles, donnés à chaque nouveau membre qui rejoint par une invitation, vérifiés à chaque arrivée.</p>
+  <div class="variants"><div class="variant"><div class="settings">
+ <div class="snav"><div class="group">Serveur</div><div class="sitem plain">Vue d'ensemble</div><div class="sitem sel"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></span>Rôles</div><div class="sitem plain">Emojis</div><div class="sitem plain">Invitations</div></div>
+ <div class="spage">
+  <h4>Rôles à l'arrivée</h4>
+  <p class="sdesc">Chaque membre qui rejoint par une invitation reçoit ces rôles. Seuls les rôles sans pouvoir de modération, placés sous les rôles de modération et sous ton rôle le plus haut.</p>
+  <div class="opts">
+   <span class="rpill"><span class="dot" style="background:var(--t3)"></span>Nouveaux<button class="rx" aria-label="Retirer Nouveaux"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+   <span class="rpill"><span class="dot" style="background:var(--t5)"></span>Lecteurs des annonces<button class="rx" aria-label="Retirer Lecteurs des annonces"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+   <button class="btn dark small"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Ajouter un rôle</button>
+  </div>
+  <p class="count">2 rôles sur 10</p>
+  <div class="d-foot left"><button class="btn gold">Enregistrer</button></div>
+  <div class="sep-dots"></div>
+  <h5>Vide</h5>
+  <p class="sdesc muted">Aucun rôle pour l'instant.</p>
+  <button class="btn dark small"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Ajouter un rôle</button>
+ </div>
+</div></div></div>
+</section>
+<footer class="end">Maquette pour validation · icônes du projet (design/icons) · les emoji sont ceux choisis par l'admin (contenu).</footer>
+</main>
+<script>
+document.querySelectorAll('.toggle button').forEach((button) => button.addEventListener('click', () => {
+  document.documentElement.dataset.theme = button.dataset.theme;
+  document.querySelectorAll('.toggle button').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+}));
+document.querySelectorAll('.opt:not([aria-disabled])').forEach((option) => option.addEventListener('click', () => {
+  const isTaken = option.getAttribute('aria-pressed') !== 'true';
+  option.setAttribute('aria-pressed', String(isTaken));
+  option.classList.toggle('taken', isTaken);
+  option.querySelector('.mark use').setAttribute('href', isTaken ? '#i-check' : '#i-plus');
+}));
+</script>
+</body>
+</html>

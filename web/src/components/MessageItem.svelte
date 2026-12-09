@@ -28,6 +28,7 @@
   import IconButton from "./IconButton.svelte";
   import type { MenuOrigin } from "./menu-placement";
   import { type ReactionAndPinActions, hoverBarActions } from "./message-actions";
+  import { MESSAGE_CARD_CLASS } from "./message-card";
   import type { MessageEditor } from "./message-editor.svelte";
   import MessageReactions from "./MessageReactions.svelte";
   import { reactionKey } from "../lib/reactions";
@@ -45,10 +46,9 @@
   import { MESSAGE_LENGTH_COUNTER_THRESHOLD } from "./message-length";
   import type { MessageListRow } from "./message-rows";
   import { isPollEnded } from "../lib/polls";
-  import ChecklistCard from "./ChecklistCard.svelte";
   import PollCard from "./PollCard.svelte";
   import ProgressBarCard from "./ProgressBarCard.svelte";
-  import { pendingChecklistPreview, pendingProgressBarPreview } from "./tracker-view";
+  import { pendingChecklistPreview, pendingProgressBarPreview, pendingRoleMenuPreview } from "./tracker-view";
   import { pollClockNow } from "./poll-clock.svelte";
   import { pendingPollPreview } from "./poll-view";
   import { durationTokenInMilliseconds, lengthTokenInPixels } from "./tokens";
@@ -195,7 +195,19 @@
         ? pendingProgressBarPreview(row.pending.progressBar)
         : null,
   );
-  const isTracker = $derived(checklist !== null || progressBar !== null);
+  // And a role menu (ADR-0069).
+  const roleMenu = $derived(
+    row.kind === "sent"
+      ? (row.message.role_menu ?? null)
+      : row.pending.roleMenu
+        ? pendingRoleMenuPreview(row.pending.roleMenu)
+        : null,
+  );
+  const isTracker = $derived(checklist !== null || progressBar !== null || roleMenu !== null);
+  // Their own chunks, fetched once with the first checklist or role menu on screen, so the
+  // startup chunk stays under its size budget.
+  const loadChecklistCard = () => import("./ChecklistCard.svelte");
+  const loadRoleMenuCard = () => import("./RoleMenuCard.svelte");
   // A call's trace (ADR-0062): never edited, forwarded or copied as text, as a poll.
   const callRecord = $derived(message?.call ?? null);
   // Its own small chunk, fetched once with the first call message on screen.
@@ -367,6 +379,19 @@
       title={strings.messages.editedAt(fullTimestampLabel(message.edited_at_unix_milliseconds))}
       >{strings.messages.edited}</span
     >{/if}{/snippet}
+
+<!-- A card's shape while its chunk arrives, so the list does not move when it lands: the raised
+     card, its heading and one row per item (a role menu's pills are counted as rows too). -->
+{#snippet cardPlaceholder(rowCount: number, maximumWidthClass: string)}
+  <div aria-hidden="true" class="mt-3xs mb-(--mw-component-message-card-lip-height) {maximumWidthClass} {MESSAGE_CARD_CLASS}">
+    <div class="min-h-(--mw-component-message-card-disc-size)"></div>
+    <div class="flex flex-col gap-(--mw-component-checklist-row-gap)">
+      {#each { length: rowCount } as _, index (index)}
+        <div class="min-h-(--mw-component-checklist-row-min-height) rounded-(--mw-component-checklist-row-radius) bg-(--mw-component-checklist-row-background)"></div>
+      {/each}
+    </div>
+  </div>
+{/snippet}
 
 {#snippet pinnedMark()}
   <span class="inline-flex self-center text-(--mw-component-reaction-pinned-icon)" title={strings.pins.pinned}>
@@ -621,18 +646,24 @@
       {@render reactionsOf(message)}
     {/if}
   {:else if checklist}
-    <ChecklistCard
-      {checklist}
-      isPending={row.kind === "pending"}
-      canTick={actions.canTickChecklists}
-      canWrite={actions.canSendMessages}
-      canEdit={message !== null && actions.canEditTracker(message)}
-      nameOfUser={actions.nameOfUser}
-      ontoggle={(itemId) => message && actions.toggleChecklistItem(message, itemId)}
-      onadd={(text) => (message ? actions.addChecklistItem(message, text) : Promise.resolve(false))}
-      onrename={(itemId, text) => (message ? actions.renameChecklistItem(message, itemId, text) : Promise.resolve(false))}
-      onremove={(itemId) => (message ? actions.removeChecklistItem(message, itemId) : Promise.resolve(false))}
-    />
+    {#await loadChecklistCard()}
+      {@render cardPlaceholder(checklist.items.length, "max-w-(--mw-component-checklist-max-width)")}
+    {:then { default: ChecklistCard }}
+      <ChecklistCard
+        {checklist}
+        isPending={row.kind === "pending"}
+        canTick={actions.canTickChecklists}
+        canWrite={actions.canSendMessages}
+        canEdit={message !== null && actions.canEditTracker(message)}
+        nameOfUser={actions.nameOfUser}
+        ontoggle={(itemId) => message && actions.toggleChecklistItem(message, itemId)}
+        onadd={(text) => (message ? actions.addChecklistItem(message, text) : Promise.resolve(false))}
+        onrename={(itemId, text) => (message ? actions.renameChecklistItem(message, itemId, text) : Promise.resolve(false))}
+        onremove={(itemId) => (message ? actions.removeChecklistItem(message, itemId) : Promise.resolve(false))}
+      />
+    {:catch}
+      <p class="type-message text-(--mw-component-message-body-text)">{strings.checklists.summary(checklist.title)}</p>
+    {/await}
     {#if message}
       {@render reactionsOf(message)}
     {/if}
@@ -644,6 +675,27 @@
       onupdate={() => message && actions.updateProgressBar(message)}
       onsetvalue={(value) => (message ? actions.setProgressBarValue(message, value) : Promise.resolve(false))}
     />
+    {#if message}
+      {@render reactionsOf(message)}
+    {/if}
+  {:else if roleMenu}
+    {#await loadRoleMenuCard()}
+      {@render cardPlaceholder(roleMenu.options.length, "max-w-(--mw-component-role-menu-max-width)")}
+    {:then { default: RoleMenuCard }}
+      <RoleMenuCard
+        {roleMenu}
+        isPending={row.kind === "pending"}
+        {roles}
+        heldRoleIds={actions.heldRoleIds}
+        {customEmojis}
+        canManage={actions.canManageRoleMenus}
+        ontake={message ? (roleId, isTaken) => actions.takeRoleMenuRole(message, roleId, isTaken) : undefined}
+        onedit={() => message && actions.editRoleMenu(message)}
+        onsetclosed={(isClosed) => message && actions.setRoleMenuClosed(message, isClosed)}
+      />
+    {:catch}
+      <p class="type-message text-(--mw-component-message-body-text)">{strings.roleMenus.summary(roleMenu.title)}</p>
+    {/await}
     {#if message}
       {@render reactionsOf(message)}
     {/if}

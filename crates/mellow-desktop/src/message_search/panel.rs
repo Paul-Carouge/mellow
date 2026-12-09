@@ -1282,6 +1282,8 @@ impl MessageSearchView {
             Some(IconName::ListChecks)
         } else if message.progress_bar.is_some() {
             Some(IconName::Gauge)
+        } else if message.role_menu.is_some() {
+            Some(IconName::Users)
         } else {
             None
         };

@@ -1,7 +1,8 @@
 //! Messages we sent that the server has not confirmed yet (the outbox, ARCHITECTURE.md §6).
 
 use mellow_protocol::{
-    Attachment, Message, NewChecklist, NewPoll, NewProgressBar, SendMessageRequest, Snowflake,
+    Attachment, Message, NewChecklist, NewPoll, NewProgressBar, NewRoleMenu, SendMessageRequest,
+    Snowflake,
 };
 
 use super::{ClientState, StateChange};
@@ -13,12 +14,14 @@ pub enum PendingMessageStatus {
     Failed,
 }
 
-/// A poll, checklist or progress bar, sent alone in its message (ADR-0043, ADR-0047).
+/// A poll, checklist, progress bar or role menu, sent alone in its message (ADR-0043, ADR-0047,
+/// ADR-0069).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageCard {
     Poll(NewPoll),
     Checklist(NewChecklist),
     ProgressBar(NewProgressBar),
+    RoleMenu(NewRoleMenu),
 }
 
 /// A message we sent that the server has not confirmed yet.
@@ -59,6 +62,10 @@ impl PendingMessage {
             },
             progress_bar: match &self.card {
                 Some(MessageCard::ProgressBar(bar)) => Some(bar.clone()),
+                _ => None,
+            },
+            role_menu: match &self.card {
+                Some(MessageCard::RoleMenu(menu)) => Some(menu.clone()),
                 _ => None,
             },
         }

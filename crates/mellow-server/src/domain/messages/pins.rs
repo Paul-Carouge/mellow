@@ -70,7 +70,7 @@ impl Messages {
         let attachments = attachments_of(&self.database, message.id).await?;
         let previews = super::link_previews::previews_of(&self.database, message.id).await?;
         let poll = super::polls::poll_of(&self.database, message.id).await?;
-        let (mut checklists, mut bars) =
+        let mut trackers =
             crate::storage::checklists::trackers_of_messages(&self.database, &[message.id]).await?;
         let mut calls =
             crate::storage::call_messages::calls_of_messages(&self.database, &[message.id]).await?;
@@ -122,8 +122,9 @@ impl Messages {
             changed.link_previews = previews;
             changed.poll = poll;
             // Possibly older than a tick that lands meanwhile: clients keep the higher revision.
-            changed.checklist = checklists.remove(&message.id);
-            changed.progress_bar = bars.remove(&message.id);
+            changed.checklist = trackers.checklists.remove(&message.id);
+            changed.progress_bar = trackers.progress_bars.remove(&message.id);
+            changed.role_menu = trackers.role_menus.remove(&message.id);
             changed.call = calls.remove(&message.id);
             publish(
                 &self.guilds,

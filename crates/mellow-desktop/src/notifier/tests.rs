@@ -32,6 +32,7 @@ fn message(id: u64, channel_id: Snowflake, author: Snowflake, content: &str) -> 
         poll: None,
         checklist: None,
         progress_bar: None,
+        role_menu: None,
         forwarded_from: None,
         call: None,
     }

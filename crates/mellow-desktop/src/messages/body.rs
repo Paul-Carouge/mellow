@@ -104,6 +104,7 @@ impl MessageBodyCache {
         if original.poll.is_some()
             || original.checklist.is_some()
             || original.progress_bar.is_some()
+            || original.role_menu.is_some()
         {
             return message_summary(original, roles, strings).into();
         }
@@ -140,6 +141,9 @@ pub fn message_summary<S: BuildHasher>(
     }
     if let Some(progress_bar) = &message.progress_bar {
         return strings.progress_bars().summary(&progress_bar.label);
+    }
+    if let Some(role_menu) = &message.role_menu {
+        return strings.role_menus().summary(&role_menu.title);
     }
     let text = message_as_plain_text(
         &message.content,
