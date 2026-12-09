@@ -17,10 +17,10 @@ use mellow_protocol::{
     CompleteTwoFactorSignInRequest, CreateGroupConversationRequest, CreateInviteRequest,
     CreateRoleRequest, CreateSoundQuery, EnableTwoFactorRequest, Guild, HealthStatus,
     IconCropQuery, LoginRequest, MAXIMUM_SEARCH_QUERY_LENGTH, Message, MessageSearchQuery,
-    NewChecklist, NewPoll, NewProfileLink, NewProgressBar, POLL_DURATIONS_IN_HOURS, Permissions,
-    ProveTwoFactorRequest, ReactionUsersQuery, RegisterRequest, RelationshipKind,
-    SendFriendRequest, SendMessageRequest, SetRelationshipKind, Snowflake,
-    StartTwoFactorEnrolmentRequest, UpdateSoundRequest, UpdateUserProfileRequest,
+    NewChecklist, NewPoll, NewProfileLink, NewProgressBar, NewRoleMenu, POLL_DURATIONS_IN_HOURS,
+    Permissions, ProveTwoFactorRequest, ReactionUsersQuery, RegisterRequest, RelationshipKind,
+    RoleMenuMode, RoleMenuOption, SendFriendRequest, SendMessageRequest, SetRelationshipKind,
+    Snowflake, StartTwoFactorEnrolmentRequest, UpdateSoundRequest, UpdateUserProfileRequest,
 };
 use mellow_server::commands::{InitializeOptions, initialize_instance, serve_instance_on_listener};
 use mellow_server::domain::account_rules::{GuildCreationPolicy, RegistrationMode};
@@ -132,6 +132,7 @@ fn text(content: &str) -> SendMessageRequest {
         poll: None,
         checklist: None,
         progress_bar: None,
+        role_menu: None,
     }
 }
 
@@ -807,10 +808,111 @@ async fn rich_messages_round_trip() {
     let instance = RunningInstance::start().await;
     let owner = instance.registered("owner").await;
     let member = instance.registered("member").await;
-    let (_, general, _) = RunningInstance::guild_with_member(&owner, &member).await;
+    let (guild, general, _) = RunningInstance::guild_with_member(&owner, &member).await;
     reactions_pins_and_conversation_search_round_trip(&owner, &member, general).await;
     polls_checklists_and_progress_bars_round_trip(&owner, &member, general).await;
+    role_menus_and_join_roles_round_trip(&owner, &member, guild.id, general).await;
     instance.stop().await;
+}
+
+/// Role menus and roles on joining (ADR-0069): send, take, give back, close, replace.
+async fn role_menus_and_join_roles_round_trip(
+    owner: &RestClient,
+    member: &RestClient,
+    guild_id: Snowflake,
+    general: Snowflake,
+) {
+    let blue = owner
+        .create_role(
+            guild_id,
+            &CreateRoleRequest {
+                name: "Blue".into(),
+                color: 0x33_66_cc,
+                permissions: Permissions::empty(),
+                is_displayed_separately: false,
+                is_mentionable: false,
+            },
+        )
+        .await
+        .unwrap();
+    let menu = NewRoleMenu {
+        title: "Colours".into(),
+        description: String::new(),
+        mode: RoleMenuMode::Single,
+        options: vec![RoleMenuOption {
+            role_id: blue.id,
+            label: "Blue".into(),
+            emoji: Some("🔵".into()),
+        }],
+    };
+    assert_refused(
+        member
+            .send_message(
+                general,
+                &SendMessageRequest {
+                    role_menu: Some(menu.clone()),
+                    ..text("")
+                },
+            )
+            .await,
+        ApiErrorCode::MissingPermissions,
+    );
+    let sent = owner
+        .send_message(
+            general,
+            &SendMessageRequest {
+                role_menu: Some(menu.clone()),
+                ..text("")
+            },
+        )
+        .await
+        .unwrap();
+    let taken = member
+        .set_menu_role_taken(general, sent.id, blue.id, true)
+        .await
+        .unwrap();
+    assert_eq!(taken.role_ids, [blue.id]);
+    let given_back = member
+        .set_menu_role_taken(general, sent.id, blue.id, false)
+        .await
+        .unwrap();
+    assert_eq!(given_back.role_ids, []);
+    assert_refused(
+        member.set_role_menu_closed(general, sent.id, true).await,
+        ApiErrorCode::MissingPermissions,
+    );
+    let closed = owner
+        .set_role_menu_closed(general, sent.id, true)
+        .await
+        .unwrap();
+    assert!(closed.is_closed);
+    assert_refused(
+        member
+            .set_menu_role_taken(general, sent.id, blue.id, true)
+            .await,
+        ApiErrorCode::ValidationFailed,
+    );
+    let replaced = owner
+        .replace_role_menu(
+            general,
+            sent.id,
+            &NewRoleMenu {
+                title: "Colours, again".into(),
+                ..menu
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(replaced.title, "Colours, again");
+    assert_eq!(replaced.revision, 2);
+
+    let saved = owner.set_join_roles(guild_id, vec![blue.id]).await.unwrap();
+    assert_eq!(saved.role_ids, [blue.id]);
+    assert_eq!(owner.join_roles(guild_id).await.unwrap(), saved);
+    assert_refused(
+        member.join_roles(guild_id).await,
+        ApiErrorCode::MissingPermissions,
+    );
 }
 
 /// Attachments: progress, download, revalidation, the caller's cap and the instance's limit.

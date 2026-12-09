@@ -61,6 +61,7 @@ import {
   type NewChecklist,
   type NewPoll,
   type NewProgressBar,
+  type NewRoleMenu,
   type PermissionBits,
   type PermissionOverwrite,
   type Presence,
@@ -72,6 +73,7 @@ import {
   type Relationship,
   type RelationshipKind,
   type Role,
+  type RoleMenu,
   type Snowflake,
   type SoundboardSound,
   type UpdateUserProfileRequest,
@@ -132,6 +134,8 @@ export interface PendingMessage {
   /** A checklist or a progress bar goes alone too (ADR-0047). */
   checklist?: NewChecklist;
   progressBar?: NewProgressBar;
+  /** A role menu goes alone too (ADR-0069). */
+  roleMenu?: NewRoleMenu;
   status: "sending" | "failed";
   /** Why the last attempt failed, shown under "Not sent."; absent while sending. */
   failureReason?: string;
@@ -792,6 +796,7 @@ export class MellowClient {
                   // Keeps the newer copy: a pin's update may have read them before a tick.
                   checklist: newestTracker(message.checklist, updated.checklist),
                   progress_bar: newestTracker(message.progress_bar, updated.progress_bar),
+                  role_menu: newestTracker(message.role_menu, updated.role_menu),
                   link_previews:
                     (message.edited_at_unix_milliseconds ?? 0) < (updated.edited_at_unix_milliseconds ?? 0)
                       ? updated.link_previews
@@ -877,6 +882,14 @@ export class MellowClient {
         return;
       }
       case "GUILD_MEMBER_UPDATE": {
+        // The user's own roles say which of a role menu's roles they hold (ADR-0069); the
+        // permissions they bring follow with the snapshot the instance sends after (ADR-0015).
+        if (event.data.user_id === this.user?.id) {
+          const roleIds = event.data.role_ids;
+          this.updateGuild(event.data.guild_id, (guild) =>
+            sameIds(guild.my_role_ids, roleIds) ? guild : { ...guild, my_role_ids: roleIds },
+          );
+        }
         this.noteMembersChangedWhileLoading(event.data.guild_id);
         const members = this.membersByGuild.get(event.data.guild_id);
         if (members) {
@@ -964,6 +977,11 @@ export class MellowClient {
       case "MESSAGE_PROGRESS_BAR_UPDATE": {
         const { channel_id, message_id, progress_bar } = event.data;
         this.applyProgressBar(channel_id, message_id, progress_bar);
+        return;
+      }
+      case "MESSAGE_ROLE_MENU_UPDATE": {
+        const { channel_id, message_id, role_menu } = event.data;
+        this.applyRoleMenu(channel_id, message_id, role_menu);
         return;
       }
       case "MESSAGE_POLL_VOTE_ADD":
@@ -1842,8 +1860,13 @@ export class MellowClient {
     return this.sendAlone({ poll: null, progressBar });
   }
 
-  /** A message of one poll, checklist or progress bar, without text, files or reply. */
-  private async sendAlone(what: Pick<PendingMessage, "poll" | "checklist" | "progressBar">): Promise<void> {
+  /** A role menu in the open channel (ADR-0069), through the outbox like any message. */
+  sendRoleMenu(roleMenu: NewRoleMenu): Promise<void> {
+    return this.sendAlone({ poll: null, roleMenu });
+  }
+
+  /** A message of one poll, checklist, progress bar or role menu, without text, files or reply. */
+  private async sendAlone(what: Pick<PendingMessage, "poll" | "checklist" | "progressBar" | "roleMenu">): Promise<void> {
     const channelId = this.selectedChannelId;
     if (!channelId) {
       return;
@@ -1889,6 +1912,7 @@ export class MellowClient {
         pending.poll,
         pending.checklist ?? null,
         pending.progressBar ?? null,
+        pending.roleMenu ?? null,
       );
       this.pendingMessages = this.pendingMessages.filter((candidate) => candidate.nonce !== pending.nonce);
       this.takeInSentMessage(message);
@@ -2239,6 +2263,50 @@ export class MellowClient {
     this.updateCachedMessage(channelId, messageId, (message) => {
       const newest = newestTracker(message.progress_bar, bar);
       return newest === message.progress_bar ? message : { ...message, progress_bar: newest };
+    });
+  }
+
+  // --- Role menus and roles on joining (ADR-0069) ----------------------------------------------
+
+  /** A manager replaces the menu; the answer is kept unless an event brought a newer revision. */
+  async updateRoleMenu(channelId: Snowflake, messageId: Snowflake, roleMenu: NewRoleMenu): Promise<void> {
+    this.applyRoleMenu(channelId, messageId, await this.rest.updateRoleMenu(channelId, messageId, roleMenu));
+  }
+
+  async setRoleMenuClosed(channelId: Snowflake, messageId: Snowflake, isClosed: boolean): Promise<void> {
+    this.applyRoleMenu(channelId, messageId, await this.rest.setRoleMenuClosed(channelId, messageId, isClosed));
+  }
+
+  /**
+   * The user takes or gives back a menu's role in `guildId`. Their roles afterwards are applied at
+   * once, as their own `GUILD_MEMBER_UPDATE` would (which may come later, or not at all when nothing
+   * changed).
+   */
+  async setRoleMenuRoleTaken(
+    guildId: Snowflake,
+    channelId: Snowflake,
+    messageId: Snowflake,
+    roleId: Snowflake,
+    isTaken: boolean,
+  ): Promise<void> {
+    const { role_ids } = await this.rest.setRoleMenuRoleTaken(channelId, messageId, roleId, isTaken);
+    if (this.user) {
+      this.applyEvent({ t: "GUILD_MEMBER_UPDATE", data: { guild_id: guildId, user_id: this.user.id, role_ids } }, Date.now());
+    }
+  }
+
+  async joinRoleIds(guildId: Snowflake): Promise<Snowflake[]> {
+    return (await this.rest.getJoinRoles(guildId)).role_ids;
+  }
+
+  async setJoinRoleIds(guildId: Snowflake, roleIds: readonly Snowflake[]): Promise<Snowflake[]> {
+    return (await this.rest.setJoinRoles(guildId, roleIds)).role_ids;
+  }
+
+  private applyRoleMenu(channelId: Snowflake, messageId: Snowflake, roleMenu: RoleMenu): void {
+    this.updateCachedMessage(channelId, messageId, (message) => {
+      const newest = newestTracker(message.role_menu, roleMenu);
+      return newest === message.role_menu ? message : { ...message, role_menu: newest };
     });
   }
 
@@ -3170,7 +3238,12 @@ function withWhatOnlyEventsBrought(incoming: Message, cached: Message): Message 
     poll: incoming.poll ?? cached.poll,
     checklist: newestTracker(cached.checklist, incoming.checklist),
     progress_bar: newestTracker(cached.progress_bar, incoming.progress_bar),
+    role_menu: newestTracker(cached.role_menu, incoming.role_menu),
   };
+}
+
+function sameIds(left: readonly Snowflake[], right: readonly Snowflake[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index]);
 }
 
 function newestOf(left: Snowflake | null, right: Snowflake | null): Snowflake | null {

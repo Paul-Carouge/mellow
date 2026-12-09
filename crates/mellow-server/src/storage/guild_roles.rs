@@ -411,3 +411,62 @@ pub(crate) async fn member_role_ids(
         .map(to_snowflake)
         .collect::<Result<_, _>>()?)
 }
+
+/// The roles new members get (ADR-0069), by position, each with whose authority gives it.
+///
+/// # Errors
+/// Fails on database errors.
+pub(crate) async fn join_roles(
+    database: &Database,
+    guild_id: Snowflake,
+) -> Result<Vec<(Snowflake, Snowflake)>, GuildStorageError> {
+    let Some(guild_id) = lookup_integer(guild_id) else {
+        return Ok(Vec::new());
+    };
+    let rows: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT guild_join_roles.role_id, guild_join_roles.granter_user_id          FROM guild_join_roles JOIN roles ON roles.id = guild_join_roles.role_id          WHERE guild_join_roles.guild_id = ? ORDER BY roles.position, roles.id",
+    )
+    .bind(guild_id)
+    .fetch_all(database.readers())
+    .await?;
+    rows.into_iter()
+        .map(|(role_id, granter_id)| Ok((to_snowflake(role_id)?, to_snowflake(granter_id)?)))
+        .collect()
+}
+
+/// Replaces the roles new members get with `role_ids` of this guild, given on `granter_id`'s
+/// authority, and records `audit`, in one write transaction. A role deleted meanwhile is left out.
+///
+/// # Errors
+/// Fails on database errors. Nothing is written then.
+pub(crate) async fn replace_join_roles(
+    database: &Database,
+    guild_id: Snowflake,
+    role_ids: &[Snowflake],
+    granter_id: Snowflake,
+    audit: &NewAuditEntry,
+) -> Result<(), GuildStorageError> {
+    let guild = to_sqlite_integer(guild_id.raw())?;
+    let granter = to_sqlite_integer(granter_id.raw())?;
+    let mut transaction = database
+        .writer()
+        .begin_with(BEGIN_WRITE_TRANSACTION)
+        .await?;
+    sqlx::query("DELETE FROM guild_join_roles WHERE guild_id = ?")
+        .bind(guild)
+        .execute(&mut *transaction)
+        .await?;
+    for role_id in role_ids {
+        sqlx::query(
+            "INSERT INTO guild_join_roles (guild_id, role_id, granter_user_id)              SELECT guild_id, id, ? FROM roles WHERE id = ? AND guild_id = ? AND id != guild_id",
+        )
+        .bind(granter)
+        .bind(to_sqlite_integer(role_id.raw())?)
+        .bind(guild)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    insert_audit_entry(&mut transaction, audit).await?;
+    transaction.commit().await?;
+    Ok(())
+}

@@ -985,6 +985,68 @@ export const en = {
     updateFailed: "Couldn't update the progress bar",
   },
 
+  roleMenus: {
+    /** A role menu in one line of text. */
+    summary: (title: string) => `Role menu: ${title}`,
+    /** The chip in the card's heading, and the dialog's choice. */
+    modes: {
+      multiple: "Several roles",
+      single: "One role",
+      verification: "Verification",
+    },
+    modeDescriptions: {
+      multiple: "Members take and give back as many roles as they like.",
+      single: "Taking a role gives back the one they had.",
+      verification: "A role taken stays: the menu never gives it back.",
+    },
+    /** The card's footer, by mode. */
+    hints: {
+      multiple: "Click a role to take it, once more to give it back.",
+      single: "One role at a time: taking one gives back the other.",
+      verification: "Once taken, these roles stay.",
+    },
+    closed: "Closed",
+    closedHint: "This menu is closed.",
+    takenForGood: "Taken for good",
+    noRoleLeft: "No role left to take",
+    edit: "Edit",
+    close: "Close",
+    reopen: "Reopen",
+    takeFailed: "Couldn't change your role",
+    /** The menu's granter may no longer hand the role out (ADR-0069). */
+    cannotGrant: "This menu can no longer give this role.",
+    changeFailed: "Couldn't change the role menu",
+    create: "Create a role menu",
+    editTitle: "Edit the role menu",
+    createSubtitle:
+      "Members click its buttons to take a role. Only roles without moderation powers, below your highest role.",
+    title: "Title",
+    titlePlaceholder: "Pick your roles",
+    description: "Description",
+    descriptionHint: "Optional.",
+    mode: "How roles are taken",
+    roles: "Roles",
+    role: (position: number) => `Role ${count(position)}`,
+    label: (position: number) => `Label of role ${count(position)}`,
+    chooseEmoji: (position: number) => `Choose an emoji for role ${count(position)}`,
+    changeEmoji: (position: number, emoji: string) => `Change the emoji of role ${count(position)}, ${emoji}`,
+    /** Beside a chosen emoji: takes it off. */
+    noEmoji: "No emoji",
+    removeRole: (position: number) => `Remove role ${count(position)}`,
+    addRole: "Add a role",
+    rolesLeft: (left: number) =>
+      left === 0 ? "A menu can't offer more roles." : `You can add ${count(left)} more.`,
+    everyRoleChosen: "Every role you can hand out is already in the menu.",
+    noGrantableRole: "You have no role to offer.",
+    send: "Send role menu",
+    save: "Save",
+    titleEmpty: "Write the title.",
+    labelEmpty: "Write the label.",
+    tooFewRoles: "Add at least one role.",
+    roleNotGrantable: "You can't offer this role in a menu.",
+    roleRepeated: "This role is already in the menu.",
+  },
+
   emojiPicker: {
     label: "Emoji picker",
     search: "Search emoji",
@@ -1713,6 +1775,24 @@ export const en = {
       nameRequired: "Give the role a name.",
       sensitive: "Sensitive",
       permissionLocked: "You can only grant or remove permissions you have.",
+      /** The roles every newcomer gets (ADR-0069). */
+      joinRoles: {
+        title: "Roles on join",
+        description:
+          "Every member who joins through an invite gets these roles. Only roles without moderation powers, below your highest role.",
+        chosen: "Roles given on joining",
+        empty: "No role yet",
+        add: "Add a role",
+        remove: (role: string) => `Remove ${role}`,
+        limitReached: (maximum: number) => `At most ${count(maximum)} roles.`,
+        count: (chosen: number, maximum: number) => `${count(chosen)} of ${count(maximum)} roles`,
+        save: "Save",
+        saving: "Saving…",
+        noRoleToAdd: "No other role you can hand out.",
+        loadFailed: "Couldn't load the roles on join",
+        saveFailed: "Couldn't save the roles on join",
+        saved: "Roles on join saved",
+      },
       createFailed: "Couldn't create the role",
       saveFailed: "Couldn't save the role",
       deleteFailed: "Couldn't delete the role",
@@ -1983,6 +2063,9 @@ export const en = {
       soundCreate: (actor: string, name: string) => `${actor} added the sound ${name}`,
       soundUpdate: (actor: string, name: string) => `${actor} edited the sound ${name}`,
       soundDelete: (actor: string, name: string) => `${actor} deleted the sound ${name}`,
+      roleMenuCreate: (actor: string, channel: string) => `${actor} sent a role menu in #${channel}`,
+      roleMenuUpdate: (actor: string, channel: string) => `${actor} edited a role menu in #${channel}`,
+      joinRolesUpdate: (actor: string) => `${actor} changed the roles given to new members`,
       emojiChange: (before: string, after: string) => `Emoji: ${before || "none"} to ${after || "none"}`,
       unknown: (actor: string) => `${actor} made a change this version of Mellow can't show yet`,
       nameChange: (before: string, after: string) => `Name: ${before} to ${after}`,

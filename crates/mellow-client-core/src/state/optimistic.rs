@@ -5,7 +5,9 @@
 
 use std::collections::HashSet;
 
-use mellow_protocol::{Checklist, ChecklistTick, Message, PollVote, ProgressBar, Snowflake};
+use mellow_protocol::{
+    Checklist, ChecklistTick, Message, PollVote, ProgressBar, RoleMenu, Snowflake,
+};
 
 use super::checklists::{keep_newest, set_item_tick};
 use super::polls::{PollVoteChange, count_poll_vote, own_vote_changes_for_choice};
@@ -413,6 +415,18 @@ impl ClientState {
             keep_newest(&mut message.progress_bar, Some(progress_bar.clone()))
         })
     }
+
+    /// A role menu from its event or an answer (ADR-0069): kept only when newer.
+    pub fn apply_role_menu(
+        &mut self,
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        role_menu: &RoleMenu,
+    ) -> StateChange {
+        self.update_cached_message(channel_id, message_id, |message| {
+            keep_newest(&mut message.role_menu, Some(role_menu.clone()))
+        })
+    }
 }
 
 #[cfg(test)]
@@ -698,5 +712,43 @@ mod tests {
             NOW,
         );
         assert_eq!(state.messages(GENERAL)[0].progress_bar, Some(bar(3, 5)));
+    }
+
+    #[test]
+    fn role_menus_keep_the_highest_revision_from_events_and_updates() {
+        let menu = |revision, is_closed| RoleMenu {
+            title: "Colours".into(),
+            description: String::new(),
+            mode: mellow_protocol::RoleMenuMode::Single,
+            options: vec![mellow_protocol::RoleMenuOption {
+                role_id: Snowflake::from_raw(70),
+                label: "Blue".into(),
+                emoji: None,
+            }],
+            is_closed,
+            revision,
+        };
+        let mut state = state_with(|message| message.role_menu = Some(menu(2, false)));
+        state.apply_role_menu(GENERAL, MESSAGE, &menu(1, true));
+        let older_kept = state.messages(GENERAL)[0].role_menu.clone();
+        state.apply_event(
+            GatewayEvent::MessageRoleMenuUpdate {
+                guild_id: Snowflake::from_raw(1),
+                channel_id: GENERAL,
+                message_id: MESSAGE,
+                role_menu: menu(3, true),
+            },
+            NOW,
+        );
+        let mut pinned = state.messages(GENERAL)[0].clone();
+        pinned.pinned = true;
+        pinned.role_menu = Some(menu(2, false));
+        state.apply_event(GatewayEvent::MessageUpdate(pinned), NOW);
+        assert_eq!(older_kept, Some(menu(2, false)));
+        assert_eq!(
+            state.messages(GENERAL)[0].role_menu,
+            Some(menu(3, true)),
+            "a pin's copy read before the close never reopens it"
+        );
     }
 }

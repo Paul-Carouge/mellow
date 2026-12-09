@@ -10,7 +10,7 @@ use axum::response::Response;
 use mellow_protocol::{
     AuditLogEntry, AuditLogQuery, Ban, Channel, CreateBanRequest, CreateChannelRequest,
     CreateGuildRequest, CreateInviteRequest, CreateRoleRequest, Guild, GuildInvite, GuildSummary,
-    Invite, InvitePreview, Member, ReorderChannelsRequest, ReorderRolesRequest, Role,
+    Invite, InvitePreview, JoinRoles, Member, ReorderChannelsRequest, ReorderRolesRequest, Role,
     SetPermissionOverwriteRequest, Snowflake, UpdateChannelRequest, UpdateGuildRequest,
     UpdateRoleRequest,
 };
@@ -499,6 +499,31 @@ pub(crate) async fn list_audit_log(
         state
             .guilds
             .list_audit_log(user.id, guild_id, query)
+            .await?,
+    ))
+}
+
+/// `GET /api/v1/guilds/{guild_id}/join-roles` (ADR-0069): needs `MANAGE_ROLES`.
+pub(crate) async fn get_join_roles(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath(guild_id): ApiPath<Snowflake>,
+) -> Result<Json<JoinRoles>, ApiError> {
+    Ok(Json(state.guilds.join_roles(user.id, guild_id).await?))
+}
+
+/// `PUT /api/v1/guilds/{guild_id}/join-roles`: replaces the roles new members get.
+pub(crate) async fn set_join_roles(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath(guild_id): ApiPath<Snowflake>,
+    ApiJson(request): ApiJson<JoinRoles>,
+) -> Result<Json<JoinRoles>, ApiError> {
+    limit_guild_writes(&state, user.id)?;
+    Ok(Json(
+        state
+            .guilds
+            .set_join_roles(user.id, guild_id, request)
             .await?,
     ))
 }

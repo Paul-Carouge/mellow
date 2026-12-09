@@ -348,7 +348,7 @@ impl Guilds {
         Ok(())
     }
 
-    fn publish_member_roles(
+    pub(super) fn publish_member_roles(
         &self,
         guild_id: Snowflake,
         user_id: Snowflake,

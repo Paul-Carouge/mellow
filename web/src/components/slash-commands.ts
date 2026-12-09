@@ -24,10 +24,11 @@ export type SlashCommandId =
   | "tableflip"
   | "poll"
   | "checklist"
-  | "progressBar";
+  | "progressBar"
+  | "roleMenu";
 
 /** The commands that open a dialog instead of writing Markdown. */
-export type DialogSlashCommandId = "poll" | "checklist" | "progressBar";
+export type DialogSlashCommandId = "poll" | "checklist" | "progressBar" | "roleMenu";
 
 type SlashCommandEffect =
   /** Starts the line: the spaces and the "/query" in front of it are replaced. */
@@ -38,7 +39,7 @@ type SlashCommandEffect =
   /** `[text](https://)` with the text selected, ready to be typed over. */
   | { kind: "link" }
   | { kind: "text"; text: string }
-  /** Opens a dialog (a poll, a checklist or a progress bar): the "/query" goes, nothing is written. */
+  /** Opens a dialog (a poll, a checklist, a progress bar or a role menu): the "/query" goes, nothing is written. */
   | { kind: "dialog" };
 
 export interface SlashCommand {
@@ -61,8 +62,8 @@ const CODE_FENCE = "```";
 
 /**
  * In the order the menu lists them before anything is typed: headings, inline marks, blocks,
- * extras, then the poll, the checklist and the progress bar, which open a dialog instead of
- * writing Markdown.
+ * extras, then the poll, the checklist, the progress bar and the role menu, which open a dialog
+ * instead of writing Markdown.
  */
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { id: "heading1", icon: "text-h-one", effect: { kind: "linePrefix", prefix: "# " }, markup: "#", keywords: ["h1"] },
@@ -84,6 +85,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { id: "poll", icon: "chart-bar-horizontal", effect: { kind: "dialog" }, markup: "", keywords: ["vote"] },
   { id: "checklist", icon: "list-checks", effect: { kind: "dialog" }, markup: "", keywords: ["todo", "tasks"] },
   { id: "progressBar", icon: "gauge", effect: { kind: "dialog" }, markup: "", keywords: ["progress"] },
+  { id: "roleMenu", icon: "users", effect: { kind: "dialog" }, markup: "", keywords: ["roles"] },
 ];
 
 // --- Finding the "/co" being typed -----------------------------------------------------------

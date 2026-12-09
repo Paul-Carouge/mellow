@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Call, Channel, ChannelUnread, Checklist, CurrentUser, CustomEmoji, DirectMessageChannel, Guild,
     GuildSummary, LinkPreview, Member, Message, ProgressBar, PublicUser, ReadState, Relationship,
-    Role, Snowflake, SoundboardSound,
+    Role, RoleMenu, Snowflake, SoundboardSound,
 };
 
 pub const GATEWAY_VERSION: u32 = 1;
@@ -535,6 +535,15 @@ pub enum GatewayEvent {
         message_id: Snowflake,
         progress_bar: ProgressBar,
     },
+    /// A role menu was edited, closed or opened again (ADR-0069), as `MESSAGE_CHECKLIST_UPDATE`;
+    /// members taking its roles change their roles only (`GUILD_MEMBER_UPDATE`). Older clients
+    /// skip it.
+    MessageRoleMenuUpdate {
+        guild_id: Snowflake,
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        role_menu: RoleMenu,
+    },
     /// Someone reacted to a message. Sent to the channel's viewers, the reacting user included.
     MessageReactionAdd(MessageReaction),
     /// Someone took their reaction back, or a moderator removed it.
@@ -819,6 +828,34 @@ mod tests {
         assert_eq!(json["t"], "GUILD_UPDATE");
         assert_eq!(json["data"]["id"], "7");
         assert_eq!(json["data"]["name"], "Club");
+    }
+
+    #[test]
+    fn role_menu_updates_leave_an_empty_description_and_an_open_menu_out() {
+        let event = GatewayEvent::MessageRoleMenuUpdate {
+            guild_id: Snowflake::from_raw(1),
+            channel_id: Snowflake::from_raw(2),
+            message_id: Snowflake::from_raw(3),
+            role_menu: crate::RoleMenu {
+                title: "Colours".into(),
+                description: String::new(),
+                mode: crate::RoleMenuMode::Single,
+                options: vec![crate::RoleMenuOption {
+                    role_id: Snowflake::from_raw(4),
+                    label: "Blue".into(),
+                    emoji: None,
+                }],
+                is_closed: false,
+                revision: 2,
+            },
+        };
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["t"], "MESSAGE_ROLE_MENU_UPDATE");
+        assert_eq!(json["data"]["role_menu"]["mode"], "single");
+        assert_eq!(json["data"]["role_menu"]["options"][0]["role_id"], "4");
+        assert!(json["data"]["role_menu"].get("description").is_none());
+        assert!(json["data"]["role_menu"].get("is_closed").is_none());
+        assert_eq!(serde_json::from_value::<GatewayEvent>(json).unwrap(), event);
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 use mellow_protocol::{
     Checklist, ChecklistItem, ChecklistItemRequest, GatewayEvent, Message, NewProgressBar,
-    Permissions, ProgressBar, SendMessageRequest, Snowflake,
+    Permissions, ProgressBar, RoleMenu, SendMessageRequest, Snowflake,
 };
 
 use super::{MessageChannel, MessageError, Messages, publish};
@@ -32,7 +32,8 @@ pub(super) fn checked_tracker(
         || !request.attachment_ids.is_empty()
         || request.reply_to_id.is_some()
         || request.forwarded_from.is_some()
-        || request.poll.is_some();
+        || request.poll.is_some()
+        || request.role_menu.is_some();
     if carries_something_else {
         return Err(MessageRuleViolation::Checklist.into());
     }
@@ -64,19 +65,30 @@ pub(super) fn show_new_tracker(message: &mut Message, tracker: &NewTracker) {
                 revision: 0,
             });
         }
+        NewTracker::RoleMenu(stored) => {
+            message.role_menu = Some(RoleMenu {
+                title: stored.menu.title.clone(),
+                description: stored.menu.description.clone(),
+                mode: stored.menu.mode,
+                options: stored.menu.options.clone(),
+                is_closed: false,
+                revision: 0,
+            });
+        }
     }
 }
 
-/// Fills `checklist` and `progress_bar` of these messages, in three queries at most.
+/// Fills `checklist`, `progress_bar` and `role_menu` of these messages, in five queries at most.
 pub(super) async fn fill_trackers(
     database: &Database,
     messages: &mut [Message],
 ) -> Result<(), MessageError> {
     let ids: Vec<Snowflake> = messages.iter().map(|message| message.id).collect();
-    let (mut checklists, mut bars) = storage::trackers_of_messages(database, &ids).await?;
+    let mut trackers = storage::trackers_of_messages(database, &ids).await?;
     for message in messages {
-        message.checklist = checklists.remove(&message.id);
-        message.progress_bar = bars.remove(&message.id);
+        message.checklist = trackers.checklists.remove(&message.id);
+        message.progress_bar = trackers.progress_bars.remove(&message.id);
+        message.role_menu = trackers.role_menus.remove(&message.id);
     }
     Ok(())
 }

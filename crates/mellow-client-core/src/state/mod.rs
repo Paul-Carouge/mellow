@@ -542,6 +542,12 @@ impl ClientState {
                 progress_bar,
                 ..
             } => self.apply_progress_bar(channel_id, message_id, &progress_bar),
+            GatewayEvent::MessageRoleMenuUpdate {
+                channel_id,
+                message_id,
+                role_menu,
+                ..
+            } => self.apply_role_menu(channel_id, message_id, &role_menu),
             GatewayEvent::ChannelCreate(channel) | GatewayEvent::ChannelUpdate(channel) => {
                 self.upsert_channel(channel);
                 StateChange::Guilds
@@ -685,6 +691,7 @@ fn event_channel_id(event: &GatewayEvent) -> Option<Snowflake> {
         | GatewayEvent::MessageReactionRemoveEmoji { channel_id, .. }
         | GatewayEvent::MessageChecklistUpdate { channel_id, .. }
         | GatewayEvent::MessageProgressBarUpdate { channel_id, .. }
+        | GatewayEvent::MessageRoleMenuUpdate { channel_id, .. }
         | GatewayEvent::TypingStart { channel_id, .. } => Some(*channel_id),
         GatewayEvent::ChannelUpdate(channel) => Some(channel.id),
         _ => None,

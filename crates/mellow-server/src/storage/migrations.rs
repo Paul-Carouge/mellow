@@ -2365,6 +2365,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn role_menus_go_with_their_message_and_options_and_join_roles_with_their_role() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = open_encrypted_database(&directory.path().join("mellow.db"), &test_key())
+            .await
+            .unwrap();
+        migrate_with_backup(&database, &directory.path().join("backups"))
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO users (id, username, display_name, email, password_hash,              created_at_unix_milliseconds) VALUES (1, 'ada', 'Ada', 'ada@example.org', 'x', 0);              INSERT INTO guilds (id, name, owner_id, created_at_unix_milliseconds)              VALUES (10, 'Club', 1, 0);              INSERT INTO roles (id, guild_id, name, permissions, position)              VALUES (10, 10, '@everyone', 0, 0), (11, 10, 'Blue', 0, 1), (12, 10, 'Red', 0, 2);              INSERT INTO channels (id, guild_id, kind, name, position)              VALUES (20, 10, 'text', 'general', 0);              INSERT INTO messages (id, channel_id, author_id, content)              VALUES (30, 20, 1, ''), (31, 20, 1, '');              INSERT INTO role_menus (message_id, title, description, mode, is_closed,              granter_user_id, revision) VALUES (30, 'Colours', '', 0, 0, 1, 0),              (31, 'Rules', 'Read them', 2, 1, 1, 3);              INSERT INTO role_menu_options (message_id, role_id, position, label, emoji)              VALUES (30, 11, 0, 'Blue', NULL), (31, 11, 0, 'Blue', '🔵'), (31, 12, 1, 'Red', NULL);              INSERT INTO guild_join_roles (guild_id, role_id, granter_user_id)              VALUES (10, 11, 1), (10, 12, 1);              DELETE FROM messages WHERE id = 30;              DELETE FROM roles WHERE id = 12;",
+        )
+        .execute(database.writer())
+        .await
+        .unwrap();
+        let menus: Vec<i64> = sqlx::query_scalar("SELECT message_id FROM role_menus")
+            .fetch_all(database.writer())
+            .await
+            .unwrap();
+        let options: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT message_id, role_id FROM role_menu_options")
+                .fetch_all(database.writer())
+                .await
+                .unwrap();
+        let join_roles: Vec<i64> = sqlx::query_scalar("SELECT role_id FROM guild_join_roles")
+            .fetch_all(database.writer())
+            .await
+            .unwrap();
+        let unknown_mode = sqlx::query("UPDATE role_menus SET mode = 3 WHERE message_id = 31")
+            .execute(database.writer())
+            .await;
+        let twenty_first = sqlx::query(
+            "INSERT INTO role_menu_options (message_id, role_id, position, label)              VALUES (31, 10, 20, 'x')",
+        )
+        .execute(database.writer())
+        .await;
+        database.close().await;
+
+        assert_eq!(menus, [31]);
+        assert_eq!(
+            options,
+            [(31, 11)],
+            "the deleted message's and the deleted role's"
+        );
+        assert_eq!(join_roles, [11]);
+        assert!(unknown_mode.is_err(), "three modes");
+        assert!(twenty_first.is_err(), "at most 20 options");
+    }
+
+    #[tokio::test]
     async fn sites_recorded_without_an_icon_are_asked_again_and_others_keep_their_date() {
         let directory = tempfile::tempdir().unwrap();
         let database = open_encrypted_database(&directory.path().join("mellow.db"), &test_key())

@@ -32,6 +32,10 @@ pub struct SendMessageRequest {
     /// body when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress_bar: Option<NewProgressBar>,
+    /// Sends a role menu (ADR-0069) in a server's text channel, with nothing else of its own, as
+    /// a poll. Left out of the body when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_menu: Option<NewRoleMenu>,
 }
 
 /// The checklist a message carries (ADR-0047), as its author writes it.
@@ -107,6 +111,75 @@ pub struct ProgressBar {
     pub maximum: u32,
     /// Grows with every update, as `Checklist::revision`.
     pub revision: u64,
+}
+
+/// A role menu as its managers write it (ADR-0069): part of a send, and the body of
+/// `PUT …/messages/{message_id}/role-menu`, which replaces it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewRoleMenu {
+    /// 1 to `MAXIMUM_ROLE_MENU_TITLE_LENGTH` characters, one line.
+    pub title: String,
+    /// 0 to `MAXIMUM_ROLE_MENU_DESCRIPTION_LENGTH` characters; left out of the body when empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    pub mode: RoleMenuMode,
+    /// 1 to `MAXIMUM_ROLE_MENU_OPTIONS`, each a different role.
+    pub options: Vec<RoleMenuOption>,
+}
+
+pub const MAXIMUM_ROLE_MENU_TITLE_LENGTH: usize = 300;
+pub const MAXIMUM_ROLE_MENU_DESCRIPTION_LENGTH: usize = 1000;
+pub const MAXIMUM_ROLE_MENU_OPTIONS: usize = 20;
+pub const MAXIMUM_ROLE_MENU_OPTION_LABEL_LENGTH: usize = 80;
+
+/// How a role menu's roles are taken (ADR-0069).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoleMenuMode {
+    /// Any number of its roles, each taken and given back with a click.
+    Multiple,
+    /// One of its roles at a time: taking one gives back the others.
+    Single,
+    /// Its roles are taken, never given back through the menu (rules accepted, members checked).
+    Verification,
+}
+
+/// One role a role menu offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoleMenuOption {
+    pub role_id: Snowflake,
+    /// 1 to `MAXIMUM_ROLE_MENU_OPTION_LABEL_LENGTH` characters, one line.
+    pub label: String,
+    /// Exactly one Unicode emoji, or a custom emoji of the server as `:id`, as a reaction's key
+    /// (ADR-0028). Absent when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+}
+
+/// A message's role menu (ADR-0069). Whether the reader holds a role is their own member's
+/// `role_ids`, which `GUILD_MEMBER_UPDATE` keeps current: the menu itself is the same for all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoleMenu {
+    pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    pub mode: RoleMenuMode,
+    /// In their managers' order. A deleted role's option goes with it, without a new revision:
+    /// clients also leave out options whose role they no longer know.
+    pub options: Vec<RoleMenuOption>,
+    /// Closed by a manager: no one takes or gives back its roles until it opens again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_closed: bool,
+    /// Grows with every change, as `Checklist::revision`.
+    pub revision: u64,
+}
+
+/// The answer to taking or giving back a role menu's role (ADR-0069): the member's roles
+/// afterwards, without `@everyone`, as `GUILD_MEMBER_UPDATE` carries them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemberRoles {
+    pub role_ids: Vec<Snowflake>,
 }
 
 /// The poll a message asks (ADR-0043), as its author writes it.
@@ -495,6 +568,9 @@ pub struct Message {
     /// The message's progress bar (ADR-0047). Absent otherwise and from older servers' payloads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress_bar: Option<ProgressBar>,
+    /// The message's role menu (ADR-0069). Absent otherwise and from older servers' payloads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_menu: Option<RoleMenu>,
     /// Set on a forward (ADR-0039): its content and files are a copy of that message's, taken
     /// when it was forwarded. Absent otherwise and from older servers' payloads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -592,6 +668,7 @@ mod tests {
             poll: None,
             checklist: None,
             progress_bar: None,
+            role_menu: None,
             forwarded_from: Some(ForwardOrigin {
                 channel_id: Snowflake::from_raw(7),
                 message_id: Snowflake::from_raw(8),

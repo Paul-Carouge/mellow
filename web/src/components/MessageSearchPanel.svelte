@@ -536,10 +536,10 @@
     </p>
   {/if}
   {#if trackerSummary(message) !== null}
-    <!-- Its title or label, never its ticks: the slip opens the message for those (ADR-0047). -->
+    <!-- Its title or label, never its ticks or roles: the slip opens the message for those (ADR-0047, ADR-0069). -->
     <p class="flex items-center gap-2xs type-message text-(--mw-component-message-body-text)">
       <Icon
-        name={message.checklist ? "list-checks" : "gauge"}
+        name={message.checklist ? "list-checks" : message.progress_bar ? "gauge" : "users"}
         class="size-(--mw-component-message-status-icon-size) shrink-0 text-text-muted"
       />
       <span class="min-w-0 break-words">{trackerSummary(message)}</span>

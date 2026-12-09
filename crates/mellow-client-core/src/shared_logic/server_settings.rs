@@ -169,6 +169,31 @@ pub fn can_manage_role(manager: &RoleManager, role: &Role, guild_id: Snowflake) 
                 && manager.permissions.contains(role.permissions)))
 }
 
+/// Whether the member may offer `role` in a role menu or give it on joining (ADR-0069, the
+/// server's `RoleManager::can_grant_without_moderation`): a named role they manage, carrying
+/// nothing of `Permissions::NOT_SELF_ASSIGNABLE`, the owner included.
+#[must_use]
+pub fn can_grant_without_moderation(
+    manager: &RoleManager,
+    role: &Role,
+    guild_id: Snowflake,
+) -> bool {
+    role.id != guild_id
+        && !role
+            .permissions
+            .intersects(Permissions::NOT_SELF_ASSIGNABLE)
+        && can_manage_role(manager, role, guild_id)
+}
+
+/// The roles the member may offer without a moderator, highest first.
+#[must_use]
+pub fn grantable_roles<'guild>(guild: &'guild Guild, manager: &RoleManager) -> Vec<&'guild Role> {
+    roles_highest_first(guild)
+        .into_iter()
+        .filter(|role| can_grant_without_moderation(manager, role, guild.id))
+        .collect()
+}
+
 /// Nobody grants or removes a permission they do not hold.
 #[must_use]
 pub fn can_toggle_permission(manager: &RoleManager, permission: Permissions) -> bool {
@@ -804,6 +829,43 @@ pub(crate) mod tests {
             .map(|role| role.id.raw())
             .collect();
         assert_eq!(ids, [203, 202, 201, GUILD]);
+    }
+
+    #[test]
+    fn only_named_roles_without_power_below_the_manager_are_offered_the_owner_included() {
+        let colours = role(204, 1, Permissions::VIEW_CHANNEL);
+        let pings = role(205, 1, Permissions::MENTION_EVERYONE);
+        let mut club = moderator_guild();
+        club.roles.extend([colours.clone(), pings.clone()]);
+        let manager = role_manager_of(&club, Some(id(ME)));
+        let offered: Vec<u64> = grantable_roles(&club, &manager)
+            .iter()
+            .map(|role| role.id.raw())
+            .collect();
+        assert_eq!(
+            offered,
+            [201],
+            "VIEW_CHANNEL is not the moderator's to give"
+        );
+        let everyone_id = id(GUILD);
+        assert!(!can_grant_without_moderation(
+            &manager,
+            &everyone(),
+            everyone_id
+        ));
+        assert!(!can_grant_without_moderation(
+            &manager,
+            &moderator(),
+            everyone_id
+        ));
+        let mut owners_club = guild(all_permissions(), &[]);
+        owners_club.roles.extend([colours, pings]);
+        let owner = role_manager_of(&owners_club, Some(id(OWNER)));
+        let offered: Vec<u64> = grantable_roles(&owners_club, &owner)
+            .iter()
+            .map(|role| role.id.raw())
+            .collect();
+        assert_eq!(offered, [201, 204], "power stays out, even for the owner");
     }
 
     #[test]

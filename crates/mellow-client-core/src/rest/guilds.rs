@@ -2,9 +2,10 @@
 //! Picture and sound uploads are in `files`.
 
 use mellow_protocol::{
-    ApiErrorCode, Channel, ChannelPlacement, CustomEmoji, Guild, GuildInvite, MessageSearchQuery,
-    MessageSearchResults, ReorderChannelsRequest, Role, SetJoinSoundRequest, SetRoleEmojiRequest,
-    Snowflake, SoundboardSound, UpdateEmojiRequest, UpdateGuildRequest, UpdateSoundRequest,
+    ApiErrorCode, Channel, ChannelPlacement, CustomEmoji, Guild, GuildInvite, JoinRoles,
+    MessageSearchQuery, MessageSearchResults, ReorderChannelsRequest, Role, SetJoinSoundRequest,
+    SetRoleEmojiRequest, Snowflake, SoundboardSound, UpdateEmojiRequest, UpdateGuildRequest,
+    UpdateSoundRequest,
 };
 use reqwest::{Method, StatusCode};
 
@@ -178,6 +179,33 @@ impl RestClient {
             Method::PATCH,
             &format!("api/v1/guilds/{guild_id}/members/@me/join-sound"),
             &SetJoinSoundRequest { sound_id },
+        )
+        .await
+    }
+
+    /// The roles every new member gets (ADR-0069); needs `MANAGE_ROLES`.
+    ///
+    /// # Errors
+    /// Network or API errors; `MissingPermissions` without `MANAGE_ROLES`.
+    pub async fn join_roles(&self, guild_id: Snowflake) -> Result<JoinRoles, ClientError> {
+        self.call(Method::GET, &format!("api/v1/guilds/{guild_id}/join-roles"))
+            .await
+    }
+
+    /// Replaces the roles every new member gets; answers them by position.
+    ///
+    /// # Errors
+    /// Network or API errors; `MissingPermissions` for a role the user may not hand out
+    /// without a moderator (`Permissions::NOT_SELF_ASSIGNABLE`, at or above their rank).
+    pub async fn set_join_roles(
+        &self,
+        guild_id: Snowflake,
+        role_ids: Vec<Snowflake>,
+    ) -> Result<JoinRoles, ClientError> {
+        self.call_with_json(
+            Method::PUT,
+            &format!("api/v1/guilds/{guild_id}/join-roles"),
+            &JoinRoles { role_ids },
         )
         .await
     }

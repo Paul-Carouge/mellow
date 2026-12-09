@@ -21,7 +21,8 @@ export type ReplyReferenceLookup = (
 
 /**
  * The text, roles named, then "2 attachments" when files came with it (DESIGN.md §7.3); a poll's
- * question for a poll (ADR-0043), a checklist's title or a progress bar's label (ADR-0047).
+ * question for a poll (ADR-0043), a checklist's title or a progress bar's label (ADR-0047), a role
+ * menu's title (ADR-0069).
  */
 export function messageSummary(message: Message, roles: ReadonlyMap<Snowflake, Role>): string {
   if (message.call) {

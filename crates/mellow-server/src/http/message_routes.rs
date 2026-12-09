@@ -8,9 +8,10 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use mellow_protocol::{
     AcknowledgeRequest, Checklist, ChecklistItemRequest, CreateGroupConversationRequest,
-    DirectMessageChannel, EditMessageRequest, Message, MessageHistoryQuery, MessageSearchQuery,
-    MessageSearchResults, NewProgressBar, OpenDirectMessageRequest, ProgressBar, PublicUser,
-    ReactionUsersQuery, ReadState, SendMessageRequest, Snowflake, UpdateGroupConversationRequest,
+    DirectMessageChannel, EditMessageRequest, MemberRoles, Message, MessageHistoryQuery,
+    MessageSearchQuery, MessageSearchResults, NewProgressBar, NewRoleMenu,
+    OpenDirectMessageRequest, ProgressBar, PublicUser, ReactionUsersQuery, ReadState, RoleMenu,
+    SendMessageRequest, Snowflake, UpdateGroupConversationRequest,
 };
 
 use crate::domain::clock::now_unix_milliseconds;
@@ -387,6 +388,84 @@ pub(crate) async fn update_progress_bar(
         state
             .messages
             .update_progress_bar(user.id, channel_id, message_id, &request)
+            .await?,
+    ))
+}
+
+/// `PUT …/messages/{message_id}/role-menu` (ADR-0069): replaces the role menu. Role menu writes
+/// share the reactions' write budget and answer the menu as it is now.
+pub(crate) async fn replace_role_menu(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath((channel_id, message_id)): ApiPath<(Snowflake, Snowflake)>,
+    ApiJson(request): ApiJson<NewRoleMenu>,
+) -> Result<Json<RoleMenu>, ApiError> {
+    limit_reaction_writes(&state, user.id, channel_id)?;
+    Ok(Json(
+        state
+            .messages
+            .replace_role_menu(user.id, channel_id, message_id, &request)
+            .await?,
+    ))
+}
+
+/// `PUT …/messages/{message_id}/role-menu/closed`: closes the menu.
+pub(crate) async fn close_role_menu(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath((channel_id, message_id)): ApiPath<(Snowflake, Snowflake)>,
+) -> Result<Json<RoleMenu>, ApiError> {
+    limit_reaction_writes(&state, user.id, channel_id)?;
+    Ok(Json(
+        state
+            .messages
+            .set_role_menu_closed(user.id, channel_id, message_id, true)
+            .await?,
+    ))
+}
+
+/// `DELETE …/messages/{message_id}/role-menu/closed`: opens the menu again.
+pub(crate) async fn open_role_menu(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath((channel_id, message_id)): ApiPath<(Snowflake, Snowflake)>,
+) -> Result<Json<RoleMenu>, ApiError> {
+    limit_reaction_writes(&state, user.id, channel_id)?;
+    Ok(Json(
+        state
+            .messages
+            .set_role_menu_closed(user.id, channel_id, message_id, false)
+            .await?,
+    ))
+}
+
+/// `PUT …/messages/{message_id}/role-menu/roles/{role_id}`: takes the role; answers the
+/// member's roles afterwards.
+pub(crate) async fn take_menu_role(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath((channel_id, message_id, role_id)): ApiPath<(Snowflake, Snowflake, Snowflake)>,
+) -> Result<Json<MemberRoles>, ApiError> {
+    limit_reaction_writes(&state, user.id, channel_id)?;
+    Ok(Json(
+        state
+            .messages
+            .choose_menu_role(user.id, channel_id, message_id, role_id, true)
+            .await?,
+    ))
+}
+
+/// `DELETE …/messages/{message_id}/role-menu/roles/{role_id}`: gives the role back.
+pub(crate) async fn give_back_menu_role(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath((channel_id, message_id, role_id)): ApiPath<(Snowflake, Snowflake, Snowflake)>,
+) -> Result<Json<MemberRoles>, ApiError> {
+    limit_reaction_writes(&state, user.id, channel_id)?;
+    Ok(Json(
+        state
+            .messages
+            .choose_menu_role(user.id, channel_id, message_id, role_id, false)
             .await?,
     ))
 }

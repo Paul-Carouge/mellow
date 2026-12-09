@@ -4,7 +4,8 @@
 //! Anime mockup 6A (`message_card`): an icon in a round before the title, answers and tasks as
 //! pills with round marks, actions as dark pills, so the three read as one family. They draw what they are given and say what the
 //! reader did through callbacks; the conversation view owns the requests and the state that
-//! changes a card's height (results shown, a checklist being edited).
+//! changes a card's height (results shown, a checklist being edited). A role menu (ADR-0069) is
+//! one more card of the family: role pills that wrap, taken ones apricot on their lip.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -18,13 +19,17 @@ use gpui::{
     Transformation, Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
 };
 use gpui_base::motion::{Transition, transition};
+use mellow_client_core::shared_logic::custom_emoji::ReactionAppearance;
 use mellow_client_core::shared_logic::poll_view::{
     PollTimeLeft, PollTimeUnit, poll_end_unix_milliseconds, poll_results, poll_time_left,
 };
+use mellow_client_core::shared_logic::role_menu_form::can_press_role_option;
+use mellow_client_core::shared_logic::server_settings::NO_ROLE_COLOR;
 use mellow_client_core::state::{checklist_progress, is_poll_ended, progress_percent};
-use mellow_protocol::{Checklist, Poll, ProgressBar};
+use mellow_protocol::{Checklist, Poll, ProgressBar, RoleMenu, RoleMenuMode, Snowflake};
 
 use super::message_card::{accent_chip, card_heading, chip, raised_card};
+use super::reactions::reaction_emoji;
 use super::time::{full_timestamp_label, local_date_time};
 use crate::components::{
     ActivationHandler, Button, ButtonSize, ButtonVariant, LOOPING_ANIMATION_FRAMES_PER_SECOND,
@@ -55,8 +60,15 @@ use crate::theme::tokens::{
     COMPONENT_PROGRESS_BAR_KNOB_LIP_HEIGHT, COMPONENT_PROGRESS_BAR_KNOB_SIZE,
     COMPONENT_PROGRESS_BAR_KNOB_WIGGLE_ANGLE, COMPONENT_PROGRESS_BAR_KNOB_WIGGLE_DURATION,
     COMPONENT_PROGRESS_BAR_STRIPE_DURATION, COMPONENT_PROGRESS_BAR_TRACK_HEIGHT,
-    MOTION_DURATION_SETTLE, MOTION_DURATION_SLOW, MOTION_EASING_SETTLE, MOTION_EASING_STANDARD,
-    RADIUS_FULL, SPACE_3XS, SPACE_XS, TYPE_BODY, TYPE_BODY_SM, TYPE_MESSAGE,
+    COMPONENT_ROLE_MENU_EMOJI_SIZE, COMPONENT_ROLE_MENU_MARK_GLYPH_SIZE,
+    COMPONENT_ROLE_MENU_MARK_SIZE, COMPONENT_ROLE_MENU_MAX_WIDTH,
+    COMPONENT_ROLE_MENU_OPTION_DISABLED_OPACITY, COMPONENT_ROLE_MENU_OPTION_INNER_GAP,
+    COMPONENT_ROLE_MENU_OPTION_LIP_HEIGHT, COMPONENT_ROLE_MENU_OPTION_MIN_HEIGHT,
+    COMPONENT_ROLE_MENU_OPTION_PADDING_BLOCK, COMPONENT_ROLE_MENU_OPTION_PADDING_INLINE_END,
+    COMPONENT_ROLE_MENU_OPTION_PADDING_INLINE_START, COMPONENT_ROLE_MENU_OPTION_RADIUS,
+    COMPONENT_ROLE_MENU_OPTIONS_GAP, MOTION_DURATION_SETTLE, MOTION_DURATION_SLOW,
+    MOTION_EASING_SETTLE, MOTION_EASING_STANDARD, RADIUS_FULL, SPACE_3XS, SPACE_XS, TYPE_BODY,
+    TYPE_BODY_SM, TYPE_MESSAGE,
 };
 use crate::theme::{animation_duration, color, delay, length, theme};
 
@@ -1774,6 +1786,392 @@ impl std::fmt::Debug for ProgressBarCard {
     }
 }
 
+// ---- Role menu -----------------------------------------------------------------------------
+
+/// Runs with a role's id and whether the reader takes it (`true`) or gives it back.
+pub type RoleOptionHandler = Arc<dyn Fn(Snowflake, bool, &mut Window, &mut App) + 'static>;
+
+/// One role a menu offers, as the reader sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleMenuPill {
+    pub role_id: Snowflake,
+    pub label: String,
+    /// The role's colour (`0xRRGGBB`), 0 when it has none.
+    pub colour: u32,
+    pub emoji: Option<ReactionAppearance>,
+    /// The reader holds it, or asked for it and the answer is on its way.
+    pub is_taken: bool,
+}
+
+/// A role menu in a message (ADR-0069): its title and mode, its description, then one pill per
+/// role, apricot on its lip once the reader holds it ("you", ADR-0022), a hollow with a plus
+/// otherwise. The footer says how the menu works and gives role managers "Edit" and "Close".
+#[derive(IntoElement)]
+pub struct RoleMenuCard {
+    id: ElementId,
+    menu: RoleMenu,
+    pills: Vec<RoleMenuPill>,
+    is_pending: bool,
+    /// Whoever reads the channel, while none of their clicks on this menu is on its way.
+    can_take: bool,
+    on_toggle: Option<RoleOptionHandler>,
+    on_edit: Option<ActivationHandler>,
+    /// "Close", or "Reopen" once closed.
+    on_toggle_closed: Option<ActivationHandler>,
+}
+
+impl RoleMenuCard {
+    /// `pills` are the options whose role the reader still knows, in the menu's order.
+    #[must_use]
+    pub fn new(id: impl Into<ElementId>, menu: RoleMenu, pills: Vec<RoleMenuPill>) -> Self {
+        Self {
+            id: id.into(),
+            menu,
+            pills,
+            is_pending: false,
+            can_take: false,
+            on_toggle: None,
+            on_edit: None,
+            on_toggle_closed: None,
+        }
+    }
+
+    #[must_use]
+    pub fn pending(mut self, is_pending: bool) -> Self {
+        self.is_pending = is_pending;
+        self
+    }
+
+    #[must_use]
+    pub fn can_take(mut self, can_take: bool) -> Self {
+        self.can_take = can_take;
+        self
+    }
+
+    #[must_use]
+    pub fn on_toggle(
+        mut self,
+        handler: impl Fn(Snowflake, bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_toggle = Some(Arc::new(handler));
+        self
+    }
+
+    /// "Edit" and "Close" (or "Reopen" once closed), for role managers.
+    #[must_use]
+    pub fn on_manage(
+        mut self,
+        on_edit: impl Fn(&mut Window, &mut App) + 'static,
+        on_toggle_closed: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_edit = Some(Arc::new(on_edit));
+        self.on_toggle_closed = Some(Arc::new(on_toggle_closed));
+        self
+    }
+}
+
+/// The round at a pill's start: the role's colour with a plus, or the apricot pill's dark round
+/// with a check once taken.
+fn role_mark(colour: u32, is_taken: bool, cx: &App) -> gpui::Div {
+    let tokens = theme(cx);
+    let (background, glyph, ink) = if is_taken {
+        (
+            color(tokens.component_role_menu_mark_taken_background),
+            IconName::Check,
+            color(tokens.component_role_menu_mark_taken_glyph),
+        )
+    } else {
+        let background = if colour == NO_ROLE_COLOR {
+            color(tokens.component_role_menu_mark_background)
+        } else {
+            // A role's colour is the admin's data, not a token: opaque `0xRRGGBB`.
+            color((colour << 8) | 0xFF)
+        };
+        (
+            background,
+            IconName::Plus,
+            color(tokens.component_role_menu_mark_glyph),
+        )
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(length(COMPONENT_ROLE_MENU_MARK_SIZE))
+        .rounded_full()
+        .bg(background)
+        .child(icon(glyph, COMPONENT_ROLE_MENU_MARK_GLYPH_SIZE, ink))
+}
+
+impl RenderOnce for RoleMenuCard {
+    #[allow(clippy::too_many_lines)] // One card, in the order it is drawn, as the web's markup.
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = theme(cx);
+        let words = strings(cx).role_menus();
+        let id = self.id;
+        let menu = &self.menu;
+        let title: SharedString = menu.title.clone().into();
+        let is_single = menu.mode == RoleMenuMode::Single;
+        let can_take_now = self.can_take && !self.is_pending;
+
+        let pills: Vec<AnyElement> = self
+            .pills
+            .into_iter()
+            .map(|pill| {
+                let role_id = pill.role_id;
+                let is_taken = pill.is_taken;
+                let pill_id = ElementId::NamedChild(
+                    Arc::new(id.clone()),
+                    SharedString::from(format!("role-{role_id}")),
+                );
+                let can_press = can_press_role_option(menu, is_taken);
+                let is_pressable = can_take_now && can_press;
+                let is_kept_for_good = menu.mode == RoleMenuMode::Verification && is_taken;
+                let focus_handle = remembered_focus_handle(&pill_id, window, cx);
+                let hover = remembered_hover(&pill_id, window, cx);
+                let is_hovered = is_pressable && *hover.read(cx);
+                let background = color(match (is_taken, is_hovered) {
+                    (true, true) => tokens.component_role_menu_option_taken_background_hover,
+                    (true, false) => tokens.component_role_menu_option_taken_background,
+                    (false, true) => tokens.component_role_menu_option_background_hover,
+                    (false, false) => tokens.component_role_menu_option_background,
+                });
+                let on_toggle = self.on_toggle.clone().filter(|_| is_pressable);
+                let emoji = pill.emoji.as_ref().map(|appearance| {
+                    reaction_emoji(appearance, COMPONENT_ROLE_MENU_EMOJI_SIZE, window, cx)
+                });
+                let kept_label: SharedString = words.taken_for_good().into();
+                let row = div()
+                    .id(pill_id.clone())
+                    .debug_selector(move || format!("role-menu-option-{role_id}"))
+                    .role(if is_single {
+                        Role::RadioButton
+                    } else {
+                        Role::CheckBox
+                    })
+                    .aria_label(pill.label.clone())
+                    .aria_toggled(if is_taken {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
+                    .when(is_kept_for_good, |row| {
+                        row.aria_description(kept_label.clone())
+                    })
+                    .track_focus(&focus_handle)
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .max_w_full()
+                    .gap(length(COMPONENT_ROLE_MENU_OPTION_INNER_GAP))
+                    .min_h(length(COMPONENT_ROLE_MENU_OPTION_MIN_HEIGHT))
+                    .pl(length(COMPONENT_ROLE_MENU_OPTION_PADDING_INLINE_START))
+                    .pr(length(COMPONENT_ROLE_MENU_OPTION_PADDING_INLINE_END))
+                    .py(length(COMPONENT_ROLE_MENU_OPTION_PADDING_BLOCK))
+                    .rounded(length(COMPONENT_ROLE_MENU_OPTION_RADIUS))
+                    .bg(colour_transition(
+                        child_id(&pill_id, "background"),
+                        background,
+                        window,
+                        cx,
+                    ))
+                    .map(|row| {
+                        if is_taken {
+                            row.shadow(lip_shadow(
+                                color(tokens.component_role_menu_option_taken_lip),
+                                COMPONENT_ROLE_MENU_OPTION_LIP_HEIGHT,
+                                window.rem_size(),
+                            ))
+                        } else {
+                            // Its top edge in shade, so the hollow reads sunken in the card.
+                            row.child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .rounded(length(COMPONENT_ROLE_MENU_OPTION_RADIUS))
+                                    .border_t(length(COMPONENT_MESSAGE_CARD_WELL_INSET_HEIGHT))
+                                    .border_color(color(tokens.component_message_card_well_inset)),
+                            )
+                        }
+                    })
+                    .when(!can_press, |row| {
+                        row.opacity(COMPONENT_ROLE_MENU_OPTION_DISABLED_OPACITY)
+                    })
+                    .when(is_pressable, gpui::Styled::cursor_pointer)
+                    .when(is_kept_for_good, |row| {
+                        row.tooltip(move |_, cx| Tooltip::view(kept_label.clone(), cx))
+                            .tooltip_show_delay(Tooltip::show_delay())
+                    })
+                    .on_hover(move |is_hovered, _, cx| {
+                        hover.update(cx, |remembered, cx| {
+                            *remembered = *is_hovered;
+                            cx.notify();
+                        });
+                    })
+                    .on_click(move |_, window, cx| {
+                        if let Some(on_toggle) = &on_toggle {
+                            on_toggle(role_id, !is_taken, window, cx);
+                        }
+                    })
+                    .child(role_mark(pill.colour, is_taken, cx))
+                    .children(emoji)
+                    .child(
+                        with_type(div(), TYPE_MESSAGE)
+                            .min_w_0()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(color(if is_taken {
+                                tokens.component_role_menu_option_taken_text
+                            } else {
+                                tokens.component_role_menu_option_text
+                            }))
+                            .child(pill.label),
+                    )
+                    .when(is_focus_visible(&focus_handle, window), |row| {
+                        row.child(inset_focus_ring(COMPONENT_ROLE_MENU_OPTION_RADIUS, cx))
+                    });
+                inert_for_screen_readers(row, !is_pressable).into_any_element()
+            })
+            .collect();
+
+        let mode_chip = chip(cx).map(|chip| {
+            if menu.is_closed {
+                chip.debug_selector(|| "role-menu-closed".to_owned())
+                    .child(icon(
+                        IconName::Lock,
+                        COMPONENT_MESSAGE_CARD_CHIP_ICON_SIZE,
+                        color(tokens.component_message_card_chip_text),
+                    ))
+                    .child(words.closed())
+            } else {
+                chip.child(match menu.mode {
+                    RoleMenuMode::Multiple => words.modes().multiple(),
+                    RoleMenuMode::Single => words.modes().single(),
+                    RoleMenuMode::Verification => words.modes().verification(),
+                })
+            }
+        });
+        let hint = if menu.is_closed {
+            words.closed_hint()
+        } else {
+            match menu.mode {
+                RoleMenuMode::Multiple => words.hints().multiple(),
+                RoleMenuMode::Single => words.hints().single(),
+                RoleMenuMode::Verification => words.hints().verification(),
+            }
+        };
+        let is_closed = menu.is_closed;
+        let manage_buttons: Vec<AnyElement> = match (self.on_edit, self.on_toggle_closed) {
+            (Some(on_edit), Some(on_toggle_closed)) if !self.is_pending => {
+                let (glyph, label) = if is_closed {
+                    (None, words.reopen())
+                } else {
+                    (Some(IconName::Lock), words.close())
+                };
+                vec![
+                    pill_button(
+                        child_id(&id, "edit"),
+                        Some(IconName::PencilSimple),
+                        words.edit().into(),
+                        on_edit,
+                    ),
+                    div()
+                        .debug_selector(|| "role-menu-close".to_owned())
+                        .child(pill_button(
+                            child_id(&id, "close"),
+                            glyph,
+                            label.into(),
+                            on_toggle_closed,
+                        ))
+                        .into_any_element(),
+                ]
+            }
+            _ => Vec::new(),
+        };
+        let has_pills = !pills.is_empty();
+
+        card_frame(
+            id.clone(),
+            title.clone(),
+            COMPONENT_ROLE_MENU_MAX_WIDTH,
+            window,
+            cx,
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(length(COMPONENT_POLL_HEADER_GAP))
+                .child(card_heading(
+                    IconName::Users,
+                    title.clone(),
+                    Some(mode_chip.into_any_element()),
+                    cx,
+                ))
+                .when(!menu.description.is_empty(), |header| {
+                    header.child(
+                        with_type(div(), TYPE_BODY)
+                            .pl(length(
+                                COMPONENT_MESSAGE_CARD_DISC_SIZE + COMPONENT_CHECKLIST_HEADER_GAP,
+                            ))
+                            .text_color(color(tokens.component_role_menu_description_text))
+                            .child(menu.description.clone()),
+                    )
+                }),
+        )
+        .map(|card| {
+            if has_pills {
+                card.child(
+                    div()
+                        .id(child_id(&id, "options"))
+                        .role(if is_single {
+                            Role::RadioGroup
+                        } else {
+                            Role::Group
+                        })
+                        .aria_label(title)
+                        .flex()
+                        .flex_wrap()
+                        .gap(length(COMPONENT_ROLE_MENU_OPTIONS_GAP))
+                        .children(pills),
+                )
+            } else {
+                card.child(
+                    with_type(div(), TYPE_BODY)
+                        .debug_selector(|| "role-menu-empty".to_owned())
+                        .text_color(color(tokens.component_role_menu_hint_text))
+                        .child(words.no_role_left()),
+                )
+            }
+        })
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(length(SPACE_XS))
+                .child(
+                    with_type(div(), TYPE_BODY_SM)
+                        .text_color(color(tokens.component_role_menu_hint_text))
+                        .child(hint),
+                )
+                .child(div().flex_1())
+                .children(manage_buttons),
+        )
+    }
+}
+
+impl std::fmt::Debug for RoleMenuCard {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RoleMenuCard")
+            .field("id", &self.id)
+            .field("pills", &self.pills)
+            .finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod knob_tests {
     use gpui::{point, px, size};
@@ -2214,5 +2612,170 @@ mod progress_tests {
             "renders over the first second after a change: {after_change}"
         );
         assert_eq!(later, 0, "renders over 2 s once the change has settled");
+    }
+}
+
+#[cfg(test)]
+mod role_menu_tests {
+    use std::cell::RefCell;
+
+    use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext, WindowAppearance};
+    use mellow_protocol::RoleMenuOption;
+
+    use super::*;
+    use crate::theme::ActiveTheme;
+
+    const BLUE: Snowflake = Snowflake::from_raw(70);
+    const RED: Snowflake = Snowflake::from_raw(71);
+
+    /// One role menu card, as the conversation draws it, recording the clicks it hears.
+    struct RoleMenuHarness {
+        menu: RoleMenu,
+        taken: Vec<Snowflake>,
+        is_manager: bool,
+        clicks: Rc<RefCell<Vec<(Snowflake, bool)>>>,
+        closes: Rc<RefCell<usize>>,
+    }
+
+    impl Render for RoleMenuHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let pills = self
+                .menu
+                .options
+                .iter()
+                .map(|option| RoleMenuPill {
+                    role_id: option.role_id,
+                    label: option.label.clone(),
+                    colour: if option.role_id == BLUE {
+                        0x0034_98db
+                    } else {
+                        0
+                    },
+                    emoji: option.emoji.clone().map(ReactionAppearance::Unicode),
+                    is_taken: self.taken.contains(&option.role_id),
+                })
+                .collect();
+            let clicks = self.clicks.clone();
+            let closes = self.closes.clone();
+            let card = RoleMenuCard::new("menu", self.menu.clone(), pills)
+                .can_take(true)
+                .on_toggle(move |role_id, is_taking, _, _| {
+                    clicks.borrow_mut().push((role_id, is_taking));
+                });
+            let card = if self.is_manager {
+                card.on_manage(|_, _| {}, move |_, _| *closes.borrow_mut() += 1)
+            } else {
+                card
+            };
+            div().size_full().child(card)
+        }
+    }
+
+    fn colours(mode: RoleMenuMode, is_closed: bool) -> RoleMenu {
+        let option = |role_id, label: &str, emoji: Option<&str>| RoleMenuOption {
+            role_id,
+            label: label.into(),
+            emoji: emoji.map(str::to_owned),
+        };
+        RoleMenu {
+            title: "Colours".into(),
+            description: "Pick a colour.\nChange it any time.".into(),
+            mode,
+            options: vec![
+                option(BLUE, "Blue", Some("🔵")),
+                option(RED, "A very long role label that wraps", None),
+            ],
+            is_closed,
+            revision: 1,
+        }
+    }
+
+    struct Drawn<'a> {
+        cx: &'a mut VisualTestContext,
+        clicks: Rc<RefCell<Vec<(Snowflake, bool)>>>,
+        closes: Rc<RefCell<usize>>,
+    }
+
+    fn draw<'cx>(
+        menu: RoleMenu,
+        taken: &[Snowflake],
+        is_manager: bool,
+        cx: &'cx mut TestAppContext,
+    ) -> Drawn<'cx> {
+        cx.update(|cx| cx.set_global(ActiveTheme::for_appearance(WindowAppearance::Dark)));
+        let clicks = Rc::new(RefCell::new(Vec::new()));
+        let closes = Rc::new(RefCell::new(0));
+        let (_, cx) = cx.add_window_view({
+            let (clicks, closes, taken) = (clicks.clone(), closes.clone(), taken.to_vec());
+            move |_, _| RoleMenuHarness {
+                menu,
+                taken,
+                is_manager,
+                clicks,
+                closes,
+            }
+        });
+        cx.run_until_parked();
+        Drawn { cx, clicks, closes }
+    }
+
+    impl Drawn<'_> {
+        fn click(&mut self, selector: &'static str) {
+            let bounds = self
+                .cx
+                .debug_bounds(selector)
+                .unwrap_or_else(|| panic!("{selector} is drawn"));
+            self.cx.simulate_click(bounds.center(), Modifiers::none());
+            self.cx.run_until_parked();
+        }
+    }
+
+    #[gpui::test]
+    fn a_click_takes_a_free_role_and_gives_back_a_held_one(cx: &mut TestAppContext) {
+        let mut drawn = draw(colours(RoleMenuMode::Multiple, false), &[RED], false, cx);
+        drawn.click("role-menu-option-70");
+        drawn.click("role-menu-option-71");
+        assert_eq!(*drawn.clicks.borrow(), [(BLUE, true), (RED, false)]);
+        assert!(drawn.cx.debug_bounds("role-menu-closed").is_none());
+    }
+
+    #[gpui::test]
+    fn a_closed_menu_says_so_and_takes_no_click(cx: &mut TestAppContext) {
+        let mut drawn = draw(colours(RoleMenuMode::Multiple, true), &[], false, cx);
+        assert!(drawn.cx.debug_bounds("role-menu-closed").is_some());
+        drawn.click("role-menu-option-70");
+        assert_eq!(*drawn.clicks.borrow(), []);
+    }
+
+    #[gpui::test]
+    fn a_verification_role_once_taken_stays(cx: &mut TestAppContext) {
+        let mut drawn = draw(
+            colours(RoleMenuMode::Verification, false),
+            &[BLUE],
+            false,
+            cx,
+        );
+        drawn.click("role-menu-option-70");
+        drawn.click("role-menu-option-71");
+        assert_eq!(*drawn.clicks.borrow(), [(RED, true)]);
+    }
+
+    #[gpui::test]
+    fn managers_close_the_menu_from_its_footer(cx: &mut TestAppContext) {
+        {
+            let readers = draw(colours(RoleMenuMode::Single, false), &[], false, cx);
+            assert!(readers.cx.debug_bounds("role-menu-close").is_none());
+        }
+        let mut drawn = draw(colours(RoleMenuMode::Single, false), &[], true, cx);
+        drawn.click("role-menu-close");
+        assert_eq!(*drawn.closes.borrow(), 1);
+    }
+
+    #[gpui::test]
+    fn a_menu_whose_roles_are_all_gone_says_none_is_left(cx: &mut TestAppContext) {
+        let mut menu = colours(RoleMenuMode::Multiple, false);
+        menu.options.clear();
+        let drawn = draw(menu, &[], false, cx);
+        assert!(drawn.cx.debug_bounds("role-menu-empty").is_some());
     }
 }

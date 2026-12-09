@@ -69,6 +69,21 @@ impl Permissions {
         .union(Self::SEND_POLLS)
         .union(Self::SEND_CHECKLISTS);
 
+    /// What a role given without a moderator, through a role menu or on joining (ADR-0069), may
+    /// never carry: administration, moderation, every `MANAGE_*`, the audit log and mass
+    /// mentions. Self-service roles open channels and colour names; they never hand out power.
+    pub const NOT_SELF_ASSIGNABLE: Self = Self::ADMINISTRATOR
+        .union(Self::MENTION_EVERYONE)
+        .union(Self::MANAGE_MESSAGES)
+        .union(Self::MANAGE_CHANNELS)
+        .union(Self::MANAGE_ROLES)
+        .union(Self::MANAGE_GUILD)
+        .union(Self::KICK_MEMBERS)
+        .union(Self::BAN_MEMBERS)
+        .union(Self::MANAGE_NICKNAMES)
+        .union(Self::VIEW_AUDIT_LOG)
+        .union(Self::MANAGE_EXPRESSIONS);
+
     /// Permissions granted to `@everyone` in a newly created guild.
     pub const DEFAULT_EVERYONE: Self = Self::VIEW_CHANNEL
         .union(Self::SEND_MESSAGES)

@@ -85,6 +85,7 @@ pub use drafts::{MAXIMUM_ATTACHMENTS_PER_MESSAGE, TrayItem, TrayItemStatus};
 use editor::MessageEditor;
 use saved_drafts::{SavedDraft, WriteRequest};
 pub use saved_drafts::{SavedDraftsFile, forget_saved_drafts, forget_saved_drafts_now};
+pub use slash_menu::CardCommandRights;
 use slash_menu::{SlashMenuList, SlashMenuState, is_dialog_command};
 use suggestions::{
     MentionSources, Suggestion, SuggestionList, SuggestionQuery, SuggestionState, lip,
@@ -504,15 +505,14 @@ impl Composer {
         cx.notify();
     }
 
-    /// "Send polls" and "Send checklists" in the open channel: the "/" menu offers their commands.
+    /// "Send polls", "Send checklists" and "Manage roles" in the open channel: the "/" menu
+    /// offers their commands.
     pub fn set_card_permissions(
         &mut self,
-        can_create_polls: bool,
-        can_create_checklists: bool,
+        rights: slash_menu::CardCommandRights,
         cx: &mut Context<Self>,
     ) {
-        self.slash_menu
-            .set_card_permissions(can_create_polls, can_create_checklists);
+        self.slash_menu.set_card_permissions(rights);
         self.suggestions_read_at = None;
         self.refresh_suggestions(cx);
     }

@@ -6,8 +6,8 @@ use std::time::Duration;
 use mellow_protocol::{
     ChannelKind, ChannelPlacement, InitialCategory, InitialTextChannel,
     MAXIMUM_GROUP_CONVERSATION_NAME_LENGTH, MAXIMUM_GROUP_CONVERSATION_PARTICIPANTS,
-    MAXIMUM_SOUND_DURATION_MILLISECONDS, MAXIMUM_VOICE_BITRATE, MAXIMUM_VOICE_CHANNEL_PARTICIPANTS,
-    MINIMUM_VOICE_BITRATE, Permissions, Snowflake,
+    MAXIMUM_JOIN_ROLES, MAXIMUM_SOUND_DURATION_MILLISECONDS, MAXIMUM_VOICE_BITRATE,
+    MAXIMUM_VOICE_CHANNEL_PARTICIPANTS, MINIMUM_VOICE_BITRATE, Permissions, Snowflake,
 };
 
 use crate::domain::account_rules::is_invisible_format_character;
@@ -117,6 +117,8 @@ pub enum GuildRuleViolation {
     InitialChannels,
     #[error("@everyone keeps its name and colour, and cannot be deleted, given or taken away")]
     EveryoneRole,
+    #[error("new members get at most {MAXIMUM_JOIN_ROLES} different roles")]
+    JoinRoles,
     #[error("categories have no icon")]
     CategoryIcon,
     #[error(

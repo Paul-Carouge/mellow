@@ -109,6 +109,8 @@
     canCreatePolls: boolean;
     /** And "Create checklists and progress bars" (ADR-0047): the menu offers both. */
     canCreateChecklists: boolean;
+    /** And "Manage roles" in a server's text channel (ADR-0069): the menu offers the role menu. */
+    canCreateRoleMenus: boolean;
     isGifPickerOpen: boolean;
     /** Escape marks the channel as read while the unread bar shows. */
     hasUnreadBar: boolean;
@@ -142,6 +144,7 @@
     canChooseGifs,
     canCreatePolls,
     canCreateChecklists,
+    canCreateRoleMenus,
     isGifPickerOpen,
     hasUnreadBar,
     maximumHeight,
@@ -232,7 +235,9 @@
         ? canCreatePolls
         : command.id === "checklist" || command.id === "progressBar"
           ? canCreateChecklists
-          : true,
+          : command.id === "roleMenu"
+            ? canCreateRoleMenus
+            : true,
     ),
   );
   let suggestionQuery = $state<SuggestionQuery | null>(null);
@@ -682,7 +687,7 @@
         void writeEdit(applySlashCommand(field.value, suggestionQuery, suggestion.named.command, strings.chat.linkTextPlaceholder));
       }
       const { id } = suggestion.named.command;
-      if (id === "poll" || id === "checklist" || id === "progressBar") {
+      if (id === "poll" || id === "checklist" || id === "progressBar" || id === "roleMenu") {
         onopendialog(id);
       }
       return;

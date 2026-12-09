@@ -1,7 +1,8 @@
 //! Polls, checklists and progress bars (ADR-0043, ADR-0047) as the conversation view asks for them
 //! (the web's `client.svelte.ts`): sending one through the outbox, votes and ticks shown at once
 //! then kept, undone or settled by the instance's copy (client-core's optimistic rules), who voted,
-//! ending a poll, and an author's or moderator's changes to items and levels.
+//! ending a poll, and an author's or moderator's changes to items and levels. Role menus (ADR-0069)
+//! too: a click takes or gives back a role, and role managers replace, close and reopen them.
 //!
 //! Every callback is deferred: the session is still leased when an answer is applied, and a
 //! callback that reads it would panic.
@@ -10,8 +11,8 @@ use gpui::{App, Context};
 use mellow_client_core::state::{ChangeOutcome, MessageCard, StateChange};
 use mellow_client_core::{ClientError, RestClient, generate_message_nonce};
 use mellow_protocol::{
-    ApiErrorCode, Message, MessageHistoryQuery, NewProgressBar, PublicUser, ReactionUsersQuery,
-    Snowflake,
+    ApiErrorCode, GatewayEvent, Message, MessageHistoryQuery, NewProgressBar, NewRoleMenu,
+    PublicUser, ReactionUsersQuery, RoleMenu, Snowflake,
 };
 
 use super::{Session, now_unix_milliseconds};
@@ -384,5 +385,151 @@ impl Session {
                 Err(sentence) => cx.defer(move |cx| on_failed(sentence, cx)),
             },
         );
+    }
+
+    /// Takes one of a role menu's roles, or gives it back; the answer's roles are the reader's in
+    /// the server at once, as the `GUILD_MEMBER_UPDATE` that follows says. `on_done` gets the
+    /// failure in words: `no_longer_offered` when the menu may no longer give that role.
+    #[allow(clippy::too_many_arguments)] // The role's place, the click and the two sentences.
+    pub fn set_menu_role_taken(
+        &mut self,
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        guild_id: Snowflake,
+        role_id: Snowflake,
+        is_taking: bool,
+        failure_summary: String,
+        no_longer_offered: String,
+        on_done: impl FnOnce(Result<(), String>, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(rest) = self.cloned_rest_client() else {
+            cx.defer(move |cx| on_done(Err(failure_summary), cx));
+            return;
+        };
+        self.run_request(
+            cx,
+            async move {
+                rest.set_menu_role_taken(channel_id, message_id, role_id, is_taking)
+                    .await
+            },
+            move |session, answer, cx| match answer {
+                Ok(roles) => {
+                    if let Some(user_id) = session.state.current_user().map(|user| user.id) {
+                        let change = session.state.apply_event(
+                            GatewayEvent::GuildMemberUpdate {
+                                guild_id,
+                                user_id,
+                                role_ids: roles.role_ids,
+                            },
+                            now_unix_milliseconds(),
+                        );
+                        Self::emit_changes(cx, vec![change]);
+                    }
+                    play_interface_sound(
+                        if is_taking {
+                            InterfaceSound::SwitchOn
+                        } else {
+                            InterfaceSound::SwitchOff
+                        },
+                        cx,
+                    );
+                    cx.defer(move |cx| on_done(Ok(()), cx));
+                }
+                Err(error) => {
+                    let sentence = match error {
+                        ClientError::Api {
+                            code: ApiErrorCode::MissingPermissions,
+                            ..
+                        } => no_longer_offered,
+                        _ => describe_error(&error, &failure_summary, strings(cx)),
+                    };
+                    session.report_request_error(&error, "take menu role", cx);
+                    cx.defer(move |cx| on_done(Err(sentence), cx));
+                }
+            },
+        );
+    }
+
+    /// A role manager closes a role menu (`is_closed`) or opens it again; the card follows the
+    /// answer.
+    pub fn set_role_menu_closed(
+        &mut self,
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        is_closed: bool,
+        failure_summary: String,
+        on_failed: impl FnOnce(String, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(rest) = self.cloned_rest_client() else {
+            return;
+        };
+        self.run_conversation_request(
+            cx,
+            async move {
+                rest.set_role_menu_closed(channel_id, message_id, is_closed)
+                    .await
+            },
+            failure_summary,
+            "close role menu",
+            move |session, answer, cx| {
+                Self::apply_role_menu_answer(
+                    session, channel_id, message_id, answer, on_failed, cx,
+                );
+            },
+        );
+    }
+
+    /// A role manager replaces a role menu's texts, mode and roles; the card follows the answer.
+    pub fn replace_role_menu(
+        &mut self,
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        role_menu: NewRoleMenu,
+        failure_summary: String,
+        on_failed: impl FnOnce(String, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(rest) = self.cloned_rest_client() else {
+            return;
+        };
+        self.run_conversation_request(
+            cx,
+            async move {
+                rest.replace_role_menu(channel_id, message_id, &role_menu)
+                    .await
+            },
+            failure_summary,
+            "replace role menu",
+            move |session, answer, cx| {
+                let is_saved = answer.is_ok();
+                Self::apply_role_menu_answer(
+                    session, channel_id, message_id, answer, on_failed, cx,
+                );
+                if is_saved {
+                    play_interface_sound(InterfaceSound::Send, cx);
+                }
+            },
+        );
+    }
+
+    fn apply_role_menu_answer(
+        session: &mut Self,
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        answer: Result<RoleMenu, String>,
+        on_failed: impl FnOnce(String, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        match answer {
+            Ok(role_menu) => {
+                let change = session
+                    .state
+                    .apply_role_menu(channel_id, message_id, &role_menu);
+                Self::emit_changes(cx, vec![change]);
+            }
+            Err(sentence) => cx.defer(move |cx| on_failed(sentence, cx)),
+        }
     }
 }

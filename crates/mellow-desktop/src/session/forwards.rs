@@ -33,6 +33,7 @@ impl Session {
             poll: None,
             checklist: None,
             progress_bar: None,
+            role_menu: None,
         };
         self.send_outside_outbox(channel_id, request, open_channel_id, cx, Box::new(on_done));
     }
@@ -56,6 +57,7 @@ impl Session {
             poll: None,
             checklist: None,
             progress_bar: None,
+            role_menu: None,
         };
         self.send_outside_outbox(channel_id, request, open_channel_id, cx, Box::new(on_done));
     }

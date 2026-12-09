@@ -43,6 +43,7 @@ pub mod quick_switcher;
 pub mod role_colors;
 pub mod role_icons;
 pub mod role_mentions;
+pub mod role_menu_form;
 pub mod search_highlights;
 pub mod search_query;
 pub mod search_results;

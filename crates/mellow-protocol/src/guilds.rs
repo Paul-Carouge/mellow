@@ -191,6 +191,18 @@ pub struct UpdateRoleRequest {
     pub is_mentionable: Option<bool>,
 }
 
+/// The roles every new member gets when they join through an invite (ADR-0069): the answer to
+/// `GET /api/v1/guilds/{guild_id}/join-roles` and the body of `PUT` there, which replaces them.
+/// Both need `MANAGE_ROLES`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JoinRoles {
+    /// At most `MAXIMUM_JOIN_ROLES` different named roles, by position.
+    pub role_ids: Vec<Snowflake>,
+}
+
+pub const MAXIMUM_JOIN_ROLES: usize = 10;
+
 /// Body of `PUT /api/v1/guilds/{guild_id}/roles/order`: every role of the guild except
 /// `@everyone`, once each, from lowest to highest. The answer is the guild's new role list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -286,6 +298,14 @@ pub enum AuditAction {
     SoundUpdate,
     /// `target_id` is the sound; its name is the `name` change's old value.
     SoundDelete,
+    /// A role menu was sent (ADR-0069): `target_id` is the message, `context_id` the channel.
+    /// Added after `v0.58.0`.
+    RoleMenuCreate,
+    /// A role menu was edited, closed or opened again: `target_id` is the message, `context_id`
+    /// the channel. Added after `v0.58.0`.
+    RoleMenuUpdate,
+    /// The roles given to new members changed (ADR-0069); no `target_id`. Added after `v0.58.0`.
+    JoinRolesUpdate,
     /// An action added by a newer server; never written, only read by older clients.
     #[serde(other)]
     Unknown,

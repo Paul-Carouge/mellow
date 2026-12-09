@@ -5,6 +5,7 @@ import { displayEmoji } from "../lib/reactions";
 import {
   auditChangeLines,
   auditEntrySentence,
+  canGrantWithoutModeration,
   canManageRole,
   canMoveAnyRole,
   canOpenServerSettings,
@@ -18,6 +19,7 @@ import {
   roleIdsAfterMove,
   roleManagerOf,
   roleUpdateBody,
+  rolesGrantableWithoutModeration,
   rolesHighestFirst,
   visibleSections,
 } from "./server-settings";
@@ -218,6 +220,42 @@ describe("roles", () => {
   });
 });
 
+describe("roles given without moderation (ADR-0069)", () => {
+  const COLOURS = role("204", 1, Permission.SEND_MESSAGES);
+  const PINGER = role("205", 1, Permission.MENTION_EVERYONE);
+  const KEEPER = role("206", 1, Permission.MANAGE_EXPRESSIONS);
+  const RANKED = role("207", 2);
+  const withRoles = (base: Guild): Guild => ({ ...base, roles: [...base.roles, COLOURS, PINGER, KEEPER, RANKED] });
+
+  it("offers named roles under the manager's rank, without a moderation power, the owner included", () => {
+    const managing = withRoles(
+      guild(Permission.MANAGE_ROLES | Permission.SEND_MESSAGES | Permission.MENTION_EVERYONE | Permission.MANAGE_EXPRESSIONS, [MODERATOR.id]),
+    );
+    const manager = roleManagerOf(managing, ME);
+    expect(canGrantWithoutModeration(manager, COLOURS, GUILD)).toBe(true);
+    expect(canGrantWithoutModeration(manager, HELPER, GUILD)).toBe(true);
+    // Never @everyone, a moderation power, or a role at the manager's own rank.
+    expect(canGrantWithoutModeration(manager, EVERYONE, GUILD)).toBe(false);
+    expect(canGrantWithoutModeration(manager, PINGER, GUILD)).toBe(false);
+    expect(canGrantWithoutModeration(manager, KEEPER, GUILD)).toBe(false);
+    expect(canGrantWithoutModeration(manager, RANKED, GUILD)).toBe(false);
+    expect(rolesGrantableWithoutModeration(managing, manager).map((candidate) => candidate.id)).toEqual([HELPER.id, COLOURS.id]);
+
+    const owned = withRoles(guild(~0n & ((1n << 64n) - 1n)));
+    const owner = roleManagerOf(owned, OWNER);
+    expect(rolesGrantableWithoutModeration(owned, owner).map((candidate) => candidate.id)).toEqual([RANKED.id, HELPER.id, COLOURS.id]);
+    expect(canGrantWithoutModeration(owner, MODERATOR, GUILD)).toBe(false);
+    expect(canGrantWithoutModeration(owner, ADMIN, GUILD)).toBe(false);
+  });
+
+  it("offers nothing without Manage roles, or a role with a permission the manager lacks", () => {
+    const plain = withRoles(guild(Permission.SEND_MESSAGES, [MODERATOR.id]));
+    expect(rolesGrantableWithoutModeration(plain, roleManagerOf(plain, ME))).toEqual([]);
+    const withoutSending = withRoles(guild(Permission.MANAGE_ROLES, [MODERATOR.id]));
+    expect(canGrantWithoutModeration(roleManagerOf(withoutSending, ME), COLOURS, GUILD)).toBe(false);
+  });
+});
+
 describe("members", () => {
   const moderatorGuild = guild(Permission.KICK_MEMBERS, [MODERATOR.id]);
   const moderator = roleManagerOf(moderatorGuild, ME);
@@ -269,6 +307,18 @@ describe("moderation log", () => {
     );
     expect(auditEntrySentence(entry({ action: "role_update", target_id: "404" }), context)).toBe(
       "Ana edited the role a deleted role",
+    );
+  });
+
+  it("names role menus and the roles given on joining (ADR-0069)", () => {
+    expect(auditEntrySentence(entry({ action: "role_menu_create", target_id: "500", context_id: "300" }), context)).toBe(
+      "Ana sent a role menu in #general",
+    );
+    expect(auditEntrySentence(entry({ action: "role_menu_update", target_id: "500", context_id: "300" }), context)).toBe(
+      "Ana edited a role menu in #general",
+    );
+    expect(auditEntrySentence(entry({ action: "join_roles_update" }), context)).toBe(
+      "Ana changed the roles given to new members",
     );
   });
 

@@ -17,23 +17,25 @@ use mellow_protocol::{
     ChecklistTick, ChosenStatus, ClientFrame, CurrentUser, CustomEmoji, DirectMessageChannel,
     ForwardOrigin, GatewayEvent, GifSettings, GitHubIssueEmbed, GitHubIssueState,
     GitHubRepositoryEmbed, Guild, GuildInvite, GuildSummary, Hello, HighlightRange,
-    InitialCategory, InitialTextChannel, Invite, InvitePreview, LinkEmbed, LinkPreview,
+    InitialCategory, InitialTextChannel, Invite, InvitePreview, JoinRoles, LinkEmbed, LinkPreview,
     LinkPreviewImage, MAXIMUM_ABOUT_ME_LENGTH, MAXIMUM_CHECKLIST_ITEM_LENGTH,
     MAXIMUM_CHECKLIST_ITEMS, MAXIMUM_CHECKLIST_TITLE_LENGTH, MAXIMUM_COUNTED_UNREAD_MENTIONS,
     MAXIMUM_GIF_FAVOURITES, MAXIMUM_GROUP_CONVERSATION_NAME_LENGTH,
-    MAXIMUM_GROUP_CONVERSATION_PARTICIPANTS, MAXIMUM_POLL_ANSWER_LENGTH, MAXIMUM_POLL_ANSWERS,
-    MAXIMUM_POLL_QUESTION_LENGTH, MAXIMUM_PROFILE_LINK_LABEL_LENGTH,
+    MAXIMUM_GROUP_CONVERSATION_PARTICIPANTS, MAXIMUM_JOIN_ROLES, MAXIMUM_POLL_ANSWER_LENGTH,
+    MAXIMUM_POLL_ANSWERS, MAXIMUM_POLL_QUESTION_LENGTH, MAXIMUM_PROFILE_LINK_LABEL_LENGTH,
     MAXIMUM_PROFILE_LINK_URL_LENGTH, MAXIMUM_PROFILE_LINKS, MAXIMUM_PROGRESS_BAR_LABEL_LENGTH,
     MAXIMUM_PROGRESS_BAR_MAXIMUM, MAXIMUM_REACHABLE_SEARCH_RESULTS,
-    MAXIMUM_SCREEN_SOUND_RECEIVE_SLOTS, MAXIMUM_SEARCH_QUERY_LENGTH, MAXIMUM_SEARCH_QUERY_PARTS,
-    MAXIMUM_SEARCH_RESULTS_PER_PAGE, MAXIMUM_SOUND_SAMPLES, MAXIMUM_VIDEO_RECEIVE_SLOTS,
-    MAXIMUM_VOICE_CHANNEL_PARTICIPANTS, MAXIMUM_VOICE_RECEIVE_SLOTS,
-    MINIMUM_MILLISECONDS_BETWEEN_SOUNDS, MINIMUM_POLL_ANSWERS, Member, Message, MessageCall,
-    MessageReaction, MessageSearchHit, MessageSearchQuery, MessageSearchResults, MessageSearchSort,
-    MusicEmbed, MusicItem, MusicProvider, NameAvailability, OverwriteKind, PermissionOverwrite,
-    Permissions, Poll, PollAnswer, PollVote, Presence, PresenceStatus, ProfileImage, ProfileLink,
-    ProgressBar, PublicUser, ReactionSummary, ReadState, Ready, Relationship, RelationshipKind,
-    Role, SOUND_SAMPLE_RATE_HERTZ, ServerFrame, SessionCreated, SimulcastLayer, Snowflake,
+    MAXIMUM_ROLE_MENU_DESCRIPTION_LENGTH, MAXIMUM_ROLE_MENU_OPTION_LABEL_LENGTH,
+    MAXIMUM_ROLE_MENU_OPTIONS, MAXIMUM_ROLE_MENU_TITLE_LENGTH, MAXIMUM_SCREEN_SOUND_RECEIVE_SLOTS,
+    MAXIMUM_SEARCH_QUERY_LENGTH, MAXIMUM_SEARCH_QUERY_PARTS, MAXIMUM_SEARCH_RESULTS_PER_PAGE,
+    MAXIMUM_SOUND_SAMPLES, MAXIMUM_VIDEO_RECEIVE_SLOTS, MAXIMUM_VOICE_CHANNEL_PARTICIPANTS,
+    MAXIMUM_VOICE_RECEIVE_SLOTS, MINIMUM_MILLISECONDS_BETWEEN_SOUNDS, MINIMUM_POLL_ANSWERS, Member,
+    MemberRoles, Message, MessageCall, MessageReaction, MessageSearchHit, MessageSearchQuery,
+    MessageSearchResults, MessageSearchSort, MusicEmbed, MusicItem, MusicProvider,
+    NameAvailability, OverwriteKind, PermissionOverwrite, Permissions, Poll, PollAnswer, PollVote,
+    Presence, PresenceStatus, ProfileImage, ProfileLink, ProgressBar, PublicUser, ReactionSummary,
+    ReadState, Ready, Relationship, RelationshipKind, Role, RoleMenu, RoleMenuMode, RoleMenuOption,
+    SOUND_SAMPLE_RATE_HERTZ, ServerFrame, SessionCreated, SimulcastLayer, Snowflake,
     SoundboardSound, TwitchEmbed, TwitchItem, TwoFactorChallenge, TwoFactorEnrolment,
     TwoFactorRecoveryCodes, TwoFactorStatus, UserProfile, VideoCodec, VideoTileSize,
     VimeoVideoEmbed, VoiceDisconnectReason, VoiceJoinRefusal, VoiceState, VoiceVideoRefusal,
@@ -541,6 +543,7 @@ fn message() -> Message {
         }),
         checklist: Some(checklist()),
         progress_bar: Some(progress_bar()),
+        role_menu: Some(role_menu()),
         forwarded_from: Some(ForwardOrigin {
             channel_id: id(31),
             message_id: id(700),
@@ -617,6 +620,43 @@ fn progress_bar() -> ProgressBar {
     }
 }
 
+fn role_menu() -> RoleMenu {
+    RoleMenu {
+        title: "Pick your colours".into(),
+        description: "One click to take, one to give back.".into(),
+        mode: RoleMenuMode::Multiple,
+        options: vec![
+            RoleMenuOption {
+                role_id: id(2),
+                label: "Artists".into(),
+                emoji: Some("🎨".into()),
+            },
+            RoleMenuOption {
+                role_id: id(3),
+                label: "Readers".into(),
+                emoji: None,
+            },
+        ],
+        is_closed: true,
+        revision: 1,
+    }
+}
+
+fn sparse_role_menu() -> RoleMenu {
+    RoleMenu {
+        title: "Rules".into(),
+        description: String::new(),
+        mode: RoleMenuMode::Verification,
+        options: vec![RoleMenuOption {
+            role_id: id(2),
+            label: "I accept".into(),
+            emoji: Some(":900".into()),
+        }],
+        is_closed: false,
+        revision: 0,
+    }
+}
+
 fn sparse_message() -> Message {
     Message {
         author: sparse_public_user(),
@@ -632,6 +672,7 @@ fn sparse_message() -> Message {
         poll: None,
         checklist: None,
         progress_bar: None,
+        role_menu: None,
         forwarded_from: None,
         call: None,
         ..message()
@@ -855,6 +896,12 @@ fn gateway_events() -> Vec<GatewayEvent> {
             channel_id: id(40),
             message_id: id(800),
             progress_bar: progress_bar(),
+        },
+        GatewayEvent::MessageRoleMenuUpdate { .. } => GatewayEvent::MessageRoleMenuUpdate {
+            guild_id: id(1),
+            channel_id: id(30),
+            message_id: id(800),
+            role_menu: sparse_role_menu(),
         },
         GatewayEvent::MessagePollVoteAdd(_) => GatewayEvent::MessagePollVoteAdd(PollVote {
             guild_id: Some(id(1)),
@@ -1242,6 +1289,25 @@ fn sampled_types() -> serde_json::Result<Vec<SampledType>> {
             }],
         )?,
         sampled("Role", Interface, &[role(), emoji_role()])?,
+        sampled(
+            "JoinRoles",
+            Interface,
+            &[JoinRoles {
+                role_ids: vec![id(2), id(3)],
+            }],
+        )?,
+        sampled(
+            "MemberRoles",
+            Interface,
+            &[MemberRoles {
+                role_ids: vec![id(2)],
+            }],
+        )?,
+        sampled(
+            "RoleMenuMode",
+            StringUnion,
+            &every_variant!(RoleMenuMode: Multiple, Single, Verification),
+        )?,
         sampled("UserProfile", Interface, &[user_profile()])?,
         sampled("Guild", Interface, &[guild(), sparse_guild()])?,
         sampled("Member", Interface, &[member()])?,
@@ -1369,7 +1435,7 @@ fn sampled_types() -> serde_json::Result<Vec<SampledType>> {
                 MemberRoleRemove, MemberKick, MemberBanAdd, MemberBanRemove, MessageDelete,
                 MessagePin, MessageUnpin, MessageReactionRemove, GuildUpdate, InviteCreate,
                 InviteDelete, EmojiCreate, EmojiUpdate, EmojiDelete, SoundCreate, SoundUpdate,
-                SoundDelete, Unknown,
+                SoundDelete, RoleMenuCreate, RoleMenuUpdate, JoinRolesUpdate, Unknown,
             ),
         )?,
         sampled(
@@ -1476,6 +1542,11 @@ fn shared_constants() -> Value {
         "MAXIMUM_CHECKLIST_ITEM_LENGTH": MAXIMUM_CHECKLIST_ITEM_LENGTH,
         "MAXIMUM_PROGRESS_BAR_LABEL_LENGTH": MAXIMUM_PROGRESS_BAR_LABEL_LENGTH,
         "MAXIMUM_PROGRESS_BAR_MAXIMUM": MAXIMUM_PROGRESS_BAR_MAXIMUM,
+        "MAXIMUM_ROLE_MENU_TITLE_LENGTH": MAXIMUM_ROLE_MENU_TITLE_LENGTH,
+        "MAXIMUM_ROLE_MENU_DESCRIPTION_LENGTH": MAXIMUM_ROLE_MENU_DESCRIPTION_LENGTH,
+        "MAXIMUM_ROLE_MENU_OPTIONS": MAXIMUM_ROLE_MENU_OPTIONS,
+        "MAXIMUM_ROLE_MENU_OPTION_LABEL_LENGTH": MAXIMUM_ROLE_MENU_OPTION_LABEL_LENGTH,
+        "MAXIMUM_JOIN_ROLES": MAXIMUM_JOIN_ROLES,
         "MAXIMUM_ABOUT_ME_LENGTH": MAXIMUM_ABOUT_ME_LENGTH,
         "MAXIMUM_PROFILE_LINKS": MAXIMUM_PROFILE_LINKS,
         "MAXIMUM_PROFILE_LINK_URL_LENGTH": MAXIMUM_PROFILE_LINK_URL_LENGTH,

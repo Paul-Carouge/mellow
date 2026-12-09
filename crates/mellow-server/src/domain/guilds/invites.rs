@@ -220,10 +220,16 @@ impl Guilds {
         now_unix_milliseconds: u64,
     ) -> Result<Guild, GuildError> {
         let code = normalize_invite_code(code);
+        // Decided before the write (ADR-0069); the write checks each role's permissions again.
+        let join_roles = match invite_storage::find_invite_guild_id(&self.database, &code).await? {
+            Some(guild_id) => self.join_roles_for_new_member(guild_id).await?,
+            None => Vec::new(),
+        };
         let (guild_id, is_new_member) = match invite_storage::join_with_invite(
             &self.database,
             &code,
             user_id,
+            &join_roles,
             now_unix_milliseconds,
         )
         .await?

@@ -68,6 +68,7 @@ pub fn text_message(
         poll: None,
         checklist: None,
         progress_bar: None,
+        role_menu: None,
         forwarded_from: None,
         call: None,
     }

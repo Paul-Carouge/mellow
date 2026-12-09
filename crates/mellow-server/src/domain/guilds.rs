@@ -37,6 +37,7 @@ mod channels;
 mod emojis;
 mod icons;
 mod invites;
+mod join_roles;
 mod members;
 mod overwrites;
 mod role_icons;
@@ -324,7 +325,9 @@ impl Guilds {
             | AuditAction::MessageDelete
             | AuditAction::MessagePin
             | AuditAction::MessageUnpin
-            | AuditAction::MessageReactionRemove => context_id,
+            | AuditAction::MessageReactionRemove
+            | AuditAction::RoleMenuCreate
+            | AuditAction::RoleMenuUpdate => context_id,
             _ => None,
         };
         Ok(NewAuditEntry {

@@ -194,6 +194,12 @@ describe("applySlashCommand", () => {
     expect(idsFor("progress", FRENCH)[0]).toBe("progressBar");
     expect(idsFor("todo", FRENCH)[0]).toBe("checklist");
   });
+
+  it("finds the role menu as /rolemenu in either language, and by its French name", () => {
+    expect(idsFor("rolemenu", FRENCH)[0]).toBe("roleMenu");
+    expect(idsFor("menu", FRENCH)[0]).toBe("roleMenu");
+    expect(idsFor("roles", FRENCH)[0]).toBe("roleMenu");
+  });
 });
 
 describe("formattingMarksForShortcut", () => {

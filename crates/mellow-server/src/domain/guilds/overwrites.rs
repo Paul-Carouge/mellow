@@ -176,7 +176,7 @@ impl Guilds {
         }
     }
 
-    async fn role_manager(
+    pub(crate) async fn role_manager(
         &self,
         user_id: Snowflake,
         guild_id: Snowflake,

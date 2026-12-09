@@ -246,6 +246,20 @@ pub enum AuditSentence {
         actor: String,
         name: String,
     },
+    /// A role menu was sent (ADR-0069).
+    RoleMenuCreate {
+        actor: String,
+        channel: String,
+    },
+    /// A role menu was edited, closed or opened again.
+    RoleMenuUpdate {
+        actor: String,
+        channel: String,
+    },
+    /// The roles new members get changed.
+    JoinRolesUpdate {
+        actor: String,
+    },
     /// An action of a newer server that this client cannot name yet.
     Unknown {
         actor: String,
@@ -391,6 +405,15 @@ pub fn audit_entry_sentence(entry: &AuditLogEntry, context: &AuditContext<'_>) -
             actor,
             name: old_value_of(entry, AuditChangeKey::Name),
         },
+        AuditAction::RoleMenuCreate => Sentence::RoleMenuCreate {
+            actor,
+            channel: channel_of_context(),
+        },
+        AuditAction::RoleMenuUpdate => Sentence::RoleMenuUpdate {
+            actor,
+            channel: channel_of_context(),
+        },
+        AuditAction::JoinRolesUpdate => Sentence::JoinRolesUpdate { actor },
         AuditAction::Unknown => Sentence::Unknown { actor },
     }
 }

@@ -3,8 +3,10 @@
 use mellow_protocol::{
     MAXIMUM_CHECKLIST_ITEM_LENGTH, MAXIMUM_CHECKLIST_ITEMS, MAXIMUM_CHECKLIST_TITLE_LENGTH,
     MAXIMUM_POLL_ANSWER_LENGTH, MAXIMUM_POLL_ANSWERS, MAXIMUM_POLL_QUESTION_LENGTH,
-    MAXIMUM_PROGRESS_BAR_LABEL_LENGTH, MAXIMUM_PROGRESS_BAR_MAXIMUM, MINIMUM_POLL_ANSWERS,
-    POLL_DURATIONS_IN_HOURS, Snowflake,
+    MAXIMUM_PROGRESS_BAR_LABEL_LENGTH, MAXIMUM_PROGRESS_BAR_MAXIMUM,
+    MAXIMUM_ROLE_MENU_DESCRIPTION_LENGTH, MAXIMUM_ROLE_MENU_OPTION_LABEL_LENGTH,
+    MAXIMUM_ROLE_MENU_OPTIONS, MAXIMUM_ROLE_MENU_TITLE_LENGTH, MINIMUM_POLL_ANSWERS, NewRoleMenu,
+    POLL_DURATIONS_IN_HOURS, RoleMenuOption, Snowflake,
 };
 
 use crate::domain::account_rules::is_invisible_format_character;
@@ -84,8 +86,18 @@ pub enum MessageRuleViolation {
         "a progress bar has a label of 1 to {MAXIMUM_PROGRESS_BAR_LABEL_LENGTH} characters and a value from 0 to its maximum, itself 1 to {MAXIMUM_PROGRESS_BAR_MAXIMUM}, and carries no text, files, reply, forward or poll"
     )]
     ProgressBar,
-    #[error("a checklist or a progress bar changes through its own routes and cannot be forwarded")]
+    #[error(
+        "a checklist, a progress bar or a role menu changes through its own routes and cannot be forwarded"
+    )]
     TrackerChange,
+    #[error(
+        "a role menu is sent in a server's text channel, with a title of 1 to {MAXIMUM_ROLE_MENU_TITLE_LENGTH} characters, a description of at most {MAXIMUM_ROLE_MENU_DESCRIPTION_LENGTH} characters and 1 to {MAXIMUM_ROLE_MENU_OPTIONS} different roles, each labelled with 1 to {MAXIMUM_ROLE_MENU_OPTION_LABEL_LENGTH} characters and at most one emoji, and carries no text, files, reply, forward, poll or tracker"
+    )]
+    RoleMenu,
+    #[error("this role menu is closed")]
+    RoleMenuClosed,
+    #[error("the roles of a verification menu are not given back through it")]
+    RoleMenuVerification,
     #[error("a call's message cannot be edited or forwarded")]
     CallChange,
     #[error(transparent)]
@@ -399,6 +411,57 @@ pub fn validated_progress_bar(
     })
 }
 
+/// A role menu with its texts trimmed and its emoji as reaction keys, once within the limits of
+/// ADR-0069. Whether its roles may be offered is the domain's permission check, not a rule here.
+///
+/// # Errors
+/// `RoleMenu` otherwise.
+pub fn validated_role_menu(menu: &NewRoleMenu) -> Result<NewRoleMenu, MessageRuleViolation> {
+    // Counted before any copy: a body may hold thousands of options.
+    if !(1..=MAXIMUM_ROLE_MENU_OPTIONS).contains(&menu.options.len()) {
+        return Err(MessageRuleViolation::RoleMenu);
+    }
+    let title = trimmed_single_line(&menu.title, MAXIMUM_ROLE_MENU_TITLE_LENGTH)
+        .ok_or(MessageRuleViolation::RoleMenu)?;
+    let description = normalize_line_endings(menu.description.trim());
+    let is_valid_description = description.is_empty()
+        || (description.chars().count() <= MAXIMUM_ROLE_MENU_DESCRIPTION_LENGTH
+            && validate_message_content(&description).is_ok());
+    if !is_valid_description {
+        return Err(MessageRuleViolation::RoleMenu);
+    }
+    let mut role_ids: Vec<Snowflake> = menu.options.iter().map(|option| option.role_id).collect();
+    role_ids.sort_unstable();
+    role_ids.dedup();
+    if role_ids.len() != menu.options.len() {
+        return Err(MessageRuleViolation::RoleMenu);
+    }
+    let options = menu
+        .options
+        .iter()
+        .map(|option| {
+            Ok(RoleMenuOption {
+                role_id: option.role_id,
+                label: trimmed_single_line(&option.label, MAXIMUM_ROLE_MENU_OPTION_LABEL_LENGTH)
+                    .ok_or(MessageRuleViolation::RoleMenu)?,
+                emoji: option
+                    .emoji
+                    .as_deref()
+                    .map(|emoji| {
+                        reaction_emoji_key(emoji).map_err(|_| MessageRuleViolation::RoleMenu)
+                    })
+                    .transpose()?,
+            })
+        })
+        .collect::<Result<_, MessageRuleViolation>>()?;
+    Ok(NewRoleMenu {
+        title,
+        description,
+        mode: menu.mode,
+        options,
+    })
+}
+
 /// # Errors
 /// `Nonce` when empty, too long or not printable ASCII.
 pub fn validate_nonce(nonce: &str) -> Result<(), MessageRuleViolation> {
@@ -572,6 +635,81 @@ mod tests {
             answers: answers.iter().map(|answer| (*answer).into()).collect(),
             allows_multiple_answers: false,
             duration_hours,
+        }
+    }
+
+    fn role_menu(options: Vec<RoleMenuOption>) -> NewRoleMenu {
+        NewRoleMenu {
+            title: "  Colours ".into(),
+            description: " Pick one
+or two "
+                .into(),
+            mode: mellow_protocol::RoleMenuMode::Multiple,
+            options,
+        }
+    }
+
+    fn option(role_id: u64, label: &str, emoji: Option<&str>) -> RoleMenuOption {
+        RoleMenuOption {
+            role_id: Snowflake::from_raw(role_id),
+            label: label.into(),
+            emoji: emoji.map(Into::into),
+        }
+    }
+
+    #[test]
+    fn role_menus_offer_one_to_twenty_different_labelled_roles() {
+        let valid = validated_role_menu(&role_menu(vec![
+            option(1, " Blue ", Some("❤️")),
+            option(2, "Red", Some(":77")),
+            option(3, "Green", None),
+        ]))
+        .unwrap();
+        assert_eq!(valid.title, "Colours");
+        assert_eq!(
+            valid.description,
+            "Pick one
+or two"
+        );
+        assert_eq!(valid.options[0].label, "Blue");
+        assert_eq!(
+            valid.options[0].emoji.as_deref(),
+            Some("❤"),
+            "a reaction's key"
+        );
+        assert_eq!(valid.options[1].emoji.as_deref(), Some(":77"));
+        let twenty: Vec<_> = (1..=20).map(|id| option(id, "Role", None)).collect();
+        assert!(validated_role_menu(&role_menu(twenty.clone())).is_ok());
+        let mut twenty_one = twenty;
+        twenty_one.push(option(21, "Role", None));
+        for invalid in [
+            role_menu(Vec::new()),
+            role_menu(twenty_one),
+            role_menu(vec![option(1, "Blue", None), option(1, "Again", None)]),
+            role_menu(vec![option(1, " ", None)]),
+            role_menu(vec![option(1, &"x".repeat(81), None)]),
+            role_menu(vec![option(
+                1,
+                "Two
+lines",
+                None,
+            )]),
+            role_menu(vec![option(1, "Blue", Some("blue"))]),
+            role_menu(vec![option(1, "Blue", Some("🔵🔴"))]),
+            NewRoleMenu {
+                title: " ".into(),
+                ..role_menu(vec![option(1, "Blue", None)])
+            },
+            NewRoleMenu {
+                description: "x".repeat(1001),
+                ..role_menu(vec![option(1, "Blue", None)])
+            },
+        ] {
+            assert_eq!(
+                validated_role_menu(&invalid),
+                Err(MessageRuleViolation::RoleMenu),
+                "{invalid:?}"
+            );
         }
     }
 

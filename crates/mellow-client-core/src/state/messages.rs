@@ -342,12 +342,15 @@ fn merged_update(previous: &Message, updated: Message) -> Message {
     keep_newest(&mut checklist, updated.checklist);
     let mut progress_bar = previous.progress_bar.clone();
     keep_newest(&mut progress_bar, updated.progress_bar);
+    let mut role_menu = previous.role_menu.clone();
+    keep_newest(&mut role_menu, updated.role_menu);
     Message {
         // Events never carry reactions (`me` differs per viewer).
         reactions: previous.reactions.clone(),
         poll,
         checklist,
         progress_bar,
+        role_menu,
         // Previews come later in their own event: only a newer edit's are taken, never a pin's
         // or a REST echo's read before the fetcher wrote them.
         link_previews: if is_newer_edit {
@@ -366,6 +369,8 @@ fn with_what_only_events_brought(incoming: Message, cached: &Message) -> Message
     keep_newest(&mut checklist, incoming.checklist);
     let mut progress_bar = cached.progress_bar.clone();
     keep_newest(&mut progress_bar, incoming.progress_bar);
+    let mut role_menu = cached.role_menu.clone();
+    keep_newest(&mut role_menu, incoming.role_menu);
     Message {
         link_previews: if incoming.link_previews.is_empty() {
             cached.link_previews.clone()
@@ -380,6 +385,7 @@ fn with_what_only_events_brought(incoming: Message, cached: &Message) -> Message
         poll: incoming.poll.or_else(|| cached.poll.clone()),
         checklist,
         progress_bar,
+        role_menu,
         ..incoming
     }
 }

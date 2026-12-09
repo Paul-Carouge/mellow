@@ -101,6 +101,7 @@ fn message(author: &PublicUser, sent_at: u64, content: &str) -> Message {
         poll: None,
         checklist: None,
         progress_bar: None,
+        role_menu: None,
         forwarded_from: None,
         call: None,
     }

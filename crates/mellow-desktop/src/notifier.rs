@@ -577,6 +577,8 @@ fn preview_of(state: &ClientState, message: &Message, strings: Strings) -> Messa
         strings.checklists().summary(&checklist.title)
     } else if let Some(progress_bar) = &message.progress_bar {
         strings.progress_bars().summary(&progress_bar.label)
+    } else if let Some(role_menu) = &message.role_menu {
+        strings.role_menus().summary(&role_menu.title)
     } else {
         let roles = state
             .guild_of_channel(message.channel_id)

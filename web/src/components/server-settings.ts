@@ -10,6 +10,7 @@ import {
   type AuditLogEntry,
   DEFAULT_VOICE_BITRATE,
   type Guild,
+  NOT_SELF_ASSIGNABLE_PERMISSIONS,
   type Member,
   Permission,
   type PermissionBits,
@@ -86,6 +87,24 @@ export function canManageRole(manager: RoleManager, role: Role, guildId: Snowfla
       ((role.id === guildId || role.position < manager.highestRolePosition) &&
         containsAll(manager.permissions, BigInt(role.permissions))))
   );
+}
+
+/**
+ * Whether `manager` may offer `role` in a role menu or give it to newcomers (ADR-0069,
+ * `RoleManager::can_grant_without_moderation`): a named role they manage, carrying no power to
+ * moderate (`NOT_SELF_ASSIGNABLE_PERMISSIONS`), whoever they are, the owner included.
+ */
+export function canGrantWithoutModeration(manager: RoleManager, role: Role, guildId: Snowflake): boolean {
+  return (
+    role.id !== guildId &&
+    (BigInt(role.permissions) & NOT_SELF_ASSIGNABLE_PERMISSIONS) === 0n &&
+    canManageRole(manager, role, guildId)
+  );
+}
+
+/** The roles `manager` may hand out without moderation, highest first. */
+export function rolesGrantableWithoutModeration(guild: Guild, manager: RoleManager): Role[] {
+  return rolesHighestFirst(guild).filter((role) => canGrantWithoutModeration(manager, role, guild.id));
 }
 
 /** Nobody grants or removes a permission they do not hold. */
@@ -482,6 +501,12 @@ export function auditEntrySentence(entry: AuditLogEntry, context: AuditContext):
       return log.soundUpdate(actor, soundName(context, target, changeOf(entry, "name")?.new_value));
     case "sound_delete":
       return log.soundDelete(actor, changeOf(entry, "name")?.old_value ?? "");
+    case "role_menu_create":
+      return log.roleMenuCreate(actor, channelName(context, entry.context_id));
+    case "role_menu_update":
+      return log.roleMenuUpdate(actor, channelName(context, entry.context_id));
+    case "join_roles_update":
+      return log.joinRolesUpdate(actor);
     default:
       // "unknown", or an action of a newer server that this client cannot name yet.
       return log.unknown(actor);

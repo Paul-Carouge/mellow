@@ -342,6 +342,38 @@ impl RoleManager {
     pub fn can_change_permissions(&self, from: Permissions, to: Permissions) -> bool {
         self.permissions.contains(from.symmetric_difference(to))
     }
+
+    /// Whether members may take `role` on this manager's authority, without a moderator: through
+    /// a role menu or on joining (ADR-0069). The manager must manage it (`can_manage_role`: rank
+    /// and every permission of the role), it must be a named role, and it must carry nothing of
+    /// `Permissions::NOT_SELF_ASSIGNABLE`, whoever the manager is, the owner included. Checked
+    /// when the menu or the join roles are saved and again at every take, since the role or the
+    /// manager may have changed since.
+    #[must_use]
+    pub fn can_grant_without_moderation(&self, role: &Role, everyone_role_id: Snowflake) -> bool {
+        role.id != everyone_role_id
+            && !role
+                .permissions
+                .intersects(Permissions::NOT_SELF_ASSIGNABLE)
+            && self.can_manage_role(role, everyone_role_id)
+    }
+
+    /// The permissions a role given on this manager's authority may carry, for the storage's
+    /// check in the very write that gives it (`can_grant_without_moderation`).
+    #[must_use]
+    pub fn self_assignable_permissions(&self) -> Permissions {
+        self.permissions
+            .difference(Permissions::NOT_SELF_ASSIGNABLE)
+    }
+}
+
+/// Editing, closing and opening a role menu again (ADR-0069): whoever manages roles in the guild
+/// and still reads the channel. Each role the menu then offers is checked on its own
+/// (`RoleManager::can_grant_without_moderation`).
+#[must_use]
+pub fn may_manage_role_menu(channel_permissions: Permissions, manager: &RoleManager) -> bool {
+    channel_permissions.contains(Permissions::VIEW_CHANNEL | Permissions::READ_MESSAGE_HISTORY)
+        && manager.permissions.contains(Permissions::MANAGE_ROLES)
 }
 
 #[cfg(test)]
@@ -910,5 +942,93 @@ mod tests {
         assert!(rings_in_call(false, false));
         assert!(!rings_in_call(true, false), "the caller never rings");
         assert!(!rings_in_call(false, true), "never across a block");
+    }
+
+    #[test]
+    fn self_service_roles_carry_no_power_and_stay_below_their_granter() {
+        let moderator = RoleManager {
+            is_owner: false,
+            permissions: Permissions::DEFAULT_EVERYONE.difference(Permissions::STREAM)
+                | Permissions::MANAGE_ROLES
+                | Permissions::KICK_MEMBERS,
+            highest_role_position: 5,
+        };
+        let owner = RoleManager {
+            is_owner: true,
+            permissions: Permissions::all(),
+            highest_role_position: 0,
+        };
+        let cosmetic = role(10, 3, Permissions::empty());
+        let opens_channels = role(
+            11,
+            4,
+            Permissions::VIEW_CHANNEL | Permissions::SEND_MESSAGES,
+        );
+        assert!(moderator.can_grant_without_moderation(&cosmetic, GUILD));
+        assert!(moderator.can_grant_without_moderation(&opens_channels, GUILD));
+        assert!(
+            !moderator.can_grant_without_moderation(&role(12, 5, Permissions::empty()), GUILD),
+            "at the granter's rank"
+        );
+        assert!(
+            !moderator.can_grant_without_moderation(&role(13, 7, Permissions::empty()), GUILD),
+            "above the granter"
+        );
+        assert!(
+            !moderator.can_grant_without_moderation(&role(14, 1, Permissions::STREAM), GUILD),
+            "a permission the granter lacks"
+        );
+        assert!(
+            !moderator
+                .can_grant_without_moderation(&role(GUILD.raw(), 0, Permissions::empty()), GUILD),
+            "@everyone"
+        );
+        for dangerous in Permissions::NOT_SELF_ASSIGNABLE.iter() {
+            let powerful = role(15, 1, dangerous);
+            assert!(
+                !owner.can_grant_without_moderation(&powerful, GUILD),
+                "not even the owner hands out {dangerous:?}"
+            );
+        }
+        assert!(
+            !moderator.can_grant_without_moderation(&role(16, 1, Permissions::KICK_MEMBERS), GUILD),
+            "a moderation permission the granter holds"
+        );
+        assert!(owner.can_grant_without_moderation(&role(17, 40, Permissions::STREAM), GUILD));
+        let without_manage_roles = RoleManager {
+            permissions: Permissions::DEFAULT_EVERYONE,
+            ..moderator
+        };
+        assert!(!without_manage_roles.can_grant_without_moderation(&cosmetic, GUILD));
+        assert!(
+            !moderator
+                .self_assignable_permissions()
+                .intersects(Permissions::NOT_SELF_ASSIGNABLE)
+        );
+    }
+
+    #[test]
+    fn role_menus_are_managed_by_role_managers_who_read_the_channel() {
+        let manager = RoleManager {
+            is_owner: false,
+            permissions: Permissions::DEFAULT_EVERYONE | Permissions::MANAGE_ROLES,
+            highest_role_position: 2,
+        };
+        let member = RoleManager {
+            permissions: Permissions::DEFAULT_EVERYONE,
+            ..manager
+        };
+        assert!(may_manage_role_menu(
+            Permissions::DEFAULT_EVERYONE,
+            &manager
+        ));
+        assert!(!may_manage_role_menu(
+            Permissions::DEFAULT_EVERYONE,
+            &member
+        ));
+        assert!(
+            !may_manage_role_menu(Permissions::SEND_MESSAGES, &manager),
+            "a hidden channel"
+        );
     }
 }

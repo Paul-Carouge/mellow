@@ -12,6 +12,7 @@
     type NewChecklist,
     type NewPoll,
     type NewProgressBar,
+    type NewRoleMenu,
     Permission,
     type PublicUser,
     type Snowflake,
@@ -175,6 +176,11 @@
     canSendMessages && (channelPermissions === null || hasPermission(channelPermissions, Permission.SEND_CHECKLISTS)),
   );
   const canTickChecklists = $derived(canSendMessages && canReadHistory);
+  // Role menus (ADR-0069): managed with "Manage roles" in the server, sent in its text channels.
+  const canManageRoleMenus = $derived(
+    guild !== null && channel !== null && hasPermission(guild.my_permissions, Permission.MANAGE_ROLES),
+  );
+  const canCreateRoleMenus = $derived(canSendMessages && canManageRoleMenus && channel?.kind === "text");
   const composerLabel = $derived(
     channel
       ? strings.chat.composerInChannel(channel.name)
@@ -205,6 +211,8 @@
   let isCreatingChecklist = $state(false);
   /** The progress bar dialog: `message` null creates one, else updates that message's bar. */
   let progressBarDialog = $state<{ message: Message | null } | null>(null);
+  /** The role menu dialog: `message` null creates one, else edits that message's menu. */
+  let roleMenuDialog = $state<{ message: Message | null } | null>(null);
   let viewingVotersOf = $state<{ message: Message; answerId: number } | null>(null);
   let endingPollOf = $state<Message | null>(null);
   let isPinsPanelOpen = $state(false);
@@ -413,15 +421,16 @@
     const lastOwn = channelId
       ? [...client.messages(channelId)]
           .reverse()
-          // A forward, a poll, a checklist or a progress bar cannot be edited as text (ADR-0039,
-          // ADR-0043, ADR-0047): Up goes to the last message you wrote.
+          // A forward, a poll, a checklist, a progress bar or a role menu cannot be edited as text
+          // (ADR-0039, ADR-0043, ADR-0047, ADR-0069): Up goes to the last message you wrote.
           .find(
             (message) =>
               message.author.id === user?.id &&
               message.forwarded_from === undefined &&
               message.poll === undefined &&
               message.checklist === undefined &&
-              message.progress_bar === undefined,
+              message.progress_bar === undefined &&
+              message.role_menu === undefined,
           )
       : undefined;
     if (lastOwn) {
@@ -676,6 +685,43 @@
     return isSet;
   }
 
+  function saveRoleMenu(roleMenu: NewRoleMenu) {
+    const target = roleMenuDialog?.message ?? null;
+    roleMenuDialog = null;
+    if (target === null) {
+      notice = "";
+      void client.sendRoleMenu(roleMenu);
+      messageList?.jumpToPresent();
+      return;
+    }
+    void runChecklistChange(target, strings.roleMenus.changeFailed, () =>
+      client.updateRoleMenu(target.channel_id, target.id, roleMenu),
+    ).then((isUpdated) => {
+      if (isUpdated) {
+        playInterfaceSound("send");
+      }
+    });
+  }
+
+  /** A pill pressed: the role taken or given back, a sound either way; a refusal's sentence goes under the roles. */
+  async function takeRoleMenuRole(message: Message, roleId: Snowflake, isTaken: boolean): Promise<string | null> {
+    const guildId = guild?.id;
+    if (!guildId) {
+      return strings.roleMenus.takeFailed;
+    }
+    try {
+      await client.setRoleMenuRoleTaken(guildId, message.channel_id, message.id, roleId, isTaken);
+      playInterfaceSound(isTaken ? "switchOn" : "switchOff");
+      return null;
+    } catch (error) {
+      playInterfaceSound("error");
+      // The menu's granter may no longer hand this role out (ADR-0069).
+      return error instanceof ApiError && error.code === "MISSING_PERMISSIONS"
+        ? strings.roleMenus.cannotGrant
+        : describeError(error, strings.roleMenus.takeFailed);
+    }
+  }
+
   async function toggleChecklistItem(message: Message, itemId: number) {
     actionError = "";
     const wasTicked = message.checklist?.items.find((item) => item.id === itemId)?.checked !== undefined;
@@ -741,6 +787,14 @@
       ),
     updateProgressBar: (message) => (progressBarDialog = { message }),
     setProgressBarValue: (message, value) => setProgressBarValue(message, value),
+    heldRoleIds: guild?.my_role_ids ?? [],
+    canManageRoleMenus,
+    takeRoleMenuRole,
+    editRoleMenu: (message) => (roleMenuDialog = { message }),
+    setRoleMenuClosed: (message, isClosed) =>
+      void runChecklistChange(message, strings.roleMenus.changeFailed, () =>
+        client.setRoleMenuClosed(message.channel_id, message.id, isClosed),
+      ),
   });
 
   async function startReply(message: Message) {
@@ -1016,6 +1070,7 @@
       canChooseGifs={client.gifSettings !== null}
       {canCreatePolls}
       {canCreateChecklists}
+      {canCreateRoleMenus}
       isGifPickerOpen={gifPickerAnchor !== null}
       hasUnreadBar={unreadBar !== null}
       maximumHeight={maximumComposerHeight}
@@ -1026,6 +1081,8 @@
           isCreatingPoll = true;
         } else if (command === "checklist") {
           isCreatingChecklist = true;
+        } else if (command === "roleMenu") {
+          roleMenuDialog = { message: null };
         } else {
           progressBarDialog = { message: null };
         }
@@ -1227,6 +1284,25 @@
         bar={target?.progress_bar ?? null}
         onsend={saveProgressBar}
         onclose={() => (progressBarDialog = null)}
+        fallbackFocus={focusComposer}
+      />
+    {/snippet}
+  </LazyComponent>
+{/if}
+
+{#if roleMenuDialog && guild}
+  {@const target = roleMenuDialog.message}
+  {@const menuGuild = guild}
+  <LazyComponent load={() => import("./RoleMenuDialog.svelte")} onclose={() => (roleMenuDialog = null)}>
+    {#snippet children({ default: RoleMenuDialog })}
+      <RoleMenuDialog
+        roleMenu={target?.role_menu ?? null}
+        guild={menuGuild}
+        userId={user?.id}
+        customEmojis={client.knownCustomEmojis}
+        isCompact={hasNavigationDrawer}
+        onsend={saveRoleMenu}
+        onclose={() => (roleMenuDialog = null)}
         fallbackFocus={focusComposer}
       />
     {/snippet}

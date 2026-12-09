@@ -1,10 +1,11 @@
-//! Reactions, polls, checklists, progress bars, pins, conversation search, group conversations
+//! Reactions, polls, checklists, progress bars, role menus, pins, conversation search, group conversations
 //! and calls.
 
 use mellow_protocol::{
     Call, Checklist, ChecklistItemRequest, CreateGroupConversationRequest, DirectMessageChannel,
-    Message, MessageSearchQuery, MessageSearchResults, NewProgressBar, ProgressBar, PublicUser,
-    ReactionUsersQuery, Snowflake, UpdateGroupConversationRequest,
+    MemberRoles, Message, MessageSearchQuery, MessageSearchResults, NewProgressBar, NewRoleMenu,
+    ProgressBar, PublicUser, ReactionUsersQuery, RoleMenu, Snowflake,
+    UpdateGroupConversationRequest,
 };
 use reqwest::Method;
 
@@ -21,6 +22,10 @@ fn reactions_path(channel_id: Snowflake, message_id: Snowflake, emoji: &str) -> 
 
 fn poll_answer_path(channel_id: Snowflake, message_id: Snowflake, answer_id: u32) -> String {
     format!("api/v1/channels/{channel_id}/messages/{message_id}/poll/answers/{answer_id}")
+}
+
+fn role_menu_path(channel_id: Snowflake, message_id: Snowflake) -> String {
+    format!("api/v1/channels/{channel_id}/messages/{message_id}/role-menu")
 }
 
 fn checklist_item_path(channel_id: Snowflake, message_id: Snowflake, item_id: u32) -> String {
@@ -286,6 +291,73 @@ impl RestClient {
             Method::PATCH,
             &format!("api/v1/channels/{channel_id}/messages/{message_id}/progress-bar"),
             progress_bar,
+        )
+        .await
+    }
+
+    /// A role manager replaces a role menu's texts, mode and roles (ADR-0069); answers it as it
+    /// is now.
+    ///
+    /// # Errors
+    /// Network or API errors; `MissingPermissions` without `MANAGE_ROLES` or for a role the user
+    /// may not hand out without a moderator.
+    pub async fn replace_role_menu(
+        &self,
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        role_menu: &NewRoleMenu,
+    ) -> Result<RoleMenu, ClientError> {
+        self.call_with_json(
+            Method::PUT,
+            &role_menu_path(channel_id, message_id),
+            role_menu,
+        )
+        .await
+    }
+
+    /// A role manager closes (`is_closed`) a role menu or opens it again; idempotent.
+    ///
+    /// # Errors
+    /// Network or API errors; `MissingPermissions` without `MANAGE_ROLES`.
+    pub async fn set_role_menu_closed(
+        &self,
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        is_closed: bool,
+    ) -> Result<RoleMenu, ClientError> {
+        let method = if is_closed {
+            Method::PUT
+        } else {
+            Method::DELETE
+        };
+        self.call(
+            method,
+            &format!("{}/closed", role_menu_path(channel_id, message_id)),
+        )
+        .await
+    }
+
+    /// Takes (`is_taking`) one of a role menu's roles, or gives it back; idempotent. Answers the
+    /// user's roles in the guild afterwards.
+    ///
+    /// # Errors
+    /// Network or API errors; `ValidationFailed` for a closed menu or a give-back in a
+    /// verification menu, `MissingPermissions` when the menu may no longer give that role.
+    pub async fn set_menu_role_taken(
+        &self,
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        role_id: Snowflake,
+        is_taking: bool,
+    ) -> Result<MemberRoles, ClientError> {
+        let method = if is_taking {
+            Method::PUT
+        } else {
+            Method::DELETE
+        };
+        self.call(
+            method,
+            &format!("{}/roles/{role_id}", role_menu_path(channel_id, message_id)),
         )
         .await
     }

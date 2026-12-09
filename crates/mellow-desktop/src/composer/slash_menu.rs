@@ -2,8 +2,8 @@
 //! docs/design/web-slash-menu.md): a "/" that starts a line lists the commands, narrowed by what
 //! follows it in the reader's language or English; Up and Down wrap, Enter or Tab applies, Esc
 //! hides the list until the word changes, and a click applies without taking focus from the
-//! field. Each Markdown command writes what it shows in its chip; the poll, the checklist and the
-//! progress bar remove the "/query" and open their dialog. The rules live in client-core's
+//! field. Each Markdown command writes what it shows in its chip; the poll, the checklist, the
+//! progress bar and the role menu remove the "/query" and open their dialog. The rules live in client-core's
 //! `slash_commands`.
 
 use gpui::{
@@ -92,6 +92,10 @@ fn words_of(id: SlashCommandId, catalogue: Strings) -> SlashCommandWords<'static
             commands.progress_bar().name(),
             commands.progress_bar().description(),
         ),
+        Id::RoleMenu => (
+            commands.role_menu().name(),
+            commands.role_menu().description(),
+        ),
     };
     SlashCommandWords { name, description }
 }
@@ -119,6 +123,7 @@ fn icon_of(id: SlashCommandId) -> IconName {
         Id::Poll => IconName::ChartBarHorizontal,
         Id::Checklist => IconName::ListChecks,
         Id::ProgressBar => IconName::Gauge,
+        Id::RoleMenu => IconName::Users,
     }
 }
 
@@ -127,8 +132,20 @@ fn icon_of(id: SlashCommandId) -> IconName {
 pub fn is_dialog_command(id: SlashCommandId) -> bool {
     matches!(
         id,
-        SlashCommandId::Poll | SlashCommandId::Checklist | SlashCommandId::ProgressBar
+        SlashCommandId::Poll
+            | SlashCommandId::Checklist
+            | SlashCommandId::ProgressBar
+            | SlashCommandId::RoleMenu
     )
+}
+
+/// Which dialog commands the open channel offers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // One flag per command family.
+pub struct CardCommandRights {
+    pub can_create_polls: bool,
+    pub can_create_checklists: bool,
+    pub can_create_role_menus: bool,
 }
 
 /// What the menu shows and which row the arrows are on.
@@ -146,12 +163,15 @@ pub struct SlashMenuState {
     /// "Send polls" and "Send checklists" in the open channel offer their commands.
     can_create_polls: bool,
     can_create_checklists: bool,
+    /// "Manage roles" in a server's text channel offers "/rolemenu" (ADR-0069).
+    can_create_role_menus: bool,
 }
 
 impl SlashMenuState {
-    pub fn set_card_permissions(&mut self, can_create_polls: bool, can_create_checklists: bool) {
-        self.can_create_polls = can_create_polls;
-        self.can_create_checklists = can_create_checklists;
+    pub fn set_card_permissions(&mut self, rights: CardCommandRights) {
+        self.can_create_polls = rights.can_create_polls;
+        self.can_create_checklists = rights.can_create_checklists;
+        self.can_create_role_menus = rights.can_create_role_menus;
     }
 
     /// Reads the "/query" before the caret again; `caret` is `None` while text is selected or
@@ -194,6 +214,7 @@ impl SlashMenuState {
                         SlashCommandId::Checklist | SlashCommandId::ProgressBar => {
                             self.can_create_checklists
                         }
+                        SlashCommandId::RoleMenu => self.can_create_role_menus,
                         _ => true,
                     })
                     .cloned()
@@ -461,7 +482,7 @@ mod tests {
     #[test]
     fn lists_the_commands_in_the_reader_s_language_and_finds_english_names() {
         let mut state = SlashMenuState::default();
-        state.set_card_permissions(true, true);
+        state.set_card_permissions(rights(true, true, true));
         state.refresh("/gr", Some(3), french());
         assert_eq!(ids(&state), [SlashCommandId::Bold]);
         assert_eq!(state.visible()[0].name, "Gras");
@@ -476,16 +497,28 @@ mod tests {
         let mut state = SlashMenuState::default();
         state.refresh("/", Some(1), french());
         assert!(!ids(&state).iter().any(|id| is_dialog_command(*id)));
-        state.set_card_permissions(true, false);
+        state.set_card_permissions(rights(true, false, false));
         state.refresh("/", Some(1), french());
         assert_eq!(ids(&state).last(), Some(&SlashCommandId::Poll));
-        state.set_card_permissions(false, true);
+        state.set_card_permissions(rights(false, true, false));
         state.refresh("/", Some(1), french());
         let all = ids(&state);
         assert_eq!(
             all[all.len() - 2..],
             [SlashCommandId::Checklist, SlashCommandId::ProgressBar]
         );
+        state.set_card_permissions(rights(false, false, true));
+        state.refresh("/rolemenu", Some(9), french());
+        assert_eq!(ids(&state), [SlashCommandId::RoleMenu]);
+        assert_eq!(state.visible()[0].name, "Menu de rôles");
+    }
+
+    fn rights(polls: bool, checklists: bool, role_menus: bool) -> CardCommandRights {
+        CardCommandRights {
+            can_create_polls: polls,
+            can_create_checklists: checklists,
+            can_create_role_menus: role_menus,
+        }
     }
 
     #[test]

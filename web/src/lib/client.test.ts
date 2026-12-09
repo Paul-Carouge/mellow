@@ -7,9 +7,11 @@ import type {
   DirectMessageChannel,
   Guild,
   Message,
+  NewRoleMenu,
   Ready,
   Relationship,
   Role,
+  RoleMenu,
   VoiceState,
 } from "./protocol";
 
@@ -1761,7 +1763,7 @@ describe("reactions and pins", () => {
       };
       await client.sendPoll(newPoll);
       expect(calls).toEqual([
-        [GENERAL, "", expect.any(String), null, [], newPoll, null, null],
+        [GENERAL, "", expect.any(String), null, [], newPoll, null, null, null],
       ]);
       expect(client.pendingMessages).toEqual([]);
       expect(
@@ -1867,8 +1869,8 @@ describe("reactions and pins", () => {
       await client.sendChecklist(newChecklist);
       await client.sendProgressBar(newBar);
       expect(calls).toEqual([
-        [GENERAL, "", expect.any(String), null, [], null, newChecklist, null],
-        [GENERAL, "", expect.any(String), null, [], null, null, newBar],
+        [GENERAL, "", expect.any(String), null, [], null, newChecklist, null, null],
+        [GENERAL, "", expect.any(String), null, [], null, null, newBar, null],
       ]);
       expect(client.pendingMessages).toEqual([]);
     });
@@ -1888,6 +1890,89 @@ describe("reactions and pins", () => {
       );
       await client.updateProgressBar(GENERAL, "200", { label: "Sync", value: 3, maximum: 5 });
       expect(client.messages(GENERAL)[0]?.progress_bar?.value).toBe(4);
+    });
+  });
+
+  describe("role menus (ADR-0069)", () => {
+    const COLOURS = "500";
+    const PINGS = "501";
+    const roleMenu = (revision: number, isClosed = false): RoleMenu => ({
+      title: "Colours",
+      mode: "multiple",
+      options: [
+        { role_id: COLOURS, label: "Red" },
+        { role_id: PINGS, label: "Pings", emoji: "🔔" },
+      ],
+      ...(isClosed ? { is_closed: true } : {}),
+      revision,
+    });
+    const roleMenuMessage = (revision = 0, isClosed = false): Message => ({
+      ...message("200"),
+      content: "",
+      role_menu: roleMenu(revision, isClosed),
+    });
+    const roleMenuUpdate = (revision: number, isClosed = false) =>
+      ({
+        t: "MESSAGE_ROLE_MENU_UPDATE",
+        data: { guild_id: GUILD, channel_id: GENERAL, message_id: "200", role_menu: roleMenu(revision, isClosed) },
+      }) as const;
+    const isClosedNow = (client: MellowClient) => client.messages(GENERAL)[0]?.role_menu?.is_closed === true;
+
+    it("keep the highest revision from events, edits and a pin's update", async () => {
+      const client = await clientWithHistory({
+        listMessages: () => Promise.resolve([roleMenuMessage()]),
+        setRoleMenuClosed: () => Promise.resolve(roleMenu(1, true)),
+      });
+      client.applyEvent(roleMenuUpdate(2), 0);
+      // The close's answer is older than the reopening the event brought.
+      await client.setRoleMenuClosed(GENERAL, "200", true);
+      expect(isClosedNow(client)).toBe(false);
+      client.applyEvent(roleMenuUpdate(3, true), 0);
+      expect(isClosedNow(client)).toBe(true);
+      // A pin's update read before the close does not undo it.
+      client.applyEvent({ t: "MESSAGE_UPDATE", data: { ...roleMenuMessage(2), pinned: true } }, 0);
+      expect(isClosedNow(client)).toBe(true);
+      expect(client.messages(GENERAL)[0]?.pinned).toBe(true);
+      // An equal revision keeps the cached menu, so the row does not render again.
+      const cached = client.messages(GENERAL)[0]?.role_menu;
+      client.applyEvent(roleMenuUpdate(3, true), 0);
+      expect(client.messages(GENERAL)[0]?.role_menu).toBe(cached);
+    });
+
+    it("send a role menu through the outbox, alone", async () => {
+      const calls: unknown[] = [];
+      const client = await clientWithHistory({
+        sendMessage: (...parameters: unknown[]) => {
+          calls.push(parameters);
+          return Promise.resolve({ ...roleMenuMessage(), id: "300" });
+        },
+      });
+      client.selectChannel(GENERAL);
+      const newMenu: NewRoleMenu = { title: "Colours", mode: "single", options: [{ role_id: COLOURS, label: "Red" }] };
+      await client.sendRoleMenu(newMenu);
+      expect(calls).toEqual([[GENERAL, "", expect.any(String), null, [], null, null, null, newMenu]]);
+      expect(client.pendingMessages).toEqual([]);
+    });
+
+    it("apply the user's roles from a take's answer at once, and from their own member update", async () => {
+      const client = await clientWithHistory({
+        setRoleMenuRoleTaken: () => Promise.resolve({ role_ids: [COLOURS] }),
+      });
+      const myRoleIds = () => client.guilds.find((candidate) => candidate.id === GUILD)?.my_role_ids;
+      await client.setRoleMenuRoleTaken(GUILD, GENERAL, "200", COLOURS, true);
+      expect(myRoleIds()).toEqual([COLOURS]);
+      client.applyEvent({ t: "GUILD_MEMBER_UPDATE", data: { guild_id: GUILD, user_id: OTHER, role_ids: [PINGS] } }, 0);
+      expect(myRoleIds()).toEqual([COLOURS]);
+      client.applyEvent({ t: "GUILD_MEMBER_UPDATE", data: { guild_id: GUILD, user_id: ME, role_ids: [PINGS] } }, 0);
+      expect(myRoleIds()).toEqual([PINGS]);
+    });
+
+    it("leave the user's roles as they were when a take is refused", async () => {
+      const client = await clientWithHistory({
+        setRoleMenuRoleTaken: () => Promise.reject(new ApiError(403, "MISSING_PERMISSIONS")),
+      });
+      await expect(client.setRoleMenuRoleTaken(GUILD, GENERAL, "200", COLOURS, true)).rejects.toBeInstanceOf(ApiError);
+      expect(client.guilds.find((candidate) => candidate.id === GUILD)?.my_role_ids).toEqual([]);
     });
   });
 

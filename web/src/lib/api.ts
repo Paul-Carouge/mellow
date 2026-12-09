@@ -31,12 +31,16 @@ import {
   type NewChecklist,
   type NewPoll,
   type NewProgressBar,
+  type NewRoleMenu,
   type ProgressBar,
+  type JoinRoles,
+  type MemberRoles,
   type PermissionBits,
   type PermissionOverwrite,
   type PublicUser,
   type Relationship,
   type Role,
+  type RoleMenu,
   type SendMessageRequest,
   type SessionCreated,
   type Snowflake,
@@ -405,6 +409,17 @@ export class RestClient {
     return this.request("DELETE", `guilds/${guildId}/members/${userId}/roles/${roleId}`);
   }
 
+  /** The roles every member joining through an invite receives (ADR-0069). */
+  getJoinRoles(guildId: Snowflake): Promise<JoinRoles> {
+    return this.request("GET", `guilds/${guildId}/join-roles`);
+  }
+
+  /** `MANAGE_ROLES`; every role must be one the user may hand out without moderation. */
+  setJoinRoles(guildId: Snowflake, roleIds: readonly Snowflake[]): Promise<JoinRoles> {
+    const body: JoinRoles = { role_ids: [...roleIds] };
+    return this.request("PUT", `guilds/${guildId}/join-roles`, body);
+  }
+
   kickMember(guildId: Snowflake, userId: Snowflake): Promise<void> {
     return this.request("DELETE", `guilds/${guildId}/members/${userId}`);
   }
@@ -467,6 +482,7 @@ export class RestClient {
     poll: NewPoll | null = null,
     checklist: NewChecklist | null = null,
     progressBar: NewProgressBar | null = null,
+    roleMenu: NewRoleMenu | null = null,
   ): Promise<Message> {
     const body: SendMessageRequest = {
       content,
@@ -476,6 +492,7 @@ export class RestClient {
       ...(poll ? { poll } : {}),
       ...(checklist ? { checklist } : {}),
       ...(progressBar ? { progress_bar: progressBar } : {}),
+      ...(roleMenu ? { role_menu: roleMenu } : {}),
     };
     return this.request("POST", `channels/${channelId}/messages`, body);
   }
@@ -673,6 +690,21 @@ export class RestClient {
   /** Its author or a moderator replaces the label and value (ADR-0047). */
   updateProgressBar(channelId: Snowflake, messageId: Snowflake, bar: NewProgressBar): Promise<ProgressBar> {
     return this.request("PATCH", `channels/${channelId}/messages/${messageId}/progress-bar`, bar);
+  }
+
+  /** A manager replaces the whole role menu (ADR-0069) and becomes its granter. Answers it as it is now. */
+  updateRoleMenu(channelId: Snowflake, messageId: Snowflake, roleMenu: NewRoleMenu): Promise<RoleMenu> {
+    return this.request("PUT", `channels/${channelId}/messages/${messageId}/role-menu`, roleMenu);
+  }
+
+  /** A manager closes the menu, or opens it again. */
+  setRoleMenuClosed(channelId: Snowflake, messageId: Snowflake, isClosed: boolean): Promise<RoleMenu> {
+    return this.request(isClosed ? "PUT" : "DELETE", `channels/${channelId}/messages/${messageId}/role-menu/closed`);
+  }
+
+  /** The reader takes (`isTaken`) or gives back one of the menu's roles; idempotent. Answers their roles after. */
+  setRoleMenuRoleTaken(channelId: Snowflake, messageId: Snowflake, roleId: Snowflake, isTaken: boolean): Promise<MemberRoles> {
+    return this.request(isTaken ? "PUT" : "DELETE", `channels/${channelId}/messages/${messageId}/role-menu/roles/${roleId}`);
   }
 
   /** Searches a server's channels the user can read, or with `guildId` null their conversations. */

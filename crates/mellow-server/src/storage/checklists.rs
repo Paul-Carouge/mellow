@@ -6,21 +6,33 @@ use std::collections::HashMap;
 
 use mellow_protocol::{
     Checklist, ChecklistItem, ChecklistTick, MAXIMUM_CHECKLIST_ITEMS, NewChecklist, NewProgressBar,
-    ProgressBar, Snowflake,
+    ProgressBar, RoleMenu, Snowflake,
 };
 
 use super::Database;
+use super::role_menus::{NewStoredRoleMenu, insert_role_menu, role_menus_of};
 use crate::storage::messages::{MessageStorageError, json_array_of_ids};
 use crate::storage::sqlite_integers::{
     convert_integer, lookup_integer, to_snowflake, to_sqlite_integer,
 };
 
-/// A checklist or a progress bar to store with its message, validated by the domain.
+/// A checklist, a progress bar or a role menu to store with its message, validated by the domain.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum NewTracker {
     /// Items get ids 1, 2, … in this order.
     Checklist(NewChecklist),
     ProgressBar(NewProgressBar),
+    /// ADR-0069: shares the trackers' path (stored with the message, read with history, never
+    /// edited as text or forwarded).
+    RoleMenu(Box<NewStoredRoleMenu>),
+}
+
+/// The trackers of a page of messages, by message id.
+#[derive(Debug, Default)]
+pub(crate) struct StoredTrackers {
+    pub(crate) checklists: HashMap<Snowflake, Checklist>,
+    pub(crate) progress_bars: HashMap<Snowflake, ProgressBar>,
+    pub(crate) role_menus: HashMap<Snowflake, RoleMenu>,
 }
 
 /// A change to one checklist, validated by the domain.
@@ -71,6 +83,9 @@ pub(crate) async fn insert_tracker(
     message_id: Snowflake,
     tracker: &NewTracker,
 ) -> Result<(), MessageStorageError> {
+    if let NewTracker::RoleMenu(menu) = tracker {
+        return insert_role_menu(connection, message_id, menu).await;
+    }
     let message_id = to_sqlite_integer(message_id.raw())?;
     match tracker {
         NewTracker::Checklist(checklist) => {
@@ -106,11 +121,13 @@ pub(crate) async fn insert_tracker(
             .execute(&mut *connection)
             .await?;
         }
+        // Stored above.
+        NewTracker::RoleMenu(_) => {}
     }
     Ok(())
 }
 
-/// Whether the message carries a checklist or a progress bar.
+/// Whether the message carries a checklist, a progress bar or a role menu.
 ///
 /// # Errors
 /// Fails on database errors.
@@ -123,43 +140,38 @@ pub(crate) async fn has_tracker(
     };
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM checklists WHERE message_id = ?1) \
-         OR EXISTS (SELECT 1 FROM progress_bars WHERE message_id = ?1)",
+         OR EXISTS (SELECT 1 FROM progress_bars WHERE message_id = ?1) \
+         OR EXISTS (SELECT 1 FROM role_menus WHERE message_id = ?1)",
     )
     .bind(message_id)
     .fetch_one(database.readers())
     .await?)
 }
 
-/// The checklists and progress bars of `message_ids` that have one: three queries at most.
+/// The checklists, progress bars and role menus of `message_ids` that have one: five queries at
+/// most.
 ///
 /// # Errors
 /// Fails on database errors.
 pub(crate) async fn trackers_of_messages(
     database: &Database,
     message_ids: &[Snowflake],
-) -> Result<
-    (
-        HashMap<Snowflake, Checklist>,
-        HashMap<Snowflake, ProgressBar>,
-    ),
-    MessageStorageError,
-> {
+) -> Result<StoredTrackers, MessageStorageError> {
     if message_ids.is_empty() {
-        return Ok((HashMap::new(), HashMap::new()));
+        return Ok(StoredTrackers::default());
     }
     let ids = json_array_of_ids(message_ids);
     let mut connection = database.readers().acquire().await?;
     let checklists = checklists_of(&mut connection, &ids).await?;
     let rows: Vec<(i64, String, i64, i64, i64)> = sqlx::query_as(
-        "SELECT message_id, label, value, maximum, revision FROM progress_bars \
-         WHERE message_id IN (SELECT value FROM json_each(?))",
+        "SELECT message_id, label, value, maximum, revision FROM progress_bars          WHERE message_id IN (SELECT value FROM json_each(?))",
     )
     .bind(&ids)
     .fetch_all(&mut *connection)
     .await?;
-    let mut bars = HashMap::with_capacity(rows.len());
+    let mut progress_bars = HashMap::with_capacity(rows.len());
     for (message_id, label, value, maximum, revision) in rows {
-        bars.insert(
+        progress_bars.insert(
             to_snowflake(message_id)?,
             ProgressBar {
                 label,
@@ -169,7 +181,16 @@ pub(crate) async fn trackers_of_messages(
             },
         );
     }
-    Ok((checklists, bars))
+    let role_menus = role_menus_of(&mut connection, &ids)
+        .await?
+        .into_iter()
+        .map(|(message_id, stored)| (message_id, stored.menu))
+        .collect();
+    Ok(StoredTrackers {
+        checklists,
+        progress_bars,
+        role_menus,
+    })
 }
 
 /// Message id, item id, text, who ticked it and when.

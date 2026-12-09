@@ -26,6 +26,7 @@ use mellow_protocol::{
     CreateRoleRequest, Guild, Member, Permissions, ReorderRolesRequest, Role, Snowflake,
 };
 
+use super::join_roles::JoinRolesSection;
 use super::list_rows::{person_avatar, pill_list};
 use super::role_icon_editor::RoleIconEditor;
 use crate::components::{
@@ -150,6 +151,8 @@ pub struct RolesPage {
     swatch_focus: Vec<FocusHandle>,
     icon_editor: Option<(Snowflake, Entity<RoleIconEditor>)>,
     delete_dialog: Option<(Entity<ModalDialog>, Vec<Subscription>)>,
+    /// "Roles on join" (ADR-0069), under the hierarchy.
+    join_roles: Entity<JoinRolesSection>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -198,6 +201,7 @@ impl RolesPage {
                 }),
             ];
         let swatch_focus = colour_choices().map(|_| cx.focus_handle()).collect();
+        let join_roles = cx.new(|cx| JoinRolesSection::new(session.clone(), guild_id, cx));
         let mut page = Self {
             session,
             guild_id,
@@ -221,6 +225,7 @@ impl RolesPage {
             swatch_focus,
             icon_editor: None,
             delete_dialog: None,
+            join_roles,
             _subscriptions: subscriptions,
         };
         page.follow_stored_roles(window, cx);
@@ -702,7 +707,7 @@ fn role_fill(colour: u32, cx: &App) -> Hsla {
     }
 }
 
-pub(super) fn role_dot(colour: u32, size: f32, cx: &App) -> impl IntoElement {
+pub(crate) fn role_dot(colour: u32, size: f32, cx: &App) -> impl IntoElement {
     div()
         .flex_none()
         .size(length(size))
@@ -1792,6 +1797,16 @@ impl Render for RolesPage {
                     .gap(length(COMPONENT_ROLES_LIST_GAP))
                     .child(list)
                     .children(editor),
+            )
+            .when(
+                view.manager.permissions.contains(Permissions::MANAGE_ROLES),
+                |column| {
+                    column.child(
+                        div()
+                            .mt(length(COMPONENT_ROLES_LIST_GAP))
+                            .child(self.join_roles.clone()),
+                    )
+                },
             )
             .child(saved_notice(
                 "roles-notice",

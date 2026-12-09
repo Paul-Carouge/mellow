@@ -1,9 +1,11 @@
 //! Guild invites and joining through them.
 
-use mellow_protocol::{ProfileImage, Snowflake};
+use mellow_protocol::{Permissions, ProfileImage, Snowflake};
 
 use super::Database;
-use super::guilds::{BEGIN_WRITE_TRANSACTION, GuildStorageError, guild_icon, to_count};
+use super::guilds::{
+    BEGIN_WRITE_TRANSACTION, GuildStorageError, guild_icon, permissions_to_integer, to_count,
+};
 use crate::storage::audit_log::{NewAuditEntry, insert_audit_entry};
 use crate::storage::sqlite_integers::{convert_integer, to_snowflake, to_sqlite_integer};
 
@@ -255,7 +257,9 @@ pub(crate) enum JoinOutcome {
 
 /// Joins the guild through `code`, atomically: a valid invite consumes one use and adds the
 /// member; an existing member consumes nothing; a banned user is refused in the same
-/// transaction, so a ban committed meanwhile cannot be slipped past.
+/// transaction, so a ban committed meanwhile cannot be slipped past. A new member also gets
+/// `join_roles` (ADR-0069), each a named role of that guild still carrying only its assignable
+/// permissions, checked in the statement that gives it.
 ///
 /// # Errors
 /// Fails on database errors; nothing is written then.
@@ -263,6 +267,7 @@ pub(crate) async fn join_with_invite(
     database: &Database,
     code: &str,
     user_id: Snowflake,
+    join_roles: &[(Snowflake, Permissions)],
     now_unix_milliseconds: u64,
 ) -> Result<JoinOutcome, GuildStorageError> {
     let user_id = to_sqlite_integer(user_id.raw())?;
@@ -310,6 +315,17 @@ pub(crate) async fn join_with_invite(
         .bind(code)
         .execute(&mut *transaction)
         .await?;
+        for (role_id, assignable_permissions) in join_roles {
+            sqlx::query(
+                "INSERT OR IGNORE INTO member_roles (guild_id, user_id, role_id)                  SELECT guild_id, ?, id FROM roles WHERE id = ? AND guild_id = ?                  AND id != guild_id AND (permissions & ~?) = 0",
+            )
+            .bind(user_id)
+            .bind(to_sqlite_integer(role_id.raw())?)
+            .bind(guild_id)
+            .bind(permissions_to_integer(*assignable_permissions))
+            .execute(&mut *transaction)
+            .await?;
+        }
     }
     transaction.commit().await?;
     Ok(JoinOutcome::Joined {
