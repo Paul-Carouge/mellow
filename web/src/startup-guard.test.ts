@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import GUARD_SOURCE from "../startup-guard.js?raw";
+import { SESSION_TRANSPORT_HEADER } from "./lib/api";
 
 /** Just enough of a page for the guard: its window events, storage, reload and `#app`. */
-function pageWithGuard(storage: Map<string, string> | null = new Map()) {
+function pageWithGuard(
+  storage: Map<string, string> | null = new Map(),
+  options: { languages?: string[]; catalogues?: Record<string, string[]> } = {},
+) {
   const window = new EventTarget();
   const reload = vi.fn();
   const app = { replaceChildren: vi.fn() };
   const element = () => ({ style: { cssText: "" }, setAttribute: vi.fn(), append: vi.fn(), addEventListener: vi.fn(), focus: vi.fn(), remove: vi.fn() });
-  const document = { readyState: "complete", getElementById: () => app, createElement: element, body: { append: vi.fn() } };
+  const head = { append: vi.fn() };
+  const document = { readyState: "complete", getElementById: () => app, createElement: element, body: { append: vi.fn() }, head };
   const sessionStorage = {
     getItem: (key: string) => {
       if (!storage) throw new Error("storage refused");
@@ -20,17 +25,37 @@ function pageWithGuard(storage: Map<string, string> | null = new Map()) {
     },
     removeItem: (key: string) => storage?.delete(key),
   };
-  Object.assign(window, { sessionStorage, location: { reload }, navigator: { language: "fr-FR" } });
+  const languages = options.languages ?? ["fr-FR"];
+  // As the network does: a body not read yet fails once the request's signal aborts.
+  const fetch = vi.fn((_url: string, init: RequestInit) => {
+    const real = new Response('{"id":"1"}', { status: 200 });
+    const unlessAborted = <T>(read: () => Promise<T>) =>
+      init.signal?.aborted ? Promise.reject(new DOMException("timed out", "TimeoutError")) : read();
+    return Promise.resolve({
+      status: real.status,
+      statusText: real.statusText,
+      headers: real.headers,
+      text: () => unlessAborted(() => real.text()),
+      json: () => unlessAborted(() => real.json()),
+    });
+  });
+  Object.assign(window, { fetch, sessionStorage, location: { reload }, navigator: { language: languages[0], languages } });
   // The guard is a classic script reading globals: these parameters stand in for them. This page
   // started now.
-  new Function("window", "document", "performance", GUARD_SOURCE)(window, document, { timeOrigin: Date.now() });
+  new Function("window", "document", "performance", "MELLOW_CATALOGUES", GUARD_SOURCE)(
+    window,
+    document,
+    { timeOrigin: Date.now() },
+    options.catalogues,
+  );
+  const preloaded = () => head.append.mock.calls.map(([link]) => link as { rel: string; href: string });
   /** A `<script>` or `<link>` that did not arrive, as the browser reports it. */
   const failToLoad = (tagName: string, rel = "") => {
     const event = new Event("error");
     Object.defineProperty(event, "target", { value: { tagName, rel } });
     window.dispatchEvent(event);
   };
-  return { window, reload, app, storage, failToLoad };
+  return { window, reload, app, storage, failToLoad, preloaded, fetch };
 }
 
 describe("startup guard", () => {
@@ -131,4 +156,48 @@ describe("startup guard", () => {
     expect(page.reload).not.toHaveBeenCalled();
     expect(page.app.replaceChildren).toHaveBeenCalledOnce();
   });
+
+  it("preloads the reader's catalogue with the entry, instead of after it ran", () => {
+    const catalogues = { en: ["/assets/en-A.js", "/assets/plural-B.js"], fr: ["/assets/fr-C.js", "/assets/plural-B.js"] };
+
+    const french = pageWithGuard(new Map(), { languages: ["de-DE", "fr-CA", "en-GB"], catalogues });
+    const other = pageWithGuard(new Map(), { languages: ["de-DE"], catalogues });
+
+    expect(french.preloaded().map((link) => [link.rel, link.href])).toEqual([
+      ["modulepreload", "/assets/fr-C.js"],
+      ["modulepreload", "/assets/plural-B.js"],
+    ]);
+    expect(other.preloaded().map((link) => link.href)).toEqual(["/assets/en-A.js", "/assets/plural-B.js"]);
+  });
+
+  it("preloads nothing where no catalogue list was built in (development)", () => {
+    expect(pageWithGuard().preloaded()).toEqual([]);
+  });
+
+  it("asks for the session while the client downloads, as the client itself would", () => {
+    const page = pageWithGuard();
+
+    expect(page.fetch).toHaveBeenCalledWith("/api/v1/users/@me", {
+      credentials: "same-origin",
+      headers: { [SESSION_TRANSPORT_HEADER]: "cookie" },
+      signal: expect.any(AbortSignal),
+    });
+    expect((page.window as unknown as { mellowSessionCheck: unknown }).mellowSessionCheck).toBeInstanceOf(Promise);
+  });
+
+  it("reads the session answer at once, so its timeout can never cut a body the client reads later", async () => {
+    const timeout = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    const page = pageWithGuard();
+    const check = (page.window as unknown as { mellowSessionCheck: Promise<Response> }).mellowSessionCheck;
+
+    const answer = await check;
+    // The client's modules took longer than the timeout to arrive.
+    timeout.abort();
+
+    // An answer held in memory: reading it later needs neither the network nor the signal.
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ id: "1" });
+  });
 });
+

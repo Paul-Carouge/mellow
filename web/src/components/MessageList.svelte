@@ -582,6 +582,8 @@
       {@render skeletons(isInitialLoad ? INITIAL_SKELETON_COUNT : OLDER_HISTORY_SKELETON_COUNT)}
     {/if}
 
+    <!-- The channel's name is the page's h1: each message's author is an h3 under this level. -->
+    <h2 class="sr-only">{strings.messages.messagesIn(channelLabel)}</h2>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <ol bind:this={list} aria-label={strings.messages.messagesIn(channelLabel)} class="pb-xs" onkeydown={moveFocus}>
       {#each entries as row (row.key)}
@@ -591,21 +593,23 @@
           <!-- A day divider: the date between two rules (DESIGN.md §5.4). Where new messages start
                the same day, it is the unread divider too, as on Discord: one apricot line, one date,
                the "New" pill at its end. -->
+          <!-- A list holds only items: the separator is inside its own item, the drawing hidden. -->
           <li
             data-unread-divider={isFirstUnread ? "" : undefined}
-            role="separator"
-            aria-label={isFirstUnread
-              ? strings.messages.dayAndNewSince(day, timeOfDayLabel(row.sentAt))
-              : day}
             class="mx-md mt-(--mw-component-message-group-gap) flex items-center gap-xs"
           >
+            <span
+              role="separator"
+              class="sr-only"
+              aria-label={isFirstUnread ? strings.messages.dayAndNewSince(day, timeOfDayLabel(row.sentAt)) : day}
+            ></span>
             <span
               class={[
                 "h-(--mw-component-unread-divider-line-width) flex-1",
                 isFirstUnread ? "bg-(--mw-component-unread-divider-line)" : "bg-border-divider",
               ]}
             ></span>
-            <span class="type-message-timestamp text-text-muted">{day}</span>
+            <span aria-hidden="true" class="type-message-timestamp text-text-muted">{day}</span>
             <span
               class={[
                 "h-(--mw-component-unread-divider-line-width) flex-1",
@@ -624,10 +628,9 @@
           <!-- An apricot line with its "New" pill: new messages are "now" (DESIGN.md §2.3, §5.4). -->
           <li
             data-unread-divider
-            role="separator"
-            aria-label={strings.messages.newSince(timeOfDayLabel(row.sentAt))}
             class="relative mx-md mt-(--mw-component-message-group-gap) h-0 border-t-(length:--mw-component-unread-divider-line-width) border-(--mw-component-unread-divider-line)"
           >
+            <span role="separator" class="sr-only" aria-label={strings.messages.newSince(timeOfDayLabel(row.sentAt))}></span>
             <span
               aria-hidden="true"
               class="absolute end-0 top-[calc(var(--mw-component-unread-divider-pill-height)/-2)] grid h-(--mw-component-unread-divider-pill-height) place-items-center rounded-(--mw-component-unread-divider-pill-radius) bg-(--mw-component-unread-divider-pill-background) px-xs type-badge text-(--mw-component-unread-divider-pill-text)"

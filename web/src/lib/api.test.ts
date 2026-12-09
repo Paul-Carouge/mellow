@@ -181,3 +181,25 @@ describe("RestClient uploads", () => {
     expect(uploadTimeoutMilliseconds(8 * 1024 * 1024)).toBeGreaterThan(uploadTimeoutMilliseconds(1000));
   });
 });
+
+describe("RestClient session check started before the client", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads the answer the startup script already asked for, without asking again", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const early = Promise.resolve(new Response(JSON.stringify({ id: "1", username: "ana" }), { status: 200 }));
+
+    expect(await new RestClient().currentUser(early)).toEqual({ id: "1", username: "ana" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("reads a refused session and a lost request as the client's own request would", async () => {
+    const refused = Promise.resolve(new Response(JSON.stringify({ code: "UNAUTHORIZED" }), { status: 401 }));
+    const lost = Promise.reject(new TypeError("Failed to fetch"));
+
+    await expect(new RestClient().currentUser(refused)).rejects.toMatchObject({ code: "UNAUTHORIZED", needsNewLogin: true });
+    await expect(new RestClient().currentUser(lost)).rejects.toMatchObject({ code: "NETWORK" });
+  });
+});
+

@@ -422,21 +422,28 @@ export class MellowClient {
   /** The resume under way, which a click on "Try again" joins instead of starting another. */
   private storedSessionResume: Promise<void> | null = null;
 
-  /** Resumes the session cookie's session, if the instance still accepts it. */
-  resumeStoredSession(): Promise<void> {
-    this.storedSessionResume ??= this.resumeStoredSessionOnce().finally(() => (this.storedSessionResume = null));
+  /**
+   * Resumes the session cookie's session, if the instance still accepts it. At launch the instance
+   * is asked at once, in parallel with the strings, and the gateway opens once `beforeConnecting`
+   * (the strings) is there: its events are shown and announced with them.
+   */
+  resumeStoredSession(beforeConnecting: Promise<unknown> = Promise.resolve(), earlyAnswer?: Promise<Response>): Promise<void> {
+    this.storedSessionResume ??= this.resumeStoredSessionOnce(beforeConnecting, earlyAnswer).finally(
+      () => (this.storedSessionResume = null),
+    );
     return this.storedSessionResume;
   }
 
-  private async resumeStoredSessionOnce(): Promise<void> {
+  private async resumeStoredSessionOnce(beforeConnecting: Promise<unknown>, earlyAnswer?: Promise<Response>): Promise<void> {
     try {
-      this.user = await this.rest.currentUser();
+      this.user = await this.rest.currentUser(earlyAnswer);
     } catch (error) {
       // No session, or an expired one: the sign-in screen stays. An instance that did not answer
       // may still hold a session, so signing in again would only add one.
       this.status = error instanceof ApiError && error.needsNewLogin ? "signed-out" : "unreachable";
       return;
     }
+    await beforeConnecting;
     this.connect();
   }
 

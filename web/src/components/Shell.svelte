@@ -745,6 +745,7 @@
     isCheckingLink={client.isCheckingLink}
     onretry={() => client.reconnectNow()}
     fallbackFocus={focusComposer}
+    holdsFirstConnectionNotice={!hasRoomForNavigator.current}
   />
   {#if client.isNewerClientAvailable && !hasRoomForNavigator.current}
     <ClientUpdateBar />

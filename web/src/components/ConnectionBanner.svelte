@@ -7,9 +7,11 @@
   import {
     BACK_ONLINE_SHOWN_MILLISECONDS,
     type ConnectionTrouble,
+    FIRST_CONNECTION_NOTICE_DELAY_MILLISECONDS,
     STILL_RECONNECTING_AFTER_MILLISECONDS,
     connectionTrouble,
     isComingBackOnline,
+    shownConnectionTrouble,
     troubleToRemember,
   } from "./connection-notice";
   import Button from "./Button.svelte";
@@ -25,9 +27,23 @@
     onretry: () => void;
     /** Takes the focus when "Retry now" goes away under it, so it does not fall to the page. */
     fallbackFocus: () => void;
+    /** Phones: the first connection's notice waits a moment (connection-notice.ts). */
+    holdsFirstConnectionNotice?: boolean;
   }
 
-  let { status, isCheckingLink, onretry, fallbackFocus }: Props = $props();
+  let { status, isCheckingLink, onretry, fallbackFocus, holdsFirstConnectionNotice = false }: Props = $props();
+
+  let isFirstConnectionSlow = $state(false);
+  $effect(() => {
+    if (status !== "connecting") {
+      return;
+    }
+    const timer = setTimeout(() => (isFirstConnectionSlow = true), FIRST_CONNECTION_NOTICE_DELAY_MILLISECONDS);
+    return () => {
+      clearTimeout(timer);
+      isFirstConnectionSlow = false;
+    };
+  });
 
   let hasBeenReconnectingLong = $state(false);
   $effect(() => {
@@ -42,7 +58,12 @@
   });
 
   // `online.current` is undefined only outside a browser.
-  const trouble = $derived(connectionTrouble(status, online.current ?? true, hasBeenReconnectingLong, isCheckingLink));
+  const trouble = $derived(
+    shownConnectionTrouble(
+      connectionTrouble(status, online.current ?? true, hasBeenReconnectingLong, isCheckingLink),
+      holdsFirstConnectionNotice && !isFirstConnectionSlow,
+    ),
+  );
 
   let retryButton: HTMLButtonElement | undefined = $state();
   // Before the DOM update: once the button is gone, the focus has already fallen to the page.
