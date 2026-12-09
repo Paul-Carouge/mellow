@@ -617,7 +617,7 @@ impl ChannelPermissionsPage {
             let shown = self.draft_for(channel, selected).unwrap_or(stored);
             let row = row_of(selected);
             let is_editable = !row.is_locked;
-            let inherited = inherited_permissions_of(guild, selected, members);
+            let inherited = inherited_permissions_of(guild, channel, selected, members);
             let groups: Vec<GroupView> = channel_permission_groups_for(channel.kind)
                 .into_iter()
                 .map(|group| GroupView {
@@ -742,10 +742,18 @@ impl ChannelPermissionsPage {
                 with_type(div(), TYPE_CHANNEL_NAME)
                     .id(id)
                     .role(Role::Button)
-                    .aria_label(if row.is_locked {
-                        words.locked_target_row(&row.name)
-                    } else {
-                        row.name.clone()
+                    .aria_label({
+                        // The name, what it is and its count, as the pill shows them.
+                        let mut spoken = format!("{}, {}", row.name, row.kind_words);
+                        if row.overridden > 0 {
+                            spoken =
+                                format!("{spoken}, {}", words.set_count(i64::from(row.overridden)));
+                        }
+                        if row.is_locked {
+                            words.locked_target_row(&spoken)
+                        } else {
+                            spoken
+                        }
                     })
                     .aria_selected(is_selected)
                     .track_focus(&focus)
@@ -965,6 +973,20 @@ impl ChannelPermissionsPage {
                             format!("{} {locked_permissions_note}", permission.description)
                         } else {
                             permission.description.to_owned()
+                        };
+                        // Heard with the notches: the chip's sentence ends their description.
+                        let description = match permission.is_inherited_allowed {
+                            Some(is_allowed) => format!(
+                                "{description} {}{}{}",
+                                inherited_words.before(),
+                                if is_allowed {
+                                    inherited_words.allowed()
+                                } else {
+                                    inherited_words.denied()
+                                },
+                                inherited_words.after()
+                            ),
+                            None => description,
                         };
                         // "Inherited: allowed by the roles", the state word in its colour.
                         let inherited_chip = permission.is_inherited_allowed.map(|is_allowed| {

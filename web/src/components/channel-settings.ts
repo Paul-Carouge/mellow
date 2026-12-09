@@ -6,6 +6,7 @@
 import {
   CHANNEL_SCOPED_PERMISSIONS,
   type Channel,
+  computeChannelPermissions,
   DEFAULT_VOICE_BITRATE,
   type Guild,
   MAXIMUM_VOICE_USER_LIMIT,
@@ -134,12 +135,14 @@ export function overriddenCountOf(bits: OverwriteBits): number {
 const EVERY_PERMISSION = Object.values(Permission).reduce((every, bit) => every | bit, 0n);
 
 /**
- * What Inherit leaves the target with on the whole server (`inherited_permissions_of`): `@everyone`'s
- * permissions, with a role's own, or with a member's roles; the owner and administrators hold every
- * permission (`compute_guild_permissions`). Null for a member who is not loaded.
+ * What Inherit leaves the target with in `channel` (`inherited_permissions_of`), as the instance
+ * decides it (ADR-0007): `@everyone`'s permissions, with a role's own or a member's roles (the owner
+ * and administrators hold every permission), then the channel's other overwrites: `@everyone`'s, the
+ * roles', never the target's own, which is what Inherit leaves out. Null for a member who is not loaded.
  */
 export function inheritedPermissionsOf(
   guild: Guild,
+  channel: Channel,
   target: OverwriteTarget,
   members: readonly Member[] | undefined,
 ): bigint | null {
@@ -157,7 +160,14 @@ export function inheritedPermissionsOf(
   const granted = guild.roles
     .filter((role) => role.id === guild.id || roleIds.includes(role.id))
     .reduce((union, role) => union | BigInt(role.permissions), 0n);
-  return (granted & Permission.ADMINISTRATOR) !== 0n ? EVERY_PERMISSION : granted;
+  if ((granted & Permission.ADMINISTRATOR) !== 0n) {
+    return EVERY_PERMISSION;
+  }
+  const others = channel.permission_overwrites.filter(
+    (overwrite) => !(overwrite.kind === target.kind && overwrite.id === target.id),
+  );
+  const channelRoleIds = roleIds.filter((roleId) => roleId !== guild.id);
+  return BigInt(computeChannelPermissions(String(granted), guild.id, target.id, channelRoleIds, others));
 }
 
 /** The channel-scoped permissions of the role editor's groups, in the same order. */

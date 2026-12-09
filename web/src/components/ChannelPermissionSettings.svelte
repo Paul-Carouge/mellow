@@ -80,7 +80,7 @@
       : null,
   );
   const shown = $derived(draft ?? stored);
-  const inherited = $derived(selectedTarget ? inheritedPermissionsOf(guild, selectedTarget, members) : null);
+  const inherited = $derived(selectedTarget ? inheritedPermissionsOf(guild, channel, selectedTarget, members) : null);
   const isEditable = $derived(selectedTarget !== null && canEditTarget(guild, manager, selectedTarget));
   const permissionGroups = $derived(channelPermissionGroupsFor(channel.kind));
   const hasLockedPermissions = $derived(
@@ -288,7 +288,13 @@
               id={rowId(target.id)}
               type="button"
               aria-current={isSelected ? "true" : undefined}
-              aria-label={isLocked ? words.lockedTargetRow(name) : undefined}
+              aria-label={isLocked
+                ? words.lockedTargetRow(
+                    [name, targetKindWords(target), overridden > 0 ? words.setCount(overridden) : ""]
+                      .filter(Boolean)
+                      .join(", "),
+                  )
+                : undefined}
               class={[pillRowClasses(isSelected, false, false), "font-bold pointer-coarse:min-h-(--mw-size-hit-web-min)"]}
               onclick={() => select(target)}
             >
@@ -396,6 +402,7 @@
                     {#if inherited !== null}
                       {@const isInheritedAllowed = (inherited & permission.bit) !== 0n}
                       <p
+                        id="{id}-permission-{permission.key}-inherited"
                         class="mt-(--mw-component-channel-settings-inherited-chip-margin-top) inline-flex rounded-full bg-(--mw-component-channel-settings-inherited-chip-background) px-(--mw-component-channel-settings-inherited-chip-padding-inline) py-(--mw-component-channel-settings-inherited-chip-padding-block) type-badge text-(--mw-component-channel-settings-inherited-chip-text)"
                       >
                         <span>
@@ -415,6 +422,7 @@
                     aria-labelledby="{id}-permission-{permission.key}"
                     aria-describedby={[
                       `${id}-permission-${permission.key}-description`,
+                      inherited !== null ? `${id}-permission-${permission.key}-inherited` : "",
                       isEditable && isPermissionLocked ? `${id}-locked-permissions` : "",
                     ].filter(Boolean).join(" ")}
                     class={["mw-tri", isPermissionLocked && "opacity-(--mw-component-switch-disabled-opacity)"]}

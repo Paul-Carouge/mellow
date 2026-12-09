@@ -2024,7 +2024,7 @@ export const en = {
 
     permissions: {
       intro: (channel: string) =>
-        `Choose who can see and use #${channel}. Inherit keeps what their roles allow on the whole server.`,
+        `Choose who can see and use #${channel}. Inherit keeps what their roles and this channel's other settings allow.`,
       targets: "Roles and members",
       add: "Add a role or member",
       addTitle: (channel: string) => `Add to #${channel}`,

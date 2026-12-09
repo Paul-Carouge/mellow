@@ -12310,8 +12310,8 @@ pub struct ChannelSettingsPermissionsStrings {
 impl ChannelSettingsPermissionsStrings {
     pub fn intro(self, channel: &str) -> String {
         match self.language {
-            Language::English => format!("Choose who can see and use #{channel}. Inherit keeps what their roles allow on the whole server."),
-            Language::French => format!("Choisis qui peut voir et utiliser #{channel}. «\u{a0}Héritée\u{a0}» reprend ce que leurs rôles permettent sur tout le serveur."),
+            Language::English => format!("Choose who can see and use #{channel}. Inherit keeps what their roles and this channel's other settings allow."),
+            Language::French => format!("Choisis qui peut voir et utiliser #{channel}. «\u{a0}Héritée\u{a0}» reprend ce que leurs rôles et les autres réglages de ce salon permettent."),
         }
     }
 

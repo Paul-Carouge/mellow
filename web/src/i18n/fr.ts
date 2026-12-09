@@ -1966,7 +1966,7 @@ export const fr: Catalogue = {
 
     permissions: {
       intro: (channel) =>
-        `Choisis qui peut voir et utiliser #${channel}. «${NO_BREAK_SPACE}Héritée${NO_BREAK_SPACE}» reprend ce que leurs rôles permettent sur tout le serveur.`,
+        `Choisis qui peut voir et utiliser #${channel}. «${NO_BREAK_SPACE}Héritée${NO_BREAK_SPACE}» reprend ce que leurs rôles et les autres réglages de ce salon permettent.`,
       targets: "Rôles et membres",
       add: "Ajouter un rôle ou un membre",
       addTitle: (channel) => `Ajouter à #${channel}`,
