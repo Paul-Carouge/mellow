@@ -6,10 +6,13 @@ use gpui::{
     Context, EventEmitter, IntoElement, ParentElement as _, Render, Styled as _, Subscription,
     Window, div, prelude::FluentBuilder as _,
 };
-use mellow_client_core::interface_sounds::InterfaceSoundGroup;
+use mellow_client_core::interface_sounds::{
+    DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT, INTERFACE_SOUND_VOLUME_STEP_PERCENT,
+    InterfaceSoundGroup,
+};
 
 use super::parts::body_text;
-use crate::components::{IconButton, Switch};
+use crate::components::{IconButton, RangeBounds, RangeField, Switch};
 use crate::i18n::catalogue::SoundsStrings;
 use crate::i18n::strings;
 use crate::interface_sounds::preview_interface_sound;
@@ -17,7 +20,7 @@ use crate::preferences::{PreferencesStore, change_preferences, preferences};
 use crate::settings::{SettingsPage, SettingsPageEvent};
 use crate::theme::icons::IconName;
 use crate::theme::length;
-use crate::theme::tokens::{COMPONENT_SETTINGS_SECTION_GAP, SPACE_SM};
+use crate::theme::tokens::{COMPONENT_SETTINGS_SECTION_GAP, SPACE_2XS, SPACE_SM};
 
 /// The page's switches; they follow the preferences, so a change elsewhere shows at once.
 pub struct SoundsPage {
@@ -65,12 +68,16 @@ fn group_words(group: InterfaceSoundGroup, words: SoundsStrings) -> (&'static st
 impl Render for SoundsPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let words = strings(cx).sounds();
-        let (are_all_off, muted) = preferences(cx).map_or((false, Vec::new()), |preferences| {
-            (
-                preferences.are_interface_sounds_off,
-                preferences.muted_interface_sound_groups.clone(),
-            )
-        });
+        let (are_all_off, muted, volume_percent) = preferences(cx).map_or(
+            (false, Vec::new(), DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT),
+            |preferences| {
+                (
+                    preferences.are_interface_sounds_off,
+                    preferences.muted_interface_sound_groups.clone(),
+                    preferences.interface_sound_volume_percent,
+                )
+            },
+        );
         let all = Switch::new("sounds-all", !are_all_off, words.all())
             .description(words.all_description())
             .on_change(move |is_on, _, cx| {
@@ -78,6 +85,41 @@ impl Render for SoundsPage {
                     preferences.are_interface_sounds_off = !is_on;
                 });
             });
+        let catalogue = strings(cx);
+        // Percentages up to 100: exact in `f32`.
+        #[allow(clippy::cast_precision_loss)]
+        let volume = div()
+            .flex()
+            .flex_col()
+            .gap(length(SPACE_2XS))
+            .py(length(SPACE_SM))
+            .child(
+                RangeField::new(
+                    "sounds-volume",
+                    words.volume(),
+                    volume_percent as f32,
+                    RangeBounds {
+                        minimum: 0.0,
+                        maximum: 100.0,
+                        step: INTERFACE_SOUND_VOLUME_STEP_PERCENT as f32,
+                    },
+                    move |value| {
+                        // Snapped to whole steps from 0 to 100.
+                        #[allow(clippy::cast_possible_truncation)]
+                        let percent = value.round() as i64;
+                        catalogue.voice_settings().percent(percent).into()
+                    },
+                )
+                .on_change(|value, _, cx| {
+                    // Snapped to whole steps from 0 to 100.
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let percent = value.round().clamp(0.0, 100.0) as u32;
+                    change_preferences(cx, move |preferences| {
+                        preferences.interface_sound_volume_percent = percent;
+                    });
+                }),
+            )
+            .child(body_text(words.volume_description(), cx));
         let groups = InterfaceSoundGroup::ALL.into_iter().map(|group| {
             let (name, description) = group_words(group, words);
             let is_on = !muted.contains(&group);
@@ -120,7 +162,7 @@ impl Render for SoundsPage {
                     .flex()
                     .flex_col()
                     .child(all)
-                    .when(!are_all_off, |list| list.children(groups)),
+                    .when(!are_all_off, |list| list.child(volume).children(groups)),
             )
     }
 }

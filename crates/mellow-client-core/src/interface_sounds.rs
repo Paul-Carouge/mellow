@@ -216,6 +216,31 @@ pub fn muted_groups_of_text(text: &str) -> Vec<InterfaceSoundGroup> {
         .collect()
 }
 
+/// The interface sounds' volume when nothing was chosen: as they were recorded.
+pub const DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT: u32 = 100;
+/// Settings, Sounds moves the volume by this much.
+pub const INTERFACE_SOUND_VOLUME_STEP_PERCENT: u32 = 5;
+
+/// The volume as stored read back: a whole percentage up to 100, else the default.
+#[must_use]
+pub fn interface_sound_volume_of_text(text: &str) -> u32 {
+    text.trim()
+        .parse::<u32>()
+        .map_or(DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT, |percent| {
+            percent.min(100)
+        })
+}
+
+/// What the samples are multiplied by at `volume_percent`: the square, since loudness is heard
+/// that way, so the middle of the slider sounds about half as loud.
+#[must_use]
+pub fn interface_sound_gain(volume_percent: u32) -> f32 {
+    // A percentage up to 100: exact in `f32`.
+    #[allow(clippy::cast_precision_loss)]
+    let fraction = volume_percent.min(100) as f32 / 100.0;
+    fraction * fraction
+}
+
 /// How far each play's pitch moves at most, as a fraction: the same click twice never sounds
 /// mechanical (`game-juice`: ±3 to 6 %).
 pub const PITCH_VARIATION: f32 = 0.04;
@@ -241,6 +266,27 @@ pub fn variant_of_play(sound: InterfaceSound, count: u32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_volume_reads_back_whole_and_at_most_full() {
+        assert_eq!(interface_sound_volume_of_text("40"), 40);
+        assert_eq!(interface_sound_volume_of_text(" 0 "), 0);
+        assert_eq!(interface_sound_volume_of_text("250"), 100);
+        for unreadable in ["", "-5", "half", "0.5"] {
+            assert_eq!(
+                interface_sound_volume_of_text(unreadable),
+                DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT
+            );
+        }
+    }
+
+    #[test]
+    fn the_gain_follows_the_square_of_the_volume() {
+        assert!((interface_sound_gain(100) - 1.0).abs() < f32::EPSILON);
+        assert!((interface_sound_gain(50) - 0.25).abs() < f32::EPSILON);
+        assert!(interface_sound_gain(0).abs() < f32::EPSILON);
+        assert!((interface_sound_gain(180) - 1.0).abs() < f32::EPSILON);
+    }
 
     #[test]
     fn every_sound_has_a_group_and_every_group_a_sample_of_its_own() {

@@ -2471,6 +2471,8 @@ export const en = {
     intro: "Mellow answers what you do with soft, short sounds. Keep only the ones you like. These settings stay on this device.",
     all: "Interface sounds",
     allDescription: "Turn every sound below on or off at once.",
+    volume: "Volume",
+    volumeDescription: "How loud every interface sound plays, from a whisper to as recorded.",
     listen: (name: string) => `Listen: ${name}`,
     clicks: "Clicks",
     clicksDescription: "Buttons and choices.",

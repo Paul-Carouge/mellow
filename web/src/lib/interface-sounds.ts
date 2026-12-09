@@ -94,6 +94,28 @@ export const INTERFACE_SOUNDS_OFF_STORAGE_KEY = "mellow.interface-sounds-off";
 /** Where it remembers the groups turned off one by one, comma-separated (the desktop's format). */
 export const INTERFACE_SOUNDS_MUTED_STORAGE_KEY = "mellow.interface-sounds-muted";
 
+/** Where it remembers the interface sounds' volume, a whole percentage (the desktop's format). */
+export const INTERFACE_SOUNDS_VOLUME_STORAGE_KEY = "mellow.interface-sounds-volume";
+/** The volume when nothing was chosen: as the sounds were recorded. */
+export const DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT = 100;
+/** Settings, Sounds moves the volume by this much. */
+export const INTERFACE_SOUND_VOLUME_STEP_PERCENT = 5;
+
+/** The volume as stored read back (`interface_sound_volume_of_text`): a whole percentage up to 100, else the default. */
+export function interfaceSoundVolumeOfText(text: string | null): number {
+  const trimmed = text?.trim() ?? "";
+  if (!/^\d+$/.test(trimmed)) {
+    return DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT;
+  }
+  return Math.min(100, Number(trimmed));
+}
+
+/** What the sounds are multiplied by (`interface_sound_gain`): the square, as loudness is heard that way. */
+export function interfaceSoundGain(volumePercent: number): number {
+  const fraction = Math.min(100, Math.max(0, volumePercent)) / 100;
+  return fraction * fraction;
+}
+
 /** A row of Settings, Sounds: the sounds a person turns off together. Keys as the desktop stores them. */
 export type InterfaceSoundGroup =
   | "clicks"

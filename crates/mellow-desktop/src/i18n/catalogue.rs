@@ -15229,6 +15229,17 @@ impl SoundsStrings {
         }
     }
 
+    pub fn volume(self) -> &'static str {
+        "Volume"
+    }
+
+    pub fn volume_description(self) -> &'static str {
+        match self.language {
+            Language::English => "How loud every interface sound plays, from a whisper to as recorded.",
+            Language::French => "La force de tous les sons de l’interface, d’un murmure jusqu’au son d’origine.",
+        }
+    }
+
     pub fn listen(self, name: &str) -> String {
         match self.language {
             Language::English => format!("Listen: {name}"),
