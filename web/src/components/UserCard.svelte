@@ -5,7 +5,7 @@
   import { type MellowClient, describeError } from "../lib/client.svelte";
   import type { ChosenStatus, CurrentUser } from "../lib/protocol";
   import Avatar from "./Avatar.svelte";
-  import CustomStatusDialog from "./CustomStatusDialog.svelte";
+  import LazyComponent from "./LazyComponent.svelte";
   import { displayName } from "./format";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
@@ -256,11 +256,16 @@
 <p class="sr-only" aria-live="polite">{isUserIdCopied ? strings.userCard.userIdCopied : ""}</p>
 
 {#if isCustomStatusDialogOpen}
-  <CustomStatusDialog
-    {client}
-    onclose={() => (isCustomStatusDialogOpen = false)}
-    fallbackFocus={() => statusButton?.focus()}
-  />
+  <!-- Opened rarely: its chunk loads on demand, keeping the first paint's chunk small. -->
+  <LazyComponent load={() => import("./CustomStatusDialog.svelte")} onclose={() => (isCustomStatusDialogOpen = false)}>
+    {#snippet children({ default: CustomStatusDialog })}
+      <CustomStatusDialog
+        {client}
+        onclose={() => (isCustomStatusDialogOpen = false)}
+        fallbackFocus={() => statusButton?.focus()}
+      />
+    {/snippet}
+  </LazyComponent>
 {/if}
 
 <style>

@@ -188,7 +188,8 @@ fn call_router() -> Router<AppState> {
         )
 }
 
-/// Group conversations (ADR-0026); their messages use the channel routes.
+/// Group conversations (ADR-0026), and archiving or deleting any conversation (ADR-0070); their
+/// messages use the channel routes.
 fn group_conversation_router() -> Router<AppState> {
     Router::new()
         .route(
@@ -203,6 +204,16 @@ fn group_conversation_router() -> Router<AppState> {
             "/api/v1/group-conversations/{channel_id}/recipients/{user_id}",
             put(message_routes::add_group_participant)
                 .delete(message_routes::remove_group_participant),
+        )
+        // Any conversation, one-to-one or group (ADR-0070).
+        .route(
+            "/api/v1/conversations/{channel_id}",
+            delete(message_routes::delete_conversation),
+        )
+        .route(
+            "/api/v1/conversations/{channel_id}/archive",
+            put(message_routes::archive_conversation)
+                .delete(message_routes::unarchive_conversation),
         )
 }
 

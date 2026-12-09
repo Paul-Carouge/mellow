@@ -481,6 +481,21 @@ async fn friends_and_group_conversations_round_trip() {
         ada.add_group_participant(group.id, bob_id).await,
         ApiErrorCode::NotFound,
     );
+
+    // Archiving is each person's own; only the owner deletes a group for everyone (ADR-0070).
+    cleo.set_conversation_archived(group.id, true)
+        .await
+        .unwrap();
+    assert_refused(
+        bob.set_conversation_archived(group.id, true).await,
+        ApiErrorCode::NotFound,
+    );
+    assert_refused(
+        cleo.delete_conversation(group.id).await,
+        ApiErrorCode::MissingPermissions,
+    );
+    // Accepted at once; the deletion goes on in the background.
+    ada.delete_conversation(group.id).await.unwrap();
     instance.stop().await;
 }
 

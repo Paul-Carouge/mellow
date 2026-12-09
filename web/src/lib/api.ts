@@ -146,7 +146,8 @@ export class RestClient {
         .catch(() => "INTERNAL" as const);
       throw new ApiError(response.status, code);
     }
-    if (response.status === 204) {
+    // 202: accepted, going on in the background, with nothing to say yet (deleting a conversation).
+    if (response.status === 204 || response.status === 202) {
       return undefined as T;
     }
     return (await response.json()) as T;
@@ -729,6 +730,16 @@ export class RestClient {
   /** Removing oneself leaves the group; only its owner removes others. */
   removeGroupParticipant(channelId: Snowflake, userId: Snowflake): Promise<void> {
     return this.request("DELETE", `group-conversations/${channelId}/recipients/${userId}`);
+  }
+
+  /** Archives a conversation for the caller alone, or brings it back (ADR-0070). */
+  setConversationArchived(channelId: Snowflake, isArchived: boolean): Promise<void> {
+    return this.request(isArchived ? "PUT" : "DELETE", `conversations/${channelId}/archive`);
+  }
+
+  /** Deletes a conversation for everyone, with its messages and files (ADR-0070). */
+  deleteConversation(channelId: Snowflake): Promise<void> {
+    return this.request("DELETE", `conversations/${channelId}`);
   }
 
   listRelationships(): Promise<Relationship[]> {

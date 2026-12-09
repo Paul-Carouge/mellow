@@ -31,6 +31,7 @@ fn channel_from_stored(stored: StoredDirectMessageChannel) -> DirectMessageChann
         last_message_id: stored.last_message_id,
         owner_id: stored.owner_id,
         name: stored.name,
+        is_archived: stored.is_archived,
     }
 }
 

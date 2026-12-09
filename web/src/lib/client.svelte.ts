@@ -85,6 +85,7 @@ import {
 } from "./protocol";
 import type { SoundboardBlock } from "./soundboard";
 import { type SoundIndicator, SoundboardSession } from "./soundboard-session.svelte";
+import { type ConversationRemoval, conversationRemoval } from "./conversations";
 import { participantChange } from "./voice";
 import { BROWSER_VOICE_PORTS } from "./voice-browser";
 import { type VoicePorts, VoiceSession } from "./voice-session.svelte";
@@ -230,10 +231,13 @@ export class MellowClient {
   /** The gateway checks whether its socket survived a network change: not live until it answers. */
   isCheckingLink = $state(false);
   /**
-   * The open conversation that closed under the user: they left it, or its owner removed them
-   * (ADR-0026). The shell announces it once Friends shows; cleared at sign-out.
+   * The open conversation that closed under the user: they left it, its owner removed them
+   * (ADR-0026), or someone deleted it for everyone (ADR-0070). The shell announces it once
+   * Friends shows; cleared at sign-out.
    */
-  closedConversation = $state<{ conversation: DirectMessageChannel; reason: "left" | "removed" } | null>(null);
+  closedConversation = $state<{ conversation: DirectMessageChannel; reason: "left" | "removed" | "deleted" } | null>(
+    null,
+  );
   /** Groups the user asked to leave: the gateway's delete may arrive before the answer. */
   private channelIdsBeingLeft = new Set<Snowflake>();
   /** Loaded when the pins panel opens; kept up to date by `MESSAGE_UPDATE` and deletions. */
@@ -966,7 +970,7 @@ export class MellowClient {
         this.upsertConversation(event.data);
         return;
       case "DIRECT_MESSAGE_CHANNEL_DELETE":
-        this.dropConversation(event.data.id);
+        this.dropConversation(event.data.id, event.data.is_deleted_for_everyone ?? false);
         return;
       case "RELATIONSHIP_ADD":
         this.relationships.apply(event.data);
@@ -1250,7 +1254,8 @@ export class MellowClient {
     this.conversations = sortByLastActivity(
       this.conversations.map((channel) =>
         channel.id === channelId
-          ? { ...channel, last_message_id: newestOf(channel.last_message_id, messageId) }
+          ? // A new message brings an archived conversation back, as the instance does (ADR-0070).
+            { ...channel, last_message_id: newestOf(channel.last_message_id, messageId), is_archived: false }
           : channel,
       ),
     );
@@ -2782,8 +2787,42 @@ export class MellowClient {
     }
   }
 
+  /**
+   * Archives a conversation for the user, or brings it back among the recent ones (ADR-0070). Their
+   * other devices follow through the gateway.
+   */
+  async setConversationArchived(channelId: Snowflake, isArchived: boolean): Promise<void> {
+    const seenLastMessageId = this.conversations.find((channel) => channel.id === channelId)?.last_message_id ?? null;
+    await this.rest.setConversationArchived(channelId, isArchived);
+    const conversation = this.conversations.find((channel) => channel.id === channelId);
+    // A message that came meanwhile unarchived it on the instance too: the answer is stale then.
+    if (
+      conversation &&
+      (conversation.last_message_id ?? null) === seenLastMessageId &&
+      (conversation.is_archived ?? false) !== isArchived
+    ) {
+      this.upsertConversation({ ...conversation, is_archived: isArchived });
+    }
+  }
+
+  /**
+   * Deletes the conversation for everyone, or leaves a group the user does not own, as the
+   * instance decides (ADR-0070). Answers which one happened.
+   */
+  async removeConversation(channelId: Snowflake): Promise<ConversationRemoval> {
+    const conversation = this.conversations.find((channel) => channel.id === channelId);
+    const removal = conversation ? conversationRemoval(conversation, this.user?.id ?? null) : "delete-for-everyone";
+    if (removal === "leave-group") {
+      await this.leaveGroupConversation(channelId);
+    } else {
+      await this.rest.deleteConversation(channelId);
+      this.dropConversation(channelId, true);
+    }
+    return removal;
+  }
+
   /** A conversation the user can no longer read: gone from the list, and left if open. */
-  private dropConversation(channelId: Snowflake): void {
+  private dropConversation(channelId: Snowflake, isDeletedForEveryone = false): void {
     const conversation = this.conversations.find((channel) => channel.id === channelId);
     this.conversations = this.conversations.filter((channel) => channel.id !== channelId);
     this.forgetChannel(channelId);
@@ -2793,7 +2832,7 @@ export class MellowClient {
       if (conversation) {
         this.closedConversation = {
           conversation,
-          reason: this.channelIdsBeingLeft.has(channelId) ? "left" : "removed",
+          reason: isDeletedForEveryone ? "deleted" : this.channelIdsBeingLeft.has(channelId) ? "left" : "removed",
         };
       }
     }

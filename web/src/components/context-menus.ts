@@ -123,7 +123,15 @@ export type PersonMenuAction =
   | "copy-channel-id"
   | "remove-friend"
   | "block"
+  | ConversationMenuAction
   | NotificationMenuAction;
+
+/** On a conversation's row (ADR-0070): archive it for oneself, or delete it for everyone. */
+export type ConversationMenuAction = "archive-conversation" | "unarchive-conversation" | "delete-conversation";
+
+function archiveAction(isArchived: boolean): ConversationMenuAction {
+  return isArchived ? "unarchive-conversation" : "archive-conversation";
+}
 
 export interface PersonMenuFacts {
   readonly isSelf: boolean;
@@ -141,6 +149,8 @@ export interface PersonMenuFacts {
   readonly conversationChannel: boolean;
   /** That conversation is muted (read only with `conversationChannel`). */
   readonly isConversationMuted: boolean;
+  /** That conversation is archived (read only with `conversationChannel`). */
+  readonly isConversationArchived?: boolean;
 }
 
 export function personMenuActions(facts: PersonMenuFacts): MenuLine<PersonMenuAction>[] {
@@ -162,8 +172,14 @@ export function personMenuActions(facts: PersonMenuFacts): MenuLine<PersonMenuAc
           !isInProfile && isBlocked && "unblock",
         ],
     facts.conversationChannel ? notificationSection(facts.isConversationMuted) : [],
+    [facts.conversationChannel && archiveAction(facts.isConversationArchived ?? false)],
     ["copy-user-id", facts.conversationChannel && "copy-channel-id"],
-    [relationship === "friend" && "remove-friend", !isSelf && !isBlocked && "block"],
+    [
+      relationship === "friend" && "remove-friend",
+      !isSelf && !isBlocked && "block",
+      // Either person deletes a one-to-one conversation (ADR-0070).
+      facts.conversationChannel && "delete-conversation",
+    ],
   ]);
 }
 
@@ -286,15 +302,28 @@ export function serverMenuActions(facts: ServerMenuFacts, place: "header" | "str
 
 // --- A group conversation's row -----------------------------------------------------------------
 
-export type GroupMenuAction = "rename-group" | "copy-channel-id" | "leave-group" | NotificationMenuAction;
+export type GroupMenuAction =
+  | "rename-group"
+  | "copy-channel-id"
+  | "leave-group"
+  | ConversationMenuAction
+  | NotificationMenuAction;
 
-/** Anyone in a group may rename it or leave it (ADR-0026). */
-export function groupMenuActions(isMuted: boolean): MenuLine<GroupMenuAction>[] {
+export interface GroupMenuFacts {
+  readonly isMuted: boolean;
+  readonly isArchived: boolean;
+  /** The reader owns it: only they delete it for everyone (ADR-0070). */
+  readonly isOwner: boolean;
+}
+
+/** Anyone in a group may rename it, archive it or leave it (ADR-0026); its owner deletes it. */
+export function groupMenuActions(facts: GroupMenuFacts): MenuLine<GroupMenuAction>[] {
   return joinSections<GroupMenuAction>([
     ["rename-group"],
-    notificationSection(isMuted),
+    notificationSection(facts.isMuted),
+    [archiveAction(facts.isArchived)],
     ["copy-channel-id"],
-    ["leave-group"],
+    ["leave-group", facts.isOwner && "delete-conversation"],
   ]);
 }
 
@@ -371,6 +400,9 @@ const looksInReadersLanguage = (): Record<MenuAction, MenuItemLook> => ({
   "leave-server": { label: strings.sidebar.leaveServer, icon: "sign-out", tone: "danger" },
   "rename-group": { label: strings.groups.rename, icon: "pencil-simple", tone: "normal" },
   "leave-group": { label: strings.groups.leave, icon: "sign-out", tone: "danger" },
+  "archive-conversation": { label: strings.conversations.archiveMenu, icon: "x", tone: "normal" },
+  "unarchive-conversation": { label: strings.conversations.unarchiveMenu, icon: "arrow-bend-up-left", tone: "normal" },
+  "delete-conversation": { label: strings.conversations.deleteMenu, icon: "trash", tone: "danger" },
   mute: { label: strings.notifications.muteMenu, icon: "bell-slash", tone: "normal" },
   unmute: { label: strings.notifications.unmute, icon: "bell", tone: "normal" },
   "notification-settings": { label: strings.notifications.settingsMenu, icon: "bell", tone: "normal" },

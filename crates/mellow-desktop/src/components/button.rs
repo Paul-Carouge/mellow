@@ -751,6 +751,9 @@ pub enum IconButtonTone {
     Danger,
 }
 
+/// A click handler given the click itself (`IconButton::on_click_event`).
+type ClickEventHandler = Arc<dyn Fn(&gpui::ClickEvent, &mut Window, &mut App)>;
+
 /// An icon, an accessible label and a tooltip (DESIGN.md §6.2); a toggle reports its state.
 #[derive(IntoElement)]
 pub struct IconButton {
@@ -792,6 +795,8 @@ pub struct IconButton {
     /// Its outline without a lip: the pebble, or a circle (the message hover bar's actions).
     flat_shape: RaisedShape,
     on_click: Option<ActivationHandler>,
+    /// Instead of `on_click`, for a host that tells a key from a click, or counts clicks.
+    on_click_event: Option<ClickEventHandler>,
 }
 
 /// The outline of an icon button standing on its lip.
@@ -841,6 +846,7 @@ impl IconButton {
             lip_colour: None,
             flat_shape: RaisedShape::Pebble,
             on_click: None,
+            on_click_event: None,
         }
     }
 
@@ -982,6 +988,16 @@ impl IconButton {
         self
     }
 
+    /// Like `on_click`, given the click: whether a key pressed it, its count and modifiers.
+    #[must_use]
+    pub fn on_click_event(
+        mut self,
+        handler: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click_event = Some(Arc::new(handler));
+        self
+    }
+
     /// A handle the host focuses itself (a tab stop, as the remembered one is).
     #[must_use]
     pub fn track_focus(mut self, focus_handle: &FocusHandle) -> Self {
@@ -1088,6 +1104,7 @@ impl RenderOnce for IconButton {
         let is_disabled = self.is_disabled;
         let corners = self.corners();
         let on_click = self.on_click;
+        let on_click_event = self.on_click_event;
         let lift = lift(&self.id, false, is_pressed, window, cx);
         let icon_wake = icon_wake(&self.id, is_hovered, is_pressed, window, cx);
         // A round sinks onto a thinner lip when pressed, its lower edge staying put.
@@ -1146,8 +1163,14 @@ impl RenderOnce for IconButton {
             .when(!is_disabled, gpui::Styled::cursor_pointer)
             .tooltip(move |_, cx| Tooltip::view(label.clone(), cx))
             .tooltip_show_delay(Tooltip::show_delay())
-            .on_click(move |_, window, cx| {
-                if let Some(on_click) = on_click.as_ref().filter(|_| !is_disabled) {
+            .on_click(move |event, window, cx| {
+                if is_disabled {
+                    return;
+                }
+                if let Some(on_click_event) = on_click_event.as_ref() {
+                    play_interface_sound(InterfaceSound::Press, cx);
+                    on_click_event(event, window, cx);
+                } else if let Some(on_click) = on_click.as_ref() {
                     play_interface_sound(InterfaceSound::Press, cx);
                     on_click(window, cx);
                 }

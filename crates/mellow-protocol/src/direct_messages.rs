@@ -19,6 +19,10 @@ pub struct DirectMessageChannel {
     /// A group's name; empty for none and for one-to-one conversations.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// The viewer archived it (ADR-0070): listed under "Archived" until a new message arrives in
+    /// it. Their own choice, the same on all their devices; absent from older servers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_archived: bool,
 }
 
 /// At most this many people in a group, its creator included.

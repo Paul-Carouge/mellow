@@ -85,6 +85,16 @@ export function unmute(target: NotificationTarget): void {
   );
 }
 
+/**
+ * A conversation the reader deleted (ADR-0070): its choices go too. One someone else deleted keeps
+ * its entry in this browser, bounded like every other place's.
+ */
+export function forgetConversationNotificationSettings(channelId: Snowflake): void {
+  if (preferences.settings.places[channelId] !== undefined) {
+    updateNotificationSettings((settings) => withPlaceSettings(settings, channelId, {}));
+  }
+}
+
 // --- The dialog, opened from any menu and shown by the shell ---------------------------------
 
 export interface NotificationDialogRequest {

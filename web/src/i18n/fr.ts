@@ -1474,6 +1474,32 @@ export const fr: Catalogue = {
     removedYou: (group) => `Tu ne fais plus partie du groupe «${NO_BREAK_SPACE}${group}${NO_BREAK_SPACE}».`,
   },
 
+  conversations: {
+    archive: (conversation) => `Archiver ${conversation}`,
+    unarchive: (conversation) => `Désarchiver ${conversation}`,
+    archiveHint: `Archiver (Maj+clic${NO_BREAK_SPACE}: supprimer)`,
+    unarchiveHint: `Désarchiver (Maj+clic${NO_BREAK_SPACE}: supprimer)`,
+    archiveHintInGroup: `Archiver (Maj+clic${NO_BREAK_SPACE}: quitter)`,
+    unarchiveHintInGroup: `Désarchiver (Maj+clic${NO_BREAK_SPACE}: quitter)`,
+    archiveMenu: "Archiver",
+    unarchiveMenu: "Désarchiver",
+    deleteMenu: "Supprimer la conversation",
+    archived: "Archivées",
+    archivedCount: (conversations) =>
+      `Archivées, ${count(conversations)} ${plural(conversations, { one: "conversation", other: "conversations" })}`,
+    archivedDone: (conversation) => `${conversation} est archivée.`,
+    unarchivedDone: (conversation) => `${conversation} est de retour dans tes conversations.`,
+    archiveFailed: "Impossible d’archiver la conversation",
+    unarchiveFailed: "Impossible de désarchiver la conversation",
+    deleteTitle: (conversation) => `Supprimer ${conversation}${NARROW_NO_BREAK_SPACE}?`,
+    deleteBody:
+      "Ses messages, fichiers, réactions et épingles seront supprimés pour de bon, pour tout le monde. C’est irréversible.",
+    deleteSubmit: "Supprimer pour tout le monde",
+    deleting: "Suppression…",
+    deleteFailed: "Impossible de supprimer la conversation",
+    deleted: (conversation) => `La conversation «${NO_BREAK_SPACE}${conversation}${NO_BREAK_SPACE}» a été supprimée.`,
+  },
+
   quickSwitcher: {
     label: "Aller à",
     placeholder: `Où veux-tu aller${NARROW_NO_BREAK_SPACE}?`,

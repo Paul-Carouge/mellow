@@ -360,6 +360,54 @@ pub(crate) struct Attachments {
     optimization_sender: mpsc::Sender<Snowflake>,
     /// Taken once by `optimize_attachments_in_background`.
     optimization_receiver: std::sync::Mutex<Option<mpsc::Receiver<Snowflake>>>,
+    /// Conversations being deleted (ADR-0070), so a repeated request starts nothing more.
+    conversation_deletions: Arc<ConversationDeletions>,
+}
+
+/// The conversations whose deletion runs now.
+#[derive(Debug, Default)]
+struct ConversationDeletions {
+    channel_ids: std::sync::Mutex<HashSet<Snowflake>>,
+    /// Told when one ends, for tests that wait for them.
+    #[cfg_attr(not(test), allow(dead_code))]
+    finished: tokio::sync::Notify,
+}
+
+impl ConversationDeletions {
+    fn ids(&self) -> std::sync::MutexGuard<'_, HashSet<Snowflake>> {
+        self.channel_ids
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    #[cfg(test)]
+    fn is_idle(&self) -> bool {
+        self.ids().is_empty()
+    }
+}
+
+/// One conversation's deletion, running until dropped (the detached task holds it).
+#[derive(Debug)]
+pub(crate) struct RunningConversationDeletion {
+    deletions: Arc<ConversationDeletions>,
+    channel_id: Snowflake,
+}
+
+impl RunningConversationDeletion {
+    /// `None` when that conversation's deletion already runs.
+    fn start(deletions: &Arc<ConversationDeletions>, channel_id: Snowflake) -> Option<Self> {
+        deletions.ids().insert(channel_id).then(|| Self {
+            deletions: deletions.clone(),
+            channel_id,
+        })
+    }
+}
+
+impl Drop for RunningConversationDeletion {
+    fn drop(&mut self) {
+        self.deletions.ids().remove(&self.channel_id);
+        self.deletions.finished.notify_waiters();
+    }
 }
 
 impl Attachments {
@@ -388,6 +436,7 @@ impl Attachments {
             maximum_stored_bytes_per_user,
             optimization_sender,
             optimization_receiver: std::sync::Mutex::new(Some(optimization_receiver)),
+            conversation_deletions: Arc::default(),
         }
     }
 
@@ -1037,6 +1086,76 @@ impl Attachments {
         };
         slot.permit = Some(slots.acquire_owned().await?);
         Ok(slot)
+    }
+
+    /// Starts deleting the conversation for everyone (ADR-0070) once the user may
+    /// (`Messages::check_conversation_deletion`), and answers at once: a large one takes longer
+    /// than a client waits. The work runs detached, so a client hanging up cannot stop it half
+    /// way: the messages and the conversation (`Messages::delete_conversation`), then the sealed
+    /// files no row holds any more, outside any transaction. A request while it runs starts
+    /// nothing more. Failures are logged; a file that cannot be deleted is left to the orphan
+    /// sweep.
+    pub(crate) async fn start_conversation_deletion(
+        &self,
+        user_id: Snowflake,
+        channel_id: Snowflake,
+    ) -> Result<(), MessageError> {
+        self.messages
+            .check_conversation_deletion(user_id, channel_id)
+            .await?;
+        let Some(running) =
+            RunningConversationDeletion::start(&self.conversation_deletions, channel_id)
+        else {
+            return Ok(());
+        };
+        let messages = self.messages.clone();
+        let files = self.files.clone();
+        tokio::spawn(async move {
+            let _running = running;
+            let file_ids = match messages.delete_conversation(channel_id).await {
+                Ok(file_ids) => file_ids,
+                Err(error) => {
+                    tracing::warn!(%error, "cannot delete a conversation");
+                    return;
+                }
+            };
+            let mut undeletable_files = 0_usize;
+            for id in file_ids {
+                if let Err(error) = files.delete(id).await {
+                    // No id: it would tie the log to a user's upload.
+                    tracing::warn!(%error, "cannot delete a file of a deleted conversation");
+                    undeletable_files += 1;
+                }
+            }
+            if undeletable_files > 0 {
+                tracing::warn!(
+                    undeletable_files,
+                    "files of a deleted conversation left to the orphan sweep"
+                );
+            }
+        });
+        Ok(())
+    }
+
+    /// Waits until no conversation deletion runs.
+    #[cfg(test)]
+    pub(crate) async fn wait_for_conversation_deletions(&self) {
+        loop {
+            let finished = self.conversation_deletions.finished.notified();
+            if self.conversation_deletions.is_idle() {
+                return;
+            }
+            finished.await;
+        }
+    }
+
+    /// Marks a deletion of `channel_id` as running until the answer is dropped.
+    #[cfg(test)]
+    pub(crate) fn hold_conversation_deletion(
+        &self,
+        channel_id: Snowflake,
+    ) -> Option<RunningConversationDeletion> {
+        RunningConversationDeletion::start(&self.conversation_deletions, channel_id)
     }
 
     /// Deletes uploads never sent, files whose row is gone (their message, channel or guild was

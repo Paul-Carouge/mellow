@@ -999,6 +999,7 @@ export const messageSearchResultsSamples = [
 export const directMessageChannelSamples = [
   {
     "id": "40",
+    "is_archived": true,
     "last_message_id": "800",
     "name": "Friends",
     "owner_id": "10",
@@ -1314,6 +1315,7 @@ export const readySamples = [
     "direct_message_channels": [
       {
         "id": "40",
+        "is_archived": true,
         "last_message_id": "800",
         "name": "Friends",
         "owner_id": "10",
@@ -2463,6 +2465,7 @@ export const gatewayEventSamples = [
   {
     "data": {
       "id": "40",
+      "is_archived": true,
       "last_message_id": "800",
       "name": "Friends",
       "owner_id": "10",
@@ -2505,7 +2508,8 @@ export const gatewayEventSamples = [
   },
   {
     "data": {
-      "id": "40"
+      "id": "40",
+      "is_deleted_for_everyone": true
     },
     "t": "DIRECT_MESSAGE_CHANNEL_DELETE"
   },
@@ -2751,6 +2755,7 @@ export const serverFrameSamples = [
       "direct_message_channels": [
         {
           "id": "40",
+          "is_archived": true,
           "last_message_id": "800",
           "name": "Friends",
           "owner_id": "10",

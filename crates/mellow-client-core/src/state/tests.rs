@@ -824,6 +824,7 @@ fn conversation(id: u64, with: Snowflake, last_message_id: Option<u64>) -> Direc
         last_message_id: last_message_id.map(Snowflake::from_raw),
         owner_id: None,
         name: String::new(),
+        is_archived: false,
     }
 }
 
@@ -989,6 +990,7 @@ fn calls_follow_their_events_in_known_conversations_and_go_with_them() {
     state.apply_event(
         GatewayEvent::DirectMessageChannelDelete {
             id: conversation_id,
+            is_deleted_for_everyone: false,
         },
         NOW,
     );

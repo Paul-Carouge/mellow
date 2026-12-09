@@ -1,10 +1,19 @@
+<script lang="ts" module>
+  // Whether Archived is unfolded: kept while the list comes and goes during the session.
+  const archivedList = $state({ isOpen: false });
+</script>
+
 <script lang="ts">
+  import { tick } from "svelte";
   import { strings } from "../i18n";
   import type { MellowClient } from "../lib/client.svelte";
   import type { DirectMessageChannel, PublicUser, Snowflake } from "../lib/protocol";
   import Avatar from "./Avatar.svelte";
   import Button from "./Button.svelte";
+  import { conversationRemoval, neighbourOf, pebbleClickAction, recentAndArchived } from "../lib/conversations";
   import { contextMenuTrigger } from "./context-menu-trigger";
+  import { removeAtOnce, toggleArchived } from "./conversation-actions";
+  import { playInterfaceSound } from "./interface-sounds.svelte";
   import { nameWithUnreadState } from "./format";
   import GroupAvatar from "./GroupAvatar.svelte";
   import {
@@ -39,6 +48,49 @@
 
   const user = $derived(client.user);
   const incomingRequests = $derived(client.incomingRequestCount());
+  const lists = $derived(recentAndArchived(client.conversations));
+  let announcement = $state("");
+
+  function toggleArchivedList() {
+    archivedList.isOpen = !archivedList.isOpen;
+    playInterfaceSound(archivedList.isOpen ? "open" : "close");
+  }
+
+  let archivedHeader = $state<HTMLButtonElement | null>(null);
+
+  /**
+   * The row's pebble: archive or bring back; a pointer's Shift+click deletes for everyone (or
+   * leaves a group). The later clicks of a double click do nothing: they would land on the row
+   * that moved up. Focus that fell with the row goes to its neighbour.
+   */
+  async function archiveOrRemove(conversation: DirectMessageChannel, event: MouseEvent) {
+    const action = pebbleClickAction(event.detail, event.shiftKey);
+    if (action === "ignore") {
+      return;
+    }
+    const shownIds = [...lists.recent, ...(archivedList.isOpen ? lists.archived : [])].map((row) => row.id);
+    const neighbourId = neighbourOf(shownIds, conversation.id);
+    if (action === "remove") {
+      announcement = (await removeAtOnce(client, conversation)) ?? "";
+    } else {
+      const outcome = await toggleArchived(client, conversation);
+      announcement = "announcement" in outcome ? outcome.announcement : outcome.error;
+    }
+    await tick();
+    focusAfterRowLeft(neighbourId);
+  }
+
+  /** Only when focus fell to the page: a refused change leaves the row, and focus, where they were. */
+  function focusAfterRowLeft(neighbourId: Snowflake | null) {
+    if (document.activeElement !== null && document.activeElement !== document.body) {
+      return;
+    }
+    const neighbour =
+      neighbourId === null
+        ? null
+        : document.querySelector<HTMLElement>(`[data-conversation-row="${CSS.escape(neighbourId)}"]`);
+    (neighbour ?? archivedHeader)?.focus();
+  }
 
   /** `null` opens the Friends space. */
   function selectConversation(channelId: Snowflake | null) {
@@ -90,69 +142,141 @@
   </div>
 {:else}
   <ul class="mt-xs">
-    {#each client.conversations as conversation (conversation.id)}
-      {@const isSelected = conversation.id === client.selectedChannelId}
-      {@const isConversationMuted = isTargetMuted({ kind: "conversation", channelId: conversation.id })}
-      {@const hasUnread = !isSelected && !isConversationMuted && client.hasUnread(conversation.id)}
-      {@const mentionCount = isSelected || isConversationMuted ? 0 : client.mentionCount(conversation.id)}
-      {@const others = otherParticipants(conversation, user?.id ?? null)}
-      {@const [recipient] = others}
-      {@const name = conversationDisplayName(conversation, user?.id ?? null)}
-      {@const isGroup = isGroupConversation(conversation)}
-      {@const memberCount = participantCount(conversation, user?.id ?? null)}
-      {@const rowName = isGroup ? strings.groups.rowLabel(name, memberCount) : name}
-      <li class="mt-(--mw-component-channel-row-pill-gap) me-(--mw-component-channel-row-margin-inline)">
-        <!-- Right-click, long press or Shift+F10: the person's menu, or the group's. The status is
-             cut out of the pill's own colour, which changes under the pointer and when open. -->
-        <button
-          type="button"
-          aria-current={isSelected ? "page" : undefined}
-          aria-label={nameWithUnreadState(
-            isConversationMuted ? strings.notifications.withMuted(rowName) : rowName,
-            hasUnread,
-            mentionCount,
-          )}
-          class={[
-            pillRowClasses(isSelected, hasUnread, isConversationMuted),
-            "pointer-coarse:min-h-(--mw-size-hit-web-min)",
-            isSelected
-              ? "[--conversation-ring:var(--mw-component-channel-row-pill-background-selected)]"
-              : "[--conversation-ring:var(--mw-component-navigator-background)] hover:[--conversation-ring:var(--mw-component-channel-row-pill-background-hover)]",
-          ]}
-          onclick={() => selectConversation(conversation.id)}
-          {@attach contextMenuTrigger((origin, invoker) => onopenmenu(conversation, recipient, origin, invoker))}
-        >
-          {#if isGroup}
-            <!-- No presence on a group: its second line counts its people, as on Discord. -->
-            <GroupAvatar people={others} sizeToken="--mw-component-conversation-row-pill-avatar-size" ringColorToken="--conversation-ring" />
-          {:else if recipient}
-            <Avatar
-              user={recipient}
-              sizeToken="--mw-component-conversation-row-pill-avatar-size"
-              presence={client.presenceOf(recipient.id)}
-              ringColorToken="--conversation-ring"
-            />
-          {/if}
-          <span class="flex min-w-0 flex-1 flex-col py-(--mw-component-channel-row-pill-gap)">
-            <span class="break-words">{name}</span>
-            {#if isGroup}
-              <span
-                class={[
-                  "type-body-sm font-normal",
-                  isSelected ? "text-(--mw-component-channel-row-pill-text-selected)" : "text-(--mw-component-group-avatar-member-count-text)",
-                ]}
-              >
-                {strings.groups.memberCount(memberCount)}
-              </span>
-            {/if}
-          </span>
-          {#if isConversationMuted}{@render mutedMark()}{/if}
-          {#if mentionCount > 0}{@render mentionPip(mentionCount)}{/if}
-        </button>
-      </li>
+    {#each lists.recent as conversation (conversation.id)}
+      {@render conversationRow(conversation)}
     {/each}
   </ul>
+  {#if lists.archived.length > 0}
+    <!-- Archived conversations (ADR-0070): a folding list under the recent ones, its rows quiet
+         like a muted conversation's. A new message brings one back up. -->
+    <h3 class="mt-(--mw-component-category-margin-top) me-(--mw-component-channel-row-margin-inline) flex ps-2xs">
+      <button
+        bind:this={archivedHeader}
+        type="button"
+        aria-expanded={archivedList.isOpen}
+        aria-label={strings.conversations.archivedCount(lists.archived.length)}
+        class="flex min-h-(--mw-component-category-add-round-size) min-w-0 flex-1 items-center gap-(--mw-component-category-title-gap) rounded-xs text-start type-button text-(--mw-component-category-text) transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) hover:text-(--mw-component-category-text-hover) focus-visible:focus-ring-inset pointer-coarse:min-h-(--mw-size-hit-web-min)"
+        onclick={toggleArchivedList}
+        onkeydown={(event) => {
+          if ((event.key === "ArrowLeft" && archivedList.isOpen) || (event.key === "ArrowRight" && !archivedList.isOpen)) {
+            event.preventDefault();
+            toggleArchivedList();
+          }
+        }}
+      >
+        <Icon name={archivedList.isOpen ? "caret-down" : "caret-right"} class="size-(--mw-component-category-chevron-size) shrink-0" />
+        <span class="min-w-0 break-words">{strings.conversations.archived}</span>
+        <span aria-hidden="true" class="tabular-nums">{lists.archived.length}</span>
+      </button>
+    </h3>
+    {#if archivedList.isOpen}
+      <ul>
+        {#each lists.archived as conversation (conversation.id)}
+          {@render conversationRow(conversation)}
+        {/each}
+      </ul>
+    {/if}
+  {/if}
 {/if}
+
+<p class="sr-only" aria-live="polite">{announcement}</p>
+
+{#snippet conversationRow(conversation: DirectMessageChannel)}
+  {@const isSelected = conversation.id === client.selectedChannelId}
+  {@const isArchived = conversation.is_archived === true}
+  {@const isConversationMuted = isTargetMuted({ kind: "conversation", channelId: conversation.id })}
+  {@const isQuiet = isConversationMuted || isArchived}
+  {@const hasUnread = !isSelected && !isConversationMuted && client.hasUnread(conversation.id)}
+  {@const mentionCount = isSelected || isConversationMuted ? 0 : client.mentionCount(conversation.id)}
+  {@const others = otherParticipants(conversation, user?.id ?? null)}
+  {@const [recipient] = others}
+  {@const name = conversationDisplayName(conversation, user?.id ?? null)}
+  {@const isGroup = isGroupConversation(conversation)}
+  {@const memberCount = participantCount(conversation, user?.id ?? null)}
+  {@const rowName = isGroup ? strings.groups.rowLabel(name, memberCount) : name}
+  {@const leavesInstead = conversationRemoval(conversation, user?.id ?? null) === "leave-group"}
+  <li class="group/row relative mt-(--mw-component-channel-row-pill-gap) me-(--mw-component-channel-row-margin-inline)">
+    <!-- Right-click, long press or Shift+F10: the person's menu, or the group's. The status is
+         cut out of the pill's own colour, which changes under the pointer and when open. The
+         pebble is a sibling over the pill's end, so the row keeps hovering while it is pointed at. -->
+    <button
+      type="button"
+      data-conversation-row={conversation.id}
+      aria-current={isSelected ? "page" : undefined}
+      aria-label={nameWithUnreadState(
+        isConversationMuted ? strings.notifications.withMuted(rowName) : rowName,
+        hasUnread,
+        mentionCount,
+      )}
+      class={[
+        pillRowClasses(isSelected, hasUnread, isQuiet),
+        "pointer-coarse:min-h-(--mw-size-hit-web-min)",
+        isSelected
+          ? "[--conversation-ring:var(--mw-component-channel-row-pill-background-selected)]"
+          : "[--conversation-ring:var(--mw-component-navigator-background)] group-hover/row:bg-(--mw-component-channel-row-pill-background-hover) group-hover/row:text-(--mw-component-channel-row-text-hover) group-hover/row:[--conversation-ring:var(--mw-component-channel-row-pill-background-hover)]",
+      ]}
+      onclick={() => selectConversation(conversation.id)}
+      {@attach contextMenuTrigger((origin, invoker) => onopenmenu(conversation, recipient, origin, invoker))}
+    >
+      {#if isGroup}
+        <!-- No presence on a group: its second line counts its people, as on Discord. -->
+        <GroupAvatar people={others} sizeToken="--mw-component-conversation-row-pill-avatar-size" ringColorToken="--conversation-ring" />
+      {:else if recipient}
+        <Avatar
+          user={recipient}
+          sizeToken="--mw-component-conversation-row-pill-avatar-size"
+          presence={client.presenceOf(recipient.id)}
+          ringColorToken="--conversation-ring"
+        />
+      {/if}
+      <span class="flex min-w-0 flex-1 flex-col py-(--mw-component-channel-row-pill-gap)">
+        <span class="break-words">{name}</span>
+        {#if isGroup}
+          <span
+            class={[
+              "type-body-sm font-normal",
+              isSelected ? "text-(--mw-component-channel-row-pill-text-selected)" : "text-(--mw-component-group-avatar-member-count-text)",
+            ]}
+          >
+            {strings.groups.memberCount(memberCount)}
+          </span>
+        {/if}
+      </span>
+      <!-- The end keeps the pebble's room, so a name never runs under it; the marks there step
+           aside while the pebble shows. -->
+      <span
+        class="flex min-w-(--mw-component-conversation-row-close-size) shrink-0 items-center justify-end gap-(--mw-component-channel-row-icon-gap) pointer-fine:group-hover/row:invisible pointer-fine:group-focus-within/row:invisible"
+      >
+        {#if isConversationMuted}{@render mutedMark()}{/if}
+        {#if mentionCount > 0}{@render mentionPip(mentionCount)}{/if}
+      </span>
+    </button>
+    <!-- Archive, or bring back; Shift+click deletes for everyone without asking (as Shift deletes a
+         message), or leaves a group someone else owns. Shown under the pointer and on focus, as a
+         channel's gear: invisible, it takes no click. On a touch screen it never shows (a touch on
+         the row's end would archive it); the long press menu archives and deletes there. -->
+    <button
+      type="button"
+      aria-label={isArchived ? strings.conversations.unarchive(name) : strings.conversations.archive(name)}
+      title={leavesInstead
+        ? isArchived
+          ? strings.conversations.unarchiveHintInGroup
+          : strings.conversations.archiveHintInGroup
+        : isArchived
+          ? strings.conversations.unarchiveHint
+          : strings.conversations.archiveHint}
+      class={[
+        "absolute end-(--mw-component-conversation-row-close-inset-end) top-1/2 grid size-(--mw-component-conversation-row-close-size) -translate-y-1/2 place-items-center rounded-full transition-colors duration-(--mw-motion-duration-fast) ease-(--mw-motion-easing-standard) invisible group-hover/row:visible group-focus-within/row:visible pointer-coarse:hidden focus-visible:focus-ring",
+        isSelected
+          ? "bg-(--mw-component-conversation-row-close-background-selected) text-(--mw-component-conversation-row-close-icon-selected)"
+          : "bg-(--mw-component-conversation-row-close-background) text-(--mw-component-conversation-row-close-icon) hover:text-(--mw-component-conversation-row-close-icon-hover)",
+      ]}
+      onclick={(event) => void archiveOrRemove(conversation, event)}
+    >
+      <Icon name={isArchived ? "arrow-bend-up-left" : "x"} class="size-(--mw-component-conversation-row-close-icon-size)" />
+    </button>
+  </li>
+{/snippet}
 
 <!-- Mentions and new messages at the pill's end: a red pip on its lip (owner's mockup 1A). The
      row's name says the count to screen readers. -->

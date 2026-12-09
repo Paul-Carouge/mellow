@@ -122,7 +122,10 @@ impl Messages {
         }
         self.guilds.publish_to_users(
             &[removed_id],
-            &GatewayEvent::DirectMessageChannelDelete { id: channel_id },
+            &GatewayEvent::DirectMessageChannelDelete {
+                id: channel_id,
+                is_deleted_for_everyone: false,
+            },
         );
         self.announce_group_change(channel_id, None).await;
         // The person who went leaves the group's call (ADR-0062).
