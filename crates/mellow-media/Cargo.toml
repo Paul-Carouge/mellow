@@ -25,6 +25,8 @@ opusic-sys = { version = "0.7.7", optional = true, features = ["dred", "osce"] }
 # through rubato).
 realfft = { version = "3.5.1", optional = true }
 rtrb.workspace = true
+# The video bench only (`video-lab`): SSIMULACRA2, already in the tree through the server.
+ssimulacra2 = { workspace = true, optional = true }
 rubato.workspace = true
 sonora.workspace = true
 str0m.workspace = true
@@ -114,10 +116,18 @@ windows-core = "0.62.2"
 # The offline voice bench (`examples/voice_bench.rs`, `docs/voice-quality-bench.md`): exposes the
 # voice chain to real recordings. Never enabled by the desktop.
 voice-lab = ["dep:opusic-sys", "dep:realfft"]
+# The offline video bench (`examples/video_codec_bench.rs`, `tools/perf/media/README.md`): the
+# engine's conversions and simulcast VP8 encoder on reproducible sequences. Never enabled by the
+# desktop.
+video-lab = ["dep:ssimulacra2"]
 
 [[example]]
 name = "voice_bench"
 required-features = ["voice-lab"]
+
+[[example]]
+name = "video_codec_bench"
+required-features = ["video-lab"]
 
 [build-dependencies]
 cc.workspace = true
