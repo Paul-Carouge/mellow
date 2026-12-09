@@ -14,10 +14,14 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// SQLite allows one writer at a time: one connection queues writes in the pool's FIFO order
 /// instead of several connections polling for the lock (ARCHITECTURE §4.3).
 const WRITER_CONNECTION_COUNT: u32 = 1;
-/// Each SQLite connection runs on its own thread. Measured on 8 cores with 16 writers running
-/// (ADR-0024): 4 readers served about 80 % more history reads and 35 % more writes than sqlx's
-/// default of 10, probably because 11 connection threads then compete for 8 cores.
-const READER_CONNECTION_COUNT: u32 = 4;
+/// Each SQLite connection runs on its own thread, so readers follow the cores: half the hardware
+/// threads, from 4 to 8. Measured on 8 cores with 16 writers running (ADR-0024): 4 readers served
+/// about 80 % more history reads and 35 % more writes than sqlx's default of 10, probably because
+/// 11 connection threads then compete for 8 cores. On 16 hardware threads, once
+/// `SQLITE_DEFAULT_MEMSTATUS=0` had removed SQLite's global lock, 8 readers served 1.7 times the
+/// history pages of 4 and halved a send's latency behind them (ADR-0024 amendment of 2026-12-10).
+const MINIMUM_READER_CONNECTION_COUNT: u32 = 4;
+const MAXIMUM_READER_CONNECTION_COUNT: u32 = 8;
 const DATABASE_KEY_LENGTH_BYTES: usize = 32;
 /// 32 MiB of page cache per connection (negative: KiB), instead of SQLite's 2 MiB. SQLCipher
 /// decrypts every page read from disk; with the default cache a message search on 100 000
@@ -179,6 +183,17 @@ pub(crate) async fn open_encrypted_database_logging_statements(
     open_pools(key_only_options).await
 }
 
+/// How many reader connections a host with `hardware_threads` gets: half of them, from
+/// `MINIMUM_READER_CONNECTION_COUNT` to `MAXIMUM_READER_CONNECTION_COUNT`.
+fn reader_connection_count_for(hardware_threads: usize) -> u32 {
+    u32::try_from(hardware_threads / 2)
+        .unwrap_or(u32::MAX)
+        .clamp(
+            MINIMUM_READER_CONNECTION_COUNT,
+            MAXIMUM_READER_CONNECTION_COUNT,
+        )
+}
+
 /// The writer, then the readers, both keyed by `key_only_options` (ADR-0024).
 async fn open_pools(key_only_options: SqliteConnectOptions) -> Result<Database, StorageError> {
     let pool_options = key_only_options
@@ -199,8 +214,9 @@ async fn open_pools(key_only_options: SqliteConnectOptions) -> Result<Database, 
         .acquire_timeout(BUSY_TIMEOUT)
         .connect_with(pool_options.clone())
         .await?;
+    let hardware_threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let readers = match SqlitePoolOptions::new()
-        .max_connections(READER_CONNECTION_COUNT)
+        .max_connections(reader_connection_count_for(hardware_threads))
         // When every reader is taken, answer busy quickly instead of after sqlx's default 30 s.
         .acquire_timeout(BUSY_TIMEOUT)
         .connect_with(pool_options.pragma("query_only", "ON"))
@@ -408,6 +424,19 @@ mod tests {
         assert!(write_on_reader.is_err(), "a reader accepted a write");
         assert_eq!(writer_connection_limit, WRITER_CONNECTION_COUNT);
         assert_eq!(reader_acquire_timeout, BUSY_TIMEOUT);
+    }
+
+    #[test]
+    fn readers_follow_half_the_hardware_threads_from_four_to_eight() {
+        assert_eq!(reader_connection_count_for(1), 4);
+        assert_eq!(
+            reader_connection_count_for(8),
+            4,
+            "ADR-0024's 8-core measurement"
+        );
+        assert_eq!(reader_connection_count_for(12), 6);
+        assert_eq!(reader_connection_count_for(16), 8);
+        assert_eq!(reader_connection_count_for(128), 8);
     }
 
     #[tokio::test]
