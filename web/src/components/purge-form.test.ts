@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { MAXIMUM_PURGE_CONTAINS_LENGTH, type PublicUser } from "../lib/protocol";
-import { DEFAULT_PURGE_COUNT, emptyPurgeDraft, purgeAuthorOf, purgeDraftProblems, purgeRequestOf } from "./purge-form";
+import {
+  DEFAULT_PURGE_COUNT,
+  emptyPurgeDraft,
+  purgeAuthorOf,
+  purgeDraftProblems,
+  purgePreviewKey,
+  purgeRequestOf,
+} from "./purge-form";
 
 const HOUR = 3_600_000;
 
@@ -10,6 +17,13 @@ function person(id: string, username: string, displayName: string): PublicUser {
 }
 
 describe("purge form", () => {
+  it("counts again for another period, never for the time alone", () => {
+    const anyone = { kind: "anyone" } as const;
+    const keys = [0, 1, 24, 168].map((periodHours) => purgePreviewKey({ ...emptyPurgeDraft(), periodHours }, anyone));
+    expect(new Set(keys).size).toBe(4);
+    expect(purgePreviewKey({ ...emptyPurgeDraft(), count: "0" }, anyone)).toBeNull();
+  });
+
   it("finds the author by unique name, then by a display name only one has", () => {
     const people = [person("1", "ana", "Ana"), person("2", "bob", "Léa"), person("3", "chloe", "Léa"), person("4", "léa", "Dan")];
     expect(purgeAuthorOf("  ", people)).toEqual({ kind: "anyone" });

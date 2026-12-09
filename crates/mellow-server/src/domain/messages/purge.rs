@@ -502,6 +502,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_batch_that_fails_leaves_the_event_and_the_audit_at_what_went() {
+        let fixture = fixture().await;
+        let mut sent = Vec::new();
+        for index in 0..150 {
+            sent.push(
+                fixture
+                    .send(fixture.member, &format!("filler {index}"))
+                    .await,
+            );
+        }
+        // The oldest is in the second batch of 100 (newest first): its deletion fails.
+        let refused = sent[0].id.raw();
+        // A trigger takes no bound parameter; the id is a number this test made.
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "CREATE TRIGGER refuse_one BEFORE DELETE ON messages WHEN old.id = {refused}              BEGIN SELECT RAISE(ABORT, 'refused'); END"
+        )))
+        .execute(fixture.database.writer())
+        .await
+        .unwrap();
+        let mut events = fixture.owner_events();
+        let answer = fixture.purge(fixture.owner, limit(150)).await;
+        let remaining = fixture.remaining_ids().await;
+        let entries = fixture
+            .guilds
+            .list_audit_log(fixture.owner, fixture.guild_id, AuditLogQuery::default())
+            .await
+            .unwrap();
+        fixture.database.close().await;
+
+        assert!(answer.is_err(), "the request says it failed");
+        let payloads: Vec<serde_json::Value> = std::iter::from_fn(|| events.try_recv().ok())
+            .map(|event| serde_json::from_str(&event.payload_json).unwrap())
+            .collect();
+        assert_eq!(payloads.len(), 1, "one event for what went");
+        assert_eq!(payloads[0]["t"], "MESSAGE_DELETE_BULK");
+        assert_eq!(
+            payloads[0]["data"]["ids"].as_array().map(Vec::len),
+            Some(100)
+        );
+        let counts: Vec<&str> = entries
+            .iter()
+            .filter(|entry| entry.action == AuditAction::MessageBulkDelete)
+            .map(|entry| entry.changes[0].new_value.as_str())
+            .collect();
+        assert_eq!(counts, ["100"], "the audit counts what went, nothing more");
+        assert_eq!(remaining.len(), 50, "the failed batch rolled back whole");
+    }
+
+    #[tokio::test]
     async fn links_files_and_the_cap_narrow_what_goes_and_batches_count_into_one_entry() {
         let fixture = fixture().await;
         let with_link = fixture

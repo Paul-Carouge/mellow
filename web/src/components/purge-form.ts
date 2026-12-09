@@ -112,3 +112,13 @@ export function purgeRequestOf(
     dry_run: dryRun,
   };
 }
+
+/**
+ * The question the preview counts, as text, `null` while the draft has a problem. It leaves the time
+ * out (a question asked again a minute later is the same) but keeps the period, which the request
+ * built at time zero no longer tells apart.
+ */
+export function purgePreviewKey(draft: PurgeDraft, author: PurgeAuthor): string | null {
+  const request = purgeRequestOf(draft, author, 0, true);
+  return request === null ? null : JSON.stringify([request, draft.periodHours]);
+}

@@ -16,6 +16,7 @@
     hasPurgeDraftProblems,
     purgeAuthorOf,
     purgeDraftProblems,
+    purgePreviewKey,
     purgeRequestOf,
   } from "./purge-form";
   import Switch from "./Switch.svelte";
@@ -63,11 +64,8 @@
   let previewCount = $state<number | null>(null);
   let isCounting = $state(false);
   let previewGeneration = 0;
-  /** The question being counted, as text: a change of anything else asks nothing new. */
-  const previewKey = $derived.by(() => {
-    const request = purgeRequestOf(draft, author, 0, true);
-    return request === null ? null : JSON.stringify(request);
-  });
+  /** The question being counted: a change of anything else asks nothing new. */
+  const previewKey = $derived(purgePreviewKey(draft, author));
 
   $effect(() => {
     const key = previewKey;

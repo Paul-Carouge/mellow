@@ -66,8 +66,9 @@ pub(super) struct PurgeForm {
     people: Vec<PublicUser>,
     has_tried_deleting: bool,
     preview: Preview,
-    /// The question last counted, without its time: a change of anything else asks nothing new.
-    previewed: Option<PurgeMessagesRequest>,
+    /// The question last counted, without its time but with its period (built at time zero, every
+    /// period reads the same): a change of anything else asks nothing new.
+    previewed: Option<(PurgeMessagesRequest, u32)>,
     preview_generation: u64,
     preview_task: Option<Task<()>>,
     purger: Purger,
@@ -197,7 +198,8 @@ impl PurgeForm {
     fn refresh_preview(&mut self, cx: &mut Context<Self>) {
         let draft = self.draft(cx);
         let author = self.author_of(&draft);
-        let question = purge_request_of(&draft, author, 0, true);
+        let question =
+            purge_request_of(&draft, author, 0, true).map(|request| (request, draft.period_hours));
         if question == self.previewed && self.preview_task.is_some() {
             return;
         }
@@ -516,6 +518,41 @@ mod tests {
         });
         cx.simulate_input(text);
         cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn another_period_counts_again(cx: &mut TestAppContext) {
+        let (view, _session, cx) = open_general(cx, Vec::new(), None);
+        let asked: Rc<RefCell<Vec<PurgeMessagesRequest>>> = Rc::default();
+        let heard = asked.clone();
+        let purger: Purger = Rc::new(move |request, answer, cx| {
+            heard.borrow_mut().push(request);
+            answer(Ok(3), cx);
+        });
+        let form = cx.update(|window, cx| {
+            let (dialog, form) = open_purge_dialog("general", Vec::new(), purger, window, cx);
+            let subscription = cx.subscribe(&form, |_, Purged(_): &Purged, _| {});
+            view.update(cx, |view, cx| {
+                view.confirmation = Some((dialog, subscription));
+                cx.notify();
+            });
+            form
+        });
+        cx.run_until_parked();
+        wait_for_preview(cx);
+        for hours in [1, 24] {
+            form.update(cx, |form, cx| {
+                form.period_hours = hours;
+                form.refresh_preview(cx);
+            });
+            wait_for_preview(cx);
+        }
+        let periods: Vec<bool> = asked
+            .borrow()
+            .iter()
+            .map(|request| request.newer_than_unix_milliseconds.is_some())
+            .collect();
+        assert_eq!(periods, [false, true, true], "each period is counted");
     }
 
     #[gpui::test]

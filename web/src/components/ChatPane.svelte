@@ -205,7 +205,8 @@
   let viewingReactionsOfId = $state<Snowflake | null>(null);
   let isCreatingPoll = $state(false);
   let isCreatingChecklist = $state(false);
-  let isClearingMessages = $state(false);
+  /** The channel "/clear" was opened in: it stays the target if another channel gets selected meanwhile. */
+  let clearingChannel = $state<Channel | null>(null);
   /** The progress bar dialog: `message` null creates one, else updates that message's bar. */
   let progressBarDialog = $state<{ message: Message | null } | null>(null);
   let viewingVotersOf = $state<{ message: Message; answerId: number } | null>(null);
@@ -239,8 +240,8 @@
   );
   // Who "/clear" can name (ADR-0068): the members, and the channel's authors who may have left.
   const purgeCandidates = $derived(
-    isClearingMessages && channel
-      ? [...mentionCandidates, ...client.messages(channel.id).map((message) => message.author)]
+    clearingChannel
+      ? [...mentionCandidates, ...client.messages(clearingChannel.id).map((message) => message.author)]
       : [],
   );
   // Roles and @everyone after the people, in a server's channels only (ADR-0040).
@@ -267,6 +268,8 @@
     picker = null;
     gifPickerAnchor = null;
     isPinsPanelOpen = false;
+    // Another place: "/clear" never acts on a channel it was not opened in.
+    clearingChannel = null;
   });
 
   // Edits are refused where sending is.
@@ -1037,7 +1040,7 @@
         } else if (command === "checklist") {
           isCreatingChecklist = true;
         } else if (command === "clear") {
-          isClearingMessages = true;
+          clearingChannel = channel;
         } else {
           progressBarDialog = { message: null };
         }
@@ -1231,16 +1234,16 @@
   </LazyComponent>
 {/if}
 
-{#if isClearingMessages && channel}
-  {@const purgedChannel = channel}
-  <LazyComponent load={() => import("./ClearMessagesDialog.svelte")} onclose={() => (isClearingMessages = false)}>
+{#if clearingChannel}
+  {@const purgedChannel = clearingChannel}
+  <LazyComponent load={() => import("./ClearMessagesDialog.svelte")} onclose={() => (clearingChannel = null)}>
     {#snippet children({ default: ClearMessagesDialog })}
       <ClearMessagesDialog
         channelName={purgedChannel.name}
         people={purgeCandidates}
         purge={(request) => client.purgeMessages(purgedChannel.id, request)}
         ondone={(count) => (notice = strings.purge.done(count))}
-        onclose={() => (isClearingMessages = false)}
+        onclose={() => (clearingChannel = null)}
         fallbackFocus={focusComposer}
       />
     {/snippet}
