@@ -25,6 +25,9 @@ const ASSET: Option<&str> = if cfg!(all(windows, target_arch = "x86_64")) {
     Some("yt-dlp_linux")
 } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
     Some("yt-dlp_linux_aarch64")
+} else if cfg!(target_os = "macos") {
+    // One universal build for Apple silicon and Intel Macs.
+    Some("yt-dlp_macos")
 } else {
     None
 };
@@ -268,6 +271,8 @@ mod tests {
 AC8ABEF21E2C2A6A341CFF7969B05497AAD40390B22BEB5AB1BD1CDCF8792DF5  yt-dlp.exe
 ffff  yt-dlp_linux
 1111111111111111111111111111111111111111111111111111111111111111 *yt-dlp_arm64.exe
+4cc85940e10e5d7f8705d1461dba87fda6d9f703fc3ea3de978349c4492c1417  yt-dlp_macos
+c3cbf6c48e3bfcee55a645b4d801b3840641ba49e1223afc2c2db42e7d91f58a  yt-dlp_macos.zip
 ";
 
     #[test]
@@ -282,12 +287,22 @@ ffff  yt-dlp_linux
         );
         // Not a whole SHA-256: refused rather than compared.
         assert_eq!(checksum_for(SUMS, "yt-dlp_linux"), None);
-        assert_eq!(checksum_for(SUMS, "yt-dlp_macos"), None);
+        assert_eq!(checksum_for(SUMS, "yt-dlp_linux_aarch64"), None);
+        // The macOS build, not its zipped folder.
+        assert_eq!(
+            checksum_for(SUMS, "yt-dlp_macos").as_deref(),
+            Some("4cc85940e10e5d7f8705d1461dba87fda6d9f703fc3ea3de978349c4492c1417")
+        );
         // "yt-dlp" is not "yt-dlp.exe".
         assert_eq!(
             checksum_for(SUMS, "yt-dlp").as_deref(),
             Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
         );
+    }
+
+    #[test]
+    fn every_desktop_system_has_a_build() {
+        assert!(ASSET.is_some());
     }
 
     #[test]
