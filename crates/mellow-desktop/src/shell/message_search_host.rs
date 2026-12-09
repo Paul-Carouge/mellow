@@ -12,7 +12,6 @@ use crate::i18n::strings;
 use crate::message_search::{FieldPlacement, MessageSearchEvent, MessageSearchView};
 use crate::theme::tokens::{BREAKPOINT_SIDE_SHEET, SIZE_SHEET_INSET};
 use crate::theme::{color, length, theme, window_width_at_default_zoom};
-use crate::window_chrome::TITLE_BAR_BAND_HEIGHT;
 
 /// Whether the results dock beside the conversation at this window width: past the side sheet's
 /// breakpoint, with room for the channel list, the conversation and the results at their minimum.
@@ -221,14 +220,13 @@ impl DuskShell {
         let panel = if is_full_window {
             div()
                 .size_full()
-                .pt(length(TITLE_BAR_BAND_HEIGHT))
                 .bg(color(tokens.component_side_sheet_background))
                 .child(results)
         } else {
             // Inside the conversation sheet's frame, as the member overlay.
             div()
                 .h_full()
-                .pt(length(TITLE_BAR_BAND_HEIGHT + 3.0 * SIZE_SHEET_INSET))
+                .pt(length(3.0 * SIZE_SHEET_INSET))
                 .pb(length(2.0 * SIZE_SHEET_INSET))
                 .pr(length(2.0 * SIZE_SHEET_INSET))
                 .child(

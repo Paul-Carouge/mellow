@@ -162,7 +162,7 @@ fn a_narrow_window_shows_the_sheet_alone_and_the_navigator_as_a_drawer(cx: &mut 
     assert!(cx.debug_bounds("side-sheet").is_none());
     let sheet = bounds_of(cx, "sheet");
     assert_eq!(sheet.origin.x, px(0.0));
-    assert_eq!(sheet.origin.y, px(TITLE_BAR_BAND_HEIGHT));
+    assert_eq!(sheet.origin.y, px(0.0));
     assert_eq!(sheet.size.width, px(BREAKPOINT_NAVIGATOR - 1.0));
 
     // "Open navigation" brings the navigator in from the leading edge; Esc puts it away.

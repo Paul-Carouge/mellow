@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Changed
+- Desktop on macOS: the window looks as on Windows and Linux. The traffic lights give way to Mellow's Minimise, Maximise and Close buttons at the right of the title band; Maximise fills the screen and restores, a double click on the band follows the system's setting (ADR-0071).
 - Desktop: YouTube videos play in their card on macOS too, as on Windows and Linux, instead of opening the browser: H.264 pictures decoded by the system, the sound in AAC, streamed and never saved. Without yt-dlp installed (Homebrew or `~/.local/bin`), the app downloads its official macOS build once, as on the other systems (ADR-0063, ADR-0067).
 
 ## [0.59.0] - 2026-12-09
