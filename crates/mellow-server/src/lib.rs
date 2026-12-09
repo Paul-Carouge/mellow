@@ -6,6 +6,8 @@ pub mod domain;
 pub(crate) mod events;
 pub(crate) mod gateway;
 pub(crate) mod http;
+#[cfg(test)]
+mod query_report;
 pub mod storage;
 pub(crate) mod tls;
 pub(crate) mod voice;
