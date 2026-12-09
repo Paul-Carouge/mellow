@@ -122,6 +122,7 @@ impl DuskShell {
             strings.members().members()
         };
         let entity = cx.entity();
+        let has_call_view = self.call_view.is_some();
         let body: Vec<AnyElement> = match &guild {
             None => group
                 .map(|group| group_sheet_rows(&self.home, &self.session, &group, window, cx))
@@ -653,8 +654,9 @@ impl DuskShell {
                     )
                     // Docked, the header's members key (lit while open) closes the list: no
                     // second cross beside the window's own (owner, 2026-12-09). Over the
-                    // conversation, that key may be under the sheet, so the cross stays.
-                    .when(width.is_none(), |head| {
+                    // conversation, that key may be under the sheet, and a call or a watched
+                    // screen replaces the header that holds it: the cross stays then.
+                    .when(width.is_none() || has_call_view, |head| {
                         head.child(
                             div()
                                 .debug_selector(|| "member-sheet-close".to_owned())

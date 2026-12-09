@@ -606,6 +606,9 @@ fn a_docked_member_list_closes_from_its_header_key_and_an_overlay_keeps_its_cros
         shell.update(cx, |shell, cx| shell.toggle_member_sheet(window, cx));
     });
     cx.run_until_parked();
-    assert!(cx.debug_bounds("side-sheet").is_some(), "the overlay is open");
+    assert!(
+        cx.debug_bounds("side-sheet").is_some(),
+        "the overlay is open"
+    );
     assert!(cx.debug_bounds("member-sheet-close").is_some());
 }
