@@ -117,6 +117,7 @@ pub fn start(
     voice::leave_the_call_when_the_app_quits(cx);
     Session::end_connection_when_the_app_quits(&session, cx);
     notifier::follow_session_for_notifications(&session, cx);
+    perf_probe::milestone("quit_handlers_installed");
     let voice = voice::install_voice(&session, voice::system_audio_devices(), cx);
     perf_probe::milestone("voice_installed");
     voice::global_push_to_talk::install_global_push_to_talk(&voice, cx);
@@ -128,9 +129,9 @@ pub fn start(
     cx.bind_keys([KeyBinding::new(QUIT_KEYSTROKE, Quit, None)]);
     i18n::use_system_language(cx);
     set_app_menus(cx);
-    dock_and_tray::install_menu_bar_item(cx);
 
     if let Some(forced_appearance) = components::gallery::gallery_requested() {
+        dock_and_tray::install_menu_bar_item(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.open_window(
             components::gallery::gallery_window_options(cx),
@@ -165,5 +166,9 @@ pub fn start(
         })
         .detach();
     }
-    background::open_main_window_and_stay_in_background(session, cx)
+    background::open_main_window_and_stay_in_background(session, cx)?;
+    // After the window's first frame is drawn rather than before: the notification area icon
+    // takes 4 ms on Windows, and nothing closes the window before this returns.
+    dock_and_tray::install_menu_bar_item(cx);
+    Ok(())
 }

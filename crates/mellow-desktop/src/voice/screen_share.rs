@@ -123,8 +123,10 @@ pub enum SharedSound {
 /// Your share, kept by [`Voice`].
 pub(super) struct ScreenSharing {
     sources: Arc<dyn ScreenSources>,
-    /// Asked once: the session kind does not change while the app runs.
-    picker: ScreenPicker,
+    /// Asked once: the session kind does not change while the app runs. Asked off the interface's
+    /// thread after start-up ([`Self::learn_the_picker_in_the_background`]): on Windows the
+    /// question loads Windows.Graphics.Capture, 20 ms that kept the window from opening.
+    picker: Arc<std::sync::OnceLock<ScreenPicker>>,
     phase: ScreenSharePhase,
     problem: Option<ScreenShareProblem>,
     /// The in-app picker's list while it is open.
@@ -147,10 +149,9 @@ pub(super) struct ScreenSharing {
 
 impl ScreenSharing {
     pub(super) fn new(sources: Arc<dyn ScreenSources>) -> Self {
-        let picker = sources.picker();
         Self {
             sources,
-            picker,
+            picker: Arc::default(),
             phase: ScreenSharePhase::Off,
             problem: None,
             listing: None,
@@ -167,6 +168,21 @@ impl ScreenSharing {
 
     pub(super) fn system() -> Self {
         Self::new(Arc::new(SystemScreenSources))
+    }
+
+    pub(super) fn learn_the_picker_in_the_background(&self, cx: &App) {
+        let (sources, picker) = (self.sources.clone(), self.picker.clone());
+        cx.background_executor()
+            .spawn(async move {
+                picker.get_or_init(|| sources.picker());
+            })
+            .detach();
+    }
+
+    /// How this system lets the person pick what to share; asked here if the background has not
+    /// answered yet.
+    fn picker(&self) -> ScreenPicker {
+        *self.picker.get_or_init(|| self.sources.picker())
     }
 
     /// Turns the share off: its capture stops off the UI thread, late answers are dropped.
@@ -275,7 +291,7 @@ impl Voice {
     /// How this system lets the person pick what to share.
     #[must_use]
     pub fn screen_picker(&self) -> ScreenPicker {
-        self.screen.picker
+        self.screen.picker()
     }
 
     /// The share button is offered: connected, on a system that can capture (the web's
@@ -283,7 +299,7 @@ impl Voice {
     #[must_use]
     pub fn can_share_screen(&self) -> bool {
         self.phase() == Some(super::CallPhase::Connected)
-            && self.screen.picker != ScreenPicker::Unavailable
+            && self.screen.picker() != ScreenPicker::Unavailable
     }
 
     /// A running share can switch source in the app's picker: only where the picker lists
@@ -292,7 +308,7 @@ impl Voice {
     /// stopped, then started again.
     #[must_use]
     pub fn can_switch_screen_source(&self) -> bool {
-        self.screen.picker == ScreenPicker::InApp && cfg!(target_os = "macos")
+        self.screen.picker() == ScreenPicker::InApp && cfg!(target_os = "macos")
     }
 
     #[must_use]
@@ -369,7 +385,7 @@ impl Voice {
             return;
         }
         self.screen.problem = None;
-        if self.screen.picker == ScreenPicker::System {
+        if self.screen.picker() == ScreenPicker::System {
             self.begin_screen_share(ScreenChoice::SystemPicker, cx);
             return;
         }
@@ -522,17 +538,17 @@ impl Voice {
             Ok(share) if share.is_on() => {
                 self.screen.phase = ScreenSharePhase::On;
                 self.screen.codec = share.codec();
-                self.screen.sound = match shared_sound_of(share.sound(), sound, self.screen.picker)
-                {
-                    SharedSound::Application(_) => SharedSound::Application(
-                        self.screen
-                            .sound_application
-                            .as_ref()
-                            .map(|application| application.name.clone())
-                            .unwrap_or_default(),
-                    ),
-                    other => other,
-                };
+                self.screen.sound =
+                    match shared_sound_of(share.sound(), sound, self.screen.picker()) {
+                        SharedSound::Application(_) => SharedSound::Application(
+                            self.screen
+                                .sound_application
+                                .as_ref()
+                                .map(|application| application.name.clone())
+                                .unwrap_or_default(),
+                        ),
+                        other => other,
+                    };
                 self.screen.share = Some(share);
                 self.screen.announcement = strings.screen_share().you_are_sharing().into();
                 play_interface_sound(InterfaceSound::ShareStart, cx);
@@ -618,7 +634,7 @@ impl Voice {
     /// Lists the applications playing sound, where they are offered (Wayland), off the UI
     /// thread; the share options show them once known.
     pub fn refresh_sound_applications(&mut self, cx: &mut Context<Self>) {
-        if self.screen.picker != ScreenPicker::System {
+        if self.screen.picker() != ScreenPicker::System {
             return;
         }
         let sources = Arc::clone(&self.screen.sources);
