@@ -29,7 +29,7 @@ use mellow_client_core::shared_logic::channel_settings::can_manage_channel;
 use mellow_client_core::shared_logic::context_menus_places::{
     CategoryMenuAction, CategoryMenuFacts, ChannelMenuAction, ChannelMenuFacts,
     ChatHeaderMenuAction, ChatHeaderMenuFacts, MenuLine, NotificationMenuAction, ServerMenuAction,
-    ServerMenuFacts, ServerMenuPlace, category_menu_actions, channel_menu_actions,
+    ServerMenuFacts, ServerMenuPlace, VoiceMenuAction, category_menu_actions, channel_menu_actions,
     chat_header_menu_actions, server_menu_actions, server_menu_facts_of,
 };
 use mellow_client_core::shared_logic::notification_settings::{
@@ -363,7 +363,8 @@ impl DuskShell {
         Some((label, items))
     }
 
-    /// A text channel's row.
+    /// A text or voice channel's row.
+    #[allow(clippy::too_many_lines)] // One menu's items, in the order they show.
     fn channel_menu_entries(
         &self,
         channel_id: Snowflake,
@@ -381,11 +382,18 @@ impl DuskShell {
                 .find(|channel| channel.id == channel_id)
                 .map(|channel| (guild, channel))
         })?;
-        if channel.kind != ChannelKind::Text {
-            return None;
-        }
+        let is_voice = match channel.kind {
+            ChannelKind::Text => false,
+            ChannelKind::Voice => true,
+            ChannelKind::Category => return None,
+        };
         let guild_id = guild.id;
-        let shown_name = format!("#{}", channel.name);
+        let shown_name = if is_voice {
+            channel.name.clone()
+        } else {
+            format!("#{}", channel.name)
+        };
+        let voice = is_voice.then(|| self.voice_menu_action(channel_id, cx));
         let can_manage = can_manage_channel(state.my_channel_permissions(channel_id));
         let facts = ChannelMenuFacts {
             can_edit_channel: crate::settings::channel::has_channel_settings_page_for_reader(
@@ -398,7 +406,7 @@ impl DuskShell {
                 && can_manage
                 && self.has_categories(guild_id, cx),
             can_delete: can_manage,
-            voice: None,
+            voice,
         };
         let notification_target = NotificationTarget::Channel {
             guild_id,
@@ -456,9 +464,42 @@ impl DuskShell {
                 )
                 .tone(MenuItemTone::Danger),
             ),
-            ChannelMenuAction::JoinVoice | ChannelMenuAction::LeaveVoice => None,
+            ChannelMenuAction::JoinVoice => Some(entry(
+                &shell,
+                words.context_menu().join_voice(),
+                IconName::SpeakerHigh,
+                move |shell, _, cx| shell.join_voice(channel_id, cx),
+            )),
+            ChannelMenuAction::LeaveVoice => Some(
+                entry(
+                    &shell,
+                    words.context_menu().leave_voice(),
+                    IconName::PhoneDisconnect,
+                    move |shell, _, cx| shell.leave_voice(cx),
+                )
+                .tone(MenuItemTone::Danger),
+            ),
         });
         Some((words.context_menu().actions_for(&shown_name), items))
+    }
+
+    /// A voice channel's menu offers Join, or Leave in the channel you are in, as on the web.
+    fn voice_menu_action(&self, channel_id: Snowflake, cx: &gpui::App) -> VoiceMenuAction {
+        let is_here = self
+            .voice
+            .as_ref()
+            .is_some_and(|voice| voice.read(cx).channel_id() == Some(channel_id));
+        if is_here {
+            VoiceMenuAction::Leave
+        } else {
+            VoiceMenuAction::Join
+        }
+    }
+
+    fn leave_voice(&self, cx: &mut Context<Self>) {
+        if let Some(voice) = self.voice.clone() {
+            voice.update(cx, crate::voice::Voice::leave);
+        }
     }
 
     /// A category's header.

@@ -121,6 +121,9 @@ Type: files; Name: "{app}\mellow-player.exe"
 [UninstallDelete]
 ; Updates being staged; preferences, drafts, the picture cache and the session stay, as on Linux.
 Type: filesandordirs; Name: "{localappdata}\mellow\updates"
+; Mellow's own copy of yt-dlp and its update stamp (ADR-0067), and what an interrupted update of
+; it leaves.
+Type: filesandordirs; Name: "{localappdata}\mellow\tools"
 ; The former player window's WebView2 folder (ADR-0061, superseded by ADR-0063), left by an older
 ; version: the web engine's own files, nothing of the user's.
 Type: filesandordirs; Name: "{localappdata}\mellow\player-web-view"
