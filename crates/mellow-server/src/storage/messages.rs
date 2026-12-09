@@ -1,10 +1,11 @@
 //! Messages, pins, mentions and read states (migrations 0003, 0012, 0016 and 0035).
 
-use mellow_protocol::{ForwardOrigin, Snowflake};
+use futures_util::TryStreamExt as _;
+use mellow_protocol::{AuditChange, AuditChangeKey, ForwardOrigin, Snowflake};
 
 use super::Database;
 
-use crate::storage::audit_log::{NewAuditEntry, insert_audit_entry};
+use crate::storage::audit_log::{NewAuditEntry, insert_audit_entry, update_audit_entry_changes};
 use crate::storage::guilds::GuildStorageError;
 use crate::storage::link_previews::{StoredLinkPreview, keep_previews_of_links};
 use crate::storage::sqlite_integers::{
@@ -571,6 +572,157 @@ pub(crate) async fn delete_message(
     }
     transaction.commit().await?;
     Ok(())
+}
+
+/// A message a purge looks at, as its filter reads it (ADR-0068).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PurgeCandidate {
+    pub(crate) id: Snowflake,
+    pub(crate) author_id: Snowflake,
+    pub(crate) content: String,
+    pub(crate) has_file: bool,
+}
+
+/// A channel's newest messages from an id on, with whether each has a file: walks the
+/// `(channel_id, id)` index backwards (a test reads its plan).
+pub(crate) const PURGE_CANDIDATES_QUERY: &str = "SELECT id, author_id, content, \
+     EXISTS (SELECT 1 FROM attachments WHERE attachments.message_id = messages.id) \
+     FROM messages WHERE channel_id = ? AND id >= ? ORDER BY id DESC LIMIT ?";
+
+/// The ids, newest first, of at most `limit` messages of `channel_id` that `keep` accepts, among
+/// its `scan_window` newest messages from `oldest_id` on. Rows are read one at a time and dropped,
+/// so memory holds only the kept ids, and reading stops at the `limit`-th one.
+///
+/// # Errors
+/// Fails on database errors.
+pub(crate) async fn find_purge_candidates(
+    database: &Database,
+    channel_id: Snowflake,
+    oldest_id: Snowflake,
+    scan_window: u32,
+    limit: usize,
+    mut keep: impl FnMut(&PurgeCandidate) -> bool,
+) -> Result<Vec<Snowflake>, MessageStorageError> {
+    let (Some(channel_id), Some(oldest_id)) =
+        (lookup_integer(channel_id), lookup_integer(oldest_id))
+    else {
+        return Ok(Vec::new());
+    };
+    let mut rows = sqlx::query_as::<_, (i64, i64, String, bool)>(PURGE_CANDIDATES_QUERY)
+        .bind(channel_id)
+        .bind(oldest_id)
+        .bind(i64::from(scan_window))
+        .fetch(database.readers());
+    let mut ids = Vec::new();
+    while ids.len() < limit
+        && let Some((id, author_id, content, has_file)) = rows.try_next().await?
+    {
+        let candidate = PurgeCandidate {
+            id: to_snowflake(id)?,
+            author_id: to_snowflake(author_id)?,
+            content,
+            has_file,
+        };
+        if keep(&candidate) {
+            ids.push(candidate.id);
+        }
+    }
+    Ok(ids)
+}
+
+/// Messages a purge deletes per transaction: each also leaves the search index through FTS5's
+/// secure-delete, about 0.3 ms per message in a database of a million (ADR-0029), so a batch holds
+/// the writer for about 30 ms and other writes go in between.
+const PURGED_MESSAGES_PER_TRANSACTION: usize = 100;
+
+/// What a purge deleted: `ids` were committed even when `interrupted_by` says a later batch failed.
+#[derive(Debug)]
+pub(crate) struct PurgedMessages {
+    pub(crate) ids: Vec<Snowflake>,
+    pub(crate) interrupted_by: Option<MessageStorageError>,
+}
+
+/// Deletes the messages of `ids` still in `channel_id`, `PURGED_MESSAGES_PER_TRANSACTION` per
+/// transaction, as `delete_message` does one: reactions, mentions, previews, polls, checklists and
+/// attachment rows go by cascade, search rows by trigger, files with the orphan sweep. `audit` is
+/// recorded with the first batch that deletes something and its `count` change raised by each
+/// later one in that batch's transaction, so the log always says what was committed.
+pub(crate) async fn purge_messages(
+    database: &Database,
+    channel_id: Snowflake,
+    ids: &[Snowflake],
+    mut audit: Option<NewAuditEntry>,
+) -> PurgedMessages {
+    let mut deleted = Vec::with_capacity(ids.len());
+    let mut is_audit_written = false;
+    for batch in ids.chunks(PURGED_MESSAGES_PER_TRANSACTION) {
+        match purge_batch(
+            database,
+            channel_id,
+            batch,
+            audit.as_mut(),
+            is_audit_written,
+            deleted.len(),
+        )
+        .await
+        {
+            Ok(batch_deleted) => {
+                is_audit_written |= !batch_deleted.is_empty();
+                deleted.extend(batch_deleted);
+            }
+            Err(error) => {
+                return PurgedMessages {
+                    ids: deleted,
+                    interrupted_by: Some(error),
+                };
+            }
+        }
+    }
+    PurgedMessages {
+        ids: deleted,
+        interrupted_by: None,
+    }
+}
+
+async fn purge_batch(
+    database: &Database,
+    channel_id: Snowflake,
+    batch: &[Snowflake],
+    audit: Option<&mut NewAuditEntry>,
+    is_audit_written: bool,
+    deleted_before: usize,
+) -> Result<Vec<Snowflake>, MessageStorageError> {
+    let mut transaction = database.writer().begin_with("BEGIN IMMEDIATE").await?;
+    let deleted_ids: Vec<i64> = sqlx::query_scalar(
+        "DELETE FROM messages WHERE channel_id = ? \
+         AND id IN (SELECT value FROM json_each(?)) RETURNING id",
+    )
+    .bind(to_sqlite_integer(channel_id.raw())?)
+    .bind(json_array_of_ids(batch))
+    .fetch_all(&mut *transaction)
+    .await?;
+    if let Some(audit) = audit
+        && !deleted_ids.is_empty()
+    {
+        audit.changes = vec![AuditChange {
+            key: AuditChangeKey::Count,
+            old_value: String::new(),
+            new_value: (deleted_before + deleted_ids.len()).to_string(),
+        }];
+        if is_audit_written {
+            update_audit_entry_changes(&mut transaction, audit.id, &audit.changes).await?;
+        } else {
+            insert_audit_entry(&mut transaction, audit).await?;
+        }
+    }
+    transaction.commit().await?;
+    let mut deleted: Vec<Snowflake> = deleted_ids
+        .into_iter()
+        .map(to_snowflake)
+        .collect::<Result<_, _>>()?;
+    // RETURNING follows no order: keep the batch's, newest first.
+    deleted.sort_unstable_by(|left, right| right.cmp(left));
+    Ok(deleted)
 }
 
 /// What pinning a message did.

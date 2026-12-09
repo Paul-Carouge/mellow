@@ -273,6 +273,10 @@ pub enum AuditAction {
     /// A moderator deleted someone else's message: `target_id` is its author, `context_id` the
     /// channel. Authors deleting their own messages are not recorded.
     MessageDelete,
+    /// A moderator purged several messages at once (ADR-0068): `context_id` is the channel,
+    /// `target_id` the author the purge was limited to (none otherwise), and the `count` change's
+    /// new value how many went. Added after `v0.58.0`.
+    MessageBulkDelete,
     /// `target_id` is the message, `context_id` the channel.
     MessagePin,
     /// `target_id` is the message, `context_id` the channel.
@@ -343,6 +347,8 @@ pub enum AuditChangeKey {
     /// Of a role menu or the roles given on joining (ADR-0069): role ids in decimal, separated by
     /// commas, empty for none. Added after `v0.58.0`.
     Roles,
+    /// Of a purge: how many messages went, the old value empty. Added after `v0.58.0`.
+    Count,
     /// A field added by a newer server.
     #[serde(other)]
     Unknown,

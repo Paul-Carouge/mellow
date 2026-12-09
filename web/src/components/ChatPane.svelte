@@ -181,6 +181,8 @@
     guild !== null && channel !== null && hasPermission(guild.my_permissions, Permission.MANAGE_ROLES),
   );
   const canCreateRoleMenus = $derived(canSendMessages && canManageRoleMenus && channel?.kind === "text");
+  // "/clear" (ADR-0068): moderators who read the history, in a server's channels only.
+  const canPurgeMessages = $derived(channel !== null && canManageMessages && canReadHistory);
   const composerLabel = $derived(
     channel
       ? strings.chat.composerInChannel(channel.name)
@@ -209,6 +211,8 @@
   let viewingReactionsOfId = $state<Snowflake | null>(null);
   let isCreatingPoll = $state(false);
   let isCreatingChecklist = $state(false);
+  /** The channel "/clear" was opened in: it stays the target if another channel gets selected meanwhile. */
+  let clearingChannel = $state<Channel | null>(null);
   /** The progress bar dialog: `message` null creates one, else updates that message's bar. */
   let progressBarDialog = $state<{ message: Message | null } | null>(null);
   /** The role menu dialog: `message` null creates one, else edits that message's menu. */
@@ -242,6 +246,12 @@
       ? (client.membersByGuild.get(guild.id) ?? []).map((member) => member.user)
       : (conversation?.recipients ?? []),
   );
+  // Who "/clear" can name (ADR-0068): the members, and the channel's authors who may have left.
+  const purgeCandidates = $derived(
+    clearingChannel
+      ? [...mentionCandidates, ...client.messages(clearingChannel.id).map((message) => message.author)]
+      : [],
+  );
   // Roles and @everyone after the people, in a server's channels only (ADR-0040).
   const canMentionEveryone = $derived(
     guild !== null &&
@@ -266,6 +276,8 @@
     picker = null;
     gifPickerAnchor = null;
     isPinsPanelOpen = false;
+    // Another place: "/clear" never acts on a channel it was not opened in.
+    clearingChannel = null;
   });
 
   // Edits are refused where sending is.
@@ -1071,6 +1083,7 @@
       {canCreatePolls}
       {canCreateChecklists}
       {canCreateRoleMenus}
+      {canPurgeMessages}
       isGifPickerOpen={gifPickerAnchor !== null}
       hasUnreadBar={unreadBar !== null}
       maximumHeight={maximumComposerHeight}
@@ -1083,6 +1096,8 @@
           isCreatingChecklist = true;
         } else if (command === "roleMenu") {
           roleMenuDialog = { message: null };
+        } else if (command === "clear") {
+          clearingChannel = channel;
         } else {
           progressBarDialog = { message: null };
         }
@@ -1272,6 +1287,22 @@
   <LazyComponent load={() => import("./CreateChecklistDialog.svelte")} onclose={() => (isCreatingChecklist = false)}>
     {#snippet children({ default: CreateChecklistDialog })}
       <CreateChecklistDialog onsend={sendChecklist} onclose={() => (isCreatingChecklist = false)} fallbackFocus={focusComposer} />
+    {/snippet}
+  </LazyComponent>
+{/if}
+
+{#if clearingChannel}
+  {@const purgedChannel = clearingChannel}
+  <LazyComponent load={() => import("./ClearMessagesDialog.svelte")} onclose={() => (clearingChannel = null)}>
+    {#snippet children({ default: ClearMessagesDialog })}
+      <ClearMessagesDialog
+        channelName={purgedChannel.name}
+        people={purgeCandidates}
+        purge={(request) => client.purgeMessages(purgedChannel.id, request)}
+        ondone={(count) => (notice = strings.purge.done(count))}
+        onclose={() => (clearingChannel = null)}
+        fallbackFocus={focusComposer}
+      />
     {/snippet}
   </LazyComponent>
 {/if}

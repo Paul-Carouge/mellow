@@ -446,6 +446,16 @@ pub enum GatewayEvent {
         channel_id: Snowflake,
         id: Snowflake,
     },
+    /// Several messages of one channel deleted at once by a moderator's purge (ADR-0068): one
+    /// event for all of them, newest first. Older clients skip it and keep the rows until they
+    /// load the channel again.
+    MessageDeleteBulk {
+        /// `None` in a direct-message conversation, and then left out of the frame.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        guild_id: Option<Snowflake>,
+        channel_id: Snowflake,
+        ids: Vec<Snowflake>,
+    },
     /// The message's link previews, all of them, as the server fetched them after a send or an
     /// edit (ADR-0041); never empty: an edit drops the previews of the links it removed in its own
     /// `MESSAGE_UPDATE`. Older clients skip it.

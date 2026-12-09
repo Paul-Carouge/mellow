@@ -111,6 +111,8 @@
     canCreateChecklists: boolean;
     /** And "Manage roles" in a server's text channel (ADR-0069): the menu offers the role menu. */
     canCreateRoleMenus: boolean;
+    /** And "Manage messages" with the history (ADR-0068): the menu offers "/clear". */
+    canPurgeMessages: boolean;
     isGifPickerOpen: boolean;
     /** Escape marks the channel as read while the unread bar shows. */
     hasUnreadBar: boolean;
@@ -145,6 +147,7 @@
     canCreatePolls,
     canCreateChecklists,
     canCreateRoleMenus,
+    canPurgeMessages,
     isGifPickerOpen,
     hasUnreadBar,
     maximumHeight,
@@ -237,7 +240,9 @@
           ? canCreateChecklists
           : command.id === "roleMenu"
             ? canCreateRoleMenus
-            : true,
+            : command.id === "clear"
+              ? canPurgeMessages
+              : true,
     ),
   );
   let suggestionQuery = $state<SuggestionQuery | null>(null);
@@ -687,7 +692,7 @@
         void writeEdit(applySlashCommand(field.value, suggestionQuery, suggestion.named.command, strings.chat.linkTextPlaceholder));
       }
       const { id } = suggestion.named.command;
-      if (id === "poll" || id === "checklist" || id === "progressBar" || id === "roleMenu") {
+      if (id === "poll" || id === "checklist" || id === "progressBar" || id === "roleMenu" || id === "clear") {
         onopendialog(id);
       }
       return;

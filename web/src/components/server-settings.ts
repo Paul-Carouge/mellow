@@ -490,6 +490,13 @@ export function auditEntrySentence(entry: AuditLogEntry, context: AuditContext):
       return log.memberBanRemove(actor, personName(context, target));
     case "message_delete":
       return log.messageDelete(actor, personName(context, target), channelName(context, entry.context_id));
+    case "message_bulk_delete": {
+      const count = Number(changeOf(entry, "count")?.new_value ?? 0);
+      const channel = channelName(context, entry.context_id);
+      return target === null
+        ? log.messageBulkDelete(actor, count, channel)
+        : log.messageBulkDeleteBy(actor, count, personName(context, target), channel);
+    }
     case "message_pin":
       return log.messagePin(actor, channelName(context, entry.context_id));
     case "message_unpin":

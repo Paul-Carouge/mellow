@@ -21,6 +21,7 @@ mod forwarding;
 mod gif_picker_host;
 mod pins_panel;
 mod poll_voters_dialog;
+mod purge_dialog;
 mod reactions_dialog;
 mod role_menu_dialog;
 mod rows;
@@ -493,6 +494,7 @@ impl ConversationView {
                 can_create_polls: rights.can_create_polls,
                 can_create_checklists: rights.can_create_checklists,
                 can_create_role_menus: rights.can_create_role_menus,
+                can_purge_messages: rights.can_purge_messages,
             })
             .unwrap_or_default();
         let people = match &self.open_conversation {
@@ -889,6 +891,10 @@ impl ConversationView {
                     SlashCommandId::Poll => Some(CardDialogKind::Poll),
                     SlashCommandId::Checklist => Some(CardDialogKind::Checklist),
                     SlashCommandId::ProgressBar => Some(CardDialogKind::ProgressBar(None)),
+                    SlashCommandId::Clear => {
+                        self.open_clear_dialog(window, cx);
+                        None
+                    }
                     _ => None,
                 };
                 if let Some(kind) = kind {

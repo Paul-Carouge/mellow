@@ -562,6 +562,11 @@ pub fn title_band(window: &mut Window, cx: &mut App) -> impl IntoElement {
         // own roots handle Tab only for what is inside them.
         .on_action(|_: &FocusNextControl, window, cx| window.focus_next(cx))
         .on_action(|_: &FocusPreviousControl, window, cx| window.focus_prev(cx))
+        // A press here moves the window, never selects the text under it: the system's move
+        // swallows the release, so a selection started here would follow the pointer afterwards.
+        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+            gpui_base::GlobalState::suppress_text_selection(cx);
+        })
         .map(|band| match CURRENT_WINDOW_SYSTEM {
             // The system drags, maximises and opens its menu from the caption area itself.
             WindowSystem::Windows => band.window_control_area(WindowControlArea::Drag),
@@ -1071,8 +1076,30 @@ mod tests {
             window: &mut Window,
             cx: &mut gpui::Context<Self>,
         ) -> impl IntoElement {
-            div().size_full().child(title_band(window, cx))
+            div()
+                .size_full()
+                .child(gpui_base::TextSelectionLayer)
+                .child(title_band(window, cx))
         }
+    }
+
+    #[gpui::test]
+    fn a_press_on_the_band_never_starts_a_text_selection(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(crate::theme::ActiveTheme::for_appearance(
+                gpui::WindowAppearance::Dark,
+            ));
+        });
+        let (_, cx) = cx.add_window_view(|_, _| TitleBandHarness);
+        cx.run_until_parked();
+        // Windows moves the window from this press and never sends its release: a selection it
+        // started would follow the pointer afterwards.
+        cx.simulate_mouse_down(
+            point(px(8.0), px(8.0)),
+            gpui::MouseButton::Left,
+            gpui::Modifiers::none(),
+        );
+        assert!(cx.update(|_, cx| gpui_base::GlobalState::is_text_selection_suppressed(cx)));
     }
 
     #[gpui::test]

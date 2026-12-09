@@ -38,6 +38,8 @@ import {
   type PermissionBits,
   type PermissionOverwrite,
   type PublicUser,
+  type PurgeMessagesRequest,
+  type PurgeMessagesResult,
   type Relationship,
   type Role,
   type RoleMenu,
@@ -613,6 +615,11 @@ export class RestClient {
 
   deleteMessage(channelId: Snowflake, messageId: Snowflake): Promise<void> {
     return this.request("DELETE", `channels/${channelId}/messages/${messageId}`);
+  }
+
+  /** Deletes the channel's newest messages passing the filters, or with `dry_run` counts them (ADR-0068). */
+  purgeMessages(channelId: Snowflake, request: PurgeMessagesRequest): Promise<PurgeMessagesResult> {
+    return this.request("POST", `channels/${channelId}/messages/purge`, request);
   }
 
   /** Idempotent: reacting twice with one emoji changes nothing. */

@@ -647,6 +647,7 @@ export const fr: Catalogue = {
       checklist: { name: "Checklist", description: "Une liste que le salon coche ensemble" },
       progressBar: { name: "Progression", description: "Une barre qui montre où en est quelque chose" },
       roleMenu: { name: "Menu de rôles", description: "Des boutons pour que les membres prennent un rôle" },
+      clear: { name: "Effacer", description: "Supprime les messages récents du salon" },
     },
     sendMessage: "Envoyer le message",
     cannotSend: "Tu n’as pas la permission d’envoyer des messages dans ce salon.",
@@ -994,6 +995,42 @@ export const fr: Catalogue = {
     tooFewRoles: "Ajoute au moins un rôle.",
     roleNotGrantable: "Tu ne peux pas proposer ce rôle dans un menu.",
     roleRepeated: "Ce rôle est déjà dans le menu.",
+  },
+
+  purge: {
+    title: "Supprimer des messages",
+    subtitle: (channel) => `Supprime pour tout le monde les messages récents de #${channel}. Impossible à annuler.`,
+    count: "Combien",
+    countHint: (maximum) => `Les plus récents d’abord, jusqu’à ${count(maximum)}.`,
+    wholeNumberUpTo: (maximum) => `Un nombre entier de 1 à ${count(maximum)}.`,
+    author: "De",
+    authorPlaceholder: "N’importe qui",
+    authorUnknown: (name) => `Personne ici ne s’appelle ${name}.`,
+    contains: "Contenant",
+    containsPlaceholder: "N’importe quel texte",
+    withLinks: "Seulement les messages avec un lien",
+    withFiles: "Seulement les messages avec un fichier",
+    period: "Envoyés",
+    periodOption: (hours) =>
+      hours === 0
+        ? "Peu importe quand"
+        : hours === 1
+          ? "Dans la dernière heure"
+          : hours === 24
+            ? "Dans les dernières 24 heures"
+            : `Dans les ${count(hours / 24)} derniers jours`,
+    counting: "Calcul…",
+    preview: (messages) =>
+      messages === 0
+        ? "Aucun message récent ne correspond."
+        : `${count(messages)} ${plural(messages, { one: "message sera supprimé", other: "messages seront supprimés" })}.`,
+    submit: "Supprimer",
+    deleting: "Suppression…",
+    failed: "Impossible de supprimer les messages",
+    done: (messages) =>
+      messages === 0
+        ? "Aucun message ne correspondait : rien n’a été supprimé."
+        : `${count(messages)} ${plural(messages, { one: "message supprimé", other: "messages supprimés" })}.`,
   },
 
   emojiPicker: {
@@ -1983,6 +2020,10 @@ export const fr: Catalogue = {
       memberBanAdd: (actor, member) => `${actor} a banni ${member}`,
       memberBanRemove: (actor, member) => `${actor} a révoqué le bannissement de ${member}`,
       messageDelete: (actor, author, channel) => `${actor} a supprimé un message de ${author} dans #${channel}`,
+      messageBulkDelete: (actor, messages, channel) =>
+        `${actor} a supprimé ${count(messages)} ${plural(messages, { one: "message", other: "messages" })} dans #${channel}`,
+      messageBulkDeleteBy: (actor, messages, author, channel) =>
+        `${actor} a supprimé ${count(messages)} ${plural(messages, { one: "message", other: "messages" })} de ${author} dans #${channel}`,
       messagePin: (actor, channel) => `${actor} a épinglé un message dans #${channel}`,
       messageUnpin: (actor, channel) => `${actor} a désépinglé un message dans #${channel}`,
       messageReactionRemove: (actor, channel) => `${actor} a retiré des réactions d’un message dans #${channel}`,
@@ -2049,7 +2090,7 @@ export const fr: Catalogue = {
 
     permissions: {
       intro: (channel) =>
-        `Choisis qui peut voir et utiliser #${channel}. «${NO_BREAK_SPACE}Héritée${NO_BREAK_SPACE}» reprend ce que leurs rôles permettent sur tout le serveur.`,
+        `Choisis qui peut voir et utiliser #${channel}. «${NO_BREAK_SPACE}Héritée${NO_BREAK_SPACE}» reprend ce que leurs rôles et les autres réglages de ce salon permettent.`,
       targets: "Rôles et membres",
       add: "Ajouter un rôle ou un membre",
       addTitle: (channel) => `Ajouter à #${channel}`,
@@ -2073,6 +2114,9 @@ export const fr: Catalogue = {
       everyoneNote:
         "@everyone s’applique à tout le monde sur le serveur. Les rôles et les membres de la liste passent avant.",
       states: { deny: "Refusée", inherit: "Héritée", allow: "Autorisée" },
+      targetKinds: { role: "Rôle", member: "Membre", everyone: "Tout le serveur" },
+      setCount: (permissions) => `${count(permissions)} ${plural(permissions, { one: "réglée", other: "réglées" })}`,
+      inherited: { before: `Héritée${NARROW_NO_BREAK_SPACE}: `, allowed: "autorisée", denied: "refusée", after: " par les rôles" },
       channelWords: {
         viewChannels: { label: "Voir le salon", description: "Voir ce salon et lire ce qui y est publié." },
         manageChannels: {

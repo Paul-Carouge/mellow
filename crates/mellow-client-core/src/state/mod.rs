@@ -496,6 +496,14 @@ impl ClientState {
                 self.deleted_message_ids.insert(*id);
                 self.drop_pin(*channel_id, *id);
             }
+            GatewayEvent::MessageDeleteBulk {
+                channel_id, ids, ..
+            } => {
+                for id in ids {
+                    self.deleted_message_ids.insert(*id);
+                    self.drop_pin(*channel_id, *id);
+                }
+            }
             _ => {}
         }
         // An event racing the snapshot that hid its channel must not bring it back (ADR-0015).
@@ -515,8 +523,11 @@ impl ClientState {
             GatewayEvent::MessageCreate(message) => self.take_in_new_message(message),
             GatewayEvent::MessageUpdate(message) => self.apply_message_update(message),
             GatewayEvent::MessageDelete { channel_id, id, .. } => {
-                self.forget_deleted_message(channel_id, id)
+                self.forget_deleted_messages(channel_id, &[id])
             }
+            GatewayEvent::MessageDeleteBulk {
+                channel_id, ids, ..
+            } => self.forget_deleted_messages(channel_id, &ids),
             GatewayEvent::MessageLinkPreviewsUpdate {
                 channel_id,
                 message_id,
@@ -710,6 +721,7 @@ fn event_channel_id(event: &GatewayEvent) -> Option<Snowflake> {
             Some(vote.channel_id)
         }
         GatewayEvent::MessageDelete { channel_id, .. }
+        | GatewayEvent::MessageDeleteBulk { channel_id, .. }
         | GatewayEvent::MessageLinkPreviewsUpdate { channel_id, .. }
         | GatewayEvent::MessageReactionRemoveAll { channel_id, .. }
         | GatewayEvent::MessageReactionRemoveEmoji { channel_id, .. }

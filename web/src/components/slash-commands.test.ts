@@ -200,6 +200,12 @@ describe("applySlashCommand", () => {
     expect(idsFor("menu", FRENCH)[0]).toBe("roleMenu");
     expect(idsFor("roles", FRENCH)[0]).toBe("roleMenu");
   });
+
+  it("finds /clear by its name in either language or as /purge", () => {
+    expect(idsFor("clear", FRENCH)[0]).toBe("clear");
+    expect(idsFor("eff", FRENCH)[0]).toBe("clear");
+    expect(idsFor("purge", FRENCH)[0]).toBe("clear");
+  });
 });
 
 describe("formattingMarksForShortcut", () => {

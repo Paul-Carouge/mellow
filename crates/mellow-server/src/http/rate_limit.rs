@@ -248,6 +248,17 @@ pub(crate) const ATTACHMENT_UPLOADS_PER_USER_PER_HOUR: RateLimit = RateLimit {
     window: Duration::from_hours(1),
 };
 
+/// Purges per user (ADR-0068): each deletes up to 500 messages, so a few a minute is plenty.
+pub(crate) const MESSAGE_PURGES_PER_USER: RateLimit = RateLimit {
+    maximum_events: 5,
+    window: Duration::from_secs(60),
+};
+/// Purge previews per user: the dialog asks again as its filters change, debounced.
+pub(crate) const MESSAGE_PURGE_PREVIEWS_PER_USER: RateLimit = RateLimit {
+    maximum_events: 30,
+    window: Duration::from_secs(30),
+};
+
 /// Message searches per user: each scans the index, so type-ahead must be debounced (ADR-0029).
 pub(crate) const MESSAGE_SEARCHES_PER_USER: RateLimit = RateLimit {
     maximum_events: 30,

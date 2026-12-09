@@ -193,6 +193,13 @@ pub enum AuditSentence {
         author: String,
         channel: String,
     },
+    /// A purge (ADR-0068); `author` when it was limited to one person's messages.
+    MessageBulkDelete {
+        actor: String,
+        count: u32,
+        author: Option<String>,
+        channel: String,
+    },
     MessagePin {
         actor: String,
         channel: String,
@@ -346,6 +353,14 @@ pub fn audit_entry_sentence(entry: &AuditLogEntry, context: &AuditContext<'_>) -
         AuditAction::MessageDelete => Sentence::MessageDelete {
             actor,
             author: context.person_name(target),
+            channel: channel_of_context(),
+        },
+        AuditAction::MessageBulkDelete => Sentence::MessageBulkDelete {
+            actor,
+            count: change_of(entry, AuditChangeKey::Count)
+                .and_then(|change| change.new_value.parse().ok())
+                .unwrap_or(0),
+            author: target.map(|author_id| context.person_name(Some(author_id))),
             channel: channel_of_context(),
         },
         AuditAction::MessagePin => Sentence::MessagePin {
@@ -558,6 +573,7 @@ pub fn audit_change_lines(
             | AuditChangeKey::Parent
             | AuditChangeKey::UserLimit
             | AuditChangeKey::Bitrate
+            | AuditChangeKey::Count
             | AuditChangeKey::Unknown => {}
         }
     }
@@ -676,6 +692,34 @@ mod tests {
             people: &people,
             placeholders: PLACEHOLDERS,
         })
+    }
+
+    #[test]
+    fn a_purge_says_how_many_went_and_whose_when_it_was_limited_to_someone() {
+        with_context(|context| {
+            let everyone = AuditLogEntry {
+                changes: vec![change(AuditChangeKey::Count, "", "42")],
+                ..entry(AuditAction::MessageBulkDelete, None, Some(300))
+            };
+            assert_eq!(
+                audit_entry_sentence(&everyone, context),
+                AuditSentence::MessageBulkDelete {
+                    actor: "Ana".into(),
+                    count: 42,
+                    author: None,
+                    channel: "general".into()
+                }
+            );
+            assert_eq!(audit_change_lines(&everyone, context), []);
+            let someone = AuditLogEntry {
+                target_id: Some(OTHER),
+                ..everyone
+            };
+            assert!(matches!(
+                audit_entry_sentence(&someone, context),
+                AuditSentence::MessageBulkDelete { author: Some(author), .. } if author == "Paul"
+            ));
+        });
     }
 
     #[test]

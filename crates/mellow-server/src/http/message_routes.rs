@@ -10,8 +10,9 @@ use mellow_protocol::{
     AcknowledgeRequest, Checklist, ChecklistItemRequest, CreateGroupConversationRequest,
     DirectMessageChannel, EditMessageRequest, MemberRoles, Message, MessageHistoryQuery,
     MessageSearchQuery, MessageSearchResults, NewProgressBar, NewRoleMenu,
-    OpenDirectMessageRequest, ProgressBar, PublicUser, ReactionUsersQuery, ReadState, RoleMenu,
-    SendMessageRequest, Snowflake, UpdateGroupConversationRequest,
+    OpenDirectMessageRequest, ProgressBar, PublicUser, PurgeMessagesRequest, PurgeMessagesResult,
+    ReactionUsersQuery, ReadState, RoleMenu, SendMessageRequest, Snowflake,
+    UpdateGroupConversationRequest,
 };
 
 use crate::domain::clock::now_unix_milliseconds;
@@ -21,10 +22,10 @@ use crate::http::api_error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::http::authentication::AuthenticatedUser;
 use crate::http::rate_limit::{
     DIRECT_MESSAGE_OPENS_PER_USER, DIRECT_MESSAGE_OPENS_PER_USER_PER_DAY,
-    GROUP_CONVERSATION_WRITES_PER_USER, MESSAGE_SEARCHES_PER_USER, MESSAGE_WRITES_PER_USER,
-    MESSAGE_WRITES_PER_USER_PER_HOUR, MESSAGES_PER_CHANNEL, REACTION_WRITES_PER_CHANNEL,
-    REACTION_WRITES_PER_USER, REACTION_WRITES_PER_USER_PER_HOUR, READ_STATE_WRITES_PER_USER,
-    TYPING_INDICATORS_PER_USER,
+    GROUP_CONVERSATION_WRITES_PER_USER, MESSAGE_PURGE_PREVIEWS_PER_USER, MESSAGE_PURGES_PER_USER,
+    MESSAGE_SEARCHES_PER_USER, MESSAGE_WRITES_PER_USER, MESSAGE_WRITES_PER_USER_PER_HOUR,
+    MESSAGES_PER_CHANNEL, REACTION_WRITES_PER_CHANNEL, REACTION_WRITES_PER_USER,
+    REACTION_WRITES_PER_USER_PER_HOUR, READ_STATE_WRITES_PER_USER, TYPING_INDICATORS_PER_USER,
 };
 
 /// Opening a conversation and creating a group share these budgets (burst and daily).
@@ -706,6 +707,30 @@ pub(crate) async fn delete_message(
         .delete(user.id, channel_id, message_id)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/v1/channels/{channel_id}/messages/purge` (ADR-0068, `/clear`): previews and purges
+/// have their own budgets, so a dialog's previews never use up the purge itself.
+pub(crate) async fn purge_messages(
+    State(state): State<AppState>,
+    AuthenticatedUser(user): AuthenticatedUser,
+    ApiPath(channel_id): ApiPath<Snowflake>,
+    ApiJson(request): ApiJson<PurgeMessagesRequest>,
+) -> Result<Json<PurgeMessagesResult>, ApiError> {
+    let (key, limit) = if request.dry_run {
+        ("message-purge-preview", MESSAGE_PURGE_PREVIEWS_PER_USER)
+    } else {
+        ("message-purge", MESSAGE_PURGES_PER_USER)
+    };
+    if !state
+        .rate_limiter
+        .record_event(&format!("{key}:{}", user.id), limit, Instant::now())
+    {
+        return Err(ApiError::rate_limited());
+    }
+    Ok(Json(
+        state.messages.purge(user.id, channel_id, &request).await?,
+    ))
 }
 
 pub(crate) async fn acknowledge_read_state(
