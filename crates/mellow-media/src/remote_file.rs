@@ -338,7 +338,8 @@ impl Read for RemoteFile {
     }
 }
 
-/// symphonia reads a streamed MP4 sound track through it (Windows, where FFmpeg is not linked).
+/// symphonia reads a streamed MP4 sound track through it (macOS and Windows, where FFmpeg is not
+/// linked).
 impl symphonia::core::io::MediaSource for RemoteFile {
     fn is_seekable(&self) -> bool {
         true

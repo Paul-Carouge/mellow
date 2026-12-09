@@ -35,6 +35,9 @@ mod codec;
 mod connection;
 mod devices;
 mod enhancement;
+// YouTube's fragmented picture tracks, read for `VideoToolbox` on macOS (ADR-0063).
+#[cfg(any(target_os = "macos", test))]
+mod fragmented_mp4;
 mod h264;
 #[cfg(target_os = "linux")]
 mod h264_encoder_linux;
@@ -105,7 +108,7 @@ mod transport;
 mod uplink;
 mod video_compression;
 // FFmpeg's C API, reached through `unsafe` calls; each states its invariant.
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod remote_file;
 mod remote_media;
 #[cfg(target_os = "linux")]

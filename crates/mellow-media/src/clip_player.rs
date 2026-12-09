@@ -92,17 +92,18 @@ enum ClipSource {
     Remote(RemoteTrack),
 }
 
-/// A streamed sound track's decoder: FFmpeg's on Linux, symphonia's (MP4 AAC) on Windows.
+/// A streamed sound track's decoder: FFmpeg's on Linux, symphonia's (MP4 AAC) on macOS and
+/// Windows.
 fn open_remote_clip(track: &RemoteTrack) -> Result<Box<dyn ClipDecoder>, ClipError> {
     #[cfg(target_os = "linux")]
     {
         crate::video_file_ffmpeg::open_remote_sound(track)
     }
-    #[cfg(windows)]
+    #[cfg(any(target_os = "macos", windows))]
     {
         crate::clip_decoder::open_remote_mp4_sound(track)
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         let _ = track;
         Err(ClipError::Unsupported)

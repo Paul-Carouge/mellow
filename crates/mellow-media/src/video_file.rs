@@ -354,14 +354,14 @@ impl VideoStream {
         )
     }
 
-    /// Starts decoding a picture track streamed over HTTPS (a YouTube video's, ADR-0063); Linux
-    /// and Windows decode one, elsewhere it fails as `Unsupported`.
+    /// Starts decoding a picture track streamed over HTTPS (a YouTube video's, ADR-0063); Linux,
+    /// macOS and Windows decode one, elsewhere it fails as `Unsupported`.
     ///
     /// # Errors
     /// The thread could not be started.
-    // Linux and Windows consume the track; elsewhere it is dropped unread.
+    // Linux, macOS and Windows consume the track; elsewhere it is dropped unread.
     #[cfg_attr(
-        not(any(target_os = "linux", windows)),
+        not(any(target_os = "linux", target_os = "macos", windows)),
         allow(clippy::needless_pass_by_value)
     )]
     pub fn start_remote(track: RemoteTrack, timing: VideoTiming) -> std::io::Result<Self> {
@@ -375,13 +375,21 @@ impl VideoStream {
                         )?) as Box<dyn VideoTrackDecoder>,
                     )
                 }
+                #[cfg(target_os = "macos")]
+                {
+                    Ok(
+                        Box::new(crate::video_file_macos::StreamedVideoTrack::open_remote(
+                            &track,
+                        )?) as Box<dyn VideoTrackDecoder>,
+                    )
+                }
                 #[cfg(windows)]
                 {
                     Ok(Box::new(
                         crate::video_file_windows::SourceReaderVideoTrack::open_remote(&track)?,
                     ) as Box<dyn VideoTrackDecoder>)
                 }
-                #[cfg(not(any(target_os = "linux", windows)))]
+                #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
                 {
                     let _ = track;
                     Err(ClipError::Unsupported)

@@ -1,6 +1,6 @@
 //! A YouTube video's separate picture and sound tracks, streamed over HTTPS (ADR-0063). Their
 //! addresses come from a third party: only `https://*.googlevideo.com` is ever requested or
-//! followed ([`is_allowed_stream_url`]). The reading itself is `remote_file` (Linux and Windows).
+//! followed ([`is_allowed_stream_url`]). The reading itself is `remote_file`.
 
 use crate::video_file::VideoContainer;
 
@@ -15,11 +15,17 @@ const MAXIMUM_HEADER_VALUE_BYTES: usize = 512;
 /// A track to stream: its address, checked by [`RemoteTrack::new`], and its container.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteTrack {
-    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "macos", windows)),
+        allow(dead_code)
+    )]
     pub(crate) url: String,
     container: VideoContainer,
     /// Sent with each range: only [`ALLOWED_HEADERS`], names in lower case.
-    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "macos", windows)),
+        allow(dead_code)
+    )]
     pub(crate) headers: Vec<(String, String)>,
 }
 
@@ -62,8 +68,11 @@ impl RemoteTrack {
         self
     }
 
-    // Only Linux and Windows stream a track so far.
-    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+    // Every desktop system streams a track (ADR-0063).
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "macos", windows)),
+        allow(dead_code)
+    )]
     pub(crate) fn container(&self) -> VideoContainer {
         self.container
     }

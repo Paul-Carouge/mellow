@@ -22,10 +22,13 @@ use crate::youtube_video::{
 const EXECUTABLE: &str = "yt-dlp";
 #[cfg(windows)]
 const EXECUTABLE: &str = "yt-dlp.exe";
-/// The folders yt-dlp is looked for in: the system's, and the user's own, under the home folder
-/// (pip and pipx, uv's tools; Scoop's shims on Windows).
-#[cfg(not(windows))]
+/// The folders yt-dlp is looked for in: the system's (Homebrew's on macOS, for Apple silicon and
+/// Intel Macs), and the user's own, under the home folder (pip and pipx, uv's tools; Scoop's
+/// shims on Windows).
+#[cfg(target_os = "linux")]
 const SYSTEM_FOLDERS: [&str; 2] = ["/usr/bin", "/usr/local/bin"];
+#[cfg(target_os = "macos")]
+const SYSTEM_FOLDERS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
 #[cfg(not(windows))]
 const USER_FOLDERS: [&str; 1] = [".local/bin"];
 #[cfg(windows)]
@@ -380,7 +383,7 @@ mod tests {
         ]
     }"#;
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_tracks_are_the_720p_vp9_pictures_and_the_opus_sound() {
         let description: Value = serde_json::from_str(DESCRIPTION).unwrap();
@@ -402,10 +405,11 @@ mod tests {
         assert_eq!(tracks.sound, expected_sound);
     }
 
-    /// Media Foundation reads H.264 in MP4 and symphonia AAC: never the `WebM` tracks.
-    #[cfg(windows)]
+    /// Media Foundation and `VideoToolbox` read H.264 in MP4 and symphonia AAC: never the `WebM`
+    /// tracks.
+    #[cfg(any(target_os = "macos", windows))]
     #[test]
-    fn the_tracks_are_the_720p_h264_pictures_and_the_aac_sound_on_windows() {
+    fn the_tracks_are_the_720p_h264_pictures_and_the_aac_sound_on_macos_and_windows() {
         let description: Value = serde_json::from_str(DESCRIPTION).unwrap();
         let tracks = tracks_of(&description).unwrap();
         let expected_pictures = RemoteTrack::new(

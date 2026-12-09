@@ -71,7 +71,7 @@ tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["tracing-log"] }
 zeroize.workspace = true
 
-# On Linux and Windows both aws-lc-rs (Mellow) and ring (rustypipe's reqwest) are in the tree, so
+# Both aws-lc-rs (Mellow) and ring (rustypipe's reqwest) are in the tree, so
 # rustls cannot pick a process-wide provider by itself: `build_network_runtime` installs aws-lc-rs
 # first.
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs"] }
@@ -87,8 +87,8 @@ ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }
 
 # YouTube videos played in their card (ADR-0063): rustypipe asks YouTube's InnerTube API for a
 # video's tracks (GPL-3.0, compatible with Mellow's AGPL-3.0); rustls with Mozilla's roots, as
-# the rest of the app. Not on macOS, which does not stream video yet.
-[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+# the rest of the app.
+[target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
 rustypipe = { version = "0.11.4", default-features = false, features = ["rustls-tls-webpki-roots"] }
 # Mellow's own copy of yt-dlp (ADR-0067): downloaded from yt-dlp's GitHub release and checked
 # against its SHA-256 sums, with the workspace's client and hash.

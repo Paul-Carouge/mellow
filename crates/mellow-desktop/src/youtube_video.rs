@@ -10,11 +10,8 @@
 //! before someone presses play; no cookie of the user's and nothing of the Mellow session goes
 //! with any request. When YouTube refuses (a "confirm you're not a robot" check, a private, age
 //! restricted or live video) or the tracks cannot be read, the card says why and offers the video
-//! on YouTube. Linux and Windows play them; macOS opens the link in the browser.
+//! on YouTube. Linux, macOS and Windows play them.
 
-// Streams resolve and play on Linux and Windows (ADR-0063); on macOS the card opens the browser
-// and the stream choice and failure types stay unused.
-#![cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash as _, Hasher as _};
 use std::time::Duration;
@@ -37,7 +34,7 @@ const MAXIMUM_REMEMBERED_VIDEOS: usize = 500;
 /// Whether this system plays YouTube videos in their card.
 #[must_use]
 pub(crate) const fn plays_youtube_here() -> bool {
-    cfg!(any(target_os = "linux", windows))
+    cfg!(any(target_os = "linux", target_os = "macos", windows))
 }
 
 /// What a card's video plays.
@@ -173,14 +170,15 @@ pub(crate) enum PictureCodec {
 
 impl PictureCodec {
     /// Whether this system decodes it: Media Foundation on Windows reads H.264 in MP4 only (VP9
-    /// and AV1 need extensions from the Store).
+    /// and AV1 need extensions from the Store), and so does Mellow's reader for `VideoToolbox`
+    /// on macOS (`fragmented_mp4`).
     pub(crate) const fn is_decoded_here(self) -> bool {
-        cfg!(not(windows)) || matches!(self, Self::H264)
+        cfg!(target_os = "linux") || matches!(self, Self::H264)
     }
 }
 
-/// Whether Opus sound tracks (`WebM`) play here: Windows reads MP4 sound (AAC) only.
-pub(crate) const PLAYS_OPUS_TRACKS: bool = cfg!(not(windows));
+/// Whether Opus sound tracks (`WebM`) play here: macOS and Windows read MP4 sound (AAC) only.
+pub(crate) const PLAYS_OPUS_TRACKS: bool = cfg!(target_os = "linux");
 
 /// A picture track YouTube offers, as far as choosing one goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -256,7 +254,7 @@ pub(crate) fn choose_sound_track(candidates: &[SoundCandidate]) -> Option<usize>
         .map(|(index, _)| index)
 }
 
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod extraction {
     use std::sync::OnceLock;
 
@@ -411,11 +409,11 @@ mod extraction {
     }
 }
 
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(crate) use extraction::youtube_tracks;
 
 /// Elsewhere nothing is extracted: the card opens the link instead.
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub(crate) async fn youtube_tracks(_video_id: String) -> Result<YouTubeTracks, YouTubeFailure> {
     Err(YouTubeFailure::CannotRead)
 }
