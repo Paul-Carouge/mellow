@@ -338,11 +338,13 @@ fn resize_cursor(edge: ResizeEdge) -> CursorStyle {
 /// on its own (full screen, a new title bar after a style change), so this runs each time the
 /// window draws, which every resize, full-screen change and activation causes.
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)] // One AppKit view pointer from GPUI's window handle, see SAFETY below.
 fn hide_system_window_buttons(window: &Window) {
     use objc2_app_kit::{NSView, NSWindowButton};
-    use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-    let Ok(handle) = window.window_handle() else {
+    // The trait's handle: GPUI's own `Window::window_handle` is another thing.
+    let Ok(handle) = HasWindowHandle::window_handle(window) else {
         return;
     };
     let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
