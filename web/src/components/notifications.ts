@@ -177,7 +177,8 @@ export function alertDeliveryFor(channelId: Snowflake, reader: ReaderAttention):
 export const MAXIMUM_PREVIEW_CHARACTERS = 120;
 const ELLIPSIS = "…";
 const NOBODY_TO_MENTION = mentionablePeople([]);
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** Created on the first long preview: a segmenter's first construction costs ~35 ms on a slow phone. */
+let graphemes: Intl.Segmenter | undefined;
 
 /**
  * A message as one line of plain text: no Markdown marks, spoilers hidden, emoji as `:name:`,
@@ -203,6 +204,11 @@ export function messagePreviewText(
     const attachmentCount = message.attachments?.length ?? 0;
     return attachmentCount > 0 ? strings.notifications.sentFiles(attachmentCount) : "";
   }
+  // A text of this many UTF-16 units or fewer has no more graphemes than that.
+  if (text.length <= MAXIMUM_PREVIEW_CHARACTERS) {
+    return text;
+  }
+  graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
   const characters = Array.from(graphemes.segment(text), ({ segment }) => segment);
   return characters.length <= MAXIMUM_PREVIEW_CHARACTERS
     ? text

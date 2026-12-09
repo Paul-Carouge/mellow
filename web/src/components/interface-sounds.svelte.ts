@@ -111,29 +111,39 @@ export function setInterfaceSoundsOff(isOff: boolean): void {
   }
 }
 
-/** How long a browser without idle callbacks (Safari) waits before warming the sounds. */
-const WARM_SOUNDS_FALLBACK_DELAY_MILLISECONDS = 2_000;
+/** The first of these says someone is using the page; a pointer press comes before its click. */
+const FIRST_INTERACTION_EVENTS = ["pointerdown", "keydown"] as const;
 
 /**
- * The sounds are files of their own, kept out of the startup code: once the page is idle they are
- * fetched into the HTTP cache (hashed, cached for good), so the first press still sounds at once.
+ * The sounds are files of their own, kept out of the startup code and its downloads: on the first
+ * press or key they are fetched into the HTTP cache (hashed, cached for good). Nothing sounds
+ * before a gesture has started the audio context, so the first sound heard still plays at once.
+ * Returns the cleanup that stops waiting.
  */
-export function warmInterfaceSounds(): void {
-  if (choice.isOff) {
-    return;
-  }
-  const warm = () => {
-    for (const url of new Set(Object.values(INTERFACE_SOUND_URLS).flat())) {
-      fetch(url, { priority: "low" }).catch(() => {
-        // Fetched again when first played.
-      });
+export function warmInterfaceSoundsOnFirstInteraction(): () => void {
+  const stopWaiting = () => {
+    for (const type of FIRST_INTERACTION_EVENTS) {
+      window.removeEventListener(type, warm, { capture: true });
     }
   };
-  if (typeof requestIdleCallback === "function") {
-    requestIdleCallback(warm);
-  } else {
-    setTimeout(warm, WARM_SOUNDS_FALLBACK_DELAY_MILLISECONDS);
+  const warm = () => {
+    stopWaiting();
+    if (choice.isOff) {
+      return;
+    }
+    // Out of the interaction's own task, so its frame never waits for these requests.
+    setTimeout(() => {
+      for (const url of new Set(Object.values(INTERFACE_SOUND_URLS).flat())) {
+        fetch(url, { priority: "low" }).catch(() => {
+          // Fetched again when first played.
+        });
+      }
+    });
+  };
+  for (const type of FIRST_INTERACTION_EVENTS) {
+    window.addEventListener(type, warm, { capture: true, passive: true });
   }
+  return stopWaiting;
 }
 
 function decoded(context: AudioContext, url: string): Promise<AudioBuffer | null> {
