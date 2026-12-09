@@ -43,11 +43,12 @@ const MAXIMUM_PACKETS_PER_SECOND_WITH_VIDEO: u32 = 400;
 /// and about 1 200 at 60 (the desktop's GPU path, ADR-0058), more with keyframes and
 /// retransmissions; a camera about 180.
 const MAXIMUM_PACKETS_PER_SECOND_WITH_CAMERA: u32 = 3_000;
-/// 20 Mbit/s averaged over a second: a 1440p screen's three layers (8.65 Mbit/s asked, about 10
-/// once a GPU encoder's overshoot is counted) with keyframes and retransmissions (ADR-0037,
-/// ADR-0058). A 1440p VP8 screen's first second measured 1.9 to 2.2 MB on its three layers
-/// (`docs/performance/2026-12/media.md`), over the former 1.5 MB.
-const MAXIMUM_BYTES_PER_SECOND_WITH_CAMERA: usize = 2_500_000;
+/// 24 Mbit/s averaged over a second, counted in whole datagrams: a 1440p screen's three layers
+/// (8.65 Mbit/s asked, about 10 once a GPU encoder's overshoot is counted) with keyframes and
+/// retransmissions (ADR-0037, ADR-0058). A 1440p VP8 screen's first second measured 1.9 to 2.2 MB
+/// of payload on its three layers (`docs/performance/2026-12/media.md`), over the former 1.5 MB;
+/// RTP and SRTP headers add about 5 % and a lossy link its retransmissions.
+const MAXIMUM_BYTES_PER_SECOND_WITH_CAMERA: usize = 3_000_000;
 /// 800 kbit/s: Opus at its highest bit rate (510 kbit/s) with RTCP for 9 watched cameras, so a
 /// client with its camera off cannot make the server decrypt full packets for nothing.
 const MAXIMUM_BYTES_PER_SECOND_WITHOUT_CAMERA: usize = 100_000;
@@ -1647,7 +1648,7 @@ impl MediaLoop<'_> {
             }
             watched
                 .switch
-                .start_below_a_silent_wanted_layer(layer, now, |wanted| {
+                .start_below_a_never_heard_wanted_layer(layer, |wanted| {
                     layer_heard_at
                         .iter()
                         .find(|(each, _)| *each == wanted)
