@@ -334,7 +334,7 @@ fn resize_cursor(edge: ResizeEdge) -> CursorStyle {
     }
 }
 
-/// Hides the macOS traffic lights: the band holds Mellow's own buttons. `AppKit` brings them back
+/// Hides the macOS traffic lights out of full screen: the band holds Mellow's own buttons. `AppKit` brings them back
 /// on its own (full screen, a new title bar after a style change), so this runs each time the
 /// window draws, which every resize, full-screen change and activation causes.
 #[cfg(target_os = "macos")]
@@ -356,15 +356,18 @@ fn hide_system_window_buttons(window: &Window) {
     let Some(ns_window) = content_view.window() else {
         return;
     };
+    // In full screen Mellow's band is not drawn: the system's title bar, sliding down with its
+    // buttons, is then the only way out with the pointer.
+    let should_hide = !window.is_fullscreen();
     for kind in [
         NSWindowButton::CloseButton,
         NSWindowButton::MiniaturizeButton,
         NSWindowButton::ZoomButton,
     ] {
         if let Some(button) = ns_window.standardWindowButton(kind)
-            && !button.isHidden()
+            && button.isHidden() != should_hide
         {
-            button.setHidden(true);
+            button.setHidden(should_hide);
         }
     }
 }
@@ -600,7 +603,8 @@ pub fn title_band(window: &mut Window, cx: &mut App) -> impl IntoElement {
                     move |event: &MouseDownEvent, window, cx| {
                         let pressed_at = (event.click_count < 2).then_some(event.position);
                         press_position.update(cx, |remembered, _| *remembered = pressed_at);
-                        if event.click_count >= 2 {
+                        // Once per double click: a third click must not undo it.
+                        if event.click_count == 2 {
                             if CURRENT_WINDOW_SYSTEM == WindowSystem::MacOs {
                                 window.titlebar_double_click();
                             } else if controls.maximize {
