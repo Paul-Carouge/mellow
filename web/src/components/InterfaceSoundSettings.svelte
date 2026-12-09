@@ -1,15 +1,23 @@
 <script lang="ts">
   import { strings } from "../i18n";
-  import { INTERFACE_SOUND_GROUPS, type InterfaceSoundGroup, SAMPLE_OF_GROUP } from "../lib/interface-sounds";
+  import {
+    INTERFACE_SOUND_GROUPS,
+    INTERFACE_SOUND_VOLUME_STEP_PERCENT,
+    type InterfaceSoundGroup,
+    SAMPLE_OF_GROUP,
+  } from "../lib/interface-sounds";
   import { prepareChimeSound } from "./chime-sound";
   import IconButton from "./IconButton.svelte";
   import {
     areInterfaceSoundsOff,
+    interfaceSoundVolumePercent,
     isInterfaceSoundGroupOn,
     previewInterfaceSound,
     setInterfaceSoundGroupOn,
+    setInterfaceSoundVolumePercent,
     setInterfaceSoundsOff,
   } from "./interface-sounds.svelte";
+  import RangeField from "./RangeField.svelte";
   import Switch from "./Switch.svelte";
 
   // User settings → Sounds (DESIGN.md 2.11): the interface sounds all at once, then one group at a
@@ -56,6 +64,19 @@
     />
   </li>
   {#if !areAllOff}
+    <li class="border-b border-border-divider py-sm">
+      <RangeField
+        label={strings.sounds.volume}
+        value={interfaceSoundVolumePercent()}
+        min={0}
+        max={100}
+        step={INTERFACE_SOUND_VOLUME_STEP_PERCENT}
+        valueText={strings.voiceSettings.percent}
+        describedBy="{id}-volume-description"
+        oninput={setInterfaceSoundVolumePercent}
+      />
+      <p id="{id}-volume-description" class="type-body text-text-muted">{strings.sounds.volumeDescription}</p>
+    </li>
     {#each INTERFACE_SOUND_GROUPS as group (group)}
       {@const words = GROUP_WORDS[group]}
       <li class="flex items-center gap-sm border-b border-border-divider py-sm">

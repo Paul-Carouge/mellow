@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, Global};
 use mellow_client_core::interface_sounds::{
-    InterfaceSound, InterfaceSoundGroup, pitch_of_play, variant_of_play,
+    DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT, InterfaceSound, InterfaceSoundGroup,
+    interface_sound_gain, pitch_of_play, variant_of_play,
 };
 use mellow_media::{LocalSound, decode_sound_source};
 
@@ -40,6 +41,7 @@ pub fn play_interface_sound(sound: InterfaceSound, cx: &mut App) {
     let Some(voice) = voice(cx) else {
         return;
     };
+    let gain = chosen_gain(cx);
     let now = Instant::now();
     let sounds = cx.default_global::<InterfaceSounds>();
     let last = sounds.plays.get(&sound).copied();
@@ -58,10 +60,19 @@ pub fn play_interface_sound(sound: InterfaceSound, cx: &mut App) {
     let Some(samples) = samples else {
         return;
     };
-    let pitched: LocalSound = resampled(&samples, pitch_of_play(count)).into();
+    let pitched: LocalSound = resampled(&samples, pitch_of_play(count), gain).into();
     // Deferred: a click handled inside the voice's own update would otherwise update it twice,
     // which GPUI refuses with a panic.
     cx.defer(move |cx| voice.update(cx, |voice, cx| voice.play_interface_sound(pitched, cx)));
+}
+
+/// What the samples are multiplied by at the volume chosen in Settings, Sounds.
+fn chosen_gain(cx: &App) -> f32 {
+    interface_sound_gain(
+        preferences(cx).map_or(DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT, |preferences| {
+            preferences.interface_sound_volume_percent
+        }),
+    )
 }
 
 /// Whether `sound` may play: interface sounds on, and its group not turned off.
@@ -80,6 +91,8 @@ pub fn preview_interface_sound(sound: InterfaceSound, cx: &mut App) {
     let Some(voice) = voice(cx) else {
         return;
     };
+    // At the chosen volume: the key lets you hear it too.
+    let gain = chosen_gain(cx);
     let sounds = cx.default_global::<InterfaceSounds>();
     let samples = sounds
         .decoded
@@ -87,6 +100,7 @@ pub fn preview_interface_sound(sound: InterfaceSound, cx: &mut App) {
         .or_insert_with(|| decoded(sound, 0))
         .clone();
     if let Some(samples) = samples {
+        let samples: LocalSound = resampled(&samples, 1.0, gain).into();
         cx.defer(move |cx| voice.update(cx, |voice, cx| voice.play_interface_sound(samples, cx)));
     }
 }
@@ -110,9 +124,10 @@ fn decoded(sound: InterfaceSound, variant: usize) -> Option<Arc<[f32]>> {
     }
 }
 
-/// `samples` played `rate` times faster (higher and shorter above 1), by linear interpolation:
-/// the variation is a few percent, far under what linear interpolation smears audibly.
-fn resampled(samples: &[f32], rate: f32) -> Vec<f32> {
+/// `samples` played `rate` times faster (higher and shorter above 1), by linear interpolation,
+/// and `gain` times as loud: the variation is a few percent, far under what linear interpolation
+/// smears audibly.
+fn resampled(samples: &[f32], rate: f32, gain: f32) -> Vec<f32> {
     if samples.is_empty() || rate <= 0.0 {
         return Vec::new();
     }
@@ -132,7 +147,7 @@ fn resampled(samples: &[f32], rate: f32) -> Vec<f32> {
             let after = (before + 1).min(last);
             #[allow(clippy::cast_precision_loss)]
             let fraction = position - before as f32;
-            samples[before] + (samples[after] - samples[before]) * fraction
+            (samples[before] + (samples[after] - samples[before]) * fraction) * gain
         })
         .collect()
 }
@@ -144,13 +159,19 @@ mod tests {
     #[test]
     fn a_rate_of_one_keeps_the_samples() {
         let samples = [0.0, 0.5, -0.5, 1.0];
-        assert_eq!(resampled(&samples, 1.0), samples);
+        assert_eq!(resampled(&samples, 1.0, 1.0), samples);
+    }
+
+    #[test]
+    fn the_gain_scales_every_sample() {
+        let samples = [0.0, 0.5, -0.5, 1.0];
+        assert_eq!(resampled(&samples, 1.0, 0.25), [0.0, 0.125, -0.125, 0.25]);
     }
 
     #[test]
     fn a_faster_rate_shortens_and_interpolates() {
         let samples = [0.0, 1.0, 2.0, 3.0, 4.0];
-        let faster = resampled(&samples, 1.25);
+        let faster = resampled(&samples, 1.25, 1.0);
         assert_eq!(faster.len(), 4);
         assert!((faster[1] - 1.25).abs() < 1e-6);
         assert!((faster[3] - 3.75).abs() < 1e-6);
@@ -159,7 +180,7 @@ mod tests {
     #[test]
     fn a_slower_rate_lengthens_without_reading_past_the_end() {
         let samples = [0.0, 1.0];
-        let slower = resampled(&samples, 0.5);
+        let slower = resampled(&samples, 0.5, 1.0);
         assert_eq!(slower, [0.0, 0.5, 1.0, 1.0]);
     }
 

@@ -2392,6 +2392,8 @@ export const fr: Catalogue = {
     intro: "Mellow répond à ce que tu fais par de petits sons doux. Garde seulement ceux que tu aimes. Ces réglages restent sur cet appareil.",
     all: "Sons de l’interface",
     allDescription: "Active ou coupe d’un coup tous les sons ci-dessous.",
+    volume: "Volume",
+    volumeDescription: "La force de tous les sons de l’interface, d’un murmure jusqu’au son d’origine.",
     listen: (name) => `Écouter${NO_BREAK_SPACE}: ${name}`,
     clicks: "Clics",
     clicksDescription: "Boutons et choix.",
