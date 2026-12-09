@@ -36,12 +36,12 @@ those frames, so the start of a 1440p share lost pictures and asked for more key
 - **Per-layer budgets doubled**: `q` 75 kB/s, `l` 250 kB/s, `h` 2 MB/s, each with one second of
   burst, as before. A client still cannot send a large picture under a small layer's name to every
   small tile; a camera can claim at most these budgets as a layer's cost.
-- **Per sender**: 2.5 MB/s (20 Mbit/s) with video, instead of 1.5 MB/s; 3 000 packets a second
+- **Per sender**: 3 MB/s (24 Mbit/s, whole datagrams) with video, instead of 1.5 MB/s; 3 000 packets a second
   unchanged. The instance-wide `video_upload_mbps` and the watcher allocation are unchanged, so the
-  host's upload is bounded as before; the server decrypts up to 2.5 MB/s per sending camera.
+  host's upload is bounded as before; the server decrypts up to 3 MB/s per sending camera.
 - **The desktop's VP8 screens get a 3 s rate buffer** (Chrome's 1 s stays for cameras), with the
   keyframe cap still computed from Chrome's 600 ms: +6.0 SSIMULACRA2 on 1080p and 1440p text over a
   share's first 5 s, +2.3 to 2.6 on a video window, the worst second 4 to 8 % larger.
-- **A blank tile starts on the lowest layer that arrives**, and the answer gives browsers
+- **A blank tile starts on the lowest layer that arrives** while the layer it wants was never heard, and the answer gives browsers
   `x-google-start-bitrate=2000`: a watched 1080p screen showed its first picture 2.3 to 2.6 s after
   the share and its full size 2.8 to 9.3 s after it; now 0.1 s and 0.16 s (`tools/perf/media/web_call.mjs`).

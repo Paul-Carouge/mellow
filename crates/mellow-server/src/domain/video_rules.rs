@@ -557,23 +557,21 @@ impl LayerSwitch {
     }
 
     /// Wants `layer` now when it is below the wanted layer, nothing is shown yet and the wanted
-    /// layer has not been heard for `SILENCE_OF_A_LOST_LAYER` (`heard_at` reads when a layer was
-    /// last heard). A browser starts a video with its lowest layer only and adds the others as
-    /// its bandwidth estimate grows, seconds later; waiting for them left watchers on a blank
-    /// tile (2.4 s measured). The tile moves up at the wanted layer's first keyframe, as a layer
-    /// coming back.
-    pub(crate) fn start_below_a_silent_wanted_layer(
+    /// layer was never heard since the camera started (`heard_at` reads when a layer was last
+    /// heard). A browser starts a video with its lowest layer only and adds the others as its
+    /// bandwidth estimate grows, seconds later; waiting for them left watchers on a blank tile
+    /// (2.4 s measured). The tile moves up at the wanted layer's first keyframe, as a layer coming
+    /// back. A layer heard before and silent now is a still screen or a lost layer, which the
+    /// lost-layer rule handles: a still screen's next burst brings the wanted layer too.
+    pub(crate) fn start_below_a_never_heard_wanted_layer(
         &mut self,
         layer: SimulcastLayer,
-        now: Instant,
         heard_at: impl FnOnce(SimulcastLayer) -> Option<Instant>,
     ) {
         let Some(wanted) = self.wanted.filter(|wanted| *wanted > layer) else {
             return;
         };
-        let is_wanted_layer_silent = heard_at(wanted)
-            .is_none_or(|at| now.saturating_duration_since(at) >= SILENCE_OF_A_LOST_LAYER);
-        if self.forwarded.is_none() && is_wanted_layer_silent {
+        if self.forwarded.is_none() && heard_at(wanted).is_none() {
             self.wanted = Some(layer);
         }
     }
@@ -1211,25 +1209,28 @@ mod tests {
     }
 
     #[test]
-    fn a_blank_tile_starts_below_a_wanted_layer_that_has_not_arrived() {
+    fn a_blank_tile_starts_below_a_wanted_layer_that_has_not_arrived_yet() {
         let now = Instant::now();
-        let recently = now.checked_sub(Duration::from_millis(200)).unwrap();
         let long_ago = now.checked_sub(SILENCE_OF_A_LOST_LAYER).unwrap();
         let started = |layer, heard_at: Option<Instant>| {
             let mut switch = LayerSwitch::new(Some(High));
-            switch.start_below_a_silent_wanted_layer(layer, now, |_| heard_at);
+            switch.start_below_a_never_heard_wanted_layer(layer, |_| heard_at);
             switch.wanted()
         };
         assert_eq!(
             started(Quarter, None),
             Some(Quarter),
-            "the wanted layer was never heard: the lowest one starts the picture"
+            "the wanted layer never came: the lowest one starts the picture"
         );
-        assert_eq!(started(Low, Some(long_ago)), Some(Low));
         assert_eq!(
-            started(Quarter, Some(recently)),
+            started(Quarter, Some(long_ago)),
             Some(High),
-            "the wanted layer flows: its keyframe is near"
+            "a still screen's burst brings the wanted layer: no blurred start"
+        );
+        assert_eq!(
+            started(High, None),
+            Some(High),
+            "not below the wanted layer"
         );
         let mut showing = LayerSwitch::new(Some(Quarter));
         assert_eq!(
@@ -1237,7 +1238,7 @@ mod tests {
             FrameForwarding::Forward { is_switch: true }
         );
         showing.want(Some(High));
-        showing.start_below_a_silent_wanted_layer(Quarter, now, |_| None);
+        showing.start_below_a_never_heard_wanted_layer(Quarter, |_| None);
         assert_eq!(
             showing.wanted(),
             Some(High),
