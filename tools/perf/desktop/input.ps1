@@ -8,6 +8,8 @@
 #   key -Key <virtual-key code>     press and release
 #   type -Text <text>               WM_CHAR per character
 #   minimize | restore | close      close hides Mellow in the notification area (ADR-0056)
+#   activate | deactivate           posts WM_ACTIVATE: GPUI takes the window for the foreground one
+#                                   or not (Melli plays or rests) while focus stays where it is
 # Every action appends {"t":"inject","name":...,"unix_ms":...} to -Log (when given) the moment its
 # first message is posted, for analyze.mjs's input-to-frame times.
 param(
@@ -77,6 +79,8 @@ switch ($Action) {
     Send-Posted 0x0101 ([IntPtr]$Key) ([IntPtr](1 -bor ($scan -shl 16) -bor (3 -shl 30)))
   }
   'type' { Write-Inject 'type'; foreach ($c in $Text.ToCharArray()) { Send-Posted 0x0102 ([IntPtr][int]$c) ([IntPtr]1); Start-Sleep -Milliseconds 40 } }
+  'activate' { Write-Inject 'activate'; Send-Posted 0x0006 ([IntPtr]1) ([IntPtr]0) }   # WM_ACTIVATE, WA_ACTIVE
+  'deactivate' { Write-Inject 'deactivate'; Send-Posted 0x0006 ([IntPtr]0) ([IntPtr]0) } # WA_INACTIVE
   'minimize' { Write-Inject 'minimize'; [PerfNative]::ShowWindow($h, 6) | Out-Null }   # SW_MINIMIZE, activates the next window, never this one
   'restore' { Write-Inject 'restore'; [PerfNative]::ShowWindow($h, 4) | Out-Null }    # SW_SHOWNOACTIVATE
   'close' { Write-Inject 'close'; Send-Posted 0x0010 ([IntPtr]0) ([IntPtr]0) }        # WM_CLOSE
