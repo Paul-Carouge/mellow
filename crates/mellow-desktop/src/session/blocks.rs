@@ -36,12 +36,12 @@ impl Session {
                     let change = session.state.forget_relationship(user_id);
                     cx.emit(StateChanged(vec![change]));
                     cx.notify();
-                    on_done(Ok(()), cx);
+                    cx.defer(move |cx| on_done(Ok(()), cx));
                 }
                 Err(error) => {
                     let message = describe_error(&error, &failure_summary, strings(cx));
                     session.report_request_error(&error, "unblock", cx);
-                    on_done(Err(message), cx);
+                    cx.defer(move |cx| on_done(Err(message), cx));
                 }
             },
         );

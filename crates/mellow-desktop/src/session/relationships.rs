@@ -37,20 +37,38 @@ impl Session {
             cx.defer(move |cx| on_done(Err(ClientError::NotSignedIn), cx));
             return;
         };
-        self.run_request(cx, request(rest), move |session, answer, cx| match answer {
+        self.run_request(cx, request(rest), move |session, answer, cx| {
+            session.settle_change(answer, action, apply, on_done, cx);
+        });
+    }
+
+    /// Applies a change's answer, then tells the caller once this update is over: callers read
+    /// the session back (Home after a deletion), which would panic inside it.
+    fn settle_change<Answer, Outcome>(
+        &mut self,
+        answer: Result<Answer, ClientError>,
+        action: &'static str,
+        apply: impl FnOnce(&mut ClientState, Answer) -> (StateChange, Outcome),
+        on_done: impl FnOnce(Result<Outcome, ClientError>, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) where
+        Outcome: 'static,
+    {
+        let result = match answer {
             Ok(answer) => {
-                let (change, outcome) = apply(&mut session.state, answer);
+                let (change, outcome) = apply(&mut self.state, answer);
                 if change != StateChange::Nothing {
                     cx.emit(StateChanged(vec![change]));
                 }
                 cx.notify();
-                on_done(Ok(outcome), cx);
+                Ok(outcome)
             }
             Err(error) => {
-                session.report_request_error(&error, action, cx);
-                on_done(Err(error), cx);
+                self.report_request_error(&error, action, cx);
+                Err(error)
             }
-        });
+        };
+        cx.defer(move |cx| on_done(result, cx));
     }
 
     /// Asks the account with this name or friend code to be friends, or accepts their request.
@@ -255,5 +273,43 @@ impl Session {
             move |state, ()| (state.remove_direct_message_channel(channel_id, false), ()),
             on_done,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui::{AppContext as _, TestAppContext};
+    use mellow_client_core::ClientError;
+    use mellow_client_core::state::StateChange;
+
+    use crate::session::Session;
+
+    #[gpui::test]
+    fn a_change_answers_its_caller_once_the_session_can_be_read_again(cx: &mut TestAppContext) {
+        let session = cx.new(|_| Session::signed_out_kept_in_memory_only());
+        let answered = Rc::new(Cell::new(false));
+        for answer in [Ok(()), Err(ClientError::NotSignedIn)] {
+            answered.set(false);
+            let reader = session.clone();
+            let answered_in_callback = answered.clone();
+            session.update(cx, |session, cx| {
+                session.settle_change(
+                    answer,
+                    "test change",
+                    |_, ()| (StateChange::Nothing, ()),
+                    move |_, cx| {
+                        // Home reads the session back, as after deleting a conversation.
+                        let _ = reader.read(cx).state();
+                        answered_in_callback.set(true);
+                    },
+                    cx,
+                );
+            });
+            cx.run_until_parked();
+            assert!(answered.get());
+        }
     }
 }
