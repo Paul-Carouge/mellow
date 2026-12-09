@@ -2,6 +2,26 @@
 
 Session journal, most recent first. Rules and commands live in `CLAUDE.md`; milestones in `ROADMAP.md`.
 
+## 2026-12-09 — 0.59.0 "House Keys" and 0.60.0 "Same Window", released and deployed
+
+### Done
+- 0.59.0 (#418 to #430): `/clear`, role menus, roles on join (ADR-0068, ADR-0069), conversation archive and delete (ADR-0070), channel permissions in Soft Anime, YouTube on the desktop without installing yt-dlp (ADR-0067), voice channel context menu, crash and scroll fixes.
+- 0.60.0 (#431 to #435): YouTube in its card on macOS, Mellow's window buttons on macOS (ADR-0071), docked member list without its cross, interface sounds volume (both clients), YouTube player padded on top, and fixes: Shift+click delete crash (session callbacks deferred), selection after a resize from the border (Windows and Linux grips), hand cursor on draggable knobs on Windows.
+- Both released (tag, two `release` approvals, a rerun of the FFmpeg 8 package after an Ubuntu mirror 404) and deployed on the owner's instance (`/srv/stacks/mellow`, keys backed up to `~/mellow-keys-before-0.60.0-20261209`), healthy, no error in the logs.
+
+### Hypotheses (taken alone)
+- A role a menu or join gives must sit below every moderating role, `@everyone` included when it carries a rank-comparing bit.
+- macOS shows its traffic lights again in full screen only.
+- On Windows the grab cursors become the pointing hand (GPUI has no grabbing hands there).
+- The interface sounds' volume scales samples by its square (heard loudness), default 100, steps of 5.
+
+### Not verified
+- Nothing ran on a real Mac (YouTube playback, window buttons) or a real Linux desktop (resize grips): the owner tests.
+- The volume slider was not looked at in a running window.
+
+### Next step
+The owner's performance pass (prompt given on 2026-12-09), one roadmap step at a time.
+
 ## 2026-12-09 — 0.58.0 "Steady Pocket": phone web client stable and faster, redesign mockups waiting
 
 Owner's prompt (2026-12-08): three chantiers on the phone web client / PWA only, the PC versions (GPUI desktop and the wide web layout ≥ 816 px) untouched.
