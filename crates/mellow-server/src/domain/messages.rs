@@ -514,8 +514,8 @@ pub(crate) struct Messages {
     send_order: Arc<tokio::sync::Mutex<()>>,
     /// Users with a search running (`search::RunningSearch`).
     running_searches: Arc<std::sync::Mutex<HashSet<Snowflake>>>,
-    /// Searches take at most `MAXIMUM_CONCURRENT_SEARCHES` of the reader connections (4 to 8, ADR-0024), so
-    /// history and other reads keep the rest (ADR-0029).
+    /// Searches take at most `MAXIMUM_CONCURRENT_SEARCHES` of the reader connections (4 to 8,
+    /// ADR-0024), so history and other reads keep the rest (ADR-0029).
     search_permits: Arc<tokio::sync::Semaphore>,
     /// Messages whose links to preview, for the background fetcher (ADR-0041).
     link_previews: link_previews::LinkPreviewQueue,
