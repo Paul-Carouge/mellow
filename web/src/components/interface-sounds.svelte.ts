@@ -4,12 +4,16 @@
 // default; User settings, Sounds turns them all off, or one group at a time, in this browser.
 
 import {
+  DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT,
   INTERFACE_SOUNDS_MUTED_STORAGE_KEY,
   INTERFACE_SOUNDS_OFF_STORAGE_KEY,
+  INTERFACE_SOUNDS_VOLUME_STORAGE_KEY,
   INTERFACE_SOUND_URLS,
   type InterfaceSound,
   type InterfaceSoundGroup,
   groupOfSound,
+  interfaceSoundGain,
+  interfaceSoundVolumeOfText,
   mutedGroupsAsText,
   mutedGroupsOfText,
   pitchOfPlay,
@@ -19,7 +23,7 @@ import {
 import { browserStorage } from "../lib/reactions";
 import { runningAudioContext } from "./chime-sound";
 
-const choice = $state({ isOff: readIsOff(), muted: readMutedGroups() });
+const choice = $state({ isOff: readIsOff(), muted: readMutedGroups(), volumePercent: readVolumePercent() });
 const decodedByUrl = new Map<string, Promise<AudioBuffer | null>>();
 const lastPlays = new Map<InterfaceSound, { count: number; at: number }>();
 
@@ -36,6 +40,32 @@ function readMutedGroups(): Set<InterfaceSoundGroup> {
     return mutedGroupsOfText(browserStorage()?.getItem(INTERFACE_SOUNDS_MUTED_STORAGE_KEY) ?? null);
   } catch {
     return new Set();
+  }
+}
+
+function readVolumePercent(): number {
+  try {
+    return interfaceSoundVolumeOfText(browserStorage()?.getItem(INTERFACE_SOUNDS_VOLUME_STORAGE_KEY) ?? null);
+  } catch {
+    return DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT;
+  }
+}
+
+export function interfaceSoundVolumePercent(): number {
+  return choice.volumePercent;
+}
+
+export function setInterfaceSoundVolumePercent(volumePercent: number): void {
+  choice.volumePercent = interfaceSoundVolumeOfText(String(Math.round(volumePercent)));
+  try {
+    const storage = browserStorage();
+    if (choice.volumePercent === DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT) {
+      storage?.removeItem(INTERFACE_SOUNDS_VOLUME_STORAGE_KEY);
+    } else {
+      storage?.setItem(INTERFACE_SOUNDS_VOLUME_STORAGE_KEY, String(choice.volumePercent));
+    }
+  } catch (error) {
+    console.warn("couldn't remember the interface sounds volume", error);
   }
 }
 
@@ -129,7 +159,9 @@ function playBuffer(context: AudioContext, url: string, rate: number): void {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate;
-    source.connect(context.destination);
+    const gain = context.createGain();
+    gain.gain.value = interfaceSoundGain(choice.volumePercent);
+    source.connect(gain).connect(context.destination);
     source.start();
   });
 }

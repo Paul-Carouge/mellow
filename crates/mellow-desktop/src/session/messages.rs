@@ -336,7 +336,8 @@ impl Session {
                     }
                     Err(error) => {
                         session.report_request_error(&error, "load history around a message", cx);
-                        (request.on_done)(HistoryReach::Failed, cx);
+                        let on_done = request.on_done;
+                        cx.defer(move |cx| on_done(HistoryReach::Failed, cx));
                     }
                 }
             },
@@ -574,7 +575,7 @@ impl Session {
             "edit message",
             move |session, answer, cx| match answer {
                 Ok(updated) => session.apply_own_event(GatewayEvent::MessageUpdate(updated), cx),
-                Err(sentence) => on_failed(sentence, cx),
+                Err(sentence) => cx.defer(move |cx| on_failed(sentence, cx)),
             },
         );
     }
@@ -614,7 +615,7 @@ impl Session {
                     },
                     cx,
                 ),
-                Err(sentence) => on_failed(sentence, cx),
+                Err(sentence) => cx.defer(move |cx| on_failed(sentence, cx)),
             },
         );
     }
@@ -693,7 +694,7 @@ impl Session {
                 if let Some(error) = error {
                     let sentence = describe_error(&error, &failure_summary, strings(cx));
                     session.report_request_error(&error, "react", cx);
-                    on_failed(sentence, cx);
+                    cx.defer(move |cx| on_failed(sentence, cx));
                 }
             },
         );
@@ -726,7 +727,7 @@ impl Session {
             },
             failure_summary,
             "load who reacted",
-            move |_, answer, cx| on_done(answer, cx),
+            move |_, answer, cx| cx.defer(move |cx| on_done(answer, cx)),
         );
     }
 
@@ -757,7 +758,7 @@ impl Session {
             "remove a reaction",
             move |_, answer, cx| {
                 if let Err(sentence) = answer {
-                    on_failed(sentence, cx);
+                    cx.defer(move |cx| on_failed(sentence, cx));
                 }
             },
         );
@@ -783,7 +784,7 @@ impl Session {
             "remove all reactions",
             move |_, answer, cx| {
                 if let Err(sentence) = answer {
-                    on_failed(sentence, cx);
+                    cx.defer(move |cx| on_failed(sentence, cx));
                 }
             },
         );
@@ -820,7 +821,7 @@ impl Session {
                     let change = session.state.set_pinned(&message, is_pinned);
                     Self::emit_changes(cx, vec![change, StateChange::Pins { channel_id }]);
                 }
-                Err(sentence) => on_failed(sentence, cx),
+                Err(sentence) => cx.defer(move |cx| on_failed(sentence, cx)),
             },
         );
     }

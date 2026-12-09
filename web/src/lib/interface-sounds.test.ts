@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT,
   INTERFACE_SOUND_GROUPS,
   INTERFACE_SOUND_URLS,
   PITCH_VARIATION,
   SAMPLE_OF_GROUP,
   groupOfSound,
+  interfaceSoundGain,
+  interfaceSoundVolumeOfText,
   mutedGroupsAsText,
   mutedGroupsOfText,
   pitchOfPlay,
@@ -14,6 +17,22 @@ import {
 } from "./interface-sounds";
 
 describe("interface sounds", () => {
+  it("read the volume back whole and at most full, as the desktop does", () => {
+    expect(interfaceSoundVolumeOfText("40")).toBe(40);
+    expect(interfaceSoundVolumeOfText(" 0 ")).toBe(0);
+    expect(interfaceSoundVolumeOfText("250")).toBe(100);
+    for (const unreadable of [null, "", "-5", "half", "0.5"]) {
+      expect(interfaceSoundVolumeOfText(unreadable)).toBe(DEFAULT_INTERFACE_SOUND_VOLUME_PERCENT);
+    }
+  });
+
+  it("scale the sounds by the square of the volume", () => {
+    expect(interfaceSoundGain(100)).toBe(1);
+    expect(interfaceSoundGain(50)).toBe(0.25);
+    expect(interfaceSoundGain(0)).toBe(0);
+    expect(interfaceSoundGain(180)).toBe(1);
+  });
+
   it("vary the pitch within the allowed range, never twice the same in a row", () => {
     for (let count = 0; count < 200; count += 1) {
       const pitch = pitchOfPlay(count);
