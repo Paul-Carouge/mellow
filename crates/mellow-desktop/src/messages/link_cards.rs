@@ -822,8 +822,8 @@ pub(super) fn screen_card(
         .flex()
         .flex_col()
         .gap(length(COMPONENT_LINK_PREVIEW_TEXT_GAP))
-        .px(length(COMPONENT_LINK_PREVIEW_SCREEN_PADDING))
-        .pb(length(COMPONENT_LINK_PREVIEW_SCREEN_PADDING))
+        // Padded all round: against the tab, the screen read as glued to it (owner, 2026-12-09).
+        .p(length(COMPONENT_LINK_PREVIEW_SCREEN_PADDING))
         .child(screen.unwrap_or_else(|| poster_key.into_any_element()))
         .child(title_row)
         .children(unavailable);
