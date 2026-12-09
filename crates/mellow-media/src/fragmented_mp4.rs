@@ -412,8 +412,6 @@ pub(crate) struct PictureTrack<S> {
     first_fragment: u64,
     /// Where the next top-level box starts: the search for the next fragment goes on from here.
     next_box: u64,
-    /// The decode time after the last sample listed, for a fragment that does not say its own.
-    next_decode_time: u64,
     /// What is left of the current fragment.
     samples: VecDeque<Sample>,
 }
@@ -450,7 +448,6 @@ impl<S: Read + Seek> PictureTrack<S> {
             index,
             first_fragment: at,
             next_box: at,
-            next_decode_time: 0,
             samples: VecDeque::new(),
         })
     }
@@ -580,7 +577,8 @@ impl<S: Read + Seek> PictureTrack<S> {
             } else {
                 header.u32()?
             };
-            if let Some(decode_time) = child(track, *b"tfdt").and_then(|time| {
+            // Each fragment says when it starts: one that does not cannot be placed after a seek.
+            let mut decode_time = child(track, *b"tfdt").and_then(|time| {
                 let mut fields = Fields::new(time);
                 let (version, _) = fields.version_and_flags()?;
                 if version == 1 {
@@ -588,23 +586,27 @@ impl<S: Read + Seek> PictureTrack<S> {
                 } else {
                     fields.u32().map(u64::from)
                 }
-            }) {
-                self.next_decode_time = decode_time;
-            }
+            })?;
             let mut data = base;
             for (_, run) in boxes(track).filter(|(kind, _)| kind == b"trun") {
-                data = self.list_run(run, base, data, (default_duration, default_size))?;
+                data = self.list_run(
+                    run,
+                    (base, data),
+                    &mut decode_time,
+                    (default_duration, default_size),
+                )?;
             }
         }
         Some(())
     }
 
-    /// Lists a `trun`'s samples; returns where its data ends, where the next run's continues.
+    /// Lists a `trun`'s samples, the first decoded at `decode_time` (moved past the last);
+    /// returns where its data ends, where the next run's continues.
     fn list_run(
         &mut self,
         run: &[u8],
-        base: u64,
-        continuing_at: u64,
+        (base, continuing_at): (u64, u64),
+        decode_time: &mut u64,
         (default_duration, default_size): (u32, u32),
     ) -> Option<u64> {
         let mut fields = Fields::new(run);
@@ -645,7 +647,7 @@ impl<S: Read + Seek> PictureTrack<S> {
             let end = offset
                 .checked_add(u64::from(size))
                 .filter(|end| *end <= self.length && size <= MAXIMUM_SAMPLE_BYTES)?;
-            let shown_at = i128::from(self.next_decode_time) + i128::from(composition_offset)
+            let shown_at = i128::from(*decode_time) + i128::from(composition_offset)
                 - i128::from(self.movie.edit_start);
             self.samples.push_back(Sample {
                 offset,
@@ -656,7 +658,7 @@ impl<S: Read + Seek> PictureTrack<S> {
                 ),
             });
             offset = end;
-            self.next_decode_time = self.next_decode_time.saturating_add(u64::from(duration));
+            *decode_time = decode_time.saturating_add(u64::from(duration));
         }
         Some(offset)
     }
@@ -856,6 +858,16 @@ mod tests {
         })
         .find(Result::is_err);
         assert!(matches!(result, Some(Err(ClipError::Corrupt))));
+    }
+
+    #[test]
+    fn a_fragment_that_does_not_say_when_it_starts_is_refused() {
+        // The first fragment's `tfdt` (at 894 in the fixture) renamed `free`.
+        let mut untimed = FRAGMENTED.to_vec();
+        assert_eq!(&untimed[894 + 4..894 + 8], b"tfdt");
+        untimed[894 + 4..894 + 8].copy_from_slice(b"free");
+        let mut track = open(&untimed).expect("its header");
+        assert!(matches!(track.next_access_unit(), Err(ClipError::Corrupt)));
     }
 
     #[test]

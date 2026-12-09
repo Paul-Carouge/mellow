@@ -348,6 +348,10 @@ fn copy_bgra(image: &objc2_core_video::CVImageBuffer) -> Option<DecodedVideoFram
 pub(crate) struct StreamedVideoTrack {
     pictures: DisplayOrderedPictures<RemoteFile, DecodedVideoFrame>,
     decoder: H264Decoder,
+    /// The time of the last picture given out.
+    last_shown: Option<Duration>,
+    /// Set by a decoder failure, until a new picture comes: a second failure ends the video.
+    is_recovering: bool,
 }
 
 // SAFETY: the decoder's `VideoToolbox` session is created and used on the decoding thread only
@@ -369,7 +373,12 @@ impl StreamedVideoTrack {
             tracing::warn!(%error, "videos cannot be decoded");
             ClipError::Unsupported
         })?;
-        Ok(Self { pictures, decoder })
+        Ok(Self {
+            pictures,
+            decoder,
+            last_shown: None,
+            is_recovering: false,
+        })
     }
 }
 
@@ -378,15 +387,40 @@ impl VideoTrackDecoder for StreamedVideoTrack {
         self.pictures.duration()
     }
 
+    /// A `VideoToolbox` session can break (sleep, a GPU reset): at the first failure the track
+    /// starts again at the keyframe before the last picture shown, whose pictures up to it are
+    /// skipped; a second failure in a row ends the video.
     fn next_picture(&mut self) -> Result<Option<TimedPicture>, ClipError> {
-        let decoder = &mut self.decoder;
-        Ok(self
-            .pictures
-            .next_picture(|unit| shown_picture(decoder, unit))?
-            .map(|(time, frame)| TimedPicture { time, frame }))
+        loop {
+            let mut has_decoder_failed = false;
+            let decoder = &mut self.decoder;
+            let picture = self.pictures.next_picture(|unit| {
+                shown_picture(decoder, unit).inspect_err(|_| has_decoder_failed = true)
+            });
+            match picture {
+                Ok(Some((time, _)))
+                    if self.is_recovering && self.last_shown.is_some_and(|shown| time <= shown) => {
+                }
+                Ok(picture) => {
+                    self.is_recovering = false;
+                    if let Some((time, _)) = &picture {
+                        self.last_shown = Some(*time);
+                    }
+                    return Ok(picture.map(|(time, frame)| TimedPicture { time, frame }));
+                }
+                Err(_) if has_decoder_failed && !self.is_recovering => {
+                    self.is_recovering = true;
+                    self.pictures
+                        .seek(self.last_shown.unwrap_or(Duration::ZERO))?;
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     fn seek(&mut self, position: Duration) -> Result<(), ClipError> {
+        self.is_recovering = false;
+        self.last_shown = None;
         self.pictures.seek(position)
     }
 }

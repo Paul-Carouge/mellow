@@ -68,7 +68,7 @@ impl RemoteTrack {
         self
     }
 
-    // Only Linux and Windows stream a track so far.
+    // Every desktop system streams a track (ADR-0063).
     #[cfg_attr(
         not(any(target_os = "linux", target_os = "macos", windows)),
         allow(dead_code)
