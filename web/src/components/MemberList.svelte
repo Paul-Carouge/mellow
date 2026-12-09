@@ -100,7 +100,10 @@
 >
   <div class="flex h-(--mw-component-chat-header-height) shrink-0 items-center gap-2xs ps-md pe-2xs text-text-heading">
     <h2 class="min-w-0 flex-1 truncate type-heading-md">{strings.members.members}</h2>
-    <IconButton icon="x" isClose label={strings.common.close} class={headButtonClass} iconClass={headIconClass} onclick={onclose} />
+    <!-- Docked, the header's members key (lit while open) closes the list: no second cross. -->
+    {#if !isDocked}
+      <IconButton icon="x" isClose label={strings.common.close} class={headButtonClass} iconClass={headIconClass} onclick={onclose} />
+    {/if}
   </div>
 
   <div class="min-h-0 flex-1 overflow-y-auto pb-md [scrollbar-width:thin]">

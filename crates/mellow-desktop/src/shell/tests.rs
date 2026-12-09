@@ -581,3 +581,31 @@ fn the_media_viewer_goes_with_its_window(cx: &mut TestAppContext) {
     let app = &mut cx.cx;
     assert!(app.update(|cx| crate::media_viewer::open_media_viewer_view(cx).is_none()));
 }
+
+#[gpui::test]
+fn a_docked_member_list_closes_from_its_header_key_and_an_overlay_keeps_its_cross(
+    cx: &mut TestAppContext,
+) {
+    // Docked beside the conversation: the header's members key, lit while open, closes it; no
+    // second cross beside the window's own.
+    let (shell, cx) = open_shell(cx, sample_state(), 1100.0);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            if !shell.is_member_sheet_docked_open(cx) {
+                shell.toggle_member_sheet(window, cx);
+            }
+        });
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("side-sheet").is_some());
+    assert!(cx.debug_bounds("member-sheet-close").is_none());
+
+    // Over the conversation in a narrow window, the header key may be under it: the cross stays.
+    cx.simulate_resize(gpui::size(gpui::px(700.0), gpui::px(900.0)));
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.toggle_member_sheet(window, cx));
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("side-sheet").is_some(), "the overlay is open");
+    assert!(cx.debug_bounds("member-sheet-close").is_some());
+}

@@ -651,16 +651,32 @@ impl DuskShell {
                             .truncate()
                             .child(heading),
                     )
-                    .child(
-                        IconButton::close("close-member-sheet", strings.common().close())
-                            .sizes(
-                                COMPONENT_CHAT_HEADER_BUTTON_SIZE,
-                                COMPONENT_CHAT_HEADER_ICON_SIZE,
-                            )
-                            .on_click(move |window, cx| {
-                                entity.update(cx, |shell, cx| shell.close_member_sheet(window, cx));
-                            }),
-                    ),
+                    // Docked, the header's members key (lit while open) closes the list: no
+                    // second cross beside the window's own (owner, 2026-12-09). Over the
+                    // conversation, that key may be under the sheet, so the cross stays.
+                    .when(width.is_none(), |head| {
+                        head.child(
+                            div()
+                                .debug_selector(|| "member-sheet-close".to_owned())
+                                .child(
+                                    IconButton::close(
+                                        "close-member-sheet",
+                                        strings.common().close(),
+                                    )
+                                    .sizes(
+                                        COMPONENT_CHAT_HEADER_BUTTON_SIZE,
+                                        COMPONENT_CHAT_HEADER_ICON_SIZE,
+                                    )
+                                    .on_click(
+                                        move |window, cx| {
+                                            entity.update(cx, |shell, cx| {
+                                                shell.close_member_sheet(window, cx);
+                                            });
+                                        },
+                                    ),
+                                ),
+                        )
+                    }),
             )
             .child(
                 div()
