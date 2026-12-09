@@ -725,6 +725,7 @@ impl ConversationView {
     /// The reader scrolled (wheel, trackpad, scroll bar).
     fn note_reader_scrolled(&mut self, is_at_latest: bool, cx: &mut Context<Self>) {
         self.visit.has_reader_scrolled = true;
+        crate::components::rest_while_the_messages_scroll(cx);
         let channel_id = self.open_channel_id();
         if is_at_latest {
             self.visit.latest_id_when_leaving_present = None;

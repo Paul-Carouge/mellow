@@ -7,7 +7,9 @@
 //!
 //! Cost: each Melli is a cached view, and every animated Melli shares one timer at 30 frames a
 //! second, which stops when no Melli was drawn since its last tick (a hidden or minimized window
-//! gets no frames). GPUI still redraws the views around a notified view, so a host that wants a
+//! gets no frames). Melli rests, asking for no frame, while its window is in the background, while
+//! its host says it is covered and while the messages scroll; its time stands still meanwhile, so
+//! it plays on from the same frame. GPUI still redraws the views around a notified view, so a host that wants a
 //! Melli frame to cost only the Melli puts its own heavy panes in cached views.
 //!
 //! The states are the ones a desktop host can show today: the Home button's rule (`idle`,
@@ -19,8 +21,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     App, Bounds, Context, ElementId, Global, Hsla, IntoElement, PathBuilder, Pixels, Render,
-    RenderOnce, Rgba, StyleRefinement, Styled as _, Task, WeakEntity, Window, canvas, point, px,
-    rgba,
+    RenderOnce, Rgba, StyleRefinement, Styled as _, Subscription, Task, WeakEntity, Window, canvas,
+    point, px, rgba,
 };
 use gpui_base::motion::Easing;
 
@@ -1072,6 +1074,9 @@ struct MelliClock {
     /// Hovered and not pressed at the last frame: each new lift plays `hover-pop`.
     was_lifted: bool,
     eyes: Eased<f32>,
+    /// Melli rests on its last frame (window in the background, host covered): its time stands
+    /// still, so a new state shows at once and no chime starts.
+    is_resting: bool,
 }
 
 impl MelliClock {
@@ -1089,6 +1094,7 @@ impl MelliClock {
             hover_pop_started_at: None,
             was_lifted: false,
             eyes: Eased::settled(state.eyes_scale_y(false), now),
+            is_resting: false,
         }
     }
 
@@ -1111,7 +1117,7 @@ impl MelliClock {
             self.chime_started_at = None;
             return None;
         }
-        if has_increased && self.chime_started_at.is_none() {
+        if has_increased && self.chime_started_at.is_none() && !self.is_resting {
             self.chime_started_at = Some(now);
         }
         self.chime_started_at.map(progress)
@@ -1198,7 +1204,7 @@ impl MelliClock {
         let chime = self.chime_progress(chimes, now, is_still).map(Chime::at);
         if state != self.state {
             self.pose_from = self.shown_pose(now);
-            self.pose_changed_at = (!is_still).then_some(now);
+            self.pose_changed_at = (!is_still && !self.is_resting).then_some(now);
             self.loop_started = now;
             self.puffs_turned = self.puffs_turned_at(now);
             self.puffs_resumed_at = state.are_puffs_turning().then_some(now);
@@ -1930,6 +1936,7 @@ pub struct Melli {
     state: MelliState,
     size: f32,
     is_still: bool,
+    is_covered: bool,
     are_marks_on_accent: bool,
     chimes: u64,
     pointer: Pointer,
@@ -1944,6 +1951,7 @@ impl Melli {
             state,
             size,
             is_still: false,
+            is_covered: false,
             are_marks_on_accent: false,
             chimes: 0,
             pointer: Pointer::default(),
@@ -1982,6 +1990,14 @@ impl Melli {
         self
     }
 
+    /// Something opaque covers Melli (the settings sheet, the media viewer): it rests on the frame
+    /// it shows and asks for none, then plays on from there once uncovered.
+    #[must_use]
+    pub fn covered(mut self, is_covered: bool) -> Self {
+        self.is_covered = is_covered;
+        self
+    }
+
     /// Marks in ink, for a host that puts Melli on apricot (Home hovered, focused or selected).
     #[must_use]
     pub fn marks_on_accent(mut self, are_on_accent: bool) -> Self {
@@ -2013,6 +2029,7 @@ struct MelliLook {
     state: MelliState,
     size: f32,
     is_still: bool,
+    is_covered: bool,
     are_marks_on_accent: bool,
     chimes: u64,
     pointer: Pointer,
@@ -2024,12 +2041,30 @@ struct MelliView {
     clock: MelliClock,
     /// When the frame after this one is due, on a steady cadence.
     next_frame_due: Option<Instant>,
+    /// Melli's own time, which stands still while it rests and moves on by at most
+    /// [`LONGEST_STEP`] a frame, so it plays on from where it stopped rather than jumping ahead.
+    shown_at: Instant,
+    /// When it was last drawn, on the executor's clock.
+    drawn_at: Instant,
+    /// Melli rests while its window is in the background and plays again when it comes back.
+    _window_activation: Subscription,
 }
+
+/// The most Melli's time moves between two frames: a frame or two at the small rate, so a late
+/// frame keeps the motion's pace and the first frame after a rest moves on as little.
+const LONGEST_STEP: Duration = Duration::from_millis(150);
+
+/// How long after the last scroll of the messages Melli waits before it plays again: longer than
+/// the gap between two wheel notches or trackpad events.
+const SCROLL_SETTLE: Duration = Duration::from_millis(250);
 
 #[cfg(test)]
 thread_local! {
     /// Melli frames drawn on this test's thread.
     static DRAWN_FRAMES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// The time each Melli showed when it was last drawn.
+    static LAST_SHOWN_AT: std::cell::RefCell<std::collections::HashMap<gpui::EntityId, Instant>> =
+        std::cell::RefCell::default();
 }
 
 /// The clock every animated Melli shares: one timer, waking for the next Melli due. A Melli asks
@@ -2040,11 +2075,23 @@ struct MelliTicker {
     /// Each Melli waiting for a frame, and when it is due.
     waiting: Vec<(WeakEntity<MelliView>, Instant)>,
     timer: Option<Task<()>>,
+    /// The last scroll of the messages: Melli waits while they scroll (each of its frames
+    /// rebuilds the views around it, in frames that already have the list to draw).
+    messages_scrolled_at: Option<Instant>,
 }
 
 impl Global for MelliTicker {}
 
 impl MelliTicker {
+    /// Drops the frame `view` asked for, if any: a still or resting Melli has none to draw.
+    fn forget(view: gpui::EntityId, cx: &mut App) {
+        if cx.has_global::<Self>() {
+            cx.global_mut::<Self>()
+                .waiting
+                .retain(|(waiting, _)| waiting.entity_id() != view);
+        }
+    }
+
     /// Asks for a frame of `view` at `due`.
     fn request_frame(view: WeakEntity<MelliView>, due: Instant, cx: &mut App) {
         let ticker = cx.default_global::<Self>();
@@ -2079,6 +2126,16 @@ impl MelliTicker {
                         .into_iter()
                         .partition(|(_, due)| *due <= now);
                     ticker.waiting = later;
+                    let scroll_settles_at = ticker
+                        .messages_scrolled_at
+                        .map(|scrolled_at| scrolled_at + SCROLL_SETTLE)
+                        .filter(|settles_at| *settles_at > now);
+                    if let Some(settles_at) = scroll_settles_at {
+                        ticker
+                            .waiting
+                            .extend(due.into_iter().map(|(view, _)| (view, settles_at)));
+                        return;
+                    }
                     for (view, _) in due {
                         // A Melli dropped since it asked has nothing to draw.
                         let _ = view.update(cx, |_, cx| cx.notify());
@@ -2090,23 +2147,39 @@ impl MelliTicker {
     }
 }
 
+/// The messages scrolled (wheel, trackpad, scroll bar, keys): every Melli waits until they settle.
+pub fn rest_while_the_messages_scroll(cx: &mut App) {
+    let now = cx.background_executor().now();
+    cx.default_global::<MelliTicker>().messages_scrolled_at = Some(now);
+}
+
 impl Render for MelliView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = theme(cx);
-        // Melli is animated while it can be seen, focused or not (the owner's choice, §2.10),
-        // under reduced motion only with "Always animate" (User settings, Accessibility).
+        // Melli plays while Mellow is in front and Melli can be seen (the owner's choice of
+        // 2026-12-09, §2.10), under reduced motion only with "Always animate" (User settings,
+        // Accessibility); behind other windows, minimized or covered, it rests.
         let is_still =
             self.look.is_still || !crate::pictures::is_picture_animation_wanted(true, cx);
+        let is_resting = self.look.is_covered || !window.is_window_active();
         // The executor's clock, which tests can drive.
         let now = cx.background_executor().now();
+        if !is_resting {
+            self.shown_at += now
+                .saturating_duration_since(self.drawn_at)
+                .min(LONGEST_STEP);
+        }
+        self.drawn_at = now;
+        self.clock.is_resting = is_resting;
         let frame = self.clock.frame(
             self.look.state,
             self.look.chimes,
             self.look.pointer,
-            now,
+            self.shown_at,
             is_still,
         );
-        if is_still {
+        if is_still || is_resting {
+            MelliTicker::forget(cx.entity_id(), cx);
             self.next_frame_due = None;
         } else {
             // The chime and the pointer's pop are quick: they get the larger Melli's rate.
@@ -2126,7 +2199,11 @@ impl Render for MelliView {
             MelliTicker::request_frame(cx.entity().downgrade(), due, cx);
         }
         #[cfg(test)]
-        DRAWN_FRAMES.with(|frames| frames.set(frames.get() + 1));
+        {
+            DRAWN_FRAMES.with(|frames| frames.set(frames.get() + 1));
+            let id = cx.entity_id();
+            LAST_SHOWN_AT.with(|shown_at| shown_at.borrow_mut().insert(id, self.shown_at));
+        }
         let colours = MelliColours {
             shadow: crate::theme::color(tokens.color_mascot_shadow),
             body: tokens.color_mascot_body,
@@ -2150,10 +2227,12 @@ impl Render for MelliView {
 
 impl RenderOnce for Melli {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        use gpui::ParentElement as _;
         let look = MelliLook {
             state: self.state,
             size: self.size,
             is_still: self.is_still,
+            is_covered: self.is_covered,
             are_marks_on_accent: self.are_marks_on_accent,
             chimes: self.chimes,
             pointer: Pointer {
@@ -2163,23 +2242,35 @@ impl RenderOnce for Melli {
             },
         };
         let now = cx.background_executor().now();
-        let view = window.use_keyed_state(self.id, cx, move |_, _| MelliView {
+        let view = window.use_keyed_state(self.id, cx, move |window, cx| MelliView {
             look,
             clock: MelliClock::new(look.state, now),
             next_frame_due: None,
+            shown_at: now,
+            drawn_at: now,
+            _window_activation: cx.observe_window_activation(window, |_, _, cx| cx.notify()),
         });
-        view.update(cx, |view, cx| {
-            if view.look != look {
-                view.look = look;
-                cx.notify();
-            }
+        let has_look_changed = view.update(cx, |view, _| {
+            let has_changed = view.look != look;
+            view.look = look;
+            has_changed
         });
+        if has_look_changed {
+            // Drawn in this frame: a view notified while its host draws would only be drawn at
+            // the window's next frame, which a resting Melli does not ask for.
+            return gpui::div()
+                .flex_none()
+                .size(length(self.size))
+                .child(view)
+                .into_any_element();
+        }
         // Theme changes refresh the whole window, which redraws cached views too.
         view.cached(
             StyleRefinement::default()
                 .flex_none()
                 .size(length(self.size)),
         )
+        .into_any_element()
     }
 }
 
@@ -2594,22 +2685,64 @@ mod tests {
         );
     }
 
-    struct MelliHost;
+    #[derive(Default)]
+    struct MelliHost {
+        is_covered: bool,
+    }
 
     impl Render for MelliHost {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             gpui::div()
                 .size_full()
-                .child(Melli::new(
-                    "rail-melli",
-                    MelliState::Idle,
-                    crate::theme::tokens::COMPONENT_RAIL_ITEM_SIZE,
-                ))
-                .child(Melli::new(
-                    "sign-in-melli",
-                    MelliState::Connecting,
-                    crate::theme::tokens::COMPONENT_AUTH_CARD_MELLI_SIZE,
-                ))
+                .child(
+                    Melli::new(
+                        "rail-melli",
+                        MelliState::Idle,
+                        crate::theme::tokens::COMPONENT_RAIL_ITEM_SIZE,
+                    )
+                    .covered(self.is_covered),
+                )
+                .child(
+                    Melli::new(
+                        "sign-in-melli",
+                        MelliState::Connecting,
+                        crate::theme::tokens::COMPONENT_AUTH_CARD_MELLI_SIZE,
+                    )
+                    .covered(self.is_covered),
+                )
+        }
+    }
+
+    /// Two Melli in a window in front, as Mellow in the foreground.
+    fn melli_in_front(
+        cx: &mut gpui::TestAppContext,
+    ) -> (gpui::Entity<MelliHost>, &mut gpui::VisualTestContext) {
+        cx.update(|cx| {
+            cx.set_global(crate::theme::ActiveTheme::for_appearance(
+                gpui::WindowAppearance::Dark,
+            ));
+        });
+        let (host, cx) = cx.add_window_view(|_, _| MelliHost::default());
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        (host, cx)
+    }
+
+    fn last_shown_at() -> std::collections::HashMap<gpui::EntityId, Instant> {
+        LAST_SHOWN_AT.with(|shown_at| shown_at.borrow().clone())
+    }
+
+    /// Each Melli's time moved on by at most one step since `before`: it played on from the same
+    /// frame.
+    fn assert_played_on_from(before: &std::collections::HashMap<gpui::EntityId, Instant>) {
+        let after = last_shown_at();
+        assert_eq!(after.len(), before.len());
+        for (id, rested_at) in before {
+            let moved = after[id].saturating_duration_since(*rested_at);
+            assert!(
+                moved <= LONGEST_STEP,
+                "Melli jumped {moved:?} ahead after its rest"
+            );
         }
     }
 
@@ -2627,14 +2760,94 @@ mod tests {
     }
 
     #[gpui::test]
-    fn one_timer_draws_each_melli_at_its_rate_and_stops_when_still(cx: &mut gpui::TestAppContext) {
-        cx.update(|cx| {
-            cx.set_global(crate::theme::ActiveTheme::for_appearance(
-                gpui::WindowAppearance::Dark,
-            ));
-        });
-        let (host, cx) = cx.add_window_view(|_, _| MelliHost);
+    fn melli_rests_while_its_window_is_in_the_background(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = melli_in_front(cx);
+        run_one_second(cx);
+        cx.deactivate_window();
+        let rested_at = last_shown_at();
+        let resting = drawn_frames();
+        for _ in 0..5 {
+            run_one_second(cx);
+        }
+        assert_eq!(drawn_frames() - resting, 0, "no frame behind other windows");
+        assert!(
+            cx.update(|_, cx| cx.global::<MelliTicker>().timer.is_none()),
+            "the timer stops by itself"
+        );
+
+        cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
+        assert_played_on_from(&rested_at);
+        let back = drawn_frames();
+        run_one_second(cx);
+        assert_eq!(
+            drawn_frames() - back,
+            SMALL_FRAMES_PER_SECOND + FRAMES_PER_SECOND,
+            "both play again at their rates"
+        );
+    }
+
+    #[gpui::test]
+    fn melli_rests_while_covered(cx: &mut gpui::TestAppContext) {
+        let (host, cx) = melli_in_front(cx);
+        run_one_second(cx);
+        host.update(cx, |host, cx| {
+            host.is_covered = true;
+            cx.notify();
+        });
+        // Each Melli draws its last frame again as it rests.
+        run_one_second(cx);
+        let rested_at = last_shown_at();
+        let resting = drawn_frames();
+        for _ in 0..3 {
+            run_one_second(cx);
+        }
+        assert_eq!(drawn_frames() - resting, 0, "no frame under the sheet");
+
+        host.update(cx, |host, cx| {
+            host.is_covered = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_played_on_from(&rested_at);
+        let back = drawn_frames();
+        run_one_second(cx);
+        assert_eq!(
+            drawn_frames() - back,
+            SMALL_FRAMES_PER_SECOND + FRAMES_PER_SECOND
+        );
+    }
+
+    #[gpui::test]
+    fn melli_waits_while_the_messages_scroll(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = melli_in_front(cx);
+        run_one_second(cx);
+        let scrolling = drawn_frames();
+        // Two seconds of wheel notches, 50 ms apart.
+        for _ in 0..40 {
+            cx.update(|_, cx| rest_while_the_messages_scroll(cx));
+            cx.executor().advance_clock(Duration::from_millis(50));
+            cx.run_until_parked();
+        }
+        assert_eq!(drawn_frames() - scrolling, 0, "no frame while they scroll");
+        let rested_at = last_shown_at();
+        let settled = drawn_frames();
+        while drawn_frames() == settled {
+            cx.executor().advance_clock(Duration::from_millis(5));
+            cx.run_until_parked();
+        }
+        assert_played_on_from(&rested_at);
+        let back = drawn_frames();
+        run_one_second(cx);
+        assert!(
+            drawn_frames() - back >= SMALL_FRAMES_PER_SECOND + FRAMES_PER_SECOND - 1,
+            "both play again once the messages settle"
+        );
+    }
+
+    #[gpui::test]
+    fn one_timer_draws_each_melli_at_its_rate_and_stops_when_still(cx: &mut gpui::TestAppContext) {
+        let (host, cx) = melli_in_front(cx);
         let before = drawn_frames();
         run_one_second(cx);
         assert_eq!(
