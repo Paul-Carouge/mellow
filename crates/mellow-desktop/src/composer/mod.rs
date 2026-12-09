@@ -17,17 +17,19 @@ mod suggestions;
 mod tray;
 mod video_compression;
 
+use std::cell::Cell;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, ClipboardEntry, Context, Entity,
-    EventEmitter, ExternalPaths, Focusable as _, InteractiveElement as _, IntoElement, KeyBinding,
-    ParentElement as _, PathPromptOptions, Pixels, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, actions, canvas,
-    deferred, div, fill, point, prelude::FluentBuilder as _, px, relative, size,
+    AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, ClipboardEntry, ContentMask,
+    Context, Entity, EventEmitter, ExternalPaths, Focusable as _, InteractiveElement as _,
+    IntoElement, KeyBinding, ParentElement as _, PathPromptOptions, Pixels, Render, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    actions, canvas, deferred, div, fill, point, prelude::FluentBuilder as _, px, relative, size,
 };
 use gpui_base::motion::{Spring, spring};
 use gpui_component::input::{
@@ -2189,21 +2191,29 @@ impl Render for Composer {
 
         let command_list = self.render_slash_menu(entity.clone(), list_lift, cx);
 
+        // Where the reply or edit bar ends: its fill is painted with the outline, cut to the
+        // outline's own corners. As a background of its own, GPUI would round it to half its
+        // height at most, squarer than the bar, and cover the ring at the top corners.
+        let reply_band_bottom: Rc<Cell<Option<Pixels>>> = Rc::default();
+        let measured_band = Rc::clone(&reply_band_bottom);
         let bar = |content: gpui::Div| {
+            let measured_band = Rc::clone(&measured_band);
             with_type(div(), TYPE_BODY)
+                .relative()
                 .flex()
                 .items_center()
                 .gap(length(SPACE_XS))
                 .min_h(length(COMPONENT_COMPOSER_REPLY_BAR_MIN_HEIGHT))
                 .pl(length(COMPONENT_COMPOSER_REPLY_BAR_PADDING_INLINE))
                 .pr(length(SPACE_2XS))
-                // The field's own corners: GPUI clips its children to a rectangle, so a square
-                // bar would cover the ring around the rounded field.
-                .rounded_t(length(bar_radius))
-                // With the bubble out, the bar and the reply are one surface under its outline.
-                .when(!is_multiline, |bar| {
-                    bar.bg(color(tokens.component_composer_reply_bar_background))
-                })
+                .child(
+                    canvas(
+                        move |bounds, _, _| measured_band.set(Some(bounds.bottom())),
+                        |_, (), _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
                 .text_color(color(tokens.component_composer_reply_bar_text))
                 .child(content.min_w_0().flex_1().truncate())
         };
@@ -2486,6 +2496,13 @@ impl Render for Composer {
         let lip_colour = color(tokens.component_composer_lip);
         let ring = color(tokens.component_composer_focus_ring);
         let halo = color(tokens.component_composer_focus_halo);
+        // With the bubble out, the bar and the reply are one surface under its outline.
+        let reply_band = (!is_multiline).then(|| {
+            (
+                reply_band_bottom,
+                color(tokens.component_composer_reply_bar_background),
+            )
+        });
         let outline = canvas(
             |_, _, _| {},
             move |bounds, (), window, _| {
@@ -2494,7 +2511,7 @@ impl Render for Composer {
                 let height = f32::from(bounds.size.height) / scale;
                 let shape = bubble::bubble_size(&outline_tools, width)
                     .and_then(|size| bubble::bubble_at_progress(size, bubble_progress));
-                let mut paint = |distance: f32, drop: f32, colour: gpui::Hsla| {
+                let paint = |window: &mut Window, distance: f32, drop: f32, colour: gpui::Hsla| {
                     let (size, radius, shape) =
                         bubble::outset((width, height), bar_radius, shape, distance);
                     let origin =
@@ -2514,6 +2531,7 @@ impl Render for Composer {
                 };
                 if is_ring_shown {
                     paint(
+                        window,
                         COMPONENT_COMPOSER_FOCUS_RING_WIDTH + COMPONENT_COMPOSER_FOCUS_HALO_WIDTH,
                         0.0,
                         halo,
@@ -2521,15 +2539,28 @@ impl Render for Composer {
                     // The ring goes over the lip, unbroken along the bottom too, and the lip
                     // sits below it (owner, 2026-12-08).
                     paint(
+                        window,
                         0.0,
                         COMPONENT_COMPOSER_LIP_HEIGHT + COMPONENT_COMPOSER_FOCUS_RING_WIDTH,
                         lip_colour,
                     );
-                    paint(COMPONENT_COMPOSER_FOCUS_RING_WIDTH, 0.0, ring);
+                    paint(window, COMPONENT_COMPOSER_FOCUS_RING_WIDTH, 0.0, ring);
                 } else {
-                    paint(0.0, COMPONENT_COMPOSER_LIP_HEIGHT, lip_colour);
+                    paint(window, 0.0, COMPONENT_COMPOSER_LIP_HEIGHT, lip_colour);
                 }
-                paint(0.0, 0.0, surface);
+                paint(window, 0.0, 0.0, surface);
+                if let Some((bottom, fill)) = reply_band
+                    .as_ref()
+                    .and_then(|(bottom, fill)| bottom.get().map(|bottom| (bottom, *fill)))
+                {
+                    let band = Bounds::from_corners(
+                        bounds.origin,
+                        point(bounds.right(), bottom.min(bounds.bottom())),
+                    );
+                    window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
+                        paint(window, 0.0, 0.0, fill);
+                    });
+                }
             },
         )
         .absolute()
