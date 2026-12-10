@@ -207,15 +207,16 @@ fn the_category_bar_follows_the_keyboard_through_the_grid(cx: &mut TestAppContex
 #[gpui::test]
 fn the_first_page_is_painted_ahead_a_batch_a_frame_after_a_delay(cx: &mut TestAppContext) {
     let recent = ["👍".to_owned()];
-    let (warm_up, cx) = cx.add_window_view(|_, cx| EmojiAtlasWarmUp::new(&recent, cx));
-    cx.update(|window, _| window.activate_window());
-    let mut first_page = warm_up.read_with(cx, |warm_up, _| warm_up.remaining.clone());
+    let mut first_page = first_page_to_warm_up(&recent);
     assert_eq!(
         first_page.last().map(String::as_str),
         Some("👍"),
         "recent first"
     );
     assert!(first_page.len() > ATLAS_WARM_UP_BATCH);
+    let (warm_up, cx) =
+        cx.add_window_view(move |_, cx| EmojiAtlasWarmUp::new(move |_| recent.to_vec(), cx));
+    cx.update(|window, _| window.activate_window());
 
     cx.executor()
         .advance_clock(ATLAS_WARM_UP_DELAY.saturating_sub(Duration::from_millis(1)));

@@ -90,10 +90,21 @@ impl MainWindow {
                     notifier_of_session(&session, cx)
                         .update(cx, |notifier, cx| notifier.show_in(&shell, window, cx));
                     self.shell = Some(shell);
-                    let reader_id = session.read(cx).state().current_user().map(|user| user.id);
-                    let recent = recent_emoji(reader_id, cx);
-                    self.emoji_atlas_warm_up =
-                        Some(cx.new(|cx| EmojiAtlasWarmUp::new(&recent, cx)));
+                    // Read after the warm-up's delay: the shell opens before `READY` names the user.
+                    let reader_session = session.clone();
+                    self.emoji_atlas_warm_up = Some(cx.new(|cx| {
+                        EmojiAtlasWarmUp::new(
+                            move |cx| {
+                                let reader_id = reader_session
+                                    .read(cx)
+                                    .state()
+                                    .current_user()
+                                    .map(|user| user.id);
+                                recent_emoji(reader_id, cx)
+                            },
+                            cx,
+                        )
+                    }));
                 }
             }
         }
