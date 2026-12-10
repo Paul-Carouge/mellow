@@ -2832,10 +2832,18 @@ mod tests {
         assert_eq!(drawn_frames() - scrolling, 0, "no frame while they scroll");
         let rested_at = last_shown_at();
         let settled = drawn_frames();
-        while drawn_frames() == settled {
+        for _ in 0..200 {
+            if drawn_frames() != settled {
+                break;
+            }
             cx.executor().advance_clock(Duration::from_millis(5));
             cx.run_until_parked();
         }
+        assert_ne!(
+            drawn_frames(),
+            settled,
+            "Melli resumes within a second of the scroll"
+        );
         assert_played_on_from(&rested_at);
         let back = drawn_frames();
         run_one_second(cx);

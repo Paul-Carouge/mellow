@@ -1146,7 +1146,9 @@ pub struct EmojiAtlasWarmUp {
     is_batch_drawn: bool,
     /// The preview's emoji, at its own size, with the first batch.
     preview: Option<String>,
-    _painter: Option<Task<()>>,
+    /// The delay, then the next batch once one is drawn. Only a drawn frame schedules the next
+    /// batch, so a minimized window costs no wake-up.
+    pending_step: Option<Task<()>>,
 }
 
 impl std::fmt::Debug for EmojiAtlasWarmUp {
@@ -1155,63 +1157,74 @@ impl std::fmt::Debug for EmojiAtlasWarmUp {
             .debug_struct("EmojiAtlasWarmUp")
             .field("remaining", &self.remaining.len())
             .field("batch", &self.batch.len())
+            .field("is_step_pending", &self.pending_step.is_some())
             .finish_non_exhaustive()
     }
 }
 
 impl EmojiAtlasWarmUp {
-    /// `recent` as the picker gets them ([`recent_emoji`]).
-    pub fn new(recent: &[String], cx: &mut Context<Self>) -> Self {
-        // A page's rows at most: the search field, the bar and the headings take some.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // A dozen rows.
-        let first_page = EMOJI_PICKER_COLUMNS
-            * (COMPONENT_EMOJI_PICKER_HEIGHT / COMPONENT_EMOJI_PICKER_CELL_SIZE).ceil() as usize;
-        let mut remaining: Vec<String> = picker_sections("", recent, None)
-            .into_iter()
-            .flat_map(|section| section.emoji)
-            .filter_map(|emoji| match emoji {
-                PickerEmoji::Unicode(emoji) => Some(emoji),
-                PickerEmoji::Custom(_) => None,
-            })
-            .take(first_page)
-            .collect();
-        remaining.reverse();
-        let preview = remaining.last().cloned();
-        let painter = cx.spawn(async move |warm_up, cx| {
-            let executor = cx.background_executor().clone();
-            executor.timer(ATLAS_WARM_UP_DELAY).await;
-            loop {
-                let is_painting = warm_up.update(cx, |warm_up, cx| {
-                    if warm_up.is_batch_drawn || warm_up.batch.is_empty() {
-                        let next = warm_up.remaining.len().saturating_sub(ATLAS_WARM_UP_BATCH);
-                        warm_up.batch = warm_up.remaining.split_off(next);
-                        if warm_up.is_batch_drawn {
-                            warm_up.preview = None;
-                        }
-                        warm_up.is_batch_drawn = false;
-                        cx.notify();
-                    }
-                    !warm_up.batch.is_empty()
-                });
-                if !matches!(is_painting, Ok(true)) {
-                    return;
-                }
-                executor.timer(ATLAS_WARM_UP_GAP).await;
-            }
+    /// `recent_source` gives the recent emoji as the picker gets them ([`recent_emoji`]); it is
+    /// read after the delay, once the session has its user and preferences.
+    pub fn new(
+        recent_source: impl FnOnce(&App) -> Vec<String> + 'static,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let step = cx.spawn(async move |warm_up, cx| {
+            cx.background_executor().timer(ATLAS_WARM_UP_DELAY).await;
+            let _ = warm_up.update(cx, |warm_up, cx| {
+                warm_up.remaining = first_page_to_warm_up(&recent_source(cx));
+                warm_up.preview = warm_up.remaining.last().cloned();
+                warm_up.take_next_batch(cx);
+            });
         });
         Self {
-            remaining,
+            remaining: Vec::new(),
             batch: Vec::new(),
             is_batch_drawn: false,
-            preview,
-            _painter: Some(painter),
+            preview: None,
+            pending_step: Some(step),
         }
+    }
+
+    fn take_next_batch(&mut self, cx: &mut Context<Self>) {
+        if self.is_batch_drawn {
+            self.preview = None;
+        }
+        let next = self.remaining.len().saturating_sub(ATLAS_WARM_UP_BATCH);
+        self.batch = self.remaining.split_off(next);
+        self.is_batch_drawn = false;
+        cx.notify();
     }
 }
 
+/// The picker's first page, recent emoji first, the next one to paint at the end.
+fn first_page_to_warm_up(recent: &[String]) -> Vec<String> {
+    // A page's rows at most: the search field, the bar and the headings take some.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // A dozen rows.
+    let first_page = EMOJI_PICKER_COLUMNS
+        * (COMPONENT_EMOJI_PICKER_HEIGHT / COMPONENT_EMOJI_PICKER_CELL_SIZE).ceil() as usize;
+    let mut page: Vec<String> = picker_sections("", recent, None)
+        .into_iter()
+        .flat_map(|section| section.emoji)
+        .filter_map(|emoji| match emoji {
+            PickerEmoji::Unicode(emoji) => Some(emoji),
+            PickerEmoji::Custom(_) => None,
+        })
+        .take(first_page)
+        .collect();
+    page.reverse();
+    page
+}
+
 impl Render for EmojiAtlasWarmUp {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.is_batch_drawn = !self.batch.is_empty();
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.batch.is_empty() && !self.is_batch_drawn {
+            self.is_batch_drawn = true;
+            self.pending_step = Some(cx.spawn(async move |warm_up, cx| {
+                cx.background_executor().timer(ATLAS_WARM_UP_GAP).await;
+                let _ = warm_up.update(cx, Self::take_next_batch);
+            }));
+        }
         let emoji_at = |emoji: &String, size: f32| {
             div()
                 .text_size(length(size))

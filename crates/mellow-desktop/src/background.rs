@@ -146,7 +146,14 @@ pub fn show_main_window(cx: &mut App) {
     }
     match open_main_window(cx) {
         Ok(window) => cx.global_mut::<MainWindowSlot>().window = Some(window),
-        Err(error) => tracing::error!("{error:#}"),
+        Err(error) => {
+            tracing::error!("{error:#}");
+            // Attached for a window that did not open: released again, so the vsync thread does
+            // not wake an app without a window.
+            if cx.windows().is_empty() {
+                release_the_display_while_closed(cx);
+            }
+        }
     }
 }
 
@@ -170,8 +177,10 @@ fn release_the_display_while_closed(cx: &mut App) {
 
 /// The devices [`release_the_display_while_closed`] released are created again before a window
 /// opens.
+/// Stays released when attaching fails (a driver update, a GPU reset), so the next attempt to show
+/// the window tries again instead of opening into a headless app.
 fn attach_the_display(cx: &mut App) {
-    if !std::mem::take(&mut cx.global_mut::<MainWindowSlot>().is_display_released) {
+    if !cx.global::<MainWindowSlot>().is_display_released {
         return;
     }
     let attached =
@@ -179,8 +188,9 @@ fn attach_the_display(cx: &mut App) {
             .block_on(cx.request_windowing(gpui::WindowingRequest::Windowed(
                 gpui::GraphicalEnvironment::detect(),
             )));
-    if let Err(error) = attached {
-        tracing::error!("cannot attach the display again: {error:#}");
+    match attached {
+        Ok(()) => cx.global_mut::<MainWindowSlot>().is_display_released = false,
+        Err(error) => tracing::error!("cannot attach the display again: {error:#}"),
     }
 }
 
