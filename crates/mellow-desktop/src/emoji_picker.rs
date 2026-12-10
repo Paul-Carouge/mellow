@@ -21,8 +21,8 @@ use gpui::{
     ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement as _,
     IntoElement, KeyBinding, KeyDownEvent, ListAlignment, ListOffset, ListState, ObjectFit,
     ParentElement as _, Pixels, Render, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, StyledImage as _, Subscription, Window, actions, anchored, canvas, deferred, div,
-    fill, img, point, prelude::FluentBuilder as _, px, relative, size,
+    Styled as _, StyledImage as _, Subscription, Task, Window, actions, anchored, canvas, deferred,
+    div, fill, img, point, prelude::FluentBuilder as _, px, relative, size,
 };
 use gpui_base::motion::{Spring, spring};
 use gpui_component::input::{Input, InputEvent, InputState};
@@ -1121,6 +1121,137 @@ pub fn note_emoji_used(user_id: Option<Snowflake>, emoji: &str, cx: &mut App) {
         change_preferences(cx, move |preferences| {
             preferences.remember_emoji(user_id, &emoji);
         });
+    }
+}
+
+// ---- The first opening ----
+
+/// How long after the shell opens the picker's first page is painted ahead: past start-up and the
+/// open channel's first history page.
+const ATLAS_WARM_UP_DELAY: Duration = Duration::from_secs(3);
+/// Emoji painted per frame, and the wait between two such frames. A colour emoji costs about
+/// 0.45 ms the first time (Windows, measured), so a batch stays well under a frame.
+const ATLAS_WARM_UP_BATCH: usize = 8;
+const ATLAS_WARM_UP_GAP: Duration = Duration::from_millis(100);
+
+/// Paints the picker's first page once, invisibly and a few emoji a frame, some time after the
+/// shell opens. GPUI draws a colour emoji into the window's glyph atlas, on the main thread, the
+/// first time it is painted: without this, the picker's first opening took one 40 ms frame
+/// (Windows, `docs/performance/2026-12/desktop.md`).
+pub struct EmojiAtlasWarmUp {
+    /// Still to paint, the next batch at the end.
+    remaining: Vec<String>,
+    batch: Vec<String>,
+    /// The batch has been drawn since it was set (a minimized window draws nothing).
+    is_batch_drawn: bool,
+    /// The preview's emoji, at its own size, with the first batch.
+    preview: Option<String>,
+    /// The delay, then the next batch once one is drawn. Only a drawn frame schedules the next
+    /// batch, so a minimized window costs no wake-up.
+    pending_step: Option<Task<()>>,
+}
+
+impl std::fmt::Debug for EmojiAtlasWarmUp {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("EmojiAtlasWarmUp")
+            .field("remaining", &self.remaining.len())
+            .field("batch", &self.batch.len())
+            .field("is_step_pending", &self.pending_step.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl EmojiAtlasWarmUp {
+    /// `recent_source` gives the recent emoji as the picker gets them ([`recent_emoji`]); it is
+    /// read after the delay, once the session has its user and preferences.
+    pub fn new(
+        recent_source: impl FnOnce(&App) -> Vec<String> + 'static,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let step = cx.spawn(async move |warm_up, cx| {
+            cx.background_executor().timer(ATLAS_WARM_UP_DELAY).await;
+            let _ = warm_up.update(cx, |warm_up, cx| {
+                warm_up.remaining = first_page_to_warm_up(&recent_source(cx));
+                warm_up.preview = warm_up.remaining.last().cloned();
+                warm_up.take_next_batch(cx);
+            });
+        });
+        Self {
+            remaining: Vec::new(),
+            batch: Vec::new(),
+            is_batch_drawn: false,
+            preview: None,
+            pending_step: Some(step),
+        }
+    }
+
+    fn take_next_batch(&mut self, cx: &mut Context<Self>) {
+        if self.is_batch_drawn {
+            self.preview = None;
+        }
+        let next = self.remaining.len().saturating_sub(ATLAS_WARM_UP_BATCH);
+        self.batch = self.remaining.split_off(next);
+        self.is_batch_drawn = false;
+        cx.notify();
+    }
+}
+
+/// The picker's first page, recent emoji first, the next one to paint at the end.
+fn first_page_to_warm_up(recent: &[String]) -> Vec<String> {
+    // A page's rows at most: the search field, the bar and the headings take some.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // A dozen rows.
+    let first_page = EMOJI_PICKER_COLUMNS
+        * (COMPONENT_EMOJI_PICKER_HEIGHT / COMPONENT_EMOJI_PICKER_CELL_SIZE).ceil() as usize;
+    let mut page: Vec<String> = picker_sections("", recent, None)
+        .into_iter()
+        .flat_map(|section| section.emoji)
+        .filter_map(|emoji| match emoji {
+            PickerEmoji::Unicode(emoji) => Some(emoji),
+            PickerEmoji::Custom(_) => None,
+        })
+        .take(first_page)
+        .collect();
+    page.reverse();
+    page
+}
+
+impl Render for EmojiAtlasWarmUp {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.batch.is_empty() && !self.is_batch_drawn {
+            self.is_batch_drawn = true;
+            self.pending_step = Some(cx.spawn(async move |warm_up, cx| {
+                cx.background_executor().timer(ATLAS_WARM_UP_GAP).await;
+                let _ = warm_up.update(cx, Self::take_next_batch);
+            }));
+        }
+        let emoji_at = |emoji: &String, size: f32| {
+            div()
+                .text_size(length(size))
+                .line_height(length(size))
+                .child(emoji.clone())
+        };
+        // Inside the window, where text is painted, but transparent and without a hitbox. Laid
+        // out as the picker's cells are, so the glyphs land in the atlas at the same size.
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(length(COMPONENT_EMOJI_PICKER_WIDTH))
+            .flex()
+            .flex_wrap()
+            .opacity(0.0)
+            .children(
+                self.batch
+                    .iter()
+                    .map(|emoji| emoji_at(emoji, COMPONENT_EMOJI_PICKER_EMOJI_SIZE)),
+            )
+            .children(
+                self.preview
+                    .iter()
+                    .filter(|_| !self.batch.is_empty())
+                    .map(|emoji| emoji_at(emoji, COMPONENT_EMOJI_PICKER_PREVIEW_EMOJI_SIZE)),
+            )
     }
 }
 

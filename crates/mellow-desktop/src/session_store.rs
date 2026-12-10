@@ -16,8 +16,9 @@ const SECRET_STORE_SERVICE: &str = "org.mellow.desktop";
 const SECRET_STORE_ACCOUNT: &str = "session";
 const INSTANCE_AND_TOKEN_SEPARATOR: char = '\n';
 /// Loopback instances speak plain http; a release build never replays a token over it at launch,
-/// where any local user could be listening on the port.
-const SHOULD_STORE_LOOPBACK_SESSIONS: bool = cfg!(debug_assertions);
+/// where any local user could be listening on the port. Measurement builds (`perf-probe`, never
+/// shipped) keep them, so a release build can be timed from launch to a signed-in history.
+const SHOULD_STORE_LOOPBACK_SESSIONS: bool = cfg!(debug_assertions) || cfg!(feature = "perf-probe");
 /// A Secret Service waiting on an unlock prompt nobody sees would otherwise keep the app waiting
 /// forever.
 const SECRET_STORE_TIMEOUT: Duration = Duration::from_secs(10);

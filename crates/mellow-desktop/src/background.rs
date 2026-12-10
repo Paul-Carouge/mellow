@@ -57,6 +57,8 @@ struct MainWindowSlot {
     window: Option<WindowHandle<MainWindow>>,
     /// The last window's, for the next one; kept in memory only, as closing does not quit.
     bounds: Option<WindowBounds>,
+    /// GPUI went headless when the window closed (Windows).
+    is_display_released: bool,
 }
 
 impl Global for MainWindowSlot {}
@@ -73,6 +75,7 @@ pub fn open_main_window_and_stay_in_background(
         session,
         window: None,
         bounds: None,
+        is_display_released: false,
     });
     // GPUI's default quits once the last window closes everywhere but macOS, before the handler
     // below could keep Mellow running: the handler alone decides, and quits explicitly.
@@ -101,6 +104,7 @@ pub fn open_main_window_and_stay_in_background(
             WindowCloseOutcome::Quit => cx.quit(),
             WindowCloseOutcome::KeepRunningInTheBackground => {
                 tracing::info!("the window closed: Mellow keeps running in the background");
+                release_the_display_while_closed(cx);
             }
         }
     })
@@ -142,11 +146,56 @@ pub fn show_main_window(cx: &mut App) {
     }
     match open_main_window(cx) {
         Ok(window) => cx.global_mut::<MainWindowSlot>().window = Some(window),
-        Err(error) => tracing::error!("{error:#}"),
+        Err(error) => {
+            tracing::error!("{error:#}");
+            // Attached for a window that did not open: released again, so the vsync thread does
+            // not wake an app without a window.
+            if cx.windows().is_empty() {
+                release_the_display_while_closed(cx);
+            }
+        }
+    }
+}
+
+/// Windows: with no window open, GPUI would keep its DirectX devices and its vsync thread, which
+/// wakes Mellow at the display's rate (160 times a second at 160 Hz) for nothing; headless, it
+/// releases both until [`attach_the_display`]. Elsewhere nothing changes: headless on macOS hides
+/// the Dock icon, which brings Mellow back, and Linux's refresh timers already stop without a
+/// visible window.
+fn release_the_display_while_closed(cx: &mut App) {
+    if !cfg!(windows) {
+        return;
+    }
+    let released = cx
+        .foreground_executor()
+        .block_on(cx.request_windowing(gpui::WindowingRequest::Headless));
+    match released {
+        Ok(()) => cx.global_mut::<MainWindowSlot>().is_display_released = true,
+        Err(error) => tracing::warn!("the display stays attached: {error:#}"),
+    }
+}
+
+/// The devices [`release_the_display_while_closed`] released are created again before a window
+/// opens.
+/// Stays released when attaching fails (a driver update, a GPU reset), so the next attempt to show
+/// the window tries again instead of opening into a headless app.
+fn attach_the_display(cx: &mut App) {
+    if !cx.global::<MainWindowSlot>().is_display_released {
+        return;
+    }
+    let attached =
+        cx.foreground_executor()
+            .block_on(cx.request_windowing(gpui::WindowingRequest::Windowed(
+                gpui::GraphicalEnvironment::detect(),
+            )));
+    match attached {
+        Ok(()) => cx.global_mut::<MainWindowSlot>().is_display_released = false,
+        Err(error) => tracing::error!("cannot attach the display again: {error:#}"),
     }
 }
 
 fn open_main_window(cx: &mut App) -> Result<WindowHandle<MainWindow>> {
+    attach_the_display(cx);
     let slot = cx.global::<MainWindowSlot>();
     let session = slot.session.clone();
     let remembered_bounds = slot.bounds;
@@ -154,8 +203,21 @@ fn open_main_window(cx: &mut App) -> Result<WindowHandle<MainWindow>> {
     if let Some(bounds) = remembered_bounds {
         options.window_bounds = Some(placed_on_a_display(bounds, cx));
     }
+    crate::perf_probe::milestone("window_requested");
     cx.open_window(options, |window, cx| {
+        crate::perf_probe::milestone("platform_window_created");
         theme::follow_window_appearance(window, cx);
+        // Windows: the system's close (its button, Alt+F4, the taskbar) destroys the window before
+        // GPUI lets it go, so GPUI's drag-and-drop target is never revoked and keeps the whole
+        // window alive, its swap chain, atlases and DirectX devices with it (about 20 MiB per
+        // close, `docs/performance/2026-12/desktop.md`). GPUI removes it first instead, as the
+        // band's close button does, and destroys it itself.
+        if cfg!(windows) {
+            window.on_window_should_close(cx, |window, _| {
+                window.remove_window();
+                false
+            });
+        }
         cx.new(|cx| {
             // Moves, resizes, maximising and full screen all report here; read only when the
             // next window opens.
@@ -179,6 +241,7 @@ fn open_main_window(cx: &mut App) -> Result<WindowHandle<MainWindow>> {
             MainWindow::new(session, window, cx)
         })
     })
+    .inspect(|_| crate::perf_probe::milestone("window_opened"))
     .context("cannot open the main window")
 }
 

@@ -30,6 +30,7 @@ pub mod message_search;
 pub mod messages;
 pub mod navigation;
 pub mod notifier;
+pub mod perf_probe;
 pub mod pictures;
 pub mod preferences;
 pub mod profile;
@@ -92,10 +93,14 @@ pub fn start(
     show_requests: Option<ShowRequests>,
     cx: &mut App,
 ) -> Result<()> {
+    perf_probe::milestone("platform_ready");
+    perf_probe::start(cx);
     // Its behaviour (text input, overlays, focus) is what Mellow takes from it; it also reads the
     // OS reduced-motion setting into `App::reduce_motion`, but follows it live on Linux only.
     gpui_component::init(cx);
+    perf_probe::milestone("components_ready");
     theme::register_embedded_fonts(cx)?;
+    perf_probe::milestone("fonts_registered");
     #[cfg(target_os = "linux")]
     theme::redraw_with_system_fonts_once_read(cx);
     components::bind_tab_navigation(cx);
@@ -107,22 +112,26 @@ pub fn start(
     // Before any notification: Linux names the app with it, Windows groups its toasts by it.
     cx.set_app_identity(APP_IDENTIFIER, WINDOW_TITLE);
     let session = cx.new(Session::new_restoring_stored_session);
+    perf_probe::milestone("session_created");
     // Before the session's own: quit handlers run in order, and the call is left on its gateway.
     voice::leave_the_call_when_the_app_quits(cx);
     Session::end_connection_when_the_app_quits(&session, cx);
     notifier::follow_session_for_notifications(&session, cx);
+    perf_probe::milestone("quit_handlers_installed");
     let voice = voice::install_voice(&session, voice::system_audio_devices(), cx);
+    perf_probe::milestone("voice_installed");
     voice::global_push_to_talk::install_global_push_to_talk(&voice, cx);
     calls::install_calls(&session, cx);
     self_update::install_self_update(cx);
+    perf_probe::milestone("services_installed");
 
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys([KeyBinding::new(QUIT_KEYSTROKE, Quit, None)]);
     i18n::use_system_language(cx);
     set_app_menus(cx);
-    dock_and_tray::install_menu_bar_item(cx);
 
     if let Some(forced_appearance) = components::gallery::gallery_requested() {
+        dock_and_tray::install_menu_bar_item(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.open_window(
             components::gallery::gallery_window_options(cx),
@@ -157,5 +166,9 @@ pub fn start(
         })
         .detach();
     }
-    background::open_main_window_and_stay_in_background(session, cx)
+    background::open_main_window_and_stay_in_background(session, cx)?;
+    // After the window's first frame is drawn rather than before: the notification area icon
+    // takes 4 ms on Windows, and nothing closes the window before this returns.
+    dock_and_tray::install_menu_bar_item(cx);
+    Ok(())
 }

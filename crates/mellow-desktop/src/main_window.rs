@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use crate::components::Tooltip;
+use crate::emoji_picker::{EmojiAtlasWarmUp, recent_emoji};
 use crate::notifier::{end_notifications, notifier_of_session};
 use crate::session::{Session, SessionPhase};
 use crate::shell::DuskShell;
@@ -19,6 +20,8 @@ pub struct MainWindow {
     /// Built when the session ends and dropped once signed in, so no typed password outlives it.
     sign_in_screen: Option<Entity<SignInScreen>>,
     shell: Option<Entity<DuskShell>>,
+    /// With the shell: the emoji picker's first opening is drawn ahead.
+    emoji_atlas_warm_up: Option<Entity<EmojiAtlasWarmUp>>,
     _session_subscription: Subscription,
 }
 
@@ -41,6 +44,7 @@ impl MainWindow {
             session,
             sign_in_screen: None,
             shell: None,
+            emoji_atlas_warm_up: None,
             _session_subscription: subscription,
         };
         main_window.follow_session_phase(phase, window, cx);
@@ -60,6 +64,7 @@ impl MainWindow {
                 end_notifications(cx);
                 window.set_window_title(WINDOW_TITLE);
                 self.shell = None;
+                self.emoji_atlas_warm_up = None;
                 if self.sign_in_screen.is_none() {
                     let session = self.session.clone();
                     let screen = cx.new(|cx| SignInScreen::new(session, window, cx));
@@ -85,6 +90,21 @@ impl MainWindow {
                     notifier_of_session(&session, cx)
                         .update(cx, |notifier, cx| notifier.show_in(&shell, window, cx));
                     self.shell = Some(shell);
+                    // Read after the warm-up's delay: the shell opens before `READY` names the user.
+                    let reader_session = session.clone();
+                    self.emoji_atlas_warm_up = Some(cx.new(|cx| {
+                        EmojiAtlasWarmUp::new(
+                            move |cx| {
+                                let reader_id = reader_session
+                                    .read(cx)
+                                    .state()
+                                    .current_user()
+                                    .map(|user| user.id);
+                                recent_emoji(reader_id, cx)
+                            },
+                            cx,
+                        )
+                    }));
                 }
             }
         }
@@ -134,7 +154,19 @@ impl Render for MainWindow {
             // The screen's layers laid out in it (sheets, the settings sheet) stay below the title
             // band; deferred layers (dialogs, scrims, menus) place themselves there with
             // `window_chrome::client_content_bounds`.
-            .child(div().relative().flex_1().min_h_0().flex().children(screen))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .children(screen)
+                    .children(
+                        self.emoji_atlas_warm_up
+                            .clone()
+                            .filter(|_| self.shell.is_some()),
+                    ),
+            )
             // Drawn last: above the screen, and after it in the Tab order.
             .when(chrome.is_title_band_drawn, |content| {
                 content.child(window_chrome::title_band(window, cx))
