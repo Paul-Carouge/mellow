@@ -86,7 +86,7 @@ impl VideoSourceKind {
         }
     }
 
-    fn top_size(self) -> (u32, u32) {
+    pub(crate) fn top_size(self) -> (u32, u32) {
         match self {
             Self::Camera => CAMERA_TOP_SIZE,
             Self::Screen(quality) => quality.top_size(),
