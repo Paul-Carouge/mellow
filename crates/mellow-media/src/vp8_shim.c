@@ -36,6 +36,8 @@ typedef struct {
   vpx_image_t *picture;
 } mellow_vp8_decoder;
 
+#define MELLOW_VP8_INTRA_CAP_BUFFER_MILLISECONDS 600u
+
 /*
  * Chrome's real-time VP8 settings (`LibvpxVp8Encoder`): one pass, constant bit rate, no
  * look-ahead, error-resilient, frames dropped under pressure rather than late, intra frames capped
@@ -65,9 +67,12 @@ int mellow_vp8_encoder_new(mellow_vp8_encoder **out, unsigned int width, unsigne
   config->rc_max_quantizer = is_screen ? 52 : 56;
   config->rc_undershoot_pct = 100;
   config->rc_overshoot_pct = 15;
-  config->rc_buf_initial_sz = 500;
-  config->rc_buf_optimal_sz = 600;
-  config->rc_buf_sz = 1000;
+  /* Chrome's 1 s buffer for cameras. A screen gets 3 s: its first keyframe and the pictures after
+   * it are no longer starved (+10 to 13 SSIMULACRA2 over a share's first seconds, measured in
+   * docs/performance/2026-12/media.md) while its worst second stays the same. */
+  config->rc_buf_initial_sz = is_screen ? 2000 : 500;
+  config->rc_buf_optimal_sz = is_screen ? 2400 : 600;
+  config->rc_buf_sz = is_screen ? 3000 : 1000;
   /* A screen keeps its sharpness and drops frames; a camera keeps its motion. */
   config->rc_dropframe_thresh = is_screen ? 0 : 30;
   config->rc_resize_allowed = 0;
@@ -77,9 +82,10 @@ int mellow_vp8_encoder_new(mellow_vp8_encoder **out, unsigned int width, unsigne
     free(encoder);
     return MELLOW_VP8_CODEC_ERROR;
   }
-  /* Chrome's cap: half the optimal buffer, in percent of an average frame. */
+  /* Chrome's cap: half its optimal buffer (600 ms), in percent of an average frame. Kept for
+   * screens too, so a keyframe still fits the server's per-layer byte budget. */
   unsigned int max_intra_percent =
-      config->rc_buf_optimal_sz / 2 * (frames_per_second > 0 ? frames_per_second : 30) / 10;
+      MELLOW_VP8_INTRA_CAP_BUFFER_MILLISECONDS / 2 * (frames_per_second > 0 ? frames_per_second : 30) / 10;
   if (max_intra_percent < 300) max_intra_percent = 300;
   int token_partitions = width * height >= 1280 * 720 ? VP8_TWO_TOKENPARTITION : VP8_ONE_TOKENPARTITION;
   if (vpx_codec_control(&encoder->codec, VP8E_SET_CPUUSED, cpu_used) != VPX_CODEC_OK ||

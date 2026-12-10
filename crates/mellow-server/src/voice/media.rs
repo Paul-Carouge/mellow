@@ -43,10 +43,12 @@ const MAXIMUM_PACKETS_PER_SECOND_WITH_VIDEO: u32 = 400;
 /// and about 1 200 at 60 (the desktop's GPU path, ADR-0058), more with keyframes and
 /// retransmissions; a camera about 180.
 const MAXIMUM_PACKETS_PER_SECOND_WITH_CAMERA: u32 = 3_000;
-/// 12 Mbit/s averaged over a second: a 1440p screen's three layers (8.65 Mbit/s asked, about 10
-/// once a GPU encoder's overshoot is counted) with keyframes and retransmissions (ADR-0037,
-/// ADR-0058).
-const MAXIMUM_BYTES_PER_SECOND_WITH_CAMERA: usize = 1_500_000;
+/// 24 Mbit/s averaged over a second, counted in whole datagrams: a 1440p screen's three layers
+/// (8.65 Mbit/s asked, about 10 once a GPU encoder's overshoot is counted) with keyframes and
+/// retransmissions (ADR-0037, ADR-0058). A 1440p VP8 screen's first second measured 1.9 to 2.2 MB
+/// of payload on its three layers (`docs/performance/2026-12/media.md`), over the former 1.5 MB;
+/// RTP and SRTP headers add about 5 % and a lossy link its retransmissions.
+const MAXIMUM_BYTES_PER_SECOND_WITH_CAMERA: usize = 3_000_000;
 /// 800 kbit/s: Opus at its highest bit rate (510 kbit/s) with RTCP for 9 watched cameras, so a
 /// client with its camera off cannot make the server decrypt full packets for nothing.
 const MAXIMUM_BYTES_PER_SECOND_WITHOUT_CAMERA: usize = 100_000;
@@ -146,7 +148,65 @@ pub(crate) fn answer_offer(
     rtc.add_local_candidate(Candidate::host(candidate_address, "udp").ok()?)?;
     let answer = rtc.sdp_api().accept_offer(offer).ok()?;
     let answer = with_opus_bitrate(&answer.to_sdp_string(), opus_bitrate);
+    let answer = with_video_start_bitrate(&answer);
     Some((Box::new(rtc), answer))
+}
+
+/// What a browser's bandwidth estimate starts from when it sends a camera or a screen, in kbit/s.
+/// Without it Chromium starts near 200 kbit/s and stays there 2 to 5 seconds before probing, so a
+/// shared screen arrived blurred for seconds (`docs/performance/2026-12/media.md`); from here its
+/// estimate still falls at once on a slower uplink.
+const VIDEO_START_KILOBITS_PER_SECOND: u32 = 2_000;
+
+/// `answer` with `x-google-start-bitrate` on every VP8 and H.264 format: a libwebrtc parameter
+/// Chromium reads from the far end's description; other browsers ignore it. `str0m` has no field
+/// for it. A format without an `a=fmtp` line gets one after its `a=rtpmap`.
+fn with_video_start_bitrate(answer: &str) -> String {
+    let parameter = format!("x-google-start-bitrate={VIDEO_START_KILOBITS_PER_SECOND}");
+    let video_payload_types: Vec<&str> = answer
+        .lines()
+        .filter_map(|line| line.strip_prefix("a=rtpmap:"))
+        .filter_map(|rtpmap| rtpmap.split_once(' '))
+        .filter(|(_, encoding)| {
+            let encoding = encoding.to_ascii_uppercase();
+            encoding.starts_with("VP8/") || encoding.starts_with("H264/")
+        })
+        .map(|(payload_type, _)| payload_type)
+        .collect();
+    let has_format_line = |payload_type: &str| {
+        answer
+            .lines()
+            .any(|line| line.starts_with(&format!("a=fmtp:{payload_type} ")))
+    };
+    let mut munged = String::with_capacity(answer.len() + video_payload_types.len() * 64);
+    for line in answer.split_inclusive("\r\n") {
+        let content = line.strip_suffix("\r\n").unwrap_or(line);
+        let format_of = |prefix: &str| {
+            video_payload_types.iter().copied().find(|payload_type| {
+                content
+                    .strip_prefix(prefix)
+                    .is_some_and(|rest| rest.starts_with(&format!("{payload_type} ")))
+            })
+        };
+        if format_of("a=fmtp:").is_some() {
+            munged.push_str(content);
+            munged.push(';');
+            munged.push_str(&parameter);
+            munged.push_str("\r\n");
+            continue;
+        }
+        munged.push_str(line);
+        if let Some(payload_type) = format_of("a=rtpmap:")
+            && !has_format_line(payload_type)
+        {
+            munged.push_str("a=fmtp:");
+            munged.push_str(payload_type);
+            munged.push(' ');
+            munged.push_str(&parameter);
+            munged.push_str("\r\n");
+        }
+    }
+    munged
 }
 
 /// `answer` with `maxaveragebitrate` on every Opus `a=fmtp` line: the bitrate browsers encode the
@@ -1518,6 +1578,7 @@ impl MediaLoop<'_> {
 
     /// Writes a camera's frame on the slot of every watcher of its channel that receives this
     /// layer, starting or switching watchers at a keyframe of the layer they want (ADR-0035).
+    #[allow(clippy::too_many_lines)]
     fn forward_camera_frame(&mut self, camera_id: Snowflake, frame: &MediaData, now: Instant) {
         let Some(camera) = self
             .participants
@@ -1558,6 +1619,13 @@ impl MediaLoop<'_> {
         }
         camera.video.camera_heard_at = Some(now);
         camera.video.layer_heard_at.insert(layer, now);
+        // Copied out (three entries, no allocation): the loop below borrows the watchers.
+        let layer_heard_at = [
+            SimulcastLayer::Quarter,
+            SimulcastLayer::Low,
+            SimulcastLayer::High,
+        ]
+        .map(|each| (each, camera.video.layer_heard_at.get(&each).copied()));
         let channel_id = camera.channel_id;
         let mut has_switched = false;
         let mut is_keyframe_wanted = false;
@@ -1578,6 +1646,14 @@ impl MediaLoop<'_> {
             {
                 watched.switch.want(Some(layer));
             }
+            watched
+                .switch
+                .start_below_a_never_heard_wanted_layer(layer, |wanted| {
+                    layer_heard_at
+                        .iter()
+                        .find(|(each, _)| *each == wanted)
+                        .and_then(|(_, at)| *at)
+                });
             match watched.switch.on_frame(layer, is_keyframe) {
                 FrameForwarding::Drop => continue,
                 FrameForwarding::DropAndRequestKeyframe => {
@@ -2444,5 +2520,40 @@ mod tests {
         }
         assert!(answer.contains("a=candidate:") && answer.contains("127.0.0.1 50000"));
         assert!(answer_offer("not sdp", candidate, false, DEFAULT_VOICE_BITRATE).is_none());
+    }
+
+    #[test]
+    fn video_formats_get_a_start_bitrate_and_other_formats_are_left_alone() {
+        let answer = "v=0\r\n\
+m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n\
+a=rtpmap:111 opus/48000/2\r\n\
+a=fmtp:111 minptime=10;useinbandfec=1\r\n\
+m=video 9 UDP/TLS/RTP/SAVPF 96 97 102\r\n\
+a=rtpmap:96 VP8/90000\r\n\
+a=rtpmap:97 rtx/90000\r\n\
+a=fmtp:97 apt=96\r\n\
+a=rtpmap:102 H264/90000\r\n\
+a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f\r\n";
+
+        let munged = with_video_start_bitrate(answer);
+
+        let start = format!("x-google-start-bitrate={VIDEO_START_KILOBITS_PER_SECOND}");
+        assert!(
+            munged.contains(&format!("a=rtpmap:96 VP8/90000\r\na=fmtp:96 {start}\r\n")),
+            "VP8 has no format line: one is added after its rtpmap\n{munged}"
+        );
+        assert!(
+            munged.contains(&format!("profile-level-id=42e01f;{start}\r\n")),
+            "{munged}"
+        );
+        assert!(
+            munged.contains("a=fmtp:97 apt=96\r\n"),
+            "retransmission untouched"
+        );
+        assert!(
+            munged.contains("a=fmtp:111 minptime=10;useinbandfec=1\r\n"),
+            "Opus untouched"
+        );
+        assert_eq!(munged.matches("x-google-start-bitrate").count(), 2);
     }
 }
