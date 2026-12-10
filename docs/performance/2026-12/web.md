@@ -433,6 +433,60 @@ What changed:
 
 Not done in this lot: candidate 8 (lazy `Shell`), see the lot's report.
 
+## After: lot B, rendering (2026-12-10)
+
+Branch `perf/web-rendering`, on top of lot A. "Before" is lot A's build, "after" this branch's,
+measured in one sitting on a quiet machine (Windows CPU load 2-26 %); variants that drop one
+change were built and measured the same way to attribute each gain.
+
+| Metric | Before | After | Command |
+|---|---|---|---|
+| Scroll the whole history, desktop ×4, frames over 16.7 ms (same wheel pacing) | 75 (70–87) of 3 453 | **18 (17–19)** of 3 494 with the mascot resting; 70 (66–79) without it | `scroll.mjs --only=desktop4 --runs=3` |
+| Same scroll, time to the start and back (passive wheel listener) | 30.0 + 29.6 s | **20.3 + 19.8 s** | `scroll.mjs --runs=3` |
+| Same, frames over 16.7 ms counted by the page's rAF with the passive listener | 75 of 3 453 | 142 of 2 223 (see below) | `scroll.mjs` |
+| Open the emoji picker, desktop: longest frame | 166.7 ms (149.9–200.0) | **83.3 ms (66.7–83.4)** | `animations.mjs --runs=5` |
+| — layout in the 700 ms after the click / long animation frames | 155 ms / 1 | 161 ms / 2 (the same work, one section a frame) | `animations.mjs` |
+| Idle desktop, focused tab: compositor frames in 10 s | 601 | 600 (unchanged on purpose: the mascot keeps its animation in front) | `animations.mjs` |
+| Mascot's running animations: scrolling / User settings open | 25 / 21 | **4 / 0** (resting), 21 again after | scratch CDP script |
+| `ResizeObserver`s created while typing 20 characters | 20 | **0** | scratch CDP script |
+| Open channel while new messages arrive at its latest message | grows without bound | **stays at 500** (`MAXIMUM_CACHED_MESSAGES_PER_CHANNEL`) | Vitest (`client.test.ts`) |
+
+What changed:
+
+- **Mascot** (owner's decision of 2026-12-09): the rail's Melli pauses every loop
+  (`animation-play-state`, so it resumes from the same frame) while the tab is hidden, the window
+  has no focus, a modal panel lies over it (User settings, Server settings) or the messages scroll
+  (`message-scrolling.svelte.ts`, 200 ms after the last scroll the list did not make itself). A
+  closed phone navigator already runs no animation. An `IntersectionObserver` on the picture was
+  tried and dropped: observing it from its first frame kept Chrome from compositing the loops
+  (60 style recalculations and layouts a second at rest, 10 runs out of 10).
+- **Passive wheel listener** on the message list: Chrome no longer waits for the page before
+  scrolling, so the same 100 px wheel steps cover the history a third faster. The page's own rAF
+  then misses more frames (142 vs 18 with the listener blocking) because it mounts the older
+  pages in two thirds of the time; the scroll itself runs on the compositor. Kept, with that
+  caveat: drop it if a real device shows the opposite.
+- **Emoji picker** builds one section per frame, each unbuilt section holding its exact height
+  (columns × row height under its heading), so the scrollbar, offsets, the category bar and
+  Page Up/Down land as before (checked: identical offsets, identical screenshots); a key or a
+  category click builds the rest at once. `content-visibility: auto` was tried first and skipped
+  nothing in the popover's scroll container (all sections stayed rendered, no gain), and its paint
+  containment cut the ring of a hovered emoji in the last row.
+- **Open channel capped at 500** while the reader sits at its latest message: each new message
+  (gateway or own send) drops the oldest beyond 500; reading older messages, a search or a reply
+  jump (`loadHistoryUntilMessage`) stops the trimming until the list is back at the latest.
+- **Composer autosize** keeps its attachment and `ResizeObserver` and refits in a child effect.
+
+Measured and not kept: the action bar measured in `requestAnimationFrame` (start on the phone
+937 vs 929 ms, layout 146 vs 142 ms: no change), skipping the bar for rows sliding under a still
+mouse while scrolling (70 vs 75 slow frames: no change once the mascot rests), and caching the
+history load distance token per scroll event. `content-visibility` on message rows was not tried:
+the list sets `overflow-anchor: none` and keeps its own position when older pages arrive, which
+estimated row heights would break. Read states (candidate 12) already coalesce over 1 s
+(`READ_STATE_SEND_DELAY_MILLISECONDS`); widening it is a product choice (other devices see the read
+position later). The desktop shell's CLS 0.089 is the "Connecting…" banner (36 px) leaving when
+the gateway is ready: fixing it without changing what shows would need the banner to overlay the
+shell or wait, as on the phone (`holdsFirstConnectionNotice`): an owner decision.
+
 ## Reproducing
 
 `tools/perf/web/README.md`: build, instance, seed and the command for each table. The instance
