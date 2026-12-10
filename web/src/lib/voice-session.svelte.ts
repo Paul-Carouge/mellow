@@ -671,9 +671,9 @@ export class VoiceSession {
   }
 
   /**
-   * Loads RNNoise ahead of the first join (a voice channel pointed at, Voice settings opened, or
-   * the first minute gone by), so joining does not wait for it. Nothing is remembered: a failure
-   * here is retried on joining.
+   * Loads RNNoise ahead of the first join (a voice channel or a call button pointed at, pressed or
+   * focused, a call ringing, Voice settings opened, or the first minute gone by), so joining does
+   * not wait for it. Nothing is remembered: a failure here is retried on joining.
    */
   preloadNoiseSuppressor(): void {
     if (this.settings.noiseSuppression === "advanced" && this.noiseSuppressorProblem === null) {

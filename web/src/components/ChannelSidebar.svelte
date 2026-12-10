@@ -499,6 +499,10 @@
     }
     rowMenuTarget = { kind: "channel", channel, invoker };
     rowMenu?.open(origin, invoker);
+    // A voice channel's menu starts with Join: RNNoise loads now, so joining does not wait for it.
+    if (channel.kind === "voice") {
+      client.voice.preloadNoiseSuppressor();
+    }
     return true;
   }
 
@@ -923,6 +927,7 @@
           ]}
           onclick={() => joinVoiceChannel(channel.id)}
           onpointerenter={() => client.voice.preloadNoiseSuppressor()}
+          onpointerdown={() => client.voice.preloadNoiseSuppressor()}
           onfocus={() => client.voice.preloadNoiseSuppressor()}
         >
           <span aria-hidden="true" class={["channel-disc", isHere && "is-here"]}>
