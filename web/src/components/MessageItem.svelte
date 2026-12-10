@@ -12,7 +12,7 @@
     MAXIMUM_MESSAGE_LENGTH,
   } from "../lib/protocol";
   import { type MentionReader, doesMessageMentionReader } from "../lib/reader-mentions";
-  import { autosize } from "./autosize";
+  import { autosize } from "./autosize.svelte";
   import Avatar from "./Avatar.svelte";
   import {
     displayName,

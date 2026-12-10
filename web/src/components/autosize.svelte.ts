@@ -7,16 +7,20 @@ import type { Attachment } from "svelte/attachments";
  */
 export function autosize(readValue: () => string, maximumHeight: () => number): Attachment<HTMLTextAreaElement> {
   return (textarea) => {
-    const value = readValue();
-    // The binding may not have written a programmatic change (send, draft restore) to the DOM yet.
-    if (textarea.value !== value) {
-      textarea.value = value;
-    }
     const fit = () => {
       textarea.style.height = "auto";
       textarea.style.height = `${Math.min(textarea.scrollHeight, maximumHeight())}px`;
     };
-    fit();
+    // Only this child effect reads the text: a keystroke re-fits the field and leaves the
+    // attachment and its observer in place, instead of rebuilding both.
+    $effect(() => {
+      const value = readValue();
+      // The binding may not have written a programmatic change (send, draft restore) to the DOM yet.
+      if (textarea.value !== value) {
+        textarea.value = value;
+      }
+      fit();
+    });
     let width = textarea.clientWidth;
     // Only a new width: the height it sets itself must not loop back here.
     const observer = new ResizeObserver(() => {
