@@ -215,16 +215,37 @@ async fn already_sent_with_nonce(
     let mut message = message_from_stored(already_sent, Some(nonce.to_owned()), attachments);
     fill_profile_images(database, [&mut message.author]).await?;
     fill_reactions(database, author_id, std::slice::from_mut(&mut message)).await?;
-    polls::fill_polls(
+    fill_extras(
         database,
         Some(author_id),
         std::slice::from_mut(&mut message),
     )
     .await?;
-    checklists::fill_trackers(database, std::slice::from_mut(&mut message)).await?;
-    calls::fill_calls(database, std::slice::from_mut(&mut message)).await?;
-    link_previews::fill_link_previews(database, std::slice::from_mut(&mut message)).await?;
     Ok(Some(message))
+}
+
+/// The polls, trackers, calls and link previews of `messages`, each read only when one of them
+/// has one: a page without any costs one read instead of six.
+async fn fill_extras(
+    database: &Database,
+    viewer_id: Option<Snowflake>,
+    messages: &mut [Message],
+) -> Result<(), MessageError> {
+    let ids: Vec<Snowflake> = messages.iter().map(|message| message.id).collect();
+    let present = message_storage::extras_present_in(database, &ids).await?;
+    if present.has_polls {
+        polls::fill_polls(database, viewer_id, messages).await?;
+    }
+    if present.has_trackers {
+        checklists::fill_trackers(database, messages).await?;
+    }
+    if present.has_calls {
+        calls::fill_calls(database, messages).await?;
+    }
+    if present.has_link_previews {
+        link_previews::fill_link_previews(database, messages).await?;
+    }
+    Ok(())
 }
 
 /// What a forward copies, read before the send's lock (ADR-0039).
@@ -493,8 +514,8 @@ pub(crate) struct Messages {
     send_order: Arc<tokio::sync::Mutex<()>>,
     /// Users with a search running (`search::RunningSearch`).
     running_searches: Arc<std::sync::Mutex<HashSet<Snowflake>>>,
-    /// Searches take at most `MAXIMUM_CONCURRENT_SEARCHES` of the four reader connections, so
-    /// history and other reads keep the rest (ADR-0029).
+    /// Searches take at most `MAXIMUM_CONCURRENT_SEARCHES` of the reader connections (4 to 8,
+    /// ADR-0024), so history and other reads keep the rest (ADR-0029).
     search_permits: Arc<tokio::sync::Semaphore>,
     /// Messages whose links to preview, for the background fetcher (ADR-0041).
     link_previews: link_previews::LinkPreviewQueue,
@@ -911,10 +932,7 @@ impl Messages {
         )
         .await?;
         fill_reactions(&self.database, viewer_id, &mut messages).await?;
-        polls::fill_polls(&self.database, Some(viewer_id), &mut messages).await?;
-        checklists::fill_trackers(&self.database, &mut messages).await?;
-        calls::fill_calls(&self.database, &mut messages).await?;
-        link_previews::fill_link_previews(&self.database, &mut messages).await?;
+        fill_extras(&self.database, Some(viewer_id), &mut messages).await?;
         Ok(messages)
     }
 

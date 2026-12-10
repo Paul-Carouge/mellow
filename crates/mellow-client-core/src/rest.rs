@@ -874,4 +874,38 @@ mod tests {
         assert_eq!(invite_code_path_segment("ab/../x"), None);
         assert_eq!(invite_code_path_segment("  "), None);
     }
+
+    #[tokio::test]
+    async fn answers_are_asked_compressed_and_read_back_plain() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        // `{"status":"ok","version":"9.9.9"}`, gzip at level 9: an instance compresses its large
+        // JSON answers (history pages, member lists) for clients that ask.
+        const GZIP_HEALTH: [u8; 50] = [
+            31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 171, 86, 42, 46, 73, 44, 41, 45, 86, 178, 82, 202,
+            207, 86, 210, 81, 42, 75, 45, 42, 206, 204, 207, 3, 114, 45, 245, 128, 80, 169, 22, 0,
+            252, 179, 12, 191, 33, 0, 0, 0,
+        ];
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut connection, _) = listener.accept().await.unwrap();
+            let mut request = vec![0_u8; 4096];
+            let read = connection.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..read]).to_ascii_lowercase();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-encoding: gzip\r\ncontent-length: {}\r\n\r\n",
+                GZIP_HEALTH.len()
+            );
+            connection.write_all(head.as_bytes()).await.unwrap();
+            connection.write_all(&GZIP_HEALTH).await.unwrap();
+            request
+        });
+        let client = RestClient::new(InstanceAddress::parse(&address).unwrap()).unwrap();
+
+        let health = client.health().await.unwrap();
+
+        let request = server.await.unwrap();
+        assert!(request.contains("accept-encoding: gzip"), "{request}");
+        assert_eq!(health.version, "9.9.9");
+    }
 }

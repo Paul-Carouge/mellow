@@ -35,6 +35,50 @@ pub(crate) enum MessageStorageError {
     RoleMenuRoleGone,
 }
 
+/// Which optional parts some of the messages carry. Most history pages carry none, and each part
+/// costs a read of its own (`docs/performance/2026-12/server.md` §3.2).
+// One answer per optional part, as the statement reads them: not a state machine.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct MessageExtrasPresent {
+    pub(crate) has_polls: bool,
+    /// Checklists, progress bars or role menus.
+    pub(crate) has_trackers: bool,
+    pub(crate) has_calls: bool,
+    pub(crate) has_link_previews: bool,
+}
+
+/// Which optional parts `message_ids` carry, in one statement (every table is keyed by its
+/// message, so each check is an index search).
+pub(crate) async fn extras_present_in(
+    database: &Database,
+    message_ids: &[Snowflake],
+) -> Result<MessageExtrasPresent, MessageStorageError> {
+    if message_ids.is_empty() {
+        return Ok(MessageExtrasPresent::default());
+    }
+    let (has_polls, has_trackers, has_calls, has_link_previews): (bool, bool, bool, bool) =
+        sqlx::query_as(
+            "WITH ids(id) AS (SELECT value FROM json_each(?)) \
+             SELECT \
+             EXISTS (SELECT 1 FROM polls WHERE message_id IN (SELECT id FROM ids)), \
+             EXISTS (SELECT 1 FROM checklists WHERE message_id IN (SELECT id FROM ids)) \
+             OR EXISTS (SELECT 1 FROM progress_bars WHERE message_id IN (SELECT id FROM ids)) \
+             OR EXISTS (SELECT 1 FROM role_menus WHERE message_id IN (SELECT id FROM ids)), \
+             EXISTS (SELECT 1 FROM call_messages WHERE message_id IN (SELECT id FROM ids)), \
+             EXISTS (SELECT 1 FROM message_link_previews WHERE message_id IN (SELECT id FROM ids))",
+        )
+        .bind(json_array_of_ids(message_ids))
+        .fetch_one(database.readers())
+        .await?;
+    Ok(MessageExtrasPresent {
+        has_polls,
+        has_trackers,
+        has_calls,
+        has_link_previews,
+    })
+}
+
 /// The ids as a JSON array: one bound value, read by SQLite's `json_each`. An id SQLite cannot
 /// hold becomes a number no INTEGER column equals, so it matches nothing.
 pub(crate) fn json_array_of_ids(ids: &[Snowflake]) -> String {
