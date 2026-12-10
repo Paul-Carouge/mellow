@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError, type RestClient } from "./api";
 import { MellowClient } from "./client.svelte";
 import { CALL_RING_TIMEOUT_MILLISECONDS, type Call, type DirectMessageChannel, type Ready } from "./protocol";
+import { BROWSER_VOICE_PORTS } from "./voice-browser";
 
 // Private calls in the web client's state (ADR-0062), at parity with
 // `mellow_client_core::state::calls`.
@@ -254,5 +255,21 @@ describe("private calls in the client state", () => {
     vi.spyOn(client.voice, "join").mockResolvedValue();
     await Promise.all([client.startCall(WITH_ADA), client.startCall(WITH_ADA)]);
     expect(startCall).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads RNNoise when a call starts ringing the reader, so answering does not wait for it", () => {
+    let noiseSuppressorLoads = 0;
+    const client = new MellowClient(fakeRest(QUIET_REST), {
+      ...BROWSER_VOICE_PORTS,
+      prepareNoiseSuppressor: () => {
+        noiseSuppressorLoads += 1;
+        return Promise.resolve(null);
+      },
+    });
+    client.applyReady(ready());
+    client.applyEvent({ t: "CALL_CREATE", data: call(GROUP, [CLEO], [ADA]) }, 0);
+    expect(noiseSuppressorLoads).toBe(0);
+    client.applyEvent({ t: "CALL_UPDATE", data: call(GROUP, [CLEO, ME], [ADA]) }, 0);
+    expect(noiseSuppressorLoads).toBe(1);
   });
 });

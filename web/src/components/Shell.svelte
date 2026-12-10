@@ -165,8 +165,8 @@
       window.removeEventListener("keydown", prepareAudio, { capture: true });
     };
   });
-  // RNNoise (112 KiB and a compile) stays out of the start: a voice channel pointed at loads it
-  // (ChannelSidebar), else this, a minute in.
+  // RNNoise (112 KiB and a compile) stays out of the start: a hint of voice or a call loads it
+  // (ChannelSidebar, ChatPane, CallBanner, a ringing call), else this, a minute in.
   onMount(() => client.voice.preloadNoiseSuppressorAfterStart());
   /** The card's chunk is gone (a tab opened before an update) and the reader declined to reload:
    * the call still rings, is read out and answers with Ctrl+Enter, until the next reload. */

@@ -49,7 +49,17 @@
     {#if isInIt}
       <Button variant="ghost" size="small" onclick={() => client.voice.openCallView()}>{strings.calls.showCall}</Button>
     {:else}
-      <Button variant="primary" size="small" icon="phone" isDisabled={isJoining} onclick={() => void join()}>
+      <!-- Pointed at, pressed or focused, Join loads RNNoise, so joining does not wait for it. -->
+      <Button
+        variant="primary"
+        size="small"
+        icon="phone"
+        isDisabled={isJoining}
+        onclick={() => void join()}
+        onpointerenter={() => client.voice.preloadNoiseSuppressor()}
+        onpointerdown={() => client.voice.preloadNoiseSuppressor()}
+        onfocus={() => client.voice.preloadNoiseSuppressor()}
+      >
         {strings.calls.join}
       </Button>
     {/if}

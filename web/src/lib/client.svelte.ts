@@ -3027,6 +3027,8 @@ export class MellowClient {
     if (!userId || !call.ringing_user_ids.includes(userId) || this.ringTimers.has(key) || this.silencedRingKeys.has(key)) {
       return;
     }
+    // Answering may follow: RNNoise loads while it rings, so answering does not wait for it.
+    this.voice.preloadNoiseSuppressor();
     this.ringTimers.set(
       key,
       setTimeout(() => {
