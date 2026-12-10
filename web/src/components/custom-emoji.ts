@@ -178,10 +178,17 @@ export function withCustomEmojiAsNames(text: string): string {
 export const MAXIMUM_JUMBO_EMOJI = 30;
 /** A grapheme drawn as an emoji: emoji presentation, a selector asking for it, a keycap or a flag. */
 const EMOJI_GRAPHEME = /\p{Emoji_Presentation}|\u{FE0F}|\u{20E3}|\p{Regional_Indicator}/u;
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** No emoji grapheme holds a Latin letter (keycaps hold digits, `#` and `*`; tag letters are not these). */
+const LATIN_LETTER = /[A-Za-z]/u;
+/** Created on the first text that may be emoji only: a segmenter's first construction costs ~35 ms on a slow phone. */
+let graphemes: Intl.Segmenter | undefined;
 
 /** How many emoji `text` holds, null if it holds anything but emoji and spaces. */
 function countEmojiOnly(text: string): number | null {
+  if (LATIN_LETTER.test(text)) {
+    return null;
+  }
+  graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
   let count = 0;
   for (const { segment } of graphemes.segment(text)) {
     if (/^\s+$/u.test(segment)) {

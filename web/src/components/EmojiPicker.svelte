@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { flushSync, onMount, tick } from "svelte";
 
   import { strings } from "../i18n";
   import { EMOJI_CATALOGUE, EMOJI_CATEGORY_IDS, type EmojiCategoryId, searchEmoji } from "../lib/emoji-catalogue";
@@ -99,10 +99,52 @@
   const previewEmoji = $derived(sections.flatMap((section) => section.emoji)[hoveredIndex ?? activeIndex]);
   const preview = $derived(previewEmoji === undefined ? null : emojiPreviewOf(previewEmoji));
 
+  /**
+   * The catalogue is laid out a section per frame: all of it at once made opening take a 150 ms
+   * frame. A section not built yet holds its exact future height (the grid's columns times a row,
+   * under its heading), so the scrollbar, the offsets and the category bar stay where they were.
+   */
+  let builtSectionCount = $state(1);
+  let sectionLayout = $state<{ columns: number; headingHeight: number; rowHeight: number } | null>(null);
+
+  $effect(() => {
+    if (builtSectionCount < sections.length) {
+      const frame = requestAnimationFrame(() => (builtSectionCount += 1));
+      return () => cancelAnimationFrame(frame);
+    }
+  });
+
+  /** Before the keys or the bar reach a section: every cell must be there to move to. */
+  function buildEverySection() {
+    if (builtSectionCount < sections.length) {
+      flushSync(() => (builtSectionCount = sections.length));
+    }
+  }
+
+  function measureSectionLayout() {
+    const heading = list.querySelector("section h3");
+    const cell = list.querySelector("[data-emoji-cell]");
+    if (heading instanceof HTMLElement && cell instanceof HTMLElement) {
+      sectionLayout = { columns: columnCount(), headingHeight: heading.offsetHeight, rowHeight: cell.offsetHeight };
+    }
+  }
+
+  function unbuiltSectionHeight(emojiCount: number): string | undefined {
+    if (sectionLayout === null) {
+      return undefined;
+    }
+    return `${sectionLayout.headingHeight + Math.ceil(emojiCount / sectionLayout.columns) * sectionLayout.rowHeight}px`;
+  }
+
   onMount(() => {
     panel.showPopover();
     place();
     search?.focus();
+    measureSectionLayout();
+    // A phone turned sideways or a wider window changes the columns.
+    const observer = new ResizeObserver(measureSectionLayout);
+    observer.observe(list);
+    return () => observer.disconnect();
   });
 
   /** Beside the button, a gap away, inside the window: below it when there is room, else above. */
@@ -145,6 +187,7 @@
   }
 
   function handleGridKeydown(event: KeyboardEvent) {
+    buildEverySection();
     const current = cells().indexOf(document.activeElement as HTMLButtonElement);
     if (current === -1) {
       return;
@@ -200,6 +243,7 @@
 
   /** A category from the bar: the list scrolls to it, and the emoji's Tab stop moves to its first. */
   function showSection(index: number) {
+    buildEverySection();
     const section = list.querySelectorAll<HTMLElement>("section")[index];
     if (!section) {
       return;
@@ -350,6 +394,9 @@
     {/if}
     {#each sections as section, sectionIndex (section.id)}
       {@const offset = sectionStarts[sectionIndex] ?? 0}
+      {#if sectionIndex >= builtSectionCount}
+        <div aria-hidden="true" style:height={unbuiltSectionHeight(section.emoji.length)}></div>
+      {:else}
       <section aria-labelledby="{id}-{section.id}">
         <h3
           id="{id}-{section.id}"
@@ -381,6 +428,7 @@
           {/each}
         </div>
       </section>
+      {/if}
     {/each}
   </div>
 

@@ -190,6 +190,7 @@
     state={homeMelliState(client.status, hasSomethingForTheReader, isDoNotDisturb, client.incomingCalls.length > 0)}
     chime={melliChimeCount()}
     sizeToken="--mw-component-rail-item-size"
+    restsWhenUnseen
   />
 {/snippet}
 

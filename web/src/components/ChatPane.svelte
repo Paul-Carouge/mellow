@@ -130,6 +130,9 @@
   );
   /** Its chunk is gone and the reader declined to reload: the header's phone still joins. */
   let isCallBannerUnavailable = $state(false);
+  // A call is likely: RNNoise loads now, so starting or joining does not wait for it.
+  const preloadNoiseSuppressor = () => client.voice.preloadNoiseSuppressor();
+
   function pressCallButton() {
     if (!conversation) {
       return;
@@ -911,6 +914,9 @@
         class="{headerButtonClass} {callPhase !== null ? 'text-(--mw-component-call-banner-icon)' : ''}"
         iconClass={headerIconClass}
         onclick={pressCallButton}
+        onpointerenter={preloadNoiseSuppressor}
+        onpointerdown={preloadNoiseSuppressor}
+        onfocus={preloadNoiseSuppressor}
       />
     {/if}
     <!-- Where Discord has it; Ctrl+K stays the quick switcher, offered again in its suggestions. -->

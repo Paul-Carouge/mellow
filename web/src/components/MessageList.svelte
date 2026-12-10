@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
+  import { on } from "svelte/events";
   import { SvelteSet } from "svelte/reactivity";
 
   import { strings } from "../i18n";
@@ -28,6 +29,7 @@
   import { nameColorsByUserId } from "./name-colors.svelte";
   import PersonContextMenu from "./PersonContextMenu.svelte";
   import { openProfileModal } from "./profile-surfaces.svelte";
+  import { noteMessagesScrolled } from "./message-scrolling.svelte";
   import { createReplyReferenceLookup, messageSummary } from "./reply-references";
   import { durationTokenInMilliseconds, lengthTokenInPixels } from "./tokens";
   import { roleIconsByUserId } from "./role-icons";
@@ -272,6 +274,8 @@
     });
     observer.observe(viewport);
     observer.observe(list);
+    // The list opens on the latest message; scrolling up or to the unread divider says otherwise.
+    client.noteReaderAtLatest(channelId);
     return () => {
       clearTimeout(timer);
       observer.disconnect();
@@ -291,6 +295,12 @@
     isPinnedToLatest = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1;
     if (isPinnedToLatest && !wasPinnedToLatest) {
       client.noteReaderAtLatest(channelId);
+    } else if (!isPinnedToLatest) {
+      client.noteReaderAwayFromLatest(channelId);
+    }
+    // Staying on the latest message as rows grow is the list's own scroll, not the reader's.
+    if (!(isPinnedToLatest && wasPinnedToLatest)) {
+      noteMessagesScrolled();
     }
     isViewingOlderMessages = !isPinnedToLatest;
     if (isPinnedToLatest) {
@@ -409,6 +419,7 @@
       const clearanceUnderJumpBar = coveredHeight + lengthTokenInPixels("space-md");
       viewport.scrollTop -= distanceAboveView + clearanceUnderJumpBar;
       isPinnedToLatest = false;
+      client.noteReaderAwayFromLatest(channelId);
       isViewingOlderMessages = true;
     }
     noteUnreadDividerSeen();
@@ -545,7 +556,7 @@
     bind:this={viewport}
     class="flex h-full flex-col overflow-y-auto [overflow-anchor:none]"
     onscroll={handleScroll}
-    onwheel={noteReaderScrolling}
+    {@attach (element) => on(element, "wheel", noteReaderScrolling, { passive: true })}
     ontouchmove={noteReaderScrolling}
     onpointerdown={noteReaderScrolling}
     onkeydown={noteReaderScrolling}

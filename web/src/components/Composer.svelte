@@ -15,7 +15,7 @@
   } from "../lib/protocol";
   import { canCompressVideosHere, compressVideoInWorker } from "../lib/video-compression-protocol";
   import AttachmentTray, { type AttachmentTrayItem } from "./AttachmentTray.svelte";
-  import { autosize } from "./autosize";
+  import { autosize } from "./autosize.svelte";
   import Avatar from "./Avatar.svelte";
   import Button from "./Button.svelte";
   import { type ComposerDrafts, type CompressVideo, compressThenUpload } from "./composer-drafts.svelte";

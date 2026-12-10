@@ -4,7 +4,7 @@ import { type ClientFrame, SCREEN_SOUND_RECEIVE_SLOTS, type VideoCodec, VIDEO_RE
 import type { EqualizerDecibels } from "./voice-settings";
 import type { MicrophoneProcessing, NoiseSuppressorProblem } from "./voice-processing";
 import { type AudioDevice, DEFAULT_VOICE_SETTINGS, PERSON_VOICE_SETTINGS_STORAGE_KEY, VOICE_SETTINGS_STORAGE_KEY } from "./voice-settings";
-import { type MicrophoneChoice, type VoicePorts, type VoiceCue, VoiceSession } from "./voice-session.svelte";
+import { type MicrophoneChoice, NOISE_SUPPRESSOR_PRELOAD_DELAY_MILLISECONDS, type VoicePorts, type VoiceCue, VoiceSession } from "./voice-session.svelte";
 
 const CHANNEL = "500";
 const OTHER_CHANNEL = "501";
@@ -1031,6 +1031,22 @@ describe("VoiceSession", () => {
       expect(noiseSuppressor.prepareCount).toBe(1);
       session.updateSettings({ ...session.settings, noiseSuppression: "browser" });
       session.preloadNoiseSuppressor();
+      expect(noiseSuppressor.prepareCount).toBe(1);
+    });
+
+    it("preloads RNNoise only a minute after the start, if the instance has voice and nobody cancelled", () => {
+      const { session, noiseSuppressor } = harness();
+      noiseSuppressor.problem = null;
+      session.preloadNoiseSuppressorAfterStart();
+      vi.advanceTimersByTime(NOISE_SUPPRESSOR_PRELOAD_DELAY_MILLISECONDS - 1);
+      expect(noiseSuppressor.prepareCount).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(noiseSuppressor.prepareCount).toBe(1);
+
+      session.preloadNoiseSuppressorAfterStart()();
+      session.isVoiceEnabledOnInstance = false;
+      session.preloadNoiseSuppressorAfterStart();
+      vi.advanceTimersByTime(NOISE_SUPPRESSOR_PRELOAD_DELAY_MILLISECONDS);
       expect(noiseSuppressor.prepareCount).toBe(1);
     });
 
