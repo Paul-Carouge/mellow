@@ -3226,6 +3226,35 @@ describe("Reaching a message far back", () => {
     expect(client.reachedStartChannelIds.has(GENERAL)).toBe(false);
   });
 
+  it("keeps the open channel at 500 while new messages arrive at the latest, never while reading older ones", async () => {
+    const client = new MellowClient(
+      fakeRest({ ...QUIET_REST, listMessages: historyOf(700) }),
+    );
+    client.applyReady(ready());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    client.noteReaderAtLatest(GENERAL);
+    // Going to an older message loads pages on the way: none of them is trimmed.
+    expect(await client.loadHistoryUntilMessage(GENERAL, "1000")).toBe("loaded");
+    client.applyEvent({ t: "MESSAGE_CREATE", data: message("1700") }, 0);
+    expect(client.messages(GENERAL)).toHaveLength(701);
+
+    client.noteReaderAtLatest(GENERAL);
+    client.applyEvent({ t: "MESSAGE_CREATE", data: message("1701") }, 0);
+    expect(client.messages(GENERAL)).toHaveLength(500);
+    expect(client.messages(GENERAL).at(-1)?.id).toBe("1701");
+
+    client.noteReaderAwayFromLatest(GENERAL);
+    client.applyEvent({ t: "MESSAGE_CREATE", data: message("1702") }, 0);
+    expect(client.messages(GENERAL)).toHaveLength(501);
+
+    // Another channel opened, then this one again: its list says where the reader is.
+    client.noteReaderAtLatest(GENERAL);
+    client.selectChannel(RULES);
+    client.selectChannel(GENERAL);
+    client.applyEvent({ t: "MESSAGE_CREATE", data: message("1703") }, 0);
+    expect(client.messages(GENERAL)).toHaveLength(501);
+  });
+
   it("gives up 1 000 messages back, and stops for a channel that is not open", async () => {
     const client = new MellowClient(
       fakeRest({ ...QUIET_REST, listMessages: historyOf(2_000) }),

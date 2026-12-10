@@ -3,6 +3,8 @@
 
   import { isPictureAnimationWanted } from "../lib/motion.svelte";
   import type { MelliState } from "./melli";
+  import { watchWhetherOutOfSight } from "./melli-rest";
+  import { areMessagesScrolling } from "./message-scrolling.svelte";
 
   // Melli, the Mellow mascot and logo (DESIGN.md §2.10). One named part per element: a state only
   // shows, hides or restyles parts, so adding one is a few CSS rules. `motion` parts loop; poses
@@ -19,10 +21,18 @@
      * bell). An increase during a chime does not restart it; a still Melli never chimes.
      */
     chime?: number;
+    /**
+     * The rail's Melli: its loops pause where they are while nobody can see it or the messages
+     * scroll (`melli-rest.ts`), and resume from there.
+     */
+    restsWhenUnseen?: boolean;
   }
 
   // Renamed: a binding called `state` would shadow the `$state` rune.
-  let { state: shownState = "idle", sizeToken, isStill = false, chime = 0 }: Props = $props();
+  let { state: shownState = "idle", sizeToken, isStill = false, chime = 0, restsWhenUnseen = false }: Props = $props();
+
+  let isOutOfSight = $state(false);
+  const isResting = $derived(restsWhenUnseen && (isOutOfSight || areMessagesScrolling()));
 
   const isStillPose = $derived(isStill || !isPictureAnimationWanted(true));
   let isChiming = $state(false);
@@ -52,7 +62,8 @@
 </script>
 
 <svg
-  class={["melli", isStillPose && "is-still", isChiming && !isStillPose && "is-chiming"]}
+  class={["melli", isStillPose && "is-still", isChiming && !isStillPose && "is-chiming", isResting && "is-resting"]}
+  {@attach restsWhenUnseen && ((picture: SVGSVGElement) => watchWhetherOutOfSight(picture, (isHidden) => (isOutOfSight = isHidden)))}
   data-state={shownState}
   viewBox="0 0 256 256"
   aria-hidden="true"
@@ -518,6 +529,11 @@
   .is-still * {
     animation: none !important;
     transition: none !important;
+  }
+  /* Resting: every loop holds its frame and carries on from it. */
+  .is-resting,
+  .is-resting * {
+    animation-play-state: paused !important;
   }
   .is-still[data-state="incoming-call"] .motion {
     transform: rotate(-10deg);

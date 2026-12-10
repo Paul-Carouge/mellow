@@ -343,6 +343,8 @@ export class MellowClient {
   }
   private lastTypingSentAt = 0;
   private requestedHistory = new Set<Snowflake>();
+  /** The open channel while its list shows the latest message (`noteReaderAtLatest`); not reactive. */
+  private readerAtLatestChannelId: Snowflake | null = null;
   private requestedMembers = new Set<Snowflake>();
 
   get selectedGuild(): Guild | null {
@@ -747,6 +749,7 @@ export class MellowClient {
         const newest = newestOf(this.newestMessageIdByChannel.get(message.channel_id) ?? null, message.id);
         this.newestMessageIdByChannel.set(message.channel_id, newest ?? message.id);
         this.insertMessages(message.channel_id, [message]);
+        this.trimOpenChannelWhileReaderAtLatest(message.channel_id);
         if (message.channel_id === this.selectedChannelId) {
           // Moves the read position while the user looks, so the message is not counted below.
           this.acknowledgeSelectedChannel();
@@ -1379,6 +1382,7 @@ export class MellowClient {
     }
     if (channelId !== previousChannelId) {
       this.isUnreadMarkerPending = true;
+      this.readerAtLatestChannelId = null;
     }
     this.selectedChannelId = channelId;
     if (channelId) {
@@ -1387,9 +1391,27 @@ export class MellowClient {
     }
   }
 
-  /** Back at the latest message: older pages read meanwhile leave the cache, as on leaving. */
+  /**
+   * Back at the latest message: older pages read meanwhile leave the cache, as on leaving, and
+   * while the reader stays there the channel keeps only its newest messages as new ones arrive.
+   */
   noteReaderAtLatest(channelId: Snowflake): void {
     if (channelId === this.selectedChannelId) {
+      this.readerAtLatestChannelId = channelId;
+      this.trimHistory(channelId);
+    }
+  }
+
+  /** Reading older messages: what arrives meanwhile no longer trims the ones being read. */
+  noteReaderAwayFromLatest(channelId: Snowflake): void {
+    if (channelId === this.readerAtLatestChannelId) {
+      this.readerAtLatestChannelId = null;
+    }
+  }
+
+  /** A new message in the open channel, read at its latest message: the oldest leave the cache. */
+  private trimOpenChannelWhileReaderAtLatest(channelId: Snowflake): void {
+    if (channelId === this.readerAtLatestChannelId && channelId === this.selectedChannelId) {
       this.trimHistory(channelId);
     }
   }
@@ -1584,6 +1606,8 @@ export class MellowClient {
    */
   async loadHistoryUntilMessage(channelId: Snowflake, messageId: Snowflake): Promise<HistoryReach> {
     const generation = this.historyGeneration;
+    // The reader is going to an older message: the pages loaded on the way must stay.
+    this.noteReaderAwayFromLatest(channelId);
     for (let pages = 0; pages <= MAXIMUM_PAGES_LOADED_TO_REACH_A_MESSAGE; pages += 1) {
       if (generation !== this.historyGeneration || channelId !== this.selectedChannelId) {
         return "left";
@@ -1960,6 +1984,7 @@ export class MellowClient {
   private takeInSentMessage(message: Message): void {
     this.noteConversationActivity(message.channel_id, message.id);
     this.insertMessages(message.channel_id, [{ ...message, nonce: null }]);
+    this.trimOpenChannelWhileReaderAtLatest(message.channel_id);
   }
 
   /**
