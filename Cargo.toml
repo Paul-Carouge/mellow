@@ -12,6 +12,7 @@ members = [
     "crates/vesper-core",
     "crates/vesper-dsp",
     "crates/vesper-encode",
+    "tools/mellow-bench",
     "xtask",
 ]
 # Patched dependencies, not members: neither linted nor formatted as Mellow code.

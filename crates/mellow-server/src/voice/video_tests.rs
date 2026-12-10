@@ -24,6 +24,7 @@ use tokio_tungstenite::tungstenite::Message;
 use super::media::MediaEvent;
 use super::tests::{Fixture, HEARING_TIMEOUT, fixture, join, next_voice_state_update, pending_bot};
 use crate::domain::h264_sequence_parameter_sets::test_streams::{delta_frame, keyframe};
+use crate::domain::video_rules::maximum_bytes_per_second_of;
 use crate::gateway::tests::{ClientSocket, identified, receive_dispatch, send};
 
 const VIDEO_FRAME_INTERVAL: Duration = Duration::from_millis(33);
@@ -817,7 +818,7 @@ async fn a_camera_replacing_another_in_the_tiles_takes_its_slot_and_the_first_st
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_layer_sent_far_above_its_bit_rate_reaches_watchers_only_up_to_its_budget() {
-    // Five times the 37 500 bytes per second `q` may send.
+    // About twice and a half the bytes per second `q` may send, at the bots' frame rate.
     const OVERSIZED_FRAME_BYTES: u32 = 6_000;
     let fixture = fixture().await;
     let (mut owner, mut member) = identified_pair(&fixture).await;
@@ -843,7 +844,8 @@ async fn a_layer_sent_far_above_its_bit_rate_reaches_watchers_only_up_to_its_bud
     fixture.close().await;
 
     // Never more than a second's worth to start, plus the refill since the camera joined.
-    let allowed_bytes = elapsed.as_secs_f64().mul_add(37_500.0, 37_500.0);
+    let budget = f64::from(maximum_bytes_per_second_of(SimulcastLayer::Quarter));
+    let allowed_bytes = elapsed.as_secs_f64().mul_add(budget, budget);
     assert!(
         f64::from(received * OVERSIZED_FRAME_BYTES) <= allowed_bytes,
         "{received} frames in {elapsed:?}"

@@ -5169,6 +5169,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "mellow-bench"
+version = "0.60.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "flate2",
+ "futures-util",
+ "mellow-protocol",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+]
+
+[[package]]
 name = "mellow-client-core"
 version = "0.60.0"
 dependencies = [
@@ -5281,6 +5297,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "sonora",
+ "ssimulacra2",
  "str0m",
  "symphonia",
  "tempfile",
