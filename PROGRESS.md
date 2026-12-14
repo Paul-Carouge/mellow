@@ -10,6 +10,7 @@ Owner's "Performance totale" prompt (2026-12-09): baseline, ranked gains, then e
 - Baselines and tools: `tools/mellow-bench` (server load, fan-out, A/B script), `tools/perf/web` (CDP, Lighthouse), `tools/perf/desktop` with the `perf-probe` feature (clippy in CI), `tools/perf/media` with `video_codec_bench`, `opus_cost_bench` and the `video-lab` feature.
 - Numbers in `docs/performance/2026-12/README.md` (one report per lane beside it). Headlines: shared screen first picture 2.3-2.6 s to 0.07-0.12 s; history pages/s 1 096 to 2 864; fan-out p99 41 to 19 ms; unfocused desktop 480 frames to 0; closed window 104 to 19 MiB and no leak; web cold start 60 to 21 requests; late scroll frames 75 to 18.
 - Owner's host: BBR, `fq`, no slow start after idle, `tcp_notsent_lowat` (host and Caddy container), approved by the owner, every site checked after.
+- Released as v0.61.0 (#441, tag, two `release` approvals, 20 assets) and deployed on the owner's instance on 2026-12-14 (`/srv/stacks/mellow`, keys backed up to `~/mellow-keys-before-0.61.0-20261214`): health answers 0.61.0, container healthy, no error in its logs, pages served gzip.
 
 ### Verified
 - Each PR: CI green on every job; locally desktop 789 tests, client-core 625, media 260, server 803 (the two WSL-only TLS tests fail as before), web `npm run check` 0/0, `npm test` 1601, build without warnings, `npm audit` 0.
