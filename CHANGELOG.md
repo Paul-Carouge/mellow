@@ -4,6 +4,23 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-10
+**Light Steps.** Mellow does the same with less: shared screens show at once and sharper, the server answers about twice as fast, the desktop and the web rest when nobody looks, and both start lighter. Nothing was removed: every feature, animation and comfort stays. Numbers before and after in `docs/performance/2026-12/README.md`. No migration, no protocol change.
+
+### Changed
+- Screen share: a watched screen shows in about 0.1 s instead of 2.3 to 2.6 s, at full size in under 0.2 s instead of up to 9 s. The server starts a new viewer on a layer that is already coming and asks browsers to start at 2 Mbit/s; its per-layer budgets fit the first seconds of a 1440p share (ADR-0037 amendment of 2026-12-10).
+- Desktop screen share: text and video stay sharper in the first seconds (SSIMULACRA2 65 to 71 on 1080p and 1440p text), from a larger VP8 rate buffer for screens; cameras are unchanged.
+- Server: history pages, guild and member reads about twice as fast; a page reads its polls, checklists, trackers, role menus, calls and link previews only when it has some (16 to 11 statements a page). SQLite readers follow the machine's cores (4 to 8, ADR-0024 amendment) and every connection sends without Nagle's delay, so a message reaches 500 clients with a p99 of 19 ms instead of 41.
+- Desktop: the app asks the instance for gzip, so a start downloads 32 kB instead of 109.
+- Desktop: an unfocused or covered window stops drawing (480 frames in 30 s to none) and Melli rests while the window is out of the foreground, under a dialog and while messages scroll (owner's choice).
+- Desktop: the emoji picker opens in about 10 ms instead of 40; the window opens before Windows is asked about screen capture and the tray, about 25 ms sooner.
+- Web: a cold start loads 21 files and 535 KiB instead of 60 and 741 KiB: fonts in WOFF2, noise suppression, interface sounds and word segmentation loaded when first needed, the first screen's fonts preloaded. Noise suppression is fetched as soon as a call rings or a call button is near.
+- Web: scrolling the whole history drops far fewer frames (75 to 18 late frames at CPU x4), mostly because the rail mascot rests while messages scroll, the tab is hidden or the window unfocused; the wheel listener is passive, so the browser scrolls without waiting for the page. The emoji picker builds one section a frame (longest frame 167 to 83 ms), and the open channel keeps its newest 500 messages while the reader sits at the latest one, as the desktop does.
+- Web: the sign-in page no longer shifts while it loads (CLS 0.155 to 0).
+
+### Fixed
+- Desktop on Windows: closing the window to the tray no longer leaks it (about 20 MiB per close and reopen), and a closed window stops waking 160 times a second (10 wake-ups a second, 19 MiB instead of 104).
+
 ## [0.60.0] - 2026-12-09
 **Same Window.** The desktop app looks and behaves the same on every system: on macOS, YouTube videos play in their card and the window wears Mellow's own buttons. The member list closes from its header key, without a second cross next to the window's, the interface sounds get one volume, and a crash on deleting a conversation is gone. No migration, no protocol change.
 

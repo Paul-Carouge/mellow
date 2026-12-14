@@ -146,6 +146,16 @@ CI also builds `mellow-desktop` and `mellow-media` on macOS and on Windows (`des
 A local hook refuses `git commit` when fmt or clippy fail on the touched crate: run them first. The hook checks before the command runs, so a combined "fix && commit" command is refused as a whole. In a workflow worktree the hook runs clippy with the default target directory, so it builds a full `target/` (12 GB) inside the worktree: delete it after the track.
 
 ## Traps already hit
+- **Performance pass traps** (2026-12-10):
+  - WSL 2 makes every thread hop cost 5 to 15 times more than bare metal: compare server numbers before and after on the same machine only, interleaved: `A_SERVER_BINARY=… B_SERVER_BINARY=… tools/mellow-bench/scripts/ab.sh <label A> <label B>` (`ROUNDS`, `SCENARIOS`, see its header).
+  - `tools/perf/media/web_call.mjs` defaults to `--instance http://127.0.0.1:8080`: pass the instance under test, or the "after" runs measure the old one.
+  - Vite listens on `::1` only on Windows: start it with `--host 127.0.0.1` for scripts that use the IPv4 address.
+  - The editor's svelte-language-server keeps `lightningcss` open in `node_modules`, so `npm ci` fails with EPERM in that worktree: run the checks in a fresh detached worktree instead of killing the owner's editor.
+  - GPUI on Windows leaks a whole window when it is closed by Windows (`RevokeDragDrop` fails after the handle is gone): remove the window through GPUI in `on_window_should_close`; while no window is open the vsync thread still calls `RedrawWindow` at 160 Hz unless the display is released (`request_windowing(Headless)`).
+  - A warm-up that schedules its own next step keeps waking a minimised window: schedule the next step from `render` only, and keep its `Task` in a field.
+  - An `IntersectionObserver` on the animated mascot from its first frame kept Chrome from compositing its loops (60 style recalculations a second at rest): pause with `animation-play-state` instead.
+  - `content-visibility: auto` in the emoji popover's scroll container skipped nothing, and its paint containment cut the hover ring of the last row.
+  - Python on Windows writes CRLF by default: open files with `newline="\n"`.
 - **The position of a role is a power** (2026-12-09, ADR-0069 review): kicking, banning, managing roles and setting overwrites compare positions, so any check that a role grants nothing (elevation) covers its bits, its channel overwrites and its position. Self-service roles stay strictly below every staff role, and each writing statement repeats all three checks.
 - **The WSL distribution is `Ubuntu-24.04`** (2026-12-09): `wsl -d Ubuntu-24.04 -u dev -- bash -lc '…'`; `-d Ubuntu` does not exist. Under it, `tls::tests::plain_http_stops_by_the_shutdown_deadline_while_a_client_sends_half_its_headers` fails with the two HTTP/2 tests below, for the same paused-clock reason.
 - **Scripted edits can also lose a Rust string's `\` line continuations** (2026-12-09): several SQL literals of the role menus came out on one long line (valid SQL, unreadable code). After a scripted edit to SQL, look for literals with a run of spaces inside them.

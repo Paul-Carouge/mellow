@@ -2,6 +2,28 @@
 
 Session journal, most recent first. Rules and commands live in `CLAUDE.md`; milestones in `ROADMAP.md`.
 
+## 2026-12-10 — 0.61.0 "Light Steps": performance pass on every layer
+
+Owner's "Performance totale" prompt (2026-12-09): baseline, ranked gains, then each gain measured before and after, without losing a feature, animation or comfort. PRs #437 (screen share start and quality), #438 (server hot paths, gzip), #439 (desktop rest, close leak, emoji picker, `perf-probe`), #440 (web start, scroll, mascot rest, 500 cap), then the release.
+
+### Done
+- Baselines and tools: `tools/mellow-bench` (server load, fan-out, A/B script), `tools/perf/web` (CDP, Lighthouse), `tools/perf/desktop` with the `perf-probe` feature (clippy in CI), `tools/perf/media` with `video_codec_bench`, `opus_cost_bench` and the `video-lab` feature.
+- Numbers in `docs/performance/2026-12/README.md` (one report per lane beside it). Headlines: shared screen first picture 2.3-2.6 s to 0.07-0.12 s; history pages/s 1 096 to 2 864; fan-out p99 41 to 19 ms; unfocused desktop 480 frames to 0; closed window 104 to 19 MiB and no leak; web cold start 60 to 21 requests; late scroll frames 75 to 18.
+- Owner's host: BBR, `fq`, no slow start after idle, `tcp_notsent_lowat` (host and Caddy container), approved by the owner, every site checked after.
+
+### Verified
+- Each PR: CI green on every job; locally desktop 789 tests, client-core 625, media 260, server 803 (the two WSL-only TLS tests fail as before), web `npm run check` 0/0, `npm test` 1601, build without warnings, `npm audit` 0.
+
+### Not verified
+- Mac and Linux desktop (Melli rest, emoji warm-up); a real 1440p call between two desktops over the internet; a slow uplink with the 2 Mbit/s start bitrate; a real phone with the PWA; the host tuning from an outside client.
+- PR #440 had no second review (the review agent and Copilot hit their quotas); its 500 cap and passive wheel were read again by hand before merging.
+
+### Hypotheses (taken alone, owner asleep and delegating)
+- Melli on both clients rests when not visible, unfocused, covered or while messages scroll, and never stops after N cycles (owner's option 1 plus the focus rule).
+- The web open channel keeps 500 messages while the reader is at the latest, as the desktop; fonts served as WOFF2 converted losslessly (owner agreed).
+- Start bitrate 2 Mbit/s for video formats (`x-google-start-bitrate`); per-sender cap 3 MB/s; screens' VP8 buffer 3 s.
+- Released as a minor version (only performance and fixes, but a visible behaviour: faster share and resting mascot).
+
 ## 2026-12-09 — 0.59.0 "House Keys" and 0.60.0 "Same Window", released and deployed
 
 ### Done
